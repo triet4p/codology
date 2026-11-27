@@ -133,6 +133,16 @@ class DuplicateKey(ValueError):
     """One tenant holds more than one row for a canonical key; none is exposed."""
 
 
+class ConstraintViolation(ValueError):
+    """A database constraint rejected a guarded write; the unit changes nothing.
+
+    Foreign-key, unique, not-null or check constraints owned by the host DDL are
+    enforced by the database. The engine commit boundary rolls the whole unit
+    back before any ledger or outbox record can commit, so this error never
+    reports a partial write.
+    """
+
+
 def _require_text(value: object, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be a non-empty string.")
@@ -328,6 +338,10 @@ class SQLiteUnitOfWork:
         )
         try:
             cursor = self._connection.execute(statement, parameters)
+        except sqlite3.IntegrityError as exc:
+            raise ConstraintViolation(
+                f"a database constraint rejected the guarded write to {binding.identity!r}."
+            ) from exc
         except sqlite3.OperationalError as exc:
             raise TransactionUnavailable(f"guarded write failed before commit: {exc}") from exc
         result = ApplyResult(
@@ -572,7 +586,12 @@ class SQLiteDecisionUnit:
 
 
 class SQLiteProvider:
-    """Opens the bound session as one file-backed SQLite transaction."""
+    """Opens the bound session as one file-backed SQLite transaction.
+
+    Write sessions enable SQLite foreign-key enforcement, so a host DDL that
+    declares a foreign key makes dangling or cross-tenant references fail before
+    the commit boundary instead of being ignored by the driver default.
+    """
 
     def __init__(
         self,
@@ -627,6 +646,7 @@ class SQLiteProvider:
             ) from exc
         try:
             connection.execute(f"PRAGMA busy_timeout = {round(self.timeout * 1000)}")
+            connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("BEGIN IMMEDIATE")
         except sqlite3.OperationalError as exc:
             connection.close()
@@ -867,6 +887,7 @@ class SQLiteProvider:
 
 
 __all__ = [
+    "ConstraintViolation",
     "CurrencyMismatch",
     "DuplicateKey",
     "InvalidColumn",

@@ -165,18 +165,28 @@ class OrderBy:
 
 @dataclass(frozen=True, slots=True)
 class LinkBinding:
-    """Declared traversal kind for one link of a mapped resource."""
+    """Physical mapping claim for one declared link of a mapped resource.
+
+    ``target`` is the version-explicit destination definition and
+    ``foreign_key`` is the source-side column that carries the reference.
+    ``unique_target`` states that the mapping constrains the destination side so
+    at most one source can reference a target instance; a deployment without the
+    matching constraint must not claim it.
+    """
 
     name: str
     target: DefinitionKey
     traversal: TraversalKind
     foreign_key: str
+    unique_target: bool = False
 
     def __post_init__(self) -> None:
         _require_text(self.name, "LinkBinding.name")
         _require_text(self.foreign_key, "LinkBinding.foreign_key")
         if self.traversal not in _TRAVERSALS:
             raise ValueError(f"unsupported traversal kind {self.traversal!r}.")
+        if not isinstance(cast(object, self.unique_target), bool):
+            raise TypeError("LinkBinding.unique_target must be a boolean.")
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- Added physical link binding and referential-integrity conformance on SQLite: a link binding now carries the versioned destination definition, the declared visibility, the source-side foreign-key column and an optional target-uniqueness claim; a preflight rejects undeclared links, wrong endpoint versions, visibility drift, an unmapped or missing foreign key and a uniqueness claim that the DDL does not enforce. The fixture covers several sources referencing one target (many-to-one), a unique destination reference (one-to-one), dangling and cross-tenant references, and contending writers, comparing committed state through a separate connection.
+
 - Added canonical-key fail-closed reads and scoped ref provenance: SQLite now refuses duplicate keys in one tenant before counting, paging or issuing a ref, and a ref resolves only under the tenant and scope of the row that issued it even when the same key exists in another tenant. Hosts still own key issuance and reuse prevention.
 
 - Added a FIELD conformance fixture that renames SQLite tables, key/revision/tenant/scope columns and property columns while reusing the shipped declarations, handlers and consumers unchanged; a fixture-level field map translates declared names at the read and guarded-write boundaries, rejects unmapped fields, schema drift, wrong-typed or NULL fixture values and wrong-currency writes, and leaves `QueryRow.values` shape unchanged.
@@ -43,6 +45,7 @@
 
 ### Fixed
 
+- Fixed SQLite write sessions silently ignoring declared foreign keys: the bound write connection now enables foreign-key enforcement, so a dangling or cross-tenant reference and a uniqueness violation raise a stable `ConstraintViolation` instead of committing bad state. The engine commit boundary rolls the whole unit back, and no ledger or outbox row is written.
 - Fixed the first `AWAITING_APPROVAL` result from `invoke()` reporting `deduplicated=True`; a newly created approval request now reports `False`, while a replay of the same request key still reports `True`.
 - Fixed `invoke()` leaving the request-key transaction open when it returned a stored replay result; the unit is now rolled back and closed, so a later writer is not blocked by a leaked `BEGIN IMMEDIATE`.
 - Fixed runtime transaction failures escaping `invoke()` as raw exceptions: a provider that does not host the bound session, a write lock that cannot be acquired within the adapter timeout, and an unconfirmed commit now return `UNKNOWN` with no execution record. The engine does not claim a rollback it cannot prove; callers reconcile before retrying.
