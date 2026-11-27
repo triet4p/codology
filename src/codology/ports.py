@@ -50,13 +50,22 @@ class Condition:
 
 @dataclass(frozen=True, slots=True)
 class GuardedWrite:
-    """One conditional mutation: apply it entirely or change nothing."""
+    """One conditional mutation: apply it entirely or change nothing.
+
+    ``tenant`` and ``scopes`` are the authorized scope carried by the read that
+    issued the row. They belong to the ``UPDATE`` predicate beside the key,
+    expected revision and business guards, so a caller cannot reach another
+    tenant's or scope's row by relying on a filtered read alone. A write without
+    them is refused by the adapter, never applied unscoped.
+    """
 
     resource: str
     key: str
     expected_version: int
     changes: tuple[Assignment, ...]
     conditions: tuple[Condition, ...] = ()
+    tenant: str | None = None
+    scopes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _require_text(self.resource, "GuardedWrite.resource")
@@ -69,8 +78,17 @@ class GuardedWrite:
         changes = tuple(self.changes)
         if not changes:
             raise ValueError("a guarded write needs at least one assignment.")
+        tenant = self.tenant
+        if tenant is not None:
+            _require_text(tenant, "GuardedWrite.tenant")
+        scopes = tuple(self.scopes)
+        for scope in scopes:
+            _require_text(scope, "GuardedWrite.scopes entry")
+        if (tenant is None) != (not scopes):
+            raise ValueError("a guarded write needs the authorized tenant and its scopes together.")
         object.__setattr__(self, "changes", changes)
         object.__setattr__(self, "conditions", tuple(self.conditions))
+        object.__setattr__(self, "scopes", scopes)
 
 
 @dataclass(frozen=True, slots=True)

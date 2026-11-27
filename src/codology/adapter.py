@@ -19,6 +19,7 @@ from codology.decision import (
     encode_principal,
     stored_decision,
 )
+from codology.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
 from codology.money import MinorMoney
 from codology.outbox import EffectConflict, EffectEnvelope
@@ -284,6 +285,7 @@ class SQLiteUnitOfWork:
         ledger_table: str,
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
+        observer: WriteObserver | None = None,
     ) -> None:
         self._connection = connection
         self._transaction = transaction
@@ -291,6 +293,7 @@ class SQLiteUnitOfWork:
         self._ledger_table = ledger_table
         self._outbox_table = _identifier(outbox_table, "outbox_table")
         self._effect_dedup = effect_dedup
+        self._observer = observer
         self._transaction_ended = False
         self._connection_closed = False
 
@@ -317,27 +320,15 @@ class SQLiteUnitOfWork:
                     f"column {column!r} is not mapped for resource {binding.identity!r}."
                 )
 
-        assignments: list[str] = []
-        parameters: list[object] = []
-        for change in write.changes:
-            if change.op == "add":
-                assignments.append(f"{change.column} = {change.column} + ?")
-            else:
-                assignments.append(f"{change.column} = ?")
-            parameters.append(_encode(change.value, binding))
-        assignments.append(f"{binding.version_column} = {binding.version_column} + 1")
-
-        predicates = [f"{binding.key_column} = ?", f"{binding.version_column} = ?"]
-        parameters.extend([write.key, write.expected_version])
-        for condition in write.conditions:
-            predicates.append(f"{condition.column} {_COMPARE_SQL[condition.op]} ?")
-            parameters.append(_encode(condition.value, binding))
-
-        statement = (
-            f"UPDATE {binding.table} SET {', '.join(assignments)} WHERE {' AND '.join(predicates)}"
+        statement, bound = build_guarded_update(
+            binding, write, lambda value: _encode(value, binding)
         )
+        if self._observer is not None:
+            self._observer(
+                WriteStatement(write.resource, write.key, self._transaction, statement, bound)
+            )
         try:
-            cursor = self._connection.execute(statement, parameters)
+            cursor = self._connection.execute(statement, bound)
         except sqlite3.IntegrityError as exc:
             raise ConstraintViolation(
                 f"a database constraint rejected the guarded write to {binding.identity!r}."
@@ -591,6 +582,8 @@ class SQLiteProvider:
     Write sessions enable SQLite foreign-key enforcement, so a host DDL that
     declares a foreign key makes dangling or cross-tenant references fail before
     the commit boundary instead of being ignored by the driver default.
+    ``write_observer`` receives every guarded ``UPDATE`` before execution; it is
+    an observation seam for conformance evidence and holds no authority.
     """
 
     def __init__(
@@ -604,6 +597,7 @@ class SQLiteProvider:
         timeout: float = 10.0,
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
+        write_observer: WriteObserver | None = None,
     ) -> None:
         self.database = Path(database)
         self.session = _require_text(session, "session")
@@ -611,6 +605,7 @@ class SQLiteProvider:
         self.decision_table = _identifier(decision_table, "decision_table")
         self.audit_table = _identifier(audit_table, "audit_table")
         self.outbox_table = _identifier(outbox_table, "outbox_table")
+        self.write_observer = write_observer
         if effect_dedup is not None:
             self.effect_dedup = _require_text(effect_dedup, "effect_dedup")
         else:
@@ -664,6 +659,7 @@ class SQLiteProvider:
             self.ledger_table,
             self.outbox_table,
             self.effect_dedup,
+            self.write_observer,
         )
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:

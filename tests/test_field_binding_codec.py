@@ -250,6 +250,8 @@ def test_guarded_write_uses_declared_fields_on_renamed_columns(tmp_path: Path) -
                 expected_version=1,
                 changes=(Assignment("reserved", "set", MinorMoney("USD", 1000)),),
                 conditions=(Condition("ceiling", ">=", 1000),),
+                tenant="tenant-a",
+                scopes=("team-1",),
             )
         )
         assert result.rowcount == 1
@@ -286,6 +288,8 @@ def test_wrong_currency_and_unmapped_write_leave_state_unchanged(tmp_path: Path)
                     key="B-1",
                     expected_version=1,
                     changes=(Assignment("reserved", "set", MinorMoney("EUR", 1000)),),
+                    tenant="tenant-a",
+                    scopes=("team-1",),
                 )
             )
         with pytest.raises(UnmappedField):
@@ -295,6 +299,8 @@ def test_wrong_currency_and_unmapped_write_leave_state_unchanged(tmp_path: Path)
                     key="B-1",
                     expected_version=1,
                     changes=(Assignment("not_a_field", "set", 1000),),
+                    tenant="tenant-a",
+                    scopes=("team-1",),
                 )
             )
         unit.rollback()

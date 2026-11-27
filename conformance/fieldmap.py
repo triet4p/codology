@@ -20,6 +20,7 @@ from typing import Protocol, cast
 
 from codology.adapter import ResourceBinding, SQLiteDecisionUnit, SQLiteProvider
 from codology.binding import SessionPlan
+from codology.guarded_sql import WriteObserver
 from codology.ledger import LedgerEntry, RequestScope
 from codology.outbox import EffectEnvelope
 from codology.ports import ApplyResult, GuardedWrite, UnitOfWork
@@ -257,6 +258,7 @@ class FieldMappedProvider:
         audit_table: str = "approval_audit",
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
+        write_observer: WriteObserver | None = None,
     ) -> None:
         self.database = Path(database)
         validate_schema(self.database, maps)
@@ -276,6 +278,7 @@ class FieldMappedProvider:
             audit_table=audit_table,
             outbox_table=outbox_table,
             effect_dedup=effect_dedup,
+            write_observer=write_observer,
         )
 
     @staticmethod

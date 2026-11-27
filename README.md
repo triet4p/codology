@@ -28,11 +28,12 @@ Sprint 6 bàn giao thêm [hướng dẫn author](docs/author-extension-guide.md)
 - Ví dụ CLI consumer độc lập (`examples/purchase_order_cli/`) gọi cùng `procurement.approve_purchase_order@2.0.0` qua các cổng công khai từ một tiến trình CLI: đọc theo scope, lấy ref từ row, xử lý chờ/deny/commit, approve bằng callback key và fingerprint do engine phát hành, resume, replay/reconcile theo key gốc và relay. Nó không import consumer mẫu và không chứa ngưỡng, bảng role/quyền, SQL hay hàm dựng fingerprint; kiểm thử chạy CLI bằng subprocess và đối chiếu DB bằng connection độc lập.
 - Ví dụ miền cấp quyền hạ tầng giả lập (`examples/break_glass_access/`) khai báo hai module `access_control` và `security_audit` bằng API công khai: object, typed refs, action cha/con, predicate `any_of` theo thời lượng hoặc mức nhạy cảm, role/permission và effect payload có kiểu. Load/Link/Snapshot kiểm cạnh child/effect và export; phần host bind hai phần ghi cùng outbox vào một session SQLite, chạy `query → ref → invoke → approve → resume → relay`, và test đối chiếu business/version/ledger/outbox bằng connection độc lập.
 - `bind_action()` kiểm tra deployment plan cho action `ATOMIC`: capability của provider, write set bắc cầu qua `calls`, một session enlist chung và mapping ủy quyền không rộng hơn contract; không gọi handler và không mở transaction.
-- `codology.adapter` mở đúng một transaction SQLite vật lý cho mọi write đã bind; `commit_guarded_writes()` là biên commit do engine/port sở hữu, rollback sạch trước commit và chỉ coi `rowcount == 1` là thành công. Mỗi unit đóng connection khi transaction kết thúc (sau commit, rollback hoặc `close()`), và `SQLiteProvider` nhận `timeout` giây cho việc acquire lock. Tiền được biểu diễn bằng số nguyên đơn vị nhỏ (`MinorMoney`) với một currency cố định, không FX.
+- `codology.adapter` mở đúng một transaction SQLite vật lý cho mọi write đã bind; `commit_guarded_writes()` là biên commit do engine/port sở hữu, rollback sạch trước commit và chỉ coi `rowcount == 1` là thành công. Predicate của mỗi guarded `UPDATE` mang key, expected revision, business guard và tenant/scope đã authorize; mapping thiếu cột tenant/scope hoặc write thiếu tenant/scope bị `UnscopedWrite` thay vì ghi theo key/version. Mỗi unit đóng connection khi transaction kết thúc (sau commit, rollback hoặc `close()`), và `SQLiteProvider` nhận `timeout` giây cho việc acquire lock. Tiền được biểu diễn bằng số nguyên đơn vị nhỏ (`MinorMoney`) với một currency cố định, không FX.
 - Cửa `engine.query` (hàm `query()`) authorize principal/grant trước khi đọc, chỉ nhận predicate có pushdown đã kiểm chứng, áp tenant/scope ở adapter trước phân trang/count và phát hành ref có type/version từ row. `invoke()` chạy một handler đã khai báo sau khi kiểm quyền ghi live, resolve lại ref theo scope hiện tại, cấp `HandlerCtx` hẹp, revalidate rồi commit một transaction duy nhất cùng bản ghi ledger; publish artifact **chưa được triển khai**.
 - Cửa đọc từ chối trùng canonical key trong cùng `(type, tenant)` trước khi đếm/phân trang/phát hành ref, kể cả khi hai row nằm ở hai scope khác nhau. Ref do query phát hành mang provenance tenant/scope của row ngay trong tiến trình và chỉ resolve khi provenance đó còn khớp grant hiện hành; ref lấy ở tenant khác không resolve được dù caller có grant đọc row cùng key. Host cấp key và ngăn tái dùng gây nhầm; framework không sinh key, không tombstone và không công bố wire shape cho ref.
 
 - Fixture link kiểm binding nguồn/đích theo `DefinitionKey` (kể cả version), visibility `internal`/`navigable` và cột FK/unique khớp declaration: many-to-one dùng FK phía nguồn với composite tenant, one-to-one dùng unique index phía target trên schema conformance riêng. SQLite bật foreign-key enforcement cho write session, nên dangling/cross-tenant reference và contender phá uniqueness bị database từ chối, cả unit rollback trước commit và không để lại ledger/outbox; khai báo `navigable` vẫn không mở traversal.
+- Fixture guarded write seed cùng key/revision ở hai tenant và chạy nguyên action duyệt đơn: predicate `UPDATE` thật (quan sát qua seam của adapter) mang tenant/scope đã authorize, chỉ row đúng tenant tăng revision đúng một lần, còn scope đổi/thu hồi sau read, revision cũ, business guard sai, mapping thiếu tenant/scope và write không mang scope đều không commit; một control chứng minh `rowcount > 1` không phải là scope guard.
 
 
 ## Yêu cầu
@@ -76,8 +77,8 @@ Hồi quy trọng điểm và kiểm phạm vi mới:
 ```bash
 uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py
 uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
-uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py
-uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py
+uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
+uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 
 uv run pyright examples/break_glass_access examples/purchase_order_cli \
   tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
@@ -108,6 +109,8 @@ src/codology/
   uow.py            # Biên commit do engine/port sở hữu
   query.py          # Đọc có policy: authorize, pushdown, cursor, count, typed ref
   engine.py         # Invoke: authorize, scoped resolve, HandlerCtx, scoped UoW
+  guarded_sql.py    # Dựng predicate UPDATE: key/version/tenant/scope/business guard
+  write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
   adapter.py        # Adapter SQLite: một session, một transaction vật lý
   declarations/
     __init__.py
@@ -155,6 +158,7 @@ conformance/
   runner.py         # chạy lát cắt duyệt đơn và approval/outbox, báo missing rõ
   canonical.py      # DDL/seed canonical key, đổi tên cột key, biến thể trùng không unique
   links.py          # binding/FK/unique của link, composite tenant, một-một fixture, observer
+  guarded_writes.py # DDL/seed cùng key+rev hai tenant, log câu UPDATE, observer, FIELD variant
 
   __main__.py       # entry point: 0=tất cả đạt, 2=thiếu điều kiện, 1=ca lỗi
 tests/
@@ -185,6 +189,7 @@ tests/
 
   test_canonical_key_ref.py # key trùng/cross-tenant, provenance ref, fail closed trước page/count
   test_link_ri.py   # binding link, FK composite tenant, unique target, rollback, race uniqueness
+  test_guarded_write_scope.py # tenant/scope trong predicate, cùng key/rev khác tenant, scope đổi, unmapped
 
 
   typing/
@@ -569,13 +574,23 @@ provider = SQLiteProvider(
     "orders.sqlite3",
     "sqlite:main",
     (
-        ResourceBinding("finance.budget", "1.0.0", "budgets", ("balance",), currency="VND"),
+        ResourceBinding(
+            "finance.budget",
+            "1.0.0",
+            "budgets",
+            ("balance",),
+            currency="VND",
+            tenant_column="tenant",
+            scope_column="scope",
+        ),
         ResourceBinding(
             "procurement.purchase_order",
             "1.0.0",
             "purchase_orders",
             ("status", "approved_amount"),
             currency="VND",
+            tenant_column="tenant",
+            scope_column="scope",
         ),
     ),
 )
@@ -589,6 +604,8 @@ results = commit_guarded_writes(
             1,
             (Assignment("balance", "add", -amount),),
             (Condition("balance", ">=", amount),),
+            tenant="tenant-a",
+            scopes=("team-1",),
         ),
         GuardedWrite(
             "procurement.purchase_order",
@@ -599,13 +616,15 @@ results = commit_guarded_writes(
                 Assignment("approved_amount", "set", amount),
             ),
             (Condition("status", "==", "PENDING_APPROVAL"),),
+            tenant="tenant-a",
+            scopes=("team-1",),
         ),
     ),
 )
 assert all(result.rowcount == 1 for result in results)
 ```
 
-Mỗi guarded write gồm `expected_version`, phép gán và điều kiện; adapter thêm guard `version = expected_version` và tăng version trong cùng một `UPDATE`. `rowcount != 1` ném `StalePlan` và không ghi đè. Adapter chỉ nhận `int`, `str`, `bytes`, `None` và `MinorMoney` — `float`/`Decimal` thô bị từ chối; `MinorMoney` được kiểm currency theo resource. Tiền lưu dưới dạng số nguyên đơn vị nhỏ, một currency cho ví dụ; không quy đổi, không FX. Tên bảng và cột phải là identifier thường, được khai báo trong `ResourceBinding`.
+Mỗi guarded write gồm `expected_version`, phép gán, điều kiện nghiệp vụ và **tenant/scope đã authorize**. Adapter đưa cả bốn thành một predicate `key = ? AND version = ? AND tenant = ? AND scope IN (?) AND ...`, tăng version đúng một lần trong cùng `UPDATE`, và không dựa vào việc lần đọc trước đã lọc tenant/scope. `rowcount != 1` ném `StalePlan` và không ghi đè. Mapping không có `tenant_column`/`scope_column` hoặc write không mang tenant/scope bị `UnscopedWrite` và rollback — không có đường ghi chỉ theo key/version. Engine lấy tenant/scope từ provenance của row đã phát hành, resolve lại và coi việc tenant/scope đổi sau khi đọc là `StalePlan`. `SQLiteProvider(write_observer=...)`/`WriteStatement` chỉ là seam quan sát câu `UPDATE` thật cho conformance, không cấp quyền. Adapter chỉ nhận `int`, `str`, `bytes`, `None` và `MinorMoney` — `float`/`Decimal` thô bị từ chối; `MinorMoney` được kiểm currency theo resource. Tiền lưu dưới dạng số nguyên đơn vị nhỏ, một currency cho ví dụ; không quy đổi, không FX.
 
 Đây là bằng chứng cơ chế trên SQLite file và **một** interleaving có điều khiển, không phải chứng minh mọi lịch chạy hay hành vi PostgreSQL/ERP. Session được xác nhận lúc mở transaction (`SessionMismatch` nếu plan trỏ session khác); ledger, authorize và handler vẫn thuộc task sau.
 
@@ -821,6 +840,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Bộ chạy conformance trên SQLite thật | Đã kiểm chứng có phạm vi | `uv run python -m conformance` → SQLite 2/2 passed; `tests/test_conformance_harness.py` → 6 passed | PostgreSQL là topology mục tiêu, thiếu driver/endpoint/provider nên báo `INCOMPLETE`/exit `2`; không fake, không claim conformance hay portability |
 | Fixture FIELD với cột vật lý đổi tên | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_field_binding_codec.py tests/test_conformance_harness.py` → 16 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T02-A1.md` | Chỉ SQLite file-backed với một field map cụ thể; không phải codec API tổng quát, không đổi shape `values`, không suy PostgreSQL |
 | Link binding và RI vật lý trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_link_ri.py` → 17 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T04-A1.md` | Chỉ SQLite file-backed; many-to-one và unique phía target của one-to-one do database enforce, không có traversal, association/resolver, inverse tự sinh hay cascade; chưa có PostgreSQL, chưa có public error code/redaction cho constraint |
+| Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
@@ -843,7 +863,7 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 ## Giới hạn
 
 - Đây vẫn là lớp mô hình tĩnh, manifest pin local trên graph đã link, deployment binding plan-check, adapter transaction có guarded write, cửa đọc có policy, cửa ghi `invoke()` với child đã link, sổ yêu cầu/kết quả bền vững, trạng thái chờ, cửa quyết định, resume, outbox intent cùng commit, relay local và consumer mẫu nấc 3. `examples/atomic_approval/` giữ consumer nấc 2; `examples/conditional_approval/` là consumer nấc 3 trên SQLite một file; `examples/purchase_order_cli/` là CLI consumer độc lập dùng chung host contract đó. Chưa có publish artifact/registry.
-- Bộ conformance chạy baseline, fixture FIELD và fixture link trên SQLite file-backed; topology PostgreSQL được mô tả nhưng báo thiếu điều kiện khi chưa có driver, endpoint và provider thật. FIELD fixture đổi tên bảng/key/revision/tenant/scope/cột property và kiểm từ chối field/binding/DDL/kiểu/currency; fixture link kiểm binding/visibility/FK/unique và RI của many-to-one cùng unique phía target của one-to-one. Key trùng fail closed, write guard theo tenant/scope và provider PostgreSQL thuộc task conformance sau; không suy portability từ baseline này.
+- Bộ conformance chạy baseline, fixture FIELD, fixture link và fixture guarded write trên SQLite file-backed; topology PostgreSQL được mô tả nhưng báo thiếu điều kiện khi chưa có driver, endpoint và provider thật. FIELD fixture đổi tên bảng/key/revision/tenant/scope/cột property và kiểm từ chối field/binding/DDL/kiểu/currency; fixture link kiểm binding/visibility/FK/unique và RI của many-to-one cùng unique phía target của one-to-one; fixture guarded write kiểm tenant/scope trong predicate `UPDATE`, cùng key/revision ở tenant khác, scope đổi/thu hồi sau read và fail closed khi thiếu mapping. Key trùng fail closed; chưa có bằng chứng PostgreSQL hay portability, nên không suy từ baseline này.
 
 - Load đã thu thập definition và kiểm tra identity/field; Link đã resolve reference, kiểm tra export/kind và chữ ký handler; snapshot đã công bố graph bất biến với lookup tường minh; `pin_manifest()`/`resolve_manifest()` đã pin và phân giải đúng revision kèm digest artifact; `bind_action()` đã kiểm tra capability, write set và enlistment plan trên snapshot; `waiting` lưu canonical input, material intent và approval dưới key duy nhất, `decision` giữ callback key, authority live và audit attempt, `gate_support` giữ kiểm tra thuần dùng chung, còn `results` tách representation và replay của execution. Adapter transaction thật đã có; chưa có registry bền vững hay publish artifact.
 - Predicate approval được đánh giá có cấu trúc tại cửa `invoke` cho nhánh chờ, kèm fingerprint của material intent; callback, resume, outbox và relay/giao effect đã có bằng chứng chạy được qua consumer mẫu. `Function` dùng cùng quy ước `handler(self, ctx, ...)` với `Action` theo implementation baseline.

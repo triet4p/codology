@@ -23,7 +23,7 @@ from codology.ports import ApplyResult, Assignment, GuardedWrite
 from codology.query import LinkBinding, OrderBy, UnsupportedSecureQuery, query
 from codology.snapshot import DefinitionKey
 from codology.uow import commit_guarded_writes
-from conformance.fixtures import TENANT_A, TENANT_B
+from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.links import (
     ACCOUNT_BINDING,
     ACCOUNT_KEY,
@@ -76,7 +76,14 @@ def _order_write(
         changes.append(Assignment("budget_id", "set", budget_id))
     if status is not None:
         changes.append(Assignment("status", "set", status))
-    return GuardedWrite(ORDER_KEY.identity, key, version, tuple(changes))
+    return GuardedWrite(
+        ORDER_KEY.identity,
+        key,
+        version,
+        tuple(changes),
+        tenant=TENANT_A,
+        scopes=(SCOPE_TEAM_1,),
+    )
 
 
 def _account_write(key: str, profile_id: str | None, *, version: int = 1) -> GuardedWrite:
@@ -85,6 +92,8 @@ def _account_write(key: str, profile_id: str | None, *, version: int = 1) -> Gua
         key,
         version,
         (Assignment("profile_id", "set", profile_id),),
+        tenant=TENANT_A,
+        scopes=(SCOPE_TEAM_1,),
     )
 
 

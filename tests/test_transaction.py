@@ -104,20 +104,28 @@ _BUDGET = "finance.budget"
 _ORDER = "procurement.purchase_order"
 _BUDGET_ID = "B-001"
 _SESSION = "sqlite:main"
+_TENANT = "A"
+_SCOPE = "team1"
 _CURRENCY = "VND"
 _CAPABILITIES = frozenset({Capability.ATOMIC_TRANSACTION})
 
 _SCHEMA = """
 CREATE TABLE budgets (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
     balance INTEGER NOT NULL CHECK (balance >= 0),
-    version INTEGER NOT NULL
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
 );
 CREATE TABLE purchase_orders (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_amount INTEGER,
-    version INTEGER NOT NULL
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
 );
 """
 
@@ -158,13 +166,13 @@ def _database(
     try:
         connection.executescript(_SCHEMA)
         connection.execute(
-            "INSERT INTO budgets (id, balance, version) VALUES (?, ?, 1)",
-            (_BUDGET_ID, balance),
+            "INSERT INTO budgets (id, tenant, scope, balance, version) VALUES (?, ?, ?, ?, 1)",
+            (_BUDGET_ID, _TENANT, _SCOPE, balance),
         )
         connection.executemany(
-            "INSERT INTO purchase_orders (id, status, approved_amount, version) "
-            "VALUES (?, ?, NULL, 1)",
-            orders,
+            "INSERT INTO purchase_orders "
+            "(id, tenant, scope, status, approved_amount, version) VALUES (?, ?, ?, ?, NULL, 1)",
+            tuple((key, _TENANT, _SCOPE, status) for key, status in orders),
         )
         connection.commit()
     finally:
@@ -177,13 +185,23 @@ def _provider(path: Path) -> SQLiteProvider:
         path,
         _SESSION,
         (
-            ResourceBinding(_BUDGET, "1.0.0", "budgets", ("balance",), currency=_CURRENCY),
+            ResourceBinding(
+                _BUDGET,
+                "1.0.0",
+                "budgets",
+                ("balance",),
+                currency=_CURRENCY,
+                tenant_column="tenant",
+                scope_column="scope",
+            ),
             ResourceBinding(
                 _ORDER,
                 "1.0.0",
                 "purchase_orders",
                 ("status", "approved_amount"),
                 currency=_CURRENCY,
+                tenant_column="tenant",
+                scope_column="scope",
             ),
         ),
     )
@@ -208,6 +226,8 @@ def _budget_write(
         version,
         (Assignment("balance", "add", -value),),
         (Condition("balance", ">=", value),),
+        tenant=_TENANT,
+        scopes=(_SCOPE,),
     )
 
 
@@ -226,6 +246,8 @@ def _order_write(
             Assignment("approved_amount", "set", _amount() if amount is None else amount),
         ),
         (Condition("status", "==", "PENDING_APPROVAL"),),
+        tenant=_TENANT,
+        scopes=(_SCOPE,),
     )
 
 

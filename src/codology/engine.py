@@ -30,6 +30,7 @@ from codology.decision import (
 from codology.declarations import Action, ObjectRef
 from codology.gate_support import (
     InvokeDenied,
+    WriteNotDeclared,
     bound_session,
     declared_writes,
     defined_keys,
@@ -105,6 +106,7 @@ from codology.results import (
 from codology.snapshot import DefinitionKey
 from codology.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.waiting import ObjectVersion, build_awaiting, claim_awaiting_key
+from codology.write_scope import scoped_write
 
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."
@@ -114,10 +116,6 @@ _SEAL = object()
 
 class BusinessRejected(ValueError):
     """A handler's ``ctx.require`` failed; this is a business outcome."""
-
-
-class WriteNotDeclared(InvokeDenied):
-    """A mutation targets an object the action did not declare as writable."""
 
 
 class _Stale(Exception):
@@ -735,25 +733,25 @@ def _guarded(
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
 ) -> tuple[GuardedWrite, ...]:
-    session = bound_session(bound)
+    bound_writes = {item.identity for item in bound_session(bound).writes}
+    writes: list[GuardedWrite] = []
     for registration in registrations:
         target = registration.target
-        ref = target.ref
-        row = _resolve_scoped(provider, principal, grants, ref)
-        if row.version != target.version:
-            raise _Stale()
-        if target.definition.identity not in {item.identity for item in session.writes}:
+        _ = _resolve_scoped(provider, principal, grants, target.ref)
+        if target.definition.identity not in bound_writes:
             raise WriteNotDeclared("the write is not enlisted in the bound session.")
-    return tuple(
-        GuardedWrite(
-            item.target.definition.identity,
-            item.target.key,
-            item.target.version,
-            item.changes,
-            item.guards,
+        writes.append(
+            scoped_write(
+                target.definition.identity,
+                target.key,
+                target.version,
+                registration.changes,
+                registration.guards,
+                target.ref,
+                grants[target.definition],
+            )
         )
-        for item in registrations
-    )
+    return tuple(writes)
 
 
 @dataclass(frozen=True, slots=True)

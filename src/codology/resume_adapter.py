@@ -13,7 +13,6 @@ from collections.abc import Mapping
 from contextlib import closing
 
 from codology.adapter import (
-    _COMPARE_SQL,  # pyright: ignore[reportPrivateUsage]
     _DECISION_COLUMNS,  # pyright: ignore[reportPrivateUsage]
     _LEDGER_SELECT,  # pyright: ignore[reportPrivateUsage]
     ResourceBinding,
@@ -25,6 +24,7 @@ from codology.adapter import (
 )
 from codology.binding import SessionPlan
 from codology.decision import DecisionRecord, ExecutionSnapshot, stored_decision
+from codology.guarded_sql import build_guarded_update
 from codology.ledger import LedgerEntry, RequestScope
 from codology.outbox import EffectEnvelope
 from codology.ports import (
@@ -47,7 +47,7 @@ def _apply_guarded(
     write: GuardedWrite,
     transaction: str,
 ) -> ApplyResult:
-    """Apply one guarded UPDATE; a mismatched version changes no row."""
+    """Apply one guarded UPDATE; a mismatched revision or scope changes no row."""
     binding = resources.get(write.resource)
     if binding is None:
         raise TransactionUnavailable(f"no adapter mapping for resource {write.resource!r}.")
@@ -59,22 +59,8 @@ def _apply_guarded(
             raise TransactionUnavailable(
                 f"column {column!r} is not mapped for resource {binding.identity!r}."
             )
-    assignments: list[str] = []
-    parameters: list[object] = []
-    for change in write.changes:
-        if change.op == "add":
-            assignments.append(f"{change.column} = {change.column} + ?")
-        else:
-            assignments.append(f"{change.column} = ?")
-        parameters.append(_encode(change.value, binding))
-    assignments.append(f"{binding.version_column} = {binding.version_column} + 1")
-    predicates = [f"{binding.key_column} = ?", f"{binding.version_column} = ?"]
-    parameters.extend([write.key, write.expected_version])
-    for condition in write.conditions:
-        predicates.append(f"{condition.column} {_COMPARE_SQL[condition.op]} ?")
-        parameters.append(_encode(condition.value, binding))
-    statement = (
-        f"UPDATE {binding.table} SET {', '.join(assignments)} WHERE {' AND '.join(predicates)}"
+    statement, parameters = build_guarded_update(
+        binding, write, lambda value: _encode(value, binding)
     )
     try:
         cursor = connection.execute(statement, parameters)

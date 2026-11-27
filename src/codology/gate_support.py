@@ -24,6 +24,10 @@ class InvokeDenied(ValueError):
     """A request, ref, or context capability failed a closed engine gate."""
 
 
+class WriteNotDeclared(InvokeDenied):
+    """A mutation targets an object the action did not declare as writable."""
+
+
 def request_scope(principal: Principal, action: DefinitionKey) -> RequestScope:
     """Scope a request key to the caller's tenant, identity and action identity."""
     return RequestScope(principal.tenant, principal.identity, action.identity)
