@@ -55,6 +55,7 @@ uv run python -m examples.break_glass_access
 uv run python -m examples.break_glass_access --runtime
 uv run python -m examples.atomic_approval
 uv run python -m examples.conditional_approval
+uv run python -m conformance
 uv run pytest
 uv run pyright
 uv run ruff check .
@@ -63,11 +64,15 @@ uv run ruff format --check .
 
 `uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
 
+Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance.
+
 Hồi quy trọng điểm và kiểm phạm vi mới:
 
 ```bash
 uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py
 uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
+uv run pytest -q tests/test_conformance_harness.py
+uv run pyright conformance tests/test_conformance_harness.py
 uv run pyright examples/break_glass_access examples/purchase_order_cli \
   tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
 ```
@@ -136,6 +141,13 @@ examples/purchase_order_cli/
   host.py            # host wiring: caller/resource do host cấp, không policy
   envelopes.py       # ActionResult/DecisionResult/page/relay sang JSON + bước kế tiếp
   __main__.py        # CLI query/invoke/approve/resume/reconcile/relay
+conformance/
+  backends.py       # probe điều kiện và factory provider thật, không stand-in
+  fixtures.py       # DDL/seed hai tenant, nhiều scope, key trùng hợp lệ
+  observer.py       # kết nối đọc độc lập, mở lại cho mỗi lần đọc
+  topology.py       # hai topology độc lập, chung expected outcome
+  runner.py         # chạy lát cắt duyệt đơn và approval/outbox, báo missing rõ
+  __main__.py       # entry point: 0=tất cả đạt, 2=thiếu điều kiện, 1=ca lỗi
 tests/
   test_annotations.py
   test_behavior.py
@@ -794,6 +806,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Hồi quy hai đường duyệt đơn | Đã kiểm chứng | `uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py` → 24 passed | Không thay thế kiểm thử unit/lõi; không gate coverage hay hiệu năng |
 | Cài đặt từ môi trường sạch | Đã kiểm chứng | `uv sync` vào venv riêng qua `UV_PROJECT_ENVIRONMENT`, `codology 0.1.0` | Không hỗ trợ Python < 3.13; không cam kết dependency ngoài `uv.lock` |
 | Kiểm tĩnh cho sản phẩm bàn giao | Đã kiểm chứng có phạm vi | Pyright giới hạn ví dụ/test mới → 0 errors; `ruff check .` và `ruff format --check .` → sạch | `uv run pyright` toàn repo còn 22 lỗi cũ ngoài phạm vi bàn giao |
+| Bộ chạy conformance trên SQLite thật | Đã kiểm chứng có phạm vi | `uv run python -m conformance` → SQLite 2/2 passed; `tests/test_conformance_harness.py` → 6 passed | PostgreSQL là topology mục tiêu, thiếu driver/endpoint/provider nên báo `INCOMPLETE`/exit `2`; không fake, không claim conformance hay portability |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
@@ -816,6 +829,7 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 ## Giới hạn
 
 - Đây vẫn là lớp mô hình tĩnh, manifest pin local trên graph đã link, deployment binding plan-check, adapter transaction có guarded write, cửa đọc có policy, cửa ghi `invoke()` với child đã link, sổ yêu cầu/kết quả bền vững, trạng thái chờ, cửa quyết định, resume, outbox intent cùng commit, relay local và consumer mẫu nấc 3. `examples/atomic_approval/` giữ consumer nấc 2; `examples/conditional_approval/` là consumer nấc 3 trên SQLite một file; `examples/purchase_order_cli/` là CLI consumer độc lập dùng chung host contract đó. Chưa có publish artifact/registry.
+- Bộ conformance chỉ chạy baseline trên SQLite file-backed; topology PostgreSQL được mô tả nhưng báo thiếu điều kiện khi chưa có driver, endpoint và provider thật. FIELD mapping/codec, key trùng fail closed, RI của link, write guard theo tenant/scope và provider PostgreSQL thuộc task conformance sau; không suy portability từ baseline này.
 
 - Load đã thu thập definition và kiểm tra identity/field; Link đã resolve reference, kiểm tra export/kind và chữ ký handler; snapshot đã công bố graph bất biến với lookup tường minh; `pin_manifest()`/`resolve_manifest()` đã pin và phân giải đúng revision kèm digest artifact; `bind_action()` đã kiểm tra capability, write set và enlistment plan trên snapshot; `waiting` lưu canonical input, material intent và approval dưới key duy nhất, `decision` giữ callback key, authority live và audit attempt, `gate_support` giữ kiểm tra thuần dùng chung, còn `results` tách representation và replay của execution. Adapter transaction thật đã có; chưa có registry bền vững hay publish artifact.
 - Predicate approval được đánh giá có cấu trúc tại cửa `invoke` cho nhánh chờ, kèm fingerprint của material intent; callback, resume, outbox và relay/giao effect đã có bằng chứng chạy được qua consumer mẫu. `Function` dùng cùng quy ước `handler(self, ctx, ...)` với `Action` theo implementation baseline.
