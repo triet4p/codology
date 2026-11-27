@@ -31,7 +31,7 @@ from codology.binding import (
     bind_action,
 )
 from codology.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
-from codology.ledger import LedgerEntry, RequestScope
+from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope
 from codology.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
@@ -67,6 +67,46 @@ _COMPARE_SQL: dict[CompareOp, sql.Composable] = {
     "<": sql.SQL("<"),
     "<=": sql.SQL("<="),
 }
+
+
+_LEDGER_COLUMNS = (
+    "tenant",
+    "principal",
+    "action",
+    "request_key",
+    "intent_fingerprint",
+    "execution_id",
+    "action_version",
+    "status",
+    "payload",
+)
+
+
+def _ledger_lookup() -> sql.Composed:
+    return sql.SQL(
+        "SELECT {columns} FROM {table} WHERE tenant = %s AND principal = %s "
+        "AND action = %s AND request_key = %s"
+    ).format(
+        columns=sql.SQL(", ").join(sql.Identifier(name) for name in _LEDGER_COLUMNS),
+        table=sql.Identifier(FIELD_LEDGER_TABLE),
+    )
+
+
+def _stored_entry(
+    scope: RequestScope, request_key: str, found: Mapping[str, object]
+) -> LedgerEntry | None:
+    status = str(found["status"])
+    if status not in ("COMMITTED", "AWAITING_APPROVAL", "REJECTED"):
+        return None
+    return LedgerEntry(
+        scope,
+        request_key,
+        str(found["intent_fingerprint"]),
+        str(found["execution_id"]),
+        str(found["action_version"]),
+        status,
+        str(found["payload"]),
+    )
 
 
 def _connect(dsn: str) -> psycopg.Connection[DictRow]:
@@ -162,6 +202,7 @@ class PostgresUnitOfWork:
         transaction: str,
         maps: Mapping[str, FieldMap],
         observer: WriteObserver | None,
+        ledger_claims: list[tuple[str, ...]],
     ) -> None:
         self._connection = connection
         self._transaction = transaction
@@ -169,6 +210,7 @@ class PostgresUnitOfWork:
         self._observer = observer
         self._ended = False
         self._closed = False
+        self._ledger_claims = ledger_claims
 
     @property
     def transaction(self) -> str:
@@ -187,6 +229,57 @@ class PostgresUnitOfWork:
         if observed != self._transaction:
             raise RuntimeError("the executing connection is no longer on the opened transaction.")
         return observed
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        """Read the scoped entry on the executing connection before claiming it."""
+        self._require_open()
+        try:
+            found = self._connection.execute(
+                _ledger_lookup(),
+                (scope.tenant, scope.principal, scope.action, request_key),
+            ).fetchone()
+        except psycopg.Error as exc:
+            raise TransactionUnavailable("the ledger lookup failed before commit.") from exc
+        if found is None:
+            return None
+        return _stored_entry(scope, request_key, cast(Mapping[str, object], found))
+
+    def record(self, entry: LedgerEntry) -> None:
+        """Claim the scoped key on the same transaction as the guarded writes."""
+        self._require_open()
+        statement = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(
+            table=sql.Identifier(FIELD_LEDGER_TABLE),
+            columns=sql.SQL(", ").join(sql.Identifier(name) for name in _LEDGER_COLUMNS),
+            values=sql.SQL(", ").join(sql.SQL("%s") for _ in _LEDGER_COLUMNS),
+        )
+        values = (
+            entry.scope.tenant,
+            entry.scope.principal,
+            entry.scope.action,
+            entry.request_key,
+            entry.intent_fingerprint,
+            entry.execution_id,
+            entry.action_version,
+            entry.status,
+            entry.payload,
+        )
+        try:
+            self._connection.execute(statement, values)
+        except psycopg.errors.UniqueViolation as exc:
+            raise DuplicateRequest(
+                f"request key {entry.request_key!r} is already claimed."
+            ) from exc
+        except psycopg.Error as exc:
+            raise TransactionUnavailable("the ledger claim failed before commit.") from exc
+        self._ledger_claims.append(
+            (
+                entry.scope.tenant,
+                entry.scope.principal,
+                entry.scope.action,
+                entry.request_key,
+                self._transaction,
+            )
+        )
 
     def apply(self, write: GuardedWrite) -> ApplyResult:
         self._require_open()
@@ -287,6 +380,7 @@ class PostgresWriteProvider:
             self._maps[mapping.identity] = mapping
         self.resources = {identity: _logical_binding(item) for identity, item in self._maps.items()}
         self.transactions: list[str] = []
+        self.ledger_claims: list[tuple[str, ...]] = []
         validate_schema(config, self.schema, maps)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
@@ -294,33 +388,18 @@ class PostgresWriteProvider:
         return self._reader.resolve(ref, grant)
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
-        """Read a committed ledger entry; claiming it belongs to a later port."""
+        """Read a committed ledger entry on the writer endpoint for duplicate outcomes."""
         with closing(_connect(self.dsn)) as connection:
             connection.execute(
                 sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(self.schema))
             )
             found = connection.execute(
-                sql.SQL(
-                    "SELECT intent_fingerprint, execution_id, action_version, status, payload "
-                    "FROM {} WHERE tenant = %s AND principal = %s AND action = %s "
-                    "AND request_key = %s"
-                ).format(sql.Identifier(FIELD_LEDGER_TABLE)),
+                _ledger_lookup(),
                 (scope.tenant, scope.principal, scope.action, request_key),
             ).fetchone()
         if found is None:
             return None
-        status = str(found["status"])
-        if status not in ("COMMITTED", "AWAITING_APPROVAL", "REJECTED"):
-            return None
-        return LedgerEntry(
-            scope,
-            request_key,
-            str(found["intent_fingerprint"]),
-            str(found["execution_id"]),
-            str(found["action_version"]),
-            status,
-            str(found["payload"]),
-        )
+        return _stored_entry(scope, request_key, cast(Mapping[str, object], found))
 
     def begin(self, plan: SessionPlan) -> PostgresUnitOfWork:
         """Open one transaction only for the exact session the plan names."""
@@ -353,11 +432,34 @@ class PostgresWriteProvider:
             assert found is not None
             transaction = str(found["xid"])
             self.transactions.append(transaction)
-            return PostgresUnitOfWork(connection, transaction, self._maps, self._observer)
+            return PostgresUnitOfWork(
+                connection, transaction, self._maps, self._observer, self.ledger_claims
+            )
         except BaseException:
             connection.rollback()
             connection.close()
             raise
+
+
+class PostgresLedgerReader:
+    """Committed ledger lookups on the read-only endpoint, outside the writer."""
+
+    def __init__(self, config: PostgresConfig, case: Path) -> None:
+        self.schema = schema_for(case, config)
+        self.dsn = config.reader_dsn
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        with closing(_connect(self.dsn)) as connection:
+            connection.execute(
+                sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(self.schema))
+            )
+            found = connection.execute(
+                _ledger_lookup(),
+                (scope.tenant, scope.principal, scope.action, request_key),
+            ).fetchone()
+        if found is None:
+            return None
+        return _stored_entry(scope, request_key, cast(Mapping[str, object], found))
 
 
 def postgres_deployment(
@@ -425,6 +527,7 @@ __all__ = [
     "PostgresUnitOfWork",
     "PostgresWriteProvider",
     "UnitEnvironment",
+    "PostgresLedgerReader",
     "bound_postgres",
     "environment",
     "postgres_deployment",
