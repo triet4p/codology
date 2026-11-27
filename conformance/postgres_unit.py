@@ -31,7 +31,8 @@ from codology.binding import (
     bind_action,
 )
 from codology.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
-from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope
+from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.outbox import EffectConflict, EffectEnvelope
 from codology.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
@@ -82,6 +83,8 @@ _LEDGER_COLUMNS = (
     "payload",
 )
 
+_OUTBOX_COLUMNS = ("id", "dedup_id", "payload", "status")
+
 
 def _ledger_lookup() -> sql.Composed:
     return sql.SQL(
@@ -90,6 +93,19 @@ def _ledger_lookup() -> sql.Composed:
     ).format(
         columns=sql.SQL(", ").join(sql.Identifier(name) for name in _LEDGER_COLUMNS),
         table=sql.Identifier(FIELD_LEDGER_TABLE),
+    )
+
+
+def _outbox_lookup(table: str) -> sql.Composed:
+    return sql.SQL("SELECT payload FROM {} WHERE dedup_id = %s").format(sql.Identifier(table))
+
+
+def _outbox_insert(table: str) -> sql.Composed:
+    return sql.SQL(
+        "INSERT INTO {} ({}) VALUES (%s, %s, %s, 'PENDING') ON CONFLICT (dedup_id) DO NOTHING"
+    ).format(
+        sql.Identifier(table),
+        sql.SQL(", ").join(sql.Identifier(name) for name in _OUTBOX_COLUMNS),
     )
 
 
@@ -205,6 +221,10 @@ class PostgresUnitOfWork:
         observer: WriteObserver | None,
         ledger_claims: list[tuple[str, ...]],
         commit_probe: CommitProbe | None = None,
+        *,
+        outbox_table: str | None = None,
+        effect_dedup: str | None = None,
+        outbox_claims: list[tuple[str, str, str]] | None = None,
     ) -> None:
         self._connection = connection
         self._transaction = transaction
@@ -214,6 +234,9 @@ class PostgresUnitOfWork:
         self._closed = False
         self._ledger_claims = ledger_claims
         self._commit_probe = commit_probe
+        self._outbox_table = outbox_table
+        self._effect_dedup = effect_dedup
+        self._outbox_claims = [] if outbox_claims is None else outbox_claims
 
     @property
     def transaction(self) -> str:
@@ -283,6 +306,45 @@ class PostgresUnitOfWork:
                 self._transaction,
             )
         )
+
+    def record_effect(self, envelope: EffectEnvelope) -> bool:
+        """Claim one pending outbox intent on the same transaction as the writes."""
+        self._require_open()
+        table = self._outbox_table
+        if table is None or not self._effect_dedup:
+            raise TransactionUnavailable("the outbox provider has no durable dedup store.")
+        document = serialize(envelope.document())
+        dedup_id = envelope.intent.dedup_id
+        found = self._outbox_payload(table, dedup_id)
+        if found is not None:
+            if found != document:
+                raise EffectConflict(f"dedup id {dedup_id!r} already carries a different payload.")
+            return False
+        try:
+            cursor = self._connection.execute(
+                _outbox_insert(table), (envelope.id, dedup_id, document)
+            )
+        except psycopg.errors.UniqueViolation as exc:
+            raise EffectConflict(
+                f"outbox row {envelope.id!r} already exists with another payload."
+            ) from exc
+        except psycopg.Error as exc:
+            raise TransactionUnavailable("the outbox intent insert failed before commit.") from exc
+        if cursor.rowcount != 1:
+            stored = self._outbox_payload(table, dedup_id)
+            if stored == document:
+                return False
+            raise EffectConflict(f"dedup id {dedup_id!r} already carries a different payload.")
+        self._outbox_claims.append((envelope.id, dedup_id, self._transaction))
+        return True
+
+    def _outbox_payload(self, table: str, dedup_id: str) -> str | None:
+        """Read one dedup claim on the executing transaction, inside its snapshot."""
+        try:
+            found = self._connection.execute(_outbox_lookup(table), (dedup_id,)).fetchone()
+        except psycopg.Error as exc:
+            raise TransactionUnavailable("the outbox dedup lookup failed before commit.") from exc
+        return None if found is None else str(found["payload"])
 
     def apply(self, write: GuardedWrite) -> ApplyResult:
         self._require_open()
@@ -374,15 +436,23 @@ class PostgresWriteProvider:
         maps: Sequence[FieldMap] = FIELD_MAPS,
         statement_log: WriteStatementLog | None = None,
         commit_probe: CommitProbe | None = None,
+        outbox_table: str | None = None,
+        effect_dedup: str | None = None,
     ) -> None:
         if not _IDENTIFIER.fullmatch(session.replace(":", "_")):
             raise ValueError("the provider session must be a short plain label.")
+        if outbox_table is not None and not _IDENTIFIER.fullmatch(outbox_table):
+            raise ValueError("the outbox table must be a plain SQL identifier.")
+        if effect_dedup is not None and not effect_dedup.strip():
+            raise ValueError("the effect dedup store must be a non-empty label.")
         self.schema = schema_for(case, config)
         self.session = session
         self.dsn = config.writer_dsn
         self._reader = PostgresReadProvider(config=config, case=case, maps=maps)
         self._observer = statement_log.record if statement_log is not None else None
         self._commit_probe = commit_probe
+        self._outbox_table = outbox_table
+        self._effect_dedup = effect_dedup
         self._maps: dict[str, FieldMap] = {}
         for mapping in maps:
             if mapping.identity in self._maps:
@@ -391,6 +461,7 @@ class PostgresWriteProvider:
         self.resources = {identity: _logical_binding(item) for identity, item in self._maps.items()}
         self.transactions: list[str] = []
         self.ledger_claims: list[tuple[str, ...]] = []
+        self.outbox_claims: list[tuple[str, str, str]] = []
         validate_schema(config, self.schema, maps)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
@@ -449,6 +520,9 @@ class PostgresWriteProvider:
                 self._observer,
                 self.ledger_claims,
                 self._commit_probe,
+                outbox_table=self._outbox_table,
+                effect_dedup=self._effect_dedup,
+                outbox_claims=self.outbox_claims,
             )
         except BaseException:
             connection.rollback()
