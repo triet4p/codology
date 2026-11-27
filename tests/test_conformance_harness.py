@@ -6,6 +6,7 @@ target is reported as missing instead of replaced with a substitute.
 
 from __future__ import annotations
 
+import importlib.util
 import sqlite3
 from pathlib import Path
 
@@ -60,16 +61,26 @@ def test_sqlite_baseline_cases_pass_for_both_slices(tmp_path: Path) -> None:
 
 
 def test_postgres_target_reports_missing_precondition_without_substitute(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    for name in (
+        "CODOLOGY_TEST_POSTGRES_DSN",
+        "CODOLOGY_TEST_POSTGRES_READ_DSN",
+        "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN",
+        "PGHOST",
+        "PGDATABASE",
+        "PGUSER",
+    ):
+        monkeypatch.delenv(name, raising=False)
     _, postgres = target_topologies()
     availability = probe_backend(Backend.POSTGRESQL)
     missing = " ".join(availability.missing)
 
     assert not availability.available
-    assert "psycopg 3 driver is not installed" in missing
     assert "endpoint is not configured" in missing
     assert "no PostgreSQL provider is registered" in missing
+    if importlib.util.find_spec("psycopg") is None:
+        assert "psycopg 3 driver is not installed" in missing
 
     outcome = run_all(tmp_path / "run")
 
