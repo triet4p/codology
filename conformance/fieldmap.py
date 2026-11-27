@@ -34,6 +34,7 @@ from codology.query import (
     ReadGrant,
     UnsupportedSecureQuery,
     VersionedRef,
+    issued_provenance,
 )
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -328,7 +329,13 @@ class FieldMappedProvider:
     def _row(self, row: QueryRow[object], mapping: FieldMap) -> QueryRow[object]:
         values = mapping.declared_values(row.values)
         mapping.check_values(values)
-        return QueryRow.issue(row.definition, row.key, row.instance_version, values)
+        return QueryRow.issue(
+            row.definition,
+            row.key,
+            row.instance_version,
+            values,
+            provenance=issued_provenance(row),
+        )
 
     def fetch(self, request: QueryRequest) -> QueryPage[object]:
         mapping = self._maps.get(request.definition.identity)

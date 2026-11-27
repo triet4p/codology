@@ -27,7 +27,31 @@ TraversalKind = Literal["navigable", "internal"]
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _DIRECTIONS = frozenset({"asc", "desc"})
 _TRAVERSALS = frozenset({"navigable", "internal"})
-_ISSUE_TOKEN = object()
+
+
+class Issuance:
+    """In-process provenance of an issued row or ref; never serialized.
+
+    It records only the tenant and scope of the row behind the handle. It is
+    not authority: resolve still re-checks the caller's live read grant.
+    """
+
+    __slots__ = ("tenant", "scopes")
+
+    def __init__(self, tenant: str, scopes: tuple[str, ...]) -> None:
+        self.tenant = tenant
+        self.scopes = scopes
+
+
+def issue_provenance(tenant: str, scopes: tuple[str, ...]) -> Issuance:
+    """Bind an issued handle to the tenant and scope of its source row."""
+    return Issuance(tenant, tuple(scopes))
+
+
+def issued_provenance(handle: object) -> Issuance | None:
+    """Return a handle's issuance provenance, or None for a caller-built handle."""
+    seal = getattr(handle, "_seal", None)
+    return seal if isinstance(seal, Issuance) else None
 
 
 class UnsupportedSecureQuery(ValueError):
@@ -165,7 +189,7 @@ class VersionedRef[T]:
     _seal: object = field(repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if self._seal is not _ISSUE_TOKEN:
+        if not isinstance(self._seal, Issuance):
             raise ValueError("references are issued by authorized query rows only.")
         if type(self.definition) is not DefinitionKey:
             raise TypeError("VersionedRef.definition must be a DefinitionKey.")
@@ -179,9 +203,12 @@ class VersionedRef[T]:
         definition: DefinitionKey,
         key: str,
         instance_version: int,
+        *,
+        provenance: object | None = None,
     ) -> VersionedRef[object]:
         """Issue a ref from a row; in-process only, carrying no authority by itself."""
-        return cls(definition, key, instance_version, _ISSUE_TOKEN)
+        seal = provenance if isinstance(provenance, Issuance) else Issuance("", ())
+        return cls(definition, key, instance_version, seal)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +222,7 @@ class QueryRow[T]:
     _seal: object = field(repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if self._seal is not _ISSUE_TOKEN:
+        if not isinstance(self._seal, Issuance):
             raise ValueError("query rows are issued by the query adapter only.")
         object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
 
@@ -206,13 +233,16 @@ class QueryRow[T]:
         key: str,
         instance_version: int,
         values: Mapping[str, object],
+        *,
+        provenance: object | None = None,
     ) -> QueryRow[object]:
-        return cls(definition, key, instance_version, values, _ISSUE_TOKEN)
+        seal = provenance if isinstance(provenance, Issuance) else Issuance("", ())
+        return cls(definition, key, instance_version, values, seal)
 
     def as_ref(self) -> VersionedRef[T]:
         return cast(
             VersionedRef[T],
-            VersionedRef.issue(self.definition, self.key, self.instance_version),
+            VersionedRef(self.definition, self.key, self.instance_version, self._seal),
         )
 
 
@@ -336,9 +366,9 @@ def authorize_read(principal: Principal, grant: ReadGrant, definition: Definitio
 
 def is_issued_ref(ref: object) -> bool:
     """Whether a ref came from an authorized row rather than caller construction."""
-    if type(ref) is not VersionedRef:
-        return False
-    return cast(object, getattr(cast(object, ref), "_seal", None)) is _ISSUE_TOKEN
+    return type(ref) is VersionedRef and isinstance(
+        getattr(cast(object, ref), "_seal", None), Issuance
+    )
 
 
 def _is_scalar(value: object) -> bool:
@@ -428,6 +458,8 @@ __all__ = [
     "ReadGrant",
     "SecureQueryProvider",
     "authorize_read",
+    "issue_provenance",
+    "issued_provenance",
     "VersionedRef",
     "is_issued_ref",
     "query",

@@ -45,6 +45,8 @@ from codology.query import (
     VersionedRef,
     is_issued_ref,
     issue_cursor,
+    issue_provenance,
+    issued_provenance,
 )
 from codology.waiting import encode_approval
 
@@ -125,6 +127,10 @@ class InvalidColumn(ValueError):
 
 class CurrencyMismatch(ValueError):
     """A money value uses a currency the resource does not pin."""
+
+
+class DuplicateKey(ValueError):
+    """One tenant holds more than one row for a canonical key; none is exposed."""
 
 
 def _require_text(value: object, label: str) -> str:
@@ -756,6 +762,15 @@ class SQLiteProvider:
             sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
         ) as conn:
             conn.execute("PRAGMA query_only = ON")
+            duplicate = conn.execute(
+                f"SELECT {key_column} FROM {table} "
+                f"WHERE {tenant_column} = ? "
+                f"GROUP BY {key_column} HAVING COUNT(*) > 1 LIMIT 1",
+                (request.grant.tenant,),
+            ).fetchone()
+            if duplicate is not None:
+                raise DuplicateKey("the requested set has a duplicate canonical key in its tenant.")
+
             if request.count_requested:
                 found = conn.execute(
                     f"SELECT COUNT(*) FROM {table} WHERE {filtered_where}",
@@ -772,9 +787,14 @@ class SQLiteProvider:
                 str(record[selected.index(key_column)]),
                 int(record[selected.index(version_column)]),
                 {name: record[index] for index, name in enumerate(selected)},
+                provenance=issue_provenance(
+                    str(record[selected.index(tenant_column)]),
+                    (str(record[selected.index(scope_column)]),),
+                ),
             )
             for record in page
         )
+
         next_cursor: str | None = None
         if len(fetched) > request.limit and rows:
             next_cursor = issue_cursor(
@@ -785,8 +805,15 @@ class SQLiteProvider:
         return QueryPage(rows=rows, count=count, next_cursor=next_cursor)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
-        """Resolve one issued ref under the grant's live tenant and scope policy."""
-        if not is_issued_ref(ref) or ref.definition != grant.definition:
+        """Resolve a ref only under its issuance tenant/scope and the live grant."""
+        provenance = issued_provenance(ref)
+        if (
+            not is_issued_ref(ref)
+            or provenance is None
+            or provenance.tenant != grant.tenant
+            or not (set(provenance.scopes) & set(grant.scopes))
+            or ref.definition != grant.definition
+        ):
             return None
         binding = self.resources.get(ref.definition.identity)
         if (
@@ -805,9 +832,10 @@ class SQLiteProvider:
         scope_column = _identifier(binding.scope_column, "scope column")
         table = _identifier(binding.table, "table")
         selected = tuple(dict.fromkeys([key_column, version_column, *binding.columns]))
+        read_columns = tuple(dict.fromkeys([*selected, tenant_column, scope_column]))
         placeholders = ", ".join("?" for _ in grant.scopes)
         statement = (
-            f"SELECT {', '.join(selected)} FROM {table} "
+            f"SELECT {', '.join(read_columns)} FROM {table} "
             f"WHERE {tenant_column} = ? AND {scope_column} IN ({placeholders}) "
             f"AND {key_column} = ?"
         )
@@ -816,19 +844,31 @@ class SQLiteProvider:
             sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
         ) as conn:
             conn.execute("PRAGMA query_only = ON")
+            duplicates = conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE {tenant_column} = ? AND {key_column} = ?",
+                (grant.tenant, ref.key),
+            ).fetchone()
+            assert duplicates is not None
+            if int(duplicates[0]) != 1:
+                return None
             found = conn.execute(statement, parameters).fetchone()
         if found is None:
             return None
         return QueryRow.issue(
             ref.definition,
-            str(found[selected.index(key_column)]),
-            int(found[selected.index(version_column)]),
-            {name: found[index] for index, name in enumerate(selected)},
+            str(found[read_columns.index(key_column)]),
+            int(found[read_columns.index(version_column)]),
+            {name: found[read_columns.index(name)] for name in selected},
+            provenance=issue_provenance(
+                str(found[read_columns.index(tenant_column)]),
+                (str(found[read_columns.index(scope_column)]),),
+            ),
         )
 
 
 __all__ = [
     "CurrencyMismatch",
+    "DuplicateKey",
     "InvalidColumn",
     "ResourceBinding",
     "SQLiteProvider",

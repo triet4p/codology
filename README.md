@@ -30,6 +30,8 @@ Sprint 6 bàn giao thêm [hướng dẫn author](docs/author-extension-guide.md)
 - `bind_action()` kiểm tra deployment plan cho action `ATOMIC`: capability của provider, write set bắc cầu qua `calls`, một session enlist chung và mapping ủy quyền không rộng hơn contract; không gọi handler và không mở transaction.
 - `codology.adapter` mở đúng một transaction SQLite vật lý cho mọi write đã bind; `commit_guarded_writes()` là biên commit do engine/port sở hữu, rollback sạch trước commit và chỉ coi `rowcount == 1` là thành công. Mỗi unit đóng connection khi transaction kết thúc (sau commit, rollback hoặc `close()`), và `SQLiteProvider` nhận `timeout` giây cho việc acquire lock. Tiền được biểu diễn bằng số nguyên đơn vị nhỏ (`MinorMoney`) với một currency cố định, không FX.
 - Cửa `engine.query` (hàm `query()`) authorize principal/grant trước khi đọc, chỉ nhận predicate có pushdown đã kiểm chứng, áp tenant/scope ở adapter trước phân trang/count và phát hành ref có type/version từ row. `invoke()` chạy một handler đã khai báo sau khi kiểm quyền ghi live, resolve lại ref theo scope hiện tại, cấp `HandlerCtx` hẹp, revalidate rồi commit một transaction duy nhất cùng bản ghi ledger; publish artifact **chưa được triển khai**.
+- Cửa đọc từ chối trùng canonical key trong cùng `(type, tenant)` trước khi đếm/phân trang/phát hành ref, kể cả khi hai row nằm ở hai scope khác nhau. Ref do query phát hành mang provenance tenant/scope của row ngay trong tiến trình và chỉ resolve khi provenance đó còn khớp grant hiện hành; ref lấy ở tenant khác không resolve được dù caller có grant đọc row cùng key. Host cấp key và ngăn tái dùng gây nhầm; framework không sinh key, không tombstone và không công bố wire shape cho ref.
+
 
 ## Yêu cầu
 
@@ -64,15 +66,17 @@ uv run ruff format --check .
 
 `uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
 
-Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller.
+Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller. Fixture canonical (`conformance/canonical.py`) đổi thêm tên cột key, seed cùng key ở tenant/type khác và có biến thể DDL không unique để kiểm từ chối trùng trước page/count/ref cùng provenance của ref.
+
 
 Hồi quy trọng điểm và kiểm phạm vi mới:
 
 ```bash
 uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py
 uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
-uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py
-uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py
+uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py
+uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py
+
 uv run pyright examples/break_glass_access examples/purchase_order_cli \
   tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
 ```
@@ -147,6 +151,8 @@ conformance/
   observer.py       # kết nối đọc độc lập, mở lại cho mỗi lần đọc
   topology.py       # hai topology độc lập, chung expected outcome
   runner.py         # chạy lát cắt duyệt đơn và approval/outbox, báo missing rõ
+  canonical.py      # DDL/seed canonical key, đổi tên cột key, biến thể trùng không unique
+
   __main__.py       # entry point: 0=tất cả đạt, 2=thiếu điều kiện, 1=ca lỗi
 tests/
   test_annotations.py
@@ -173,6 +179,8 @@ tests/
   test_outbox.py     # outbox cùng commit, preview/reject không row, dedup, payload fail closed
   test_relay.py     # relay chỉ đọc committed, retry/permanent/lost ack, dedup receiver
   test_child_action.py # child đã link, ủy quyền, scope, rollback, một transaction
+
+  test_canonical_key_ref.py # key trùng/cross-tenant, provenance ref, fail closed trước page/count
 
 
   typing/

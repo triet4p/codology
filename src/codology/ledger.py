@@ -16,7 +16,7 @@ from typing import Literal, Protocol, cast
 
 from codology.money import MinorMoney
 from codology.ports import UnitOfWork
-from codology.query import Principal, VersionedRef
+from codology.query import Principal, VersionedRef, issue_provenance, issued_provenance
 from codology.snapshot import DefinitionKey
 
 LedgerStatus = Literal["COMMITTED", "AWAITING_APPROVAL", "REJECTED"]
@@ -113,7 +113,13 @@ def canonicalize(value: object) -> object:
     if isinstance(value, DefinitionKey):
         return {_DEFINITION_TAG: [value.identity, value.version]}
     if isinstance(value, VersionedRef):
-        return {_REF_TAG: [canonicalize(value.definition), value.key, value.instance_version]}
+        provenance = issued_provenance(cast(object, value))
+
+        tagged = [canonicalize(value.definition), value.key, value.instance_version]
+        if provenance is not None:
+            tagged.extend([provenance.tenant, list(provenance.scopes)])
+        return {_REF_TAG: tagged}
+
     document = _as_mapping(value)
     if document is not None:
         return {
@@ -152,7 +158,7 @@ def _restore(value: object) -> object:
             raise ValueError("a stored definition value is malformed.")
         if len(document) == 1 and _REF_TAG in document:
             parts = _as_sequence(document[_REF_TAG])
-            if parts is None or len(parts) != 3:
+            if parts is None or len(parts) not in (3, 5):
                 raise ValueError("a stored reference is malformed.")
             definition = _as_mapping(parts[0])
             key, version = parts[1], parts[2]
@@ -170,7 +176,22 @@ def _restore(value: object) -> object:
                 or not isinstance(version, int)
             ):
                 raise ValueError("a stored reference is malformed.")
-            return VersionedRef.issue(DefinitionKey(tagged[0], tagged[1]), key, version)
+            provenance = None
+            if len(parts) == 5:
+                issuer, scope_names = parts[3], parts[4]
+                scopes = _as_sequence(scope_names)
+                if (
+                    not isinstance(issuer, str)
+                    or not issuer
+                    or scopes is None
+                    or not all(isinstance(scope, str) and scope for scope in scopes)
+                ):
+                    raise ValueError("a stored reference is malformed.")
+                provenance = issue_provenance(issuer, tuple(cast(str, item) for item in scopes))
+            return VersionedRef.issue(
+                DefinitionKey(tagged[0], tagged[1]), key, version, provenance=provenance
+            )
+
         if _REF_TAG in document or len(document) != len({str(key) for key in document}):
             raise ValueError("a stored object value is malformed.")
         return {str(key): _restore(item) for key, item in document.items()}

@@ -75,6 +75,7 @@ from codology.query import (
     VersionedRef,
     authorize_read,
     is_issued_ref,
+    issued_provenance,
 )
 from codology.results import (
     KEY_MISUSE_DETAIL as _KEY_MISUSE_DETAIL,
@@ -152,6 +153,7 @@ class ResolvedObject[T]:
     version: int
     values: Mapping[str, object]
     _seal: object = field(repr=False, compare=False)
+    _origin: object | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self._seal is not _SEAL:
@@ -160,7 +162,15 @@ class ResolvedObject[T]:
 
     @property
     def ref(self) -> VersionedRef[T]:
-        return cast(VersionedRef[T], VersionedRef.issue(self.definition, self.key, self.version))
+        return cast(
+            VersionedRef[T],
+            VersionedRef.issue(
+                self.definition,
+                self.key,
+                self.version,
+                provenance=self._origin,
+            ),
+        )
 
     @property
     def instance_version(self) -> int:
@@ -708,7 +718,14 @@ def _resolve_scoped(
 
 
 def _resolved(row: QueryRow[object]) -> ResolvedObject[object]:
-    return ResolvedObject(row.definition, row.key, row.instance_version, row.values, _SEAL)
+    return ResolvedObject(
+        row.definition,
+        row.key,
+        row.instance_version,
+        row.values,
+        _SEAL,
+        issued_provenance(row),
+    )
 
 
 def _guarded(
