@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added a FIELD conformance fixture that renames SQLite tables, key/revision/tenant/scope columns and property columns while reusing the shipped declarations, handlers and consumers unchanged; a fixture-level field map translates declared names at the read and guarded-write boundaries, rejects unmapped fields, schema drift, wrong-typed or NULL fixture values and wrong-currency writes, and leaves `QueryRow.values` shape unchanged.
 
 - Added a shared conformance harness that runs the existing Procurement/Finance and break-glass consumer slices on a real file-backed SQLite fixture with an independent observer and a provider-factory seam; a PostgreSQL target without driver, endpoint or adapter is reported as a missing precondition rather than a pass.
 - Added the `codology` Python package scaffold with an importable static `codology.declarations` layer and a documented single `handler(self, ctx, ...)` convention.

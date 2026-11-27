@@ -64,15 +64,15 @@ uv run ruff format --check .
 
 `uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
 
-Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance.
+Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller.
 
 Hồi quy trọng điểm và kiểm phạm vi mới:
 
 ```bash
 uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py
 uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
-uv run pytest -q tests/test_conformance_harness.py
-uv run pyright conformance tests/test_conformance_harness.py
+uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py
+uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py
 uv run pyright examples/break_glass_access examples/purchase_order_cli \
   tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
 ```
@@ -807,6 +807,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Cài đặt từ môi trường sạch | Đã kiểm chứng | `uv sync` vào venv riêng qua `UV_PROJECT_ENVIRONMENT`, `codology 0.1.0` | Không hỗ trợ Python < 3.13; không cam kết dependency ngoài `uv.lock` |
 | Kiểm tĩnh cho sản phẩm bàn giao | Đã kiểm chứng có phạm vi | Pyright giới hạn ví dụ/test mới → 0 errors; `ruff check .` và `ruff format --check .` → sạch | `uv run pyright` toàn repo còn 22 lỗi cũ ngoài phạm vi bàn giao |
 | Bộ chạy conformance trên SQLite thật | Đã kiểm chứng có phạm vi | `uv run python -m conformance` → SQLite 2/2 passed; `tests/test_conformance_harness.py` → 6 passed | PostgreSQL là topology mục tiêu, thiếu driver/endpoint/provider nên báo `INCOMPLETE`/exit `2`; không fake, không claim conformance hay portability |
+| Fixture FIELD với cột vật lý đổi tên | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_field_binding_codec.py tests/test_conformance_harness.py` → 16 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T02-A1.md` | Chỉ SQLite file-backed với một field map cụ thể; không phải codec API tổng quát, không đổi shape `values`, không suy PostgreSQL |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
@@ -829,7 +830,7 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 ## Giới hạn
 
 - Đây vẫn là lớp mô hình tĩnh, manifest pin local trên graph đã link, deployment binding plan-check, adapter transaction có guarded write, cửa đọc có policy, cửa ghi `invoke()` với child đã link, sổ yêu cầu/kết quả bền vững, trạng thái chờ, cửa quyết định, resume, outbox intent cùng commit, relay local và consumer mẫu nấc 3. `examples/atomic_approval/` giữ consumer nấc 2; `examples/conditional_approval/` là consumer nấc 3 trên SQLite một file; `examples/purchase_order_cli/` là CLI consumer độc lập dùng chung host contract đó. Chưa có publish artifact/registry.
-- Bộ conformance chỉ chạy baseline trên SQLite file-backed; topology PostgreSQL được mô tả nhưng báo thiếu điều kiện khi chưa có driver, endpoint và provider thật. FIELD mapping/codec, key trùng fail closed, RI của link, write guard theo tenant/scope và provider PostgreSQL thuộc task conformance sau; không suy portability từ baseline này.
+- Bộ conformance chạy baseline và fixture FIELD trên SQLite file-backed; topology PostgreSQL được mô tả nhưng báo thiếu điều kiện khi chưa có driver, endpoint và provider thật. FIELD fixture đổi tên bảng/key/revision/tenant/scope/cột property và kiểm từ chối field/binding/DDL/kiểu/currency; key trùng fail closed, RI của link, write guard theo tenant/scope và provider PostgreSQL thuộc task conformance sau; không suy portability từ baseline này.
 
 - Load đã thu thập definition và kiểm tra identity/field; Link đã resolve reference, kiểm tra export/kind và chữ ký handler; snapshot đã công bố graph bất biến với lookup tường minh; `pin_manifest()`/`resolve_manifest()` đã pin và phân giải đúng revision kèm digest artifact; `bind_action()` đã kiểm tra capability, write set và enlistment plan trên snapshot; `waiting` lưu canonical input, material intent và approval dưới key duy nhất, `decision` giữ callback key, authority live và audit attempt, `gate_support` giữ kiểm tra thuần dùng chung, còn `results` tách representation và replay của execution. Adapter transaction thật đã có; chưa có registry bền vững hay publish artifact.
 - Predicate approval được đánh giá có cấu trúc tại cửa `invoke` cho nhánh chờ, kèm fingerprint của material intent; callback, resume, outbox và relay/giao effect đã có bằng chứng chạy được qua consumer mẫu. `Function` dùng cùng quy ước `handler(self, ctx, ...)` với `Action` theo implementation baseline.
