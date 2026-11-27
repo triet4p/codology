@@ -42,6 +42,7 @@ from codology.ports import (
     TransactionUnavailable,
 )
 from codology.query import QueryRow, ReadGrant, VersionedRef
+from conformance.commit_fault import CommitProbe
 from conformance.field_fixture import FIELD_LEDGER_TABLE, FIELD_MAPS
 from conformance.fieldmap import FieldMap
 from conformance.guarded_writes import WriteStatementLog
@@ -203,6 +204,7 @@ class PostgresUnitOfWork:
         maps: Mapping[str, FieldMap],
         observer: WriteObserver | None,
         ledger_claims: list[tuple[str, ...]],
+        commit_probe: CommitProbe | None = None,
     ) -> None:
         self._connection = connection
         self._transaction = transaction
@@ -211,6 +213,7 @@ class PostgresUnitOfWork:
         self._ended = False
         self._closed = False
         self._ledger_claims = ledger_claims
+        self._commit_probe = commit_probe
 
     @property
     def transaction(self) -> str:
@@ -326,13 +329,18 @@ class PostgresUnitOfWork:
 
     def commit(self) -> None:
         self._require_open()
+        if self._commit_probe is not None:
+            self._commit_probe("before_commit")
         try:
             self._connection.commit()
+            if self._commit_probe is not None:
+                self._commit_probe("after_commit")
         except psycopg.Error as exc:
             raise CommitOutcomeUnknown(
                 "the commit did not report a definite outcome; reconcile before retrying."
             ) from exc
-        self._ended = True
+        finally:
+            self._ended = True
 
     def rollback(self) -> None:
         if self._ended or self._closed:
@@ -365,6 +373,7 @@ class PostgresWriteProvider:
         session: str = SESSION,
         maps: Sequence[FieldMap] = FIELD_MAPS,
         statement_log: WriteStatementLog | None = None,
+        commit_probe: CommitProbe | None = None,
     ) -> None:
         if not _IDENTIFIER.fullmatch(session.replace(":", "_")):
             raise ValueError("the provider session must be a short plain label.")
@@ -373,6 +382,7 @@ class PostgresWriteProvider:
         self.dsn = config.writer_dsn
         self._reader = PostgresReadProvider(config=config, case=case, maps=maps)
         self._observer = statement_log.record if statement_log is not None else None
+        self._commit_probe = commit_probe
         self._maps: dict[str, FieldMap] = {}
         for mapping in maps:
             if mapping.identity in self._maps:
@@ -433,7 +443,12 @@ class PostgresWriteProvider:
             transaction = str(found["xid"])
             self.transactions.append(transaction)
             return PostgresUnitOfWork(
-                connection, transaction, self._maps, self._observer, self.ledger_claims
+                connection,
+                transaction,
+                self._maps,
+                self._observer,
+                self.ledger_claims,
+                self._commit_probe,
             )
         except BaseException:
             connection.rollback()
