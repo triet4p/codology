@@ -85,6 +85,8 @@ uv run pytest -q tests/test_host_authority.py
 uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py tests/test_host_authority.py
 uv run pytest -q tests/test_host_login.py
 uv run pyright src/codology/host_login.py tests/test_host_login.py
+uv run pytest -q tests/test_host_bootstrap.py
+uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -115,6 +117,8 @@ src/codology/
   host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
   host_authority_records.py # Record bất biến account/tenant/membership/grant
   host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
+  host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
+  host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -852,7 +856,7 @@ store.add_membership("subject-1", "tenant-a", actor="operator")
 authority = store.authority_for("subject-1", "tenant-a")  # None nếu không còn live
 ```
 
-Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Chưa có bootstrap operator, session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
+Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Đường deployment dùng bootstrap operator ở phần dưới; store chỉ `initialize()` rồi tạo account bằng API thô không có dấu bootstrap nên `provision` operator từ chối. Kho vẫn không cấp session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
 
 ## Đăng nhập host-local
 
@@ -862,7 +866,7 @@ Kho chỉ lưu dữ liệu authority: không xác thực credential, không ch�
 from codology.host_authority import AuthorityStore
 from codology.host_login import HostLogin, hash_credential
 
-store = AuthorityStore("authority.sqlite3")  # đã initialize và provision
+store = AuthorityStore("authority.sqlite3")  # đã bootstrap qua host_console
 login = HostLogin(store, "login-guard.sqlite3")  # guard là file riêng, cố định
 identity = login.login("alice@example.test", passphrase)
 # identity.account_id là ID nội bộ; không có tenant, permission hay session
@@ -873,7 +877,52 @@ stored_hash = hash_credential(passphrase)  # provisioning lưu hash này
 
 Bộ đếm thử nằm trong file SQLite riêng (`login-guard.sqlite3`), không lẫn với kho authority: 5 lần sai/5 phút khóa account 5 phút, 100 lần sai/15 phút khóa toàn host 5 phút; bộ đếm bền qua restart launcher. Login tối đa 256 ký tự, mật khẩu 1–1024 ký tự, cả hai chuẩn hóa NFC và không cắt chuỗi; input sai bị từ chối trước khi hash. Mật khẩu, hash và salt không được ghi vào guard, audit hay thông điệp lỗi.
 
-Giới hạn: chưa có phiên/TTL, chọn tenant, membership binding, bootstrap/provisioning admin, reset/disable có audit, blocklist mật khẩu phổ biến, MFA/SSO, ACL hệ điều hành hay stress đa tiến trình; các phần đó thuộc host task sau. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
+Giới hạn: chưa có phiên/TTL, chọn tenant, membership binding, reset/disable có audit, blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo hay stress đa tiến trình; các phần đó thuộc host task sau. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
+
+## Bootstrap và provisioning operator
+
+`codology.host_bootstrap.HostBootstrapper` là đường quản trị tạo admin đầu tiên trên kho trống và provision thêm danh tính/membership; `codology.host_console` cung cấp console terminal và lệnh `python -m codology.host_console`. Cả hai chạy ngoài OMP: trong gói hiện tại không có tool, callback hay request nghiệp vụ nào được nối tới đây, và không có biến môi trường hay flag bỏ qua console. Passphrase chỉ được nhập hai lần không echo tại terminal; `BootstrapRequest`/`ProvisionAccountRequest` không có trường mật khẩu và CLI không có `--password`.
+
+Điều kiện operator (deployment phải bảo đảm, không phải thứ code tự suy ra):
+
+- Owner/đơn vị vận hành chỉ định người operator và kênh console; phần này chưa thay T3-D7 hay chứng nhận bảo mật.
+- Store và thư mục cha do tài khoản OS của operator kiểm soát bằng ACL; cùng UID/SID bị compromise nằm ngoài bảo đảm, giống threat model host.
+- Terminal tương tác thật; stdin/stdout bị chuyển hướng thì `trusted=False` và lệnh từ chối trước khi hỏi secret.
+- `--operator` là nhãn audit do người vận hành tự khai, không lấy từ OS, OMP, session hay metadata runtime và không được xác thực bằng mật khẩu.
+
+Bootstrap đầu tiên mở schema, account admin đầu tiên, tenant, membership và audit trong **một** transaction. Kho đã có bất kỳ bảng nào, schema lạ, file không phải SQLite hoặc DB nghiệp vụ đều bị từ chối và không được sửa; `initialize()` thô của `AuthorityStore` không tạo dấu bootstrap nên provisioning sau đó từ chối. Không có default password, self-signup hay retry tự động trên kho hỏng. Provision chỉ tạo identity + membership; không cấp role, permission nghiệp vụ hay session, nên admin đầu tiên không có quyền nghiệp vụ ngầm.
+
+```bash
+python -m codology.host_console bootstrap \
+  --store authority.sqlite3 --account-id subject-1 --login alice@example.test \
+  --tenant-id tenant-a --tenant-name "Tenant A" --operator operator-a
+
+python -m codology.host_console provision \
+  --store authority.sqlite3 --account-id subject-2 --login approver@example.test \
+  --tenant-id tenant-a --operator operator-a
+```
+
+```python
+from codology.host_bootstrap import BootstrapRequest, HostBootstrapper
+from codology.host_console import TerminalConsole
+
+# Test/deployment tin cậy có thể cấp OperatorConsole khác; trusted=True là
+# cam kết của deployment, không phải thứ code tự chứng minh.
+bootstrapper = HostBootstrapper("authority.sqlite3", TerminalConsole())
+receipt = bootstrapper.bootstrap(
+    BootstrapRequest(
+        account_id="subject-1",
+        login_name="alice@example.test",
+        tenant_id="tenant-a",
+        tenant_display_name="Tenant A",
+        operator_label="operator-a",
+    )
+)
+```
+
+Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
+
+Giới hạn: chưa có session/TTL, reset/disable, thu hồi credential, policy hiện hành, recovery, MFA/SSO, ACL do code tạo hay chứng minh chống adversary cùng UID; các phần đó thuộc H04–H09. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và H03 không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
