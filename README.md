@@ -1178,23 +1178,55 @@ ký, `provider_credentials=none`) rồi nhận `check` hoặc `close`:
   trong dòng cuối xác nhận tiến trình con đã dừng. Ticket cũ không dùng lại
   được, và một `OperatorSession` chỉ mở một lần.
 
+Khi một lượt mở phiên bị từ chối, thông điệp vẫn thống nhất
+`refused: operator session was not accepted` để không lộ account/secret cho
+caller không tin cậy. Operator cần biết chính xác dừng ở đâu có thể thêm
+`--diagnostics PATH`; đây là lựa chọn tường minh, không bật mặc định. Mỗi lần
+từ chối hoặc lỗi bất ngờ ghi thêm một dòng JSON vào file (append) với quyền
+owner-only `0o600` khi nền tảng hỗ trợ, và in một dòng summary an toàn ra
+stderr. Các trường chỉ gồm `stage`, `reason`, `detail`, `exception`,
+`retry_after_seconds`, `occurred_at`: không có passphrase, hash, token, raw
+exception/frame, account ID hay tenant selector. Trên Windows, file mode không
+thay thế ACL; deployment owner vẫn bảo vệ đường dẫn bằng quyền OS.
+
+Giữ nguyên lệnh đang dùng và chỉ thêm cờ chẩn đoán (ví dụ trong PowerShell):
+
+```powershell
+python -m codology.host_console session `
+  --store authority.sqlite3 --guard login-guard.sqlite3 `
+  --login alice@example.test --tenant-id tenant-a `
+  --workspace .tmp/host-session/child-1/workspace `
+  --diagnostics .tmp/host-session/diagnostics.jsonl
+```
+
+Các `stage` có thể gặp sau khi nhập passphrase là `login`, `membership`,
+`session`, `launch`, `rpc`; lỗi trước đó là `terminal`, `secret` hoặc
+`configuration`. `detail` giữ lý do đóng của primitive tương ứng (ví dụ
+`credentials`, `throttled`, `workspace`, `version`, `executable`, `config`,
+`expired`) và không nêu account nào. Có thể chia sẻ nguyên file diagnostic này
+mà không kèm secret; nếu cần điều tra thêm, chạy `omp --version` và đối chiếu
+với build đã pin `omp/19.2.1`.
+
 ```python
 from pathlib import Path
 
 from codology.host_authority import AuthorityStore
 from codology.host_console import TerminalConsole
-from codology.host_operator import OperatorSession, OperatorSessionRequest
+from codology.host_operator import OperatorDiagnosticLog, OperatorSession, OperatorSessionRequest
 
 store = AuthorityStore("authority.sqlite3")
-with OperatorSession(store, TerminalConsole(), "login-guard.sqlite3") as operator:
-    receipt = operator.open(
-        OperatorSessionRequest(
-            login_name="alice@example.test",
-            tenant_id="tenant-a",
-            workspace=Path(".tmp/host-session/child-1/workspace"),
+with OperatorDiagnosticLog(".tmp/host-session/diagnostics.jsonl") as diagnostics:
+    with OperatorSession(
+        store, TerminalConsole(), "login-guard.sqlite3", diagnostics=diagnostics
+    ) as operator:
+        receipt = operator.open(
+            OperatorSessionRequest(
+                login_name="alice@example.test",
+                tenant_id="tenant-a",
+                workspace=Path(".tmp/host-session/child-1/workspace"),
+            )
         )
-    )
-    operator.check()  # đọc lại authority; hết hạn/thu hồi sẽ đóng child và bỏ ticket
+        operator.check()  # đọc lại authority; hết hạn/thu hồi sẽ đóng child và bỏ ticket
 ```
 
 Passphrase chỉ đến từ `read_secret()` của console; không có trường request,
@@ -1208,9 +1240,10 @@ Giới hạn: đây là entry point lifecycle, không phải cửa nghiệp vụ
 không cấp grant, không dùng fixture H08, không thay dispatcher/policy engine.
 Terminal trust không thay ACL hệ điều hành và không chống process cùng UID/SID.
 Test `tests/test_host_operator.py` chạy các ca valid/login sai/tenant ngoài
-membership/idle/absolute expiry/thu hồi credential/mất child/lỗi startup/logout
-và handshake OMP thật khi bản pin có trên máy; handshake thật không cần provider
-credential hay lượt model.
+membership/idle/absolute expiry/thu hồi credential/mất child/lỗi startup/logout,
+throttle, workspace không trống, executable thiếu, lỗi RPC và lỗi bất ngờ, cùng
+redaction của diagnostic; handshake OMP thật chạy khi bản pin có trên máy và
+không cần provider credential hay lượt model.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
@@ -1234,7 +1267,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Link binding và RI vật lý trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_link_ri.py` → 17 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T04-A1.md` | Chỉ SQLite file-backed; many-to-one và unique phía target của one-to-one do database enforce, không có traversal, association/resolver, inverse tự sinh hay cascade; chưa có PostgreSQL, chưa có public error code/redaction cho constraint |
 | Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
 | Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
-| Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 16 passed, gồm handshake OMP thật không provider credential; `python -m codology.host_console session`; artifact `artifacts/sprint-8/workers/OMP-H17-A1.md` | Chỉ lifecycle login → tenant → child/channel; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
+| Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 25 passed, gồm handshake OMP thật không provider credential; `python -m codology.host_console session` với `--diagnostics` tùy chọn; artifact `artifacts/sprint-8/workers/OMP-H17-A2.md` | Chỉ lifecycle login → tenant → child/channel và chẩn đoán refusal đã khử secret; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 

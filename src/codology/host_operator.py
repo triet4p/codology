@@ -17,17 +17,29 @@ child before discarding the ticket.
 This module is an entry point, not a business gate. It registers no business
 tool, sends no prompt, runs no model turn and makes no authentication decision
 beyond calling the existing login, session, launcher and RPC primitives.
+
+A refusal keeps one uniform message for every caller. An operator who needs the
+stage of a failure can pass an explicit :class:`OperatorDiagnosticSink` (the
+console exposes ``--diagnostics PATH``). Records carry only closed-vocabulary
+stages and reasons, sanitized exception class names and a timestamp; they never
+carry the passphrase, a stored hash, a token, a raw exception message, a frame,
+an account identifier or a tenant selector.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
+import math
+import os
+import re
 import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, final
+from typing import Literal, Protocol, final
 from uuid import uuid4
 
 from codology.host_authority import AuthorityStore
@@ -71,6 +83,22 @@ OperatorSessionReason = Literal[
     "configuration",
 ]
 
+OperatorStage = Literal[
+    "configuration",
+    "terminal",
+    "secret",
+    "login",
+    "membership",
+    "session",
+    "launch",
+    "rpc",
+    "check",
+    "close",
+]
+
+_DIAGNOSTIC_TOKEN = re.compile(r"[a-z][a-z0-9_.-]{0,63}\Z")
+_DIAGNOSTIC_EXCEPTION = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+
 _OPERATOR_TOOLS: tuple[HostToolDefinition, ...] = (
     HostToolDefinition(
         name=OPERATOR_TOOL_NAME,
@@ -89,14 +117,170 @@ class OperatorSessionError(Exception):
     """Base class for operator session entry-point failures."""
 
 
+class OperatorDiagnosticError(OperatorSessionError):
+    """An explicit diagnostic sink could not be prepared or written."""
+
+
+def _diagnostic_token(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value if _DIAGNOSTIC_TOKEN.fullmatch(value) is not None else "unrecognized"
+
+
+def _diagnostic_exception(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value if _DIAGNOSTIC_EXCEPTION.fullmatch(value) is not None else "unrecognized"
+
+
+def _retry_after(value: float | None) -> float | None:
+    if value is None:
+        return None
+    retry = float(value)
+    if not math.isfinite(retry):
+        return None
+    return round(max(0.0, retry), 3)
+
+
+@dataclass(frozen=True, slots=True)
+class OperatorDiagnostic:
+    """One sanitized, non-secret failure fact for an operator-owned sink.
+
+    Values come from closed vocabularies, generated timestamps or exception
+    class names. The record never carries a passphrase, stored hash, token,
+    raw exception message, protocol frame, account identifier or tenant
+    selector, so an operator can share the file without exposing credentials
+    or account existence.
+    """
+
+    event: Literal["refused", "error"]
+    stage: OperatorStage
+    reason: str
+    detail: str | None
+    exception: str | None
+    retry_after_seconds: float | None
+    occurred_at: str
+
+    def as_record(self) -> dict[str, object]:
+        return {
+            "event": self.event,
+            "stage": self.stage,
+            "reason": self.reason,
+            "detail": self.detail,
+            "exception": self.exception,
+            "retry_after_seconds": self.retry_after_seconds,
+            "occurred_at": self.occurred_at,
+        }
+
+
+class OperatorDiagnosticSink(Protocol):
+    """An operator-owned destination for sanitized refusal diagnostics."""
+
+    def record(self, diagnostic: OperatorDiagnostic) -> None: ...
+
+
+@final
+class OperatorDiagnosticLog:
+    """Append sanitized JSON lines to one operator-chosen file.
+
+    The file is created or opened with owner-only ``0o600`` permissions and is
+    never overwritten. On platforms whose file model cannot express that mode,
+    the deployment owner still protects the path with OS access control. A
+    write failure surfaces as :class:`OperatorDiagnosticError`;
+    :class:`OperatorSession` suppresses it so a diagnostic problem can never
+    replace or mask an authentication refusal.
+    """
+
+    def __init__(self, path: str | Path) -> None:
+        self._path = Path(path)
+        self._descriptor: int | None = None
+        self._open()
+
+    def _open(self) -> None:
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            descriptor = os.open(self._path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        except OSError:
+            raise OperatorDiagnosticError("diagnostic log could not be opened") from None
+        with contextlib.suppress(OSError):
+            os.chmod(self._path, 0o600)
+        self._descriptor = descriptor
+
+    def record(self, diagnostic: OperatorDiagnostic) -> None:
+        descriptor = self._descriptor
+        if descriptor is None:
+            raise OperatorDiagnosticError("diagnostic log is not open")
+        line = json.dumps(diagnostic.as_record(), sort_keys=True, separators=(",", ":"))
+        try:
+            os.write(descriptor, (line + "\n").encode("utf-8"))
+        except OSError:
+            raise OperatorDiagnosticError("diagnostic log could not be written") from None
+
+    def close(self) -> None:
+        descriptor = self._descriptor
+        if descriptor is None:
+            return
+        self._descriptor = None
+        with contextlib.suppress(OSError):
+            os.close(descriptor)
+
+    def __enter__(self) -> OperatorDiagnosticLog:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+
+def _diagnostic_event(
+    event: Literal["refused", "error"],
+    stage: OperatorStage,
+    reason: str,
+    *,
+    detail: str | None = None,
+    exception: str | None = None,
+    retry_after_seconds: float | None = None,
+) -> OperatorDiagnostic:
+    return OperatorDiagnostic(
+        event=event,
+        stage=stage,
+        reason=_diagnostic_token(reason) or "unrecognized",
+        detail=_diagnostic_token(detail),
+        exception=_diagnostic_exception(exception),
+        retry_after_seconds=_retry_after(retry_after_seconds),
+        occurred_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
+
+
 class OperatorSessionRefused(OperatorSessionError):
-    """A uniform refusal; ``reason`` belongs to the protected host audit only."""
+    """A uniform refusal; diagnostic facts stay off the exception message.
+
+    ``stage``, ``detail``, ``exception`` and ``retry_after_seconds`` are
+    closed-vocabulary or class-name facts used by an explicit operator sink.
+    They never contain the passphrase, a stored hash, a token, a raw exception
+    message, a protocol frame, an account identifier or a tenant selector.
+    """
 
     reason: OperatorSessionReason
+    stage: OperatorStage
+    detail: str | None
+    exception: str | None
+    retry_after_seconds: float | None
 
-    def __init__(self, reason: OperatorSessionReason) -> None:
+    def __init__(
+        self,
+        reason: OperatorSessionReason,
+        *,
+        stage: OperatorStage = "configuration",
+        detail: str | None = None,
+        exception: str | None = None,
+        retry_after_seconds: float | None = None,
+    ) -> None:
         super().__init__("operator session was not accepted")
         self.reason = reason
+        self.stage = stage
+        self.detail = _diagnostic_token(detail)
+        self.exception = _diagnostic_exception(exception)
+        self.retry_after_seconds = _retry_after(retry_after_seconds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,9 +369,11 @@ class OperatorSession:
         password_profile: PasswordProfile = DEFAULT_PASSWORD_PROFILE,
         throttle: ThrottleProfile = DEFAULT_THROTTLE_PROFILE,
         restore_guard: RestoreGuard | None = None,
+        diagnostics: OperatorDiagnosticSink | None = None,
     ) -> None:
         self._authority = authority
         self._console = console
+        self._diagnostics = diagnostics
         self._login = HostLogin(
             authority,
             guard_path,
@@ -213,7 +399,7 @@ class OperatorSession:
     def open(self, request: OperatorSessionRequest) -> OperatorSessionReceipt:
         """Authenticate, require the membership, spawn one child and bind it."""
         if self._receipt is not None:
-            raise OperatorSessionRefused("configuration")
+            raise self._fail("configuration", "configuration", detail="already_opened")
         self._require_terminal()
         secret = self._read_secret()
         identity = self._login_identity(request.login_name, secret)
@@ -229,10 +415,16 @@ class OperatorSession:
                 channel=channel_id,
             )
         except SessionRefused as refused:
-            raise OperatorSessionRefused(_session_reason(refused.reason)) from None
+            raise self._fail(
+                "session",
+                _session_reason(refused.reason),
+                detail=refused.reason,
+                exception="SessionRefused",
+            ) from None
 
         child: OmpChild | None = None
         channel: HostRpcChannel | None = None
+        stage: OperatorStage = "launch"
         try:
             child = launch_child(
                 LaunchProfile(
@@ -243,22 +435,38 @@ class OperatorSession:
                     provider_credentials="none",
                 )
             )
+            stage = "rpc"
             channel = HostRpcChannel(child, self._registry, ticket, _OPERATOR_TOOLS)
             observation = channel.open()
+            stage = "session"
             grants = self._registry.authorize(ticket, child=child_id, channel=channel_id)
         except SessionRefused as refused:
             _close_resources(channel, child)
             self._registry.logout(ticket)
-            raise OperatorSessionRefused(_session_reason(refused.reason)) from None
+            raise self._fail(
+                stage,
+                _session_reason(refused.reason),
+                detail=refused.reason,
+                exception="SessionRefused",
+            ) from None
         except BaseException as error:
             _close_resources(channel, child)
             self._registry.logout(ticket)
             if isinstance(error, LaunchRefused):
-                raise OperatorSessionRefused("launch") from None
-            if isinstance(error, RpcRefused):
-                raise OperatorSessionRefused(
-                    "revoked" if error.reason == "session" else "protocol"
+                raise self._fail(
+                    "launch",
+                    "launch",
+                    detail=error.reason,
+                    exception="LaunchRefused",
                 ) from None
+            if isinstance(error, RpcRefused):
+                raise self._fail(
+                    "rpc",
+                    "revoked" if error.reason == "session" else "protocol",
+                    detail=error.reason,
+                    exception="RpcRefused",
+                ) from None
+            self._record("error", stage, "unexpected", exception=type(error).__name__)
             raise
 
         self._ticket = ticket
@@ -285,17 +493,22 @@ class OperatorSession:
         child = self._child
         receipt = self._receipt
         if ticket is None or child is None or receipt is None or self._closed:
-            raise OperatorSessionRefused("closed")
+            raise self._fail("check", "closed", detail="not_open")
         if not _poll_open(child):
             self._release()
-            raise OperatorSessionRefused("channel")
+            raise self._fail("check", "channel", detail="child_exited")
         try:
             grants = self._registry.authorize(
                 ticket, child=child.child_id, channel=child.channel_id
             )
         except SessionRefused as refused:
             self._release()
-            raise OperatorSessionRefused(_session_reason(refused.reason)) from None
+            raise self._fail(
+                "check",
+                _session_reason(refused.reason),
+                detail=refused.reason,
+                exception="SessionRefused",
+            ) from None
         return OperatorSessionStatus(
             state="checked",
             subject=grants.subject,
@@ -309,7 +522,7 @@ class OperatorSession:
         """Close the channel/child and discard the ticket; safe to repeat."""
         receipt = self._receipt
         if receipt is None:
-            raise OperatorSessionRefused("closed")
+            raise self._fail("close", "closed", detail="not_open")
         if not self._closed:
             self._release()
         return OperatorSessionStatus(
@@ -332,46 +545,128 @@ class OperatorSession:
         self._channel = None
         self._closed = True
 
+    def _fail(
+        self,
+        stage: OperatorStage,
+        reason: OperatorSessionReason,
+        *,
+        detail: str | None = None,
+        exception: str | None = None,
+        retry_after_seconds: float | None = None,
+    ) -> OperatorSessionRefused:
+        refused = OperatorSessionRefused(
+            reason,
+            stage=stage,
+            detail=detail,
+            exception=exception,
+            retry_after_seconds=retry_after_seconds,
+        )
+        self._record(
+            "refused",
+            refused.stage,
+            refused.reason,
+            detail=refused.detail,
+            exception=refused.exception,
+            retry_after_seconds=refused.retry_after_seconds,
+        )
+        return refused
+
+    def _record(
+        self,
+        event: Literal["refused", "error"],
+        stage: OperatorStage,
+        reason: str,
+        *,
+        detail: str | None = None,
+        exception: str | None = None,
+        retry_after_seconds: float | None = None,
+    ) -> None:
+        sink = self._diagnostics
+        if sink is None:
+            return
+        diagnostic = _diagnostic_event(
+            event,
+            stage,
+            reason,
+            detail=detail,
+            exception=exception,
+            retry_after_seconds=retry_after_seconds,
+        )
+        try:
+            sink.record(diagnostic)
+        except Exception:
+            return
+
     def _require_terminal(self) -> None:
         try:
             trusted = self._console.trusted
         except (AttributeError, OSError, ValueError):
             trusted = False
         if trusted is not True:
-            raise OperatorSessionRefused("terminal")
+            raise self._fail("terminal", "terminal", detail="not_trusted")
 
     def _read_secret(self) -> str:
         try:
             secret = self._console.read_secret("Passphrase: ")
-        except (EOFError, OSError, OperatorPrerequisiteError):
-            raise OperatorSessionRefused("terminal") from None
+        except (EOFError, OSError, OperatorPrerequisiteError) as error:
+            raise self._fail(
+                "secret",
+                "terminal",
+                detail="input_ended",
+                exception=type(error).__name__,
+            ) from None
         if not secret:
-            raise OperatorSessionRefused("credentials")
+            raise self._fail("secret", "credentials", detail="empty")
         return secret
 
     def _login_identity(self, login_name: str, secret: str) -> LoginIdentity:
         try:
             return self._login.login(login_name, secret)
-        except LoginRefused:
-            raise OperatorSessionRefused("credentials") from None
-        except LoginError:
-            raise OperatorSessionRefused("authority") from None
-        except (AuthorityStoreError, sqlite3.Error):
-            raise OperatorSessionRefused("authority") from None
+        except LoginRefused as refused:
+            raise self._fail(
+                "login",
+                "authority" if refused.reason == "unavailable" else "credentials",
+                detail=refused.reason,
+                exception="LoginRefused",
+                retry_after_seconds=(
+                    refused.retry_after_seconds if refused.reason == "throttled" else None
+                ),
+            ) from None
+        except LoginError as error:
+            raise self._fail(
+                "login",
+                "authority",
+                detail="error",
+                exception=type(error).__name__,
+            ) from None
+        except (AuthorityStoreError, sqlite3.Error) as error:
+            raise self._fail(
+                "login",
+                "authority",
+                detail="error",
+                exception=type(error).__name__,
+            ) from None
 
     def _require_membership(self, identity: LoginIdentity, tenant: str) -> ActiveAuthority:
         try:
             live = self._authority.authority_for(identity.account_id, tenant)
-        except (AuthorityStoreError, sqlite3.Error):
-            raise OperatorSessionRefused("authority") from None
-        if (
-            live is None
-            or live.account.status != "active"
-            or live.account.credential_epoch != identity.credential_epoch
-            or live.tenant.status != "active"
-            or live.membership.status != "active"
-        ):
-            raise OperatorSessionRefused("membership")
+        except (AuthorityStoreError, sqlite3.Error) as error:
+            raise self._fail(
+                "membership",
+                "authority",
+                detail="error",
+                exception=type(error).__name__,
+            ) from None
+        if live is None:
+            raise self._fail("membership", "membership", detail="missing")
+        if live.account.status != "active":
+            raise self._fail("membership", "membership", detail="account_inactive")
+        if live.account.credential_epoch != identity.credential_epoch:
+            raise self._fail("membership", "membership", detail="epoch_mismatch")
+        if live.tenant.status != "active":
+            raise self._fail("membership", "membership", detail="tenant_inactive")
+        if live.membership.status != "active":
+            raise self._fail("membership", "membership", detail="membership_inactive")
         return live
 
 
@@ -384,6 +679,10 @@ def _poll_open(child: OmpChild) -> bool:
 
 __all__ = [
     "OPERATOR_TOOL_NAME",
+    "OperatorDiagnostic",
+    "OperatorDiagnosticError",
+    "OperatorDiagnosticLog",
+    "OperatorDiagnosticSink",
     "OperatorSession",
     "OperatorSessionError",
     "OperatorSessionReason",
@@ -391,4 +690,5 @@ __all__ = [
     "OperatorSessionRefused",
     "OperatorSessionRequest",
     "OperatorSessionStatus",
+    "OperatorStage",
 ]

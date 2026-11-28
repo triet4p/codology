@@ -30,7 +30,10 @@ without echo at the trusted terminal, verifies the credential, requires the
 tenant to be an active membership, binds an in-memory session, launches the
 pinned OMP child with no provider or business credential, opens the
 non-business RPC channel, and then accepts ``check`` and ``close`` commands.
-It sends no prompt and runs no model turn.
+It sends no prompt and runs no model turn. An optional ``--diagnostics PATH``
+appends sanitized JSON-lines refusal records for the operator and prints the
+same stage/reason summary; it never carries a secret, hash, token, account or
+tenant identity, raw backend error or protocol frame.
 
 Grant changes name one account, tenant, scope and exact role or
 operation/definition/action tuple. They require the same trusted terminal and
@@ -74,6 +77,8 @@ from codology.host_grants import (
 )
 from codology.host_login import LoginError
 from codology.host_operator import (
+    OperatorDiagnosticError,
+    OperatorDiagnosticLog,
     OperatorSession,
     OperatorSessionError,
     OperatorSessionRefused,
@@ -348,6 +353,16 @@ def _parser() -> argparse.ArgumentParser:
         default="omp",
         help="Pinned OMP executable name on PATH (default: omp).",
     )
+    session.add_argument(
+        "--diagnostics",
+        metavar="PATH",
+        default=None,
+        help=(
+            "Append sanitized JSON-lines refusal diagnostics to PATH with "
+            "owner-only permissions. No passphrase, hash, token, account name "
+            "or raw backend error is written."
+        ),
+    )
 
     return parser
 
@@ -372,65 +387,102 @@ def _provision_request(args: argparse.Namespace) -> ProvisionAccountRequest:
     )
 
 
+def _diagnostic_log(args: argparse.Namespace) -> OperatorDiagnosticLog | None:
+    """Open the opt-in sink; never let it overwrite the authority or guard file."""
+    raw = getattr(args, "diagnostics", None)
+    if raw is None:
+        return None
+    target = Path(raw).expanduser()
+    protected = {
+        Path(args.store).expanduser().resolve(),
+        Path(args.guard).expanduser().resolve(),
+    }
+    if target.resolve() in protected:
+        raise OperatorDiagnosticError(
+            "diagnostic log must not be the authority store or login guard"
+        )
+    return OperatorDiagnosticLog(target)
+
+
+def _diagnostic_summary(refused: OperatorSessionRefused) -> str:
+    fields = [f"stage={refused.stage}", f"reason={refused.reason}"]
+    if refused.detail is not None:
+        fields.append(f"detail={refused.detail}")
+    if refused.exception is not None:
+        fields.append(f"exception={refused.exception}")
+    if refused.retry_after_seconds is not None:
+        fields.append(f"retry_after_seconds={refused.retry_after_seconds:g}")
+    return "diagnostic " + " ".join(fields)
+
+
 def _run_session(
     args: argparse.Namespace,
     console: OperatorConsole,
     stream: TextIO,
 ) -> int:
     """Open one operator session and accept ``check``/``close`` until it ends."""
-    session = OperatorSession(AuthorityStore(args.store), console, args.guard)
-    receipt = session.open(
-        OperatorSessionRequest(
-            login_name=args.login,
-            tenant_id=args.tenant_id,
-            workspace=Path(args.workspace).resolve(),
-            executable=args.executable,
-        )
-    )
-    tools = ",".join(receipt.registered_tools)
-    print(
-        f"session state=open subject={receipt.subject} tenant={receipt.tenant} "
-        f"membership={receipt.membership_incarnation} epoch={receipt.credential_epoch} "
-        f"child={receipt.child_id} channel={receipt.channel_id} "
-        f"build={receipt.child_version} protocol={receipt.protocol_version} "
-        f"tools={tools} provider_credentials={receipt.provider_credential_channel}",
-        file=stream,
-    )
+    diagnostics = _diagnostic_log(args)
     try:
-        while True:
-            try:
-                command = console.prompt("session> ")
-            except (EOFError, OSError, OperatorPrerequisiteError):
-                break
-            action = command.strip()
-            if action in ("close", "quit", "exit"):
-                break
-            if action == "":
-                continue
-            if action != "check":
-                print("session commands: check | close", file=stream)
-                continue
-            try:
-                status = session.check()
-            except OperatorSessionRefused:
-                print("session state=refused", file=stream)
-                return 1
-            print(
-                f"session state={status.state} subject={status.subject} "
-                f"tenant={status.tenant} membership={status.membership_incarnation} "
-                f"epoch={status.credential_epoch}",
-                file=stream,
+        session = OperatorSession(
+            AuthorityStore(args.store), console, args.guard, diagnostics=diagnostics
+        )
+        receipt = session.open(
+            OperatorSessionRequest(
+                login_name=args.login,
+                tenant_id=args.tenant_id,
+                workspace=Path(args.workspace).resolve(),
+                executable=args.executable,
             )
-    finally:
-        closed = session.close()
+        )
+        tools = ",".join(receipt.registered_tools)
         print(
-            f"session state=closed subject={closed.subject} tenant={closed.tenant} "
-            f"membership={closed.membership_incarnation} "
-            f"epoch={closed.credential_epoch} "
-            f"child_closed={str(closed.child_closed).lower()}",
+            f"session state=open subject={receipt.subject} tenant={receipt.tenant} "
+            f"membership={receipt.membership_incarnation} epoch={receipt.credential_epoch} "
+            f"child={receipt.child_id} channel={receipt.channel_id} "
+            f"build={receipt.child_version} protocol={receipt.protocol_version} "
+            f"tools={tools} provider_credentials={receipt.provider_credential_channel}",
             file=stream,
         )
-    return 0
+        try:
+            while True:
+                try:
+                    command = console.prompt("session> ")
+                except (EOFError, OSError, OperatorPrerequisiteError):
+                    break
+                action = command.strip()
+                if action in ("close", "quit", "exit"):
+                    break
+                if action == "":
+                    continue
+                if action != "check":
+                    print("session commands: check | close", file=stream)
+                    continue
+                try:
+                    status = session.check()
+                except OperatorSessionRefused as refused:
+                    print("session state=refused", file=stream)
+                    if diagnostics is not None:
+                        print(_diagnostic_summary(refused), file=sys.stderr)
+                    return 1
+                print(
+                    f"session state={status.state} subject={status.subject} "
+                    f"tenant={status.tenant} membership={status.membership_incarnation} "
+                    f"epoch={status.credential_epoch}",
+                    file=stream,
+                )
+        finally:
+            closed = session.close()
+            print(
+                f"session state=closed subject={closed.subject} tenant={closed.tenant} "
+                f"membership={closed.membership_incarnation} "
+                f"epoch={closed.credential_epoch} "
+                f"child_closed={str(closed.child_closed).lower()}",
+                file=stream,
+            )
+        return 0
+    finally:
+        if diagnostics is not None:
+            diagnostics.close()
 
 
 def main(
@@ -582,6 +634,8 @@ def main(
         OperatorSessionError,
     ) as error:
         print(f"refused: {error}", file=sys.stderr)
+        if isinstance(error, OperatorSessionRefused) and getattr(args, "diagnostics", None):
+            print(_diagnostic_summary(error), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("cancelled", file=sys.stderr)
