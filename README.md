@@ -1285,6 +1285,27 @@ Giới hạn: đây là cửa đọc `query`/resolve của hai lát cắt trên 
 binding; chưa phải invoke/record/approval, chưa chứng minh T13 hay support matrix,
 và không phải OS sandbox. Cùng UID/SID vẫn ngoài guarantee.
 
+### Biên principal: danh tính đã xác thực → engine
+
+`codology.host_principal.PrincipalBoundary` là cửa duy nhất biến phiên host đã
+xác thực thành `Principal` lõi. Mỗi lần `decide()` đọc lại policy live cho
+`OperationTarget` do host chọn, đối chiếu subject/tenant với grant set độc lập
+từ kênh RPC, rồi mới trả authority; phiên hết hạn, bị thu hồi, mất binding,
+thiếu grant hoặc nguồn policy không sẵn đều bị từ chối. Trường danh tính/quyền
+do caller tự khai (`subject`, `tenant`, `permissions`, `grants`, `scope` và các
+biến thể camel/snake/kebab) bị chặn ở `self_declared` trước khi ra quyết định.
+Boundary không gọi provider hay handler; `HostReadToolset` đi qua boundary này
+ngay trước mỗi `query`/`resolve`, nên refusal chỉ trả một câu `read refused`.
+
+`tests/test_host_principal_boundary.py` dùng verifier/session/policy thật với
+danh tính tổng hợp tạo mới, quan sát bằng provider đếm số lần gọi; lượt OMP thật
+vẫn là `tests/test_host_business_live.py` ở trên, không dựng frame hay principal
+giả làm bằng chứng chốt.
+
+Giới hạn: đây là cửa principal cho lát cắt đọc `query`/resolve trên SQLite
+declared binding; chưa phải T13 (thu hồi grant tại các cửa), invoke/record/
+approval hay support matrix, và không phải OS sandbox.
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1309,6 +1330,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
 | Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 25 passed + `tests/test_host_launcher.py` → 8 passed, gồm handshake OMP thật không provider credential và kiểm tra UTF-8 độc lập locale; `python -m codology.host_console session` với `--diagnostics` tùy chọn; artifact `artifacts/sprint-8/workers/OMP-H17-A3.md` | Chỉ lifecycle login → tenant → child/channel và chẩn đoán refusal đã khử secret; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
 | Tool đọc nghiệp vụ qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_business.py` → 7 passed; `CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py` nhận `host_read_query`/`host_read_resolve` do OMP phát trong lượt model thật, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H13-A1.md` | Chỉ `query`/resolve trên SQLite declared binding; chưa invoke/record/approval, chưa T13 hay support matrix; handle/cursor in-memory nên mất sau restart; không claim OS isolation |
+| Biên principal từ xác thực host | Đã kiểm chứng có phạm vi | `tests/test_host_principal_boundary.py`: subject/tenant do host ánh xạ, thiếu/sai credential, hết hạn, thu hồi, tự khai danh tính và thiếu grant đều bị từ chối trước provider (observer đếm 0 lần gọi); artifact `artifacts/sprint-8/workers/S8-T12-A3.md` | Chỉ lát cắt đọc `query`/resolve trên SQLite declared binding; frame dựng tay trong unit test không phải bằng chứng callback, chưa T13 hay support matrix |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 

@@ -41,6 +41,7 @@ from codology.host_policy import (
     PermissionClaim,
     PolicyRefused,
 )
+from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.query import (
@@ -288,6 +289,7 @@ class HostReadToolset:
         )
         self._ticket: HostSession | None = None
         self._policy: HostPolicyAuthority | None = None
+        self._boundary: PrincipalBoundary | None = None
         self._child = ""
         self._channel = ""
         self._handles: dict[str, _Handle] = {}
@@ -323,6 +325,7 @@ class HostReadToolset:
         self._child = child
         self._channel = channel
         self._policy = policy
+        self._boundary = PrincipalBoundary(policy)
 
     def close(self) -> None:
         """Discard every issued handle and cursor; repeated close is harmless."""
@@ -332,6 +335,7 @@ class HostReadToolset:
         self._child = ""
         self._channel = ""
         self._policy = None
+        self._boundary = None
 
     def dispatch(self, call: HostToolCall, grants: SessionGrantSet) -> ToolReply:
         """Answer one accepted callback; never leak rows, counts or errors on refusal."""
@@ -340,6 +344,7 @@ class HostReadToolset:
         except ReadRefused:
             return _REFUSED
         except (
+            BoundaryRefused,
             PolicyRefused,
             ReadDenied,
             InvalidCursor,
@@ -372,8 +377,13 @@ class HostReadToolset:
             raise ReadRefused("definition")
         return resource
 
-    def _authorize(self, resource: ReadResource, grants: SessionGrantSet) -> HostAuthorityDecision:
-        assert self._policy is not None
+    def _authorize(
+        self,
+        resource: ReadResource,
+        grants: SessionGrantSet,
+        arguments: Mapping[str, object],
+    ) -> HostAuthorityDecision:
+        assert self._boundary is not None
         assert self._ticket is not None
         target = OperationTarget(
             operation="query",
@@ -381,15 +391,15 @@ class HostReadToolset:
             claims=resource.claims,
             scopes=resource.scopes,
         )
-        decision = self._policy.authorize(
-            self._ticket, child=self._child, channel=self._channel, target=target
+        decision = self._boundary.decide(
+            self._ticket,
+            child=self._child,
+            channel=self._channel,
+            target=target,
+            declared=arguments,
+            grants=grants,
         )
-        if (
-            decision.principal.identity != grants.subject
-            or decision.principal.tenant != grants.tenant
-        ):
-            raise ReadRefused("grant")
-        return decision
+        return decision.authority
 
     def _query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
         keys = _checked_arguments(arguments)
@@ -406,7 +416,7 @@ class HostReadToolset:
         cursor_token = None
         if "cursor" in arguments:
             cursor_token = _argument_text(arguments["cursor"])
-        decision = self._authorize(resource, grants)
+        decision = self._authorize(resource, grants, arguments)
         after = (
             None
             if cursor_token is None
@@ -438,7 +448,7 @@ class HostReadToolset:
             raise ReadRefused("arguments")
         resource = self._resource(arguments["definition"])
         token = _argument_text(arguments["handle"])
-        decision = self._authorize(resource, grants)
+        decision = self._authorize(resource, grants, arguments)
         handle = self._handle(token, resource, decision)
         row = self._provider.resolve(handle.ref, decision.read_grant)
         if row is None:
