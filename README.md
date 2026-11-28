@@ -1338,6 +1338,33 @@ Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared 
 một session; chưa có approval/reconcile, chưa phải T13 hay support matrix, và
 không phải OS sandbox (cùng UID/SID vẫn ngoài guarantee).
 
+### Tra cứu execution và reconcile độc lập qua launcher/RPC
+
+`codology.host_records.HostRecordToolset` đăng ký đúng một tool
+`host_business_record` cạnh các tool nghiệp vụ khác qua cùng kênh H07. Agent
+chỉ gửi `request_key`; action gốc, claim `execution.read`, tenant, requester và
+scope đều do host chọn từ hợp đồng đã ghim và phiên đã bind, không lấy từ tool
+args. Trước mỗi callback, host kiểm live operation `record` qua biên principal,
+rồi gọi `reconcile` của engine trên provider/ledger thật. Tra cứu chỉ đọc:
+không chạy lại handler, không ghi, không suy rollback; key không có bản ghi
+đáng tin trả `UNKNOWN`. Mất quyền, sai scope/tenant/requester hoặc input tự
+khai trả đúng một câu `record refused`, không kèm execution id hay chi tiết
+backend, không có API đi tắt engine.
+
+Bằng chứng: `tests/test_host_record.py` (reconcile sau khi thu hồi quyền invoke,
+`UNKNOWN` không handler/write, invoke-only không đọc được, quyền bị thu hồi,
+sai scope, tự khai tenant, requester/tenant khác, đóng phiên) đối chiếu SQLite
+độc lập. Lượt OMP thật nằm ở `tests/test_host_record_live.py` (chỉ chạy với
+`CODOLOGY_HOST_RECORD_LIVE=1`): login host, child OMP thật sinh hai callback
+record (bản ghi đã commit và key vắng), rồi một callback record bị từ chối sau
+khi thu hồi grant; execution đối chiếu bằng SQLite độc lập, không ghi, không
+đọc/copy profile provider.
+
+Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
+một session; chưa có approval/resume, chưa phải T13 hay support matrix và
+không phải OS sandbox. Port/profile OMP không bind được scope thì fail closed,
+không lookup đặc quyền.
+
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
@@ -1365,6 +1392,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Tool đọc nghiệp vụ qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_business.py` → 7 passed; `CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py` nhận `host_read_query`/`host_read_resolve` do OMP phát trong lượt model thật, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H13-A1.md` | Chỉ `query`/resolve trên SQLite declared binding; chưa invoke/record/approval, chưa T13 hay support matrix; handle/cursor in-memory nên mất sau restart; không claim OS isolation |
 | Biên principal từ xác thực host | Đã kiểm chứng có phạm vi | `tests/test_host_principal_boundary.py`: subject/tenant do host ánh xạ, thiếu/sai credential, hết hạn, thu hồi, tự khai danh tính và thiếu grant đều bị từ chối trước provider (observer đếm 0 lần gọi); artifact `artifacts/sprint-8/workers/S8-T12-A3.md` | Chỉ lát cắt đọc `query`/resolve trên SQLite declared binding; frame dựng tay trong unit test không phải bằng chứng callback, chưa T13 hay support matrix |
 | Invoke xuyên module qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_invoke.py` → 10 passed; `CODOLOGY_HOST_INVOKE_LIVE=1 uv run pytest -q -s tests/test_host_invoke_live.py` nhận query/invoke/replay do OMP phát, đối chiếu SQLite độc lập và quan sát guarded write; artifact `artifacts/sprint-8/workers/OMP-H14-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/reconcile, chưa T13 hay support matrix; không retry mù, không API tắt engine, không OS isolation |
+| Tra cứu execution/reconcile độc lập qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_record.py` → 8 passed; `CODOLOGY_HOST_RECORD_LIVE=1 uv run pytest -q -s tests/test_host_record_live.py` nhận callback record do OMP phát (`COMMITTED` + `UNKNOWN`) và callback bị từ chối sau thu hồi grant, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H15-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/resume, chưa T13 hay support matrix; không handler tự chạy lại, không lookup đặc quyền, không OS isolation |
 
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
