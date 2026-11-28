@@ -105,6 +105,9 @@ uv run pytest -q tests/test_host_business.py
 uv run pyright src/codology/host_business.py tests/test_host_business.py
 CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
 CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py
+uv run pytest -q tests/test_host_policy_gates.py
+uv run pyright tests/test_host_policy_gates.py tests/test_host_policy_gates_live.py
+CODOLOGY_HOST_POLICY_GATES_LIVE=1 uv run pytest -q -s tests/test_host_policy_gates_live.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -1407,6 +1410,31 @@ effect thật (relay không chạy), không phải PostgreSQL, T13 hay support m
 và không phải OS sandbox. Callback key/execution id/fingerprint chỉ ràng buộc
 intent/idempotency, không phải credential.
 
+### Policy hiện hành tại các cửa (host)
+
+`tests/test_host_policy_gates.py` ghép các cửa đã có (`query`/resolve, invoke,
+record/reconcile và approval callback/resume) trên cùng một nguồn authority
+thật, session registry thật và provider/engine đã phát hành. Chuỗi allow chạy
+từ `query → row.as_ref() → resolve → invoke` với grant đọc riêng và claim
+gốc/con được kiểm live; record/reconcile dùng riêng `execution.read` và chỉ
+đọc; break-glass dùng pending → callback của approver riêng → resume ghim
+manifest. Thu hồi tại nguồn rồi thử lại với ref, cursor, request key, approval
+hoặc quyền resume cũ đều bị từ chối bằng đúng một thông điệp, không trả
+row/count/cursor/execution id hay lỗi backend; observer độc lập thấy handler
+không chạy và không có ghi business, ledger hay outbox ngoài biên. Sai
+tenant/scope/grant và kho authority không đọc được cũng bị từ chối mà không
+dùng grant cũ đã cache.
+
+Bằng chứng chốt là sáu lượt OMP thật ở `tests/test_host_policy_gates_live.py`
+(chỉ chạy với `CODOLOGY_HOST_POLICY_GATES_LIVE=1`): model phát callback qua
+launcher đã được cấp profile, thu hồi giữa các callback trong cùng lượt rồi
+quan sát từng refusal; một lượt thu hồi role của approver sau decision rồi
+resume bằng callback thật trả `DENIED` và observer SQLite độc lập xác nhận
+decision/audit bằng 1, outbox/resume outcome bằng 0, business không đổi. Fixture
+break-glass dùng chung ở `tests/host_policy_gates_live_support.py`. Không dựng
+`Principal`, không policy mock và không frame tự tạo làm bằng chứng chốt; không
+claim SLA thu hồi, cơ chế cache, IAM tổng quát, PostgreSQL hay OS isolation.
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1435,10 +1463,10 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Invoke xuyên module qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_invoke.py` → 10 passed; `CODOLOGY_HOST_INVOKE_LIVE=1 uv run pytest -q -s tests/test_host_invoke_live.py` nhận query/invoke/replay do OMP phát, đối chiếu SQLite độc lập và quan sát guarded write; artifact `artifacts/sprint-8/workers/OMP-H14-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/reconcile, chưa T13 hay support matrix; không retry mù, không API tắt engine, không OS isolation |
 | Tra cứu execution/reconcile độc lập qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_record.py` → 8 passed; `CODOLOGY_HOST_RECORD_LIVE=1 uv run pytest -q -s tests/test_host_record_live.py` nhận callback record do OMP phát (`COMMITTED` + `UNKNOWN`) và callback bị từ chối sau thu hồi grant, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H15-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/resume, chưa T13 hay support matrix; không handler tự chạy lại, không lookup đặc quyền, không OS isolation |
 | Break-glass approval/resume qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_approval.py` → 22 passed; `CODOLOGY_HOST_APPROVAL_LIVE=1 uv run pytest -q -s tests/test_host_approval_live.py` nhận pending, callback và resume do OMP phát qua hai identity riêng, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H16-A1.md` | Chỉ break-glass trên SQLite declared binding, một fixture cô lập; chưa T13/support matrix, không giao effect thật, không phải OS sandbox; callback key/intent fingerprint không phải credential |
+| Policy hiện hành tại các cửa | Đã kiểm chứng có phạm vi | `tests/test_host_policy_gates.py` → 9 passed; `CODOLOGY_HOST_POLICY_GATES_LIVE=1 uv run pytest -q -s tests/test_host_policy_gates_live.py` → 6 passed gồm approve riêng → thu hồi role approver → resume OMP thật trả `DENIED`, observer độc lập thấy decisions/audit=1, outbox/resume outcomes=0; artifact `artifacts/sprint-8/workers/S8-T13-A1.md` | Chỉ SQLite fixture một host local đã pin, profile trusted-local cùng UID; frame dựng tay chỉ trong ca deterministic; không claim SLA thu hồi, cache, IAM tổng quát, PostgreSQL hay OS sandbox |
 
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
-
 ## Quyết định đã chốt
 
 - **Một quy ước handler duy nhất:** `def handler(self, ctx, ...)` trên class khai báo. `@staticmethod def handle(...)` không được hỗ trợ; không có API thứ hai để giữ đồng bộ. `self` không mang execution state.
