@@ -136,6 +136,7 @@ src/codology/
   host_policy.py          # Policy live theo operation: principal/read grant/approval authority hẹp
   host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
   host_grants.py         # Cấp/thu hồi role/permission qua console operator, audit giao dịch
+  host_fixture.py       # Fixture nghiệp vụ tổng hợp: tạo/seed SQLite mới, cô lập, không ghi đè
   host_recovery.py        # Reset/disable/recover credential có audit, operator console
   host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
   host_recovery_records.py # Record/error của anchor, không chứa credential
@@ -974,6 +975,44 @@ python -m codology.host_console revoke-permission \
 Mỗi thay đổi đi qua `AuthorityStore`: mutation và audit `role.grant` / `role.revoke` / `permission.grant` / `permission.revoke` commit trong một transaction, actor là nhãn `--operator` tự khai, đích là `account/tenant` kèm chi tiết role/scope hoặc operation/definition/action/scope. Receipt CLI chỉ in action, account, tenant, scope và target; receipt API là các metadata đó. Không đọc hay in passphrase, hash hay secret. Grant trùng, grant không tồn tại, sai tenant, membership bị thu hồi, confirm sai hoặc input kết thúc đều bị từ chối mà không thêm audit thành công; kho lạ hoặc thiếu không bị bootstrap lại.
 
 Giới hạn: terminal tương tác chỉ là điều kiện do host kiểm tra, không thay ACL hệ điều hành hay chống cùng UID/SID. Lệnh này chỉ sửa nguồn authority; `codology.host_policy` đọc trạng thái mới ở operation tiếp theo, còn cho phép/từ chối tại cửa nghiệp vụ vẫn thuộc T13. Không tạo session hay credential và không thay audit của bootstrap/recovery.
+
+## Chuẩn bị fixture nghiệp vụ tổng hợp
+
+`codology.host_fixture` là đường operator tạo và seed một file SQLite nghiệp vụ
+tổng hợp cho profile tích hợp host, chạy ngoài OMP/RPC qua lệnh
+`python -m codology.host_console prepare-fixture`. Dữ liệu và DDL lấy nguyên từ
+`conformance.fixtures` (mặc định) hoặc `conformance.field_fixture` (khi dùng
+FIELD mapping); declaration, handler và adapter không đổi, không ghi vào kho
+authority và không cần credential hay DSN.
+
+```bash
+python -m codology.host_console prepare-fixture \
+  --target .tmp/fixtures/h08-business.sqlite3 \
+  --binding declared
+```
+
+`--target` bắt buộc, là đường dẫn tương đối tới một file `.sqlite3` **mới** nằm
+dưới `.tmp/fixtures/` trong workspace. Đường dẫn tuyệt đối, `..`, đuôi khác,
+đích đã tồn tại (kể cả kho authority) hoặc nằm ngoài vùng fixture đều bị từ
+chối; retry hay seed lỗi không ghi đè hay xóa dữ liệu có sẵn. Sau khi seed,
+lệnh mở một kết nối đọc riêng (`mode=ro`) để kiểm đúng một dòng cho mỗi
+(loại, key, tenant), scope/revision đúng seed và sổ yêu cầu rỗng trước khi in
+receipt.
+
+Receipt là một dòng JSON chỉ gồm metadata không bí mật: `profile`, `kind`,
+`target` tương đối, `business_keys`, `tenants`, `scopes`, `row_counts`,
+`system_columns` và hai dấu vân tay `schema_fingerprint`/`seed_fingerprint`
+(digest của DDL và dòng seed, không phải hash credential). Không có passphrase,
+giá trị hash, secret hay DSN trong receipt, output hay lỗi.
+
+```bash
+uv run pytest -q tests/test_host_fixture.py
+```
+
+Giới hạn: đây là fixture SQLite tổng hợp cho một profile tích hợp; không phải
+bằng chứng PostgreSQL/T14, không xác thực danh tính hay kiểm cửa nghiệp vụ,
+không mở retention/migration và không thay ACL hay kênh secret do owner quyết.
+
 
 ## Reset, disable và khôi phục credential
 

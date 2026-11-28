@@ -16,6 +16,12 @@ reset/disable/recovery and restore verification outside OMP::
     python -m codology.host_console grant-permission --store PATH --account-id ID ...
     python -m codology.host_console revoke-permission --store PATH --account-id ID ...
 
+    python -m codology.host_console prepare-fixture --target PATH [--binding declared|field]
+
+The prepare-fixture command creates one fresh synthetic business SQLite file
+under the isolated workspace fixture area for the local integration profile.
+It never reads credentials, touches the authority store or uses OMP/RPC.
+
 Grant changes name one account, tenant, scope and exact role or
 operation/definition/action tuple. They require the same trusted terminal and
 an explicit GRANT/REVOKE confirmation; terminal trust is not OS access control.
@@ -47,6 +53,7 @@ from codology.host_bootstrap import (
     OperatorPrerequisiteError,
     ProvisionAccountRequest,
 )
+from codology.host_fixture import FixturePrepError, FixtureRequest, prepare_fixture
 from codology.host_grants import (
     GrantError,
     HostGrantAdmin,
@@ -260,6 +267,26 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--action", required=True, help="Exact action named by the grant.")
         command.add_argument("--scope", required=True, help="Explicit scope of the grant.")
 
+    fixture = commands.add_parser(
+        "prepare-fixture",
+        help=(
+            "Create and seed a fresh synthetic business SQLite file in the "
+            "isolated workspace fixture area; an existing target is refused."
+        ),
+    )
+    fixture.add_argument(
+        "--target",
+        required=True,
+        metavar="RELATIVE_PATH",
+        help="New .sqlite3 file under .tmp/fixtures/; never overwritten.",
+    )
+    fixture.add_argument(
+        "--binding",
+        choices=("declared", "field"),
+        default="declared",
+        help="Published conformance binding used for the physical columns.",
+    )
+
     return parser
 
 
@@ -356,6 +383,11 @@ def main(
                 file=stream,
             )
             return 0
+
+        if args.command == "prepare-fixture":
+            receipt = prepare_fixture(FixtureRequest(args.target, args.binding))
+            print(receipt.as_json(), file=stream)
+            return 0
         recovery = HostRecovery(args.store, args.anchor, active_console)
         if args.command == "init-recovery":
             armed = recovery.arm(ArmRecoveryRequest(operator_label=args.operator))
@@ -415,7 +447,13 @@ def main(
             )
             return 0 if restored.clean else 1
         parser.error("a command is required.")
-    except (AuthorityStoreError, BootstrapError, RecoveryError, GrantError) as error:
+    except (
+        AuthorityStoreError,
+        BootstrapError,
+        RecoveryError,
+        GrantError,
+        FixturePrepError,
+    ) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
