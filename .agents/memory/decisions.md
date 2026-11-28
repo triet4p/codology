@@ -14,3 +14,20 @@
 **Reason:** Owner authorized preparing an isolated local PostgreSQL server and psycopg 3. The synchronous psycopg API maps onto the existing synchronous read ports without changing declarations or consumers. The chosen Zonky binary bundle (Apache-2.0 packaging, PostgreSQL binaries, Maven artifact `embedded-postgres-binaries-windows-amd64:16.9.0`) is 22 MB, runs entirely under `.tmp/`, and needs no host-wide service or admin rights. psycopg and psycopg-binary are LGPL-3.0-only and an OSV query for both at 3.3.9 returned no advisories; keeping the pin in `dev` means the shipped library stays dependency-free.
 
 **Consequences:** `pyproject.toml` and `uv.lock` carry a pinned dev driver; conformance reads role-separated endpoints only from host environment variables, never from repo files or artifacts. This enables read/resolve evidence and a reusable fixture config for later tasks, but it does not declare a support matrix, a product runtime dependency, write/ledger/outbox conformance or an invoke case.
+
+## [2026-11-28] Thiết kế host OMP cục bộ với authority do sản phẩm quản lý
+
+**Decision:** Owner duyệt thiết kế và lập kế hoạch cho host OMP cục bộ với xác thực nghiệp vụ thật, membership và policy bền do tích hợp host của sản phẩm quản lý, để ngỏ kết nối IAM ngoài qua cùng biên và không tự chế crypto mật khẩu/token.
+
+**Alternatives considered:** Dùng một hệ thống xác thực/quyền sẵn có do owner cung cấp thay vì xây nguồn authority local; lựa chọn đó có thể tích hợp sau qua cùng biên.
+
+**Reason:** Không có nguồn danh tính nghiệp vụ/membership được cấp cho OMP; phát triển host local cho phép sản phẩm chạy độc lập thay vì phụ thuộc IdP ngoài, đổi lại phải tự chịu trách nhiệm bảo mật và vận hành. Owner đồng ý với đề xuất thiết kế tại các lượt 13–14 của phiên Main.
+
+**Consequences:** [Thiết kế host](../../docs/official/design/omp-local-host.md) tách authority khỏi OMP và engine; [track tiền đề](../../docs/sprint-plans/sprint-8.md#tien-de-host-omp) đề xuất thứ tự để cấp đầu vào thật. Không chọn library, transport, profile OS hay cho phép triển khai/commit/push; không thay tiêu chí hoặc Full gate S8-T12–T14.
+
+## [2026-11-28] Chốt ma trận grant tối thiểu theo tuple cho hai lát cắt host OMP
+
+**Decision:** Dùng một ma trận grant tối thiểu khóa theo `(operation, definition identity, action, scope)` cho hai lát cắt: Procurement/Finance ghim `examples/procurement_finance/runtime.py` (`procurement.approve_purchase_order@1.1.0` gọi `finance.reserve_budget@1.0.0`) và break-glass ghim `access_control`/`security_audit@1.0.0`; dòng `query` cấp `ReadGrant` riêng cho từng object trong read set, `record` dùng `execution.read` tách khỏi invoke, và `approval` chỉ trên action gốc `access_control.grant_access` với role `security_officer` cho approver riêng. Các dòng grant H10 chỉ chứa identity, không chứa version.
+**Alternatives considered:** Cấp quyền theo tên account hoặc một role tổng quát; dùng declaration tier-3 `procurement.approve_purchase_order@2.0.0` với `finance_director`/conditional approval cho break-glass; cho quyền invoke đọc record hoặc ngược lại; dùng wildcard scope; và dùng fixture procurement H11 cho cả break-glass.
+**Reason:** H09 kiểm đúng tuple sống tại từng operation và trả `ReadGrant` hẹp; H10 nhận đúng bốn trường đó nên ma trận chép được sang lệnh operator mà không suy diễn. Declaration tier-3 mô tả approval/effect khác và một load set không phục vụ hai version cùng identity, nên trộn sẽ làm sai version pin và role. Tách `record`/`approval` giữ đúng hợp đồng "không dùng quyền invoke thay quyền đọc" và "approval không cấp invoke/record"; fixture H11 chỉ seed `purchase_orders`/`budgets`, không có bảng break-glass.
+**Consequences:** Operator phải cấp đúng bộ dòng qua console H10 sau khi owner chốt account/tenant/scope; đến lúc đó kho tích hợp vẫn không có grant và H08 vẫn blocked. H13–H16 phải kiểm live từng dòng, gồm read-set grant riêng và role approval, chứ không dựa vào tên account hay grant cũ. Thêm role/permission ngoài ma trận là mở rộng quyền cần quyết định riêng. H12 chỉ bàn giao ma trận; không provision, không đọc kho live, không claim callback/T12/T13.
