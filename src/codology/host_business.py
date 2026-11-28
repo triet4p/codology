@@ -401,6 +401,24 @@ class HostReadToolset:
         )
         return decision.authority
 
+    def ref_for(
+        self, token: str, definition: DefinitionKey, grants: SessionGrantSet
+    ) -> VersionedRef[object]:
+        """Return a stored ref to a host invoke gate after a fresh read check.
+
+        This is the only way another host tool obtains an issued ref: the token
+        must still be a live, bound handle for the pinned definition, and the
+        live read grant is rechecked before the ref leaves this boundary. No ref
+        is ever constructed from tool arguments.
+        """
+        resource = (
+            self._resources.get(definition.identity) if type(definition) is DefinitionKey else None
+        )
+        if resource is None or resource.definition != definition:
+            raise ReadRefused("definition")
+        decision = self._authorize(resource, grants, {})
+        return self._handle(_argument_text(token), resource, decision).ref
+
     def _query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
         keys = _checked_arguments(arguments)
         if not {"definition", "limit", "count"} <= keys or keys - {

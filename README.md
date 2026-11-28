@@ -1306,6 +1306,39 @@ Giới hạn: đây là cửa principal cho lát cắt đọc `query`/resolve tr
 declared binding; chưa phải T13 (thu hồi grant tại các cửa), invoke/record/
 approval hay support matrix, và không phải OS sandbox.
 
+### Invoke qua claim gốc và claim con qua launcher/RPC
+
+`codology.host_invoke.HostBusinessToolset` ghép bề mặt đọc với
+`HostInvokeToolset` và đăng ký thêm đúng một tool `host_business_invoke` cạnh
+`host_read_query`/`host_read_resolve` qua cùng kênh H07. Agent chỉ gửi input
+nghiệp vụ (hai handle opaque, reason, số đơn vị tiền và request key); mọi định
+danh, tenant, permission, grant, scope và phiên bản do host chọn. Trước mỗi
+callback, host kiểm live claim gốc (`purchase_order.approve`), claim con
+(`budget.reserve`) theo từng scope và cả hai `ReadGrant` riêng của read set,
+rồi mới lấy ref đã lưu từ `HostReadToolset.ref_for()` (không dựng ref từ JSON)
+và gọi `engine.invoke` với `DefinitionKey` ghim. Ref/rows vẫn nằm trong parent.
+
+Engine chạy handler gốc và child đã khai báo trong một transaction, ghi cả đơn
+hàng và ngân sách với guard tenant/scope/key/revision và claim request key vào
+sổ yêu cầu cùng transaction. Gọi lại cùng key trả execution đã lưu thay vì chạy
+lại handler; intent đổi dưới cùng key bị từ chối. Kết quả chỉ trả sau khi quyền
+`execution.read` riêng còn hiệu lực; mọi từ chối trả đúng một câu `invoke refused`,
+không kèm chi tiết backend, không retry mù và không có API đi tắt engine.
+
+Bằng chứng: `tests/test_host_invoke.py` (commit xuyên module có observer câu
+`UPDATE` có tenant/scope/version, tenant khác trùng key không đổi, replay không
+chạy lại handler, thiếu claim con/đọc/quyền hiển thị, sai scope, ref stale,
+handle giả, input tự khai và đóng phiên). Lượt OMP thật nằm ở
+`tests/test_host_invoke_live.py` (chỉ chạy với `CODOLOGY_HOST_INVOKE_LIVE=1`):
+login host, child OMP thật sinh query đơn hàng, query ngân sách, invoke và replay
+cùng key; execution được đối chiếu bằng SQLite độc lập và correlate bằng ID
+không mang secret. Không đọc/copy/in profile provider.
+
+Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
+một session; chưa có approval/reconcile, chưa phải T13 hay support matrix, và
+không phải OS sandbox (cùng UID/SID vẫn ngoài guarantee).
+
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1331,6 +1364,8 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 25 passed + `tests/test_host_launcher.py` → 8 passed, gồm handshake OMP thật không provider credential và kiểm tra UTF-8 độc lập locale; `python -m codology.host_console session` với `--diagnostics` tùy chọn; artifact `artifacts/sprint-8/workers/OMP-H17-A3.md` | Chỉ lifecycle login → tenant → child/channel và chẩn đoán refusal đã khử secret; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
 | Tool đọc nghiệp vụ qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_business.py` → 7 passed; `CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py` nhận `host_read_query`/`host_read_resolve` do OMP phát trong lượt model thật, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H13-A1.md` | Chỉ `query`/resolve trên SQLite declared binding; chưa invoke/record/approval, chưa T13 hay support matrix; handle/cursor in-memory nên mất sau restart; không claim OS isolation |
 | Biên principal từ xác thực host | Đã kiểm chứng có phạm vi | `tests/test_host_principal_boundary.py`: subject/tenant do host ánh xạ, thiếu/sai credential, hết hạn, thu hồi, tự khai danh tính và thiếu grant đều bị từ chối trước provider (observer đếm 0 lần gọi); artifact `artifacts/sprint-8/workers/S8-T12-A3.md` | Chỉ lát cắt đọc `query`/resolve trên SQLite declared binding; frame dựng tay trong unit test không phải bằng chứng callback, chưa T13 hay support matrix |
+| Invoke xuyên module qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_invoke.py` → 10 passed; `CODOLOGY_HOST_INVOKE_LIVE=1 uv run pytest -q -s tests/test_host_invoke_live.py` nhận query/invoke/replay do OMP phát, đối chiếu SQLite độc lập và quan sát guarded write; artifact `artifacts/sprint-8/workers/OMP-H14-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/reconcile, chưa T13 hay support matrix; không retry mù, không API tắt engine, không OS isolation |
+
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
