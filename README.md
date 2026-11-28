@@ -150,6 +150,10 @@ src/codology/
   host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
   host_operator.py       # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
   host_business.py      # Tool đọc nghiệp vụ: projection + handle/cursor opaque gắn phiên, policy live
+  host_invoke.py        # Tool invoke: claim gốc/con, ref từ handle đã lưu, guard tenant/scope
+  host_records.py       # Tool record: reconcile độc lập theo request key, execution.read
+  host_approval.py      # Callback approval: material intent, role/scope/tenant/deadline live
+  host_break_glass.py   # Request/resume break-glass: pending, manifest ghim, authority live
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -1366,6 +1370,43 @@ không phải OS sandbox. Port/profile OMP không bind được scope thì fail 
 không lookup đặc quyền.
 
 
+### Break-glass approval và resume qua launcher/RPC
+
+`codology.host_approval.HostApprovalToolset` đăng ký `host_approval_pending` và
+`host_approval_decide` cho một approver đăng nhập riêng. Pending kiểm live grant
+`approval`, role `security_officer` trong **mọi** scope của approval, tenant,
+deadline, quy tắc self-approval và bản ghi execution đang chờ, rồi chỉ trả
+material intent có giới hạn (object/version, comparison, manifest digest) cùng
+intent fingerprint. Decide tự lấy callback key từ approval đã lưu, kiểm lại
+authority live qua `ApprovalAuthorityProvider` rồi để engine ghi decision và
+attempt audit trong unit callback riêng; không có business write, outbox hay
+effect nào ở bước này. Mọi từ chối trả đúng một câu `approval refused`.
+
+`codology.host_break_glass.HostBreakGlassToolset` ghép bề mặt đọc với
+`host_break_glass_invoke` và `host_break_glass_resume`. Invoke kiểm claim gốc
+`access.grant`, claim con `session.record`, cả hai read grant và quyền hiển thị
+`execution.read`; ref chỉ lấy từ handle đã lưu và request được đưa vào pending.
+Resume chỉ nhận `execution_id`: callback key và approval ghim được suy từ bản ghi
+ledger tin cậy, quyền của requester (root/nested/read/`execution.read`) được đọc
+lại live, và quyền hiện hành của approver đã ghi nhận được đọc lại từ kho
+authority trước khi resume đúng manifest đã ghim. Resume lại một execution đã
+commit chỉ đọc kết quả đã lưu, không tạo thêm write hay outbox.
+
+Bằng chứng: `tests/test_host_approval.py` (allow với callback/audit tách business
+unit và đúng một commit/outbox; replay decision/resume; pending/decide thiếu
+role/permission/scope, sai tenant, self, hết deadline, sai intent; thu hồi
+requester theo từng claim, thu hồi approver, membership và authority store
+không sẵn trước resume đều không commit). Lượt OMP thật ở
+`tests/test_host_approval_live.py` (chỉ chạy với `CODOLOGY_HOST_APPROVAL_LIVE=1`):
+login requester thật → pending, login approver riêng → pending + callback, rồi
+login requester mới → resume; mọi state được đối chiếu bằng SQLite độc lập và
+correlation không mang secret. Không đọc/copy/in profile provider.
+
+Giới hạn: chỉ lát cắt break-glass trên SQLite declared binding; không giao
+effect thật (relay không chạy), không phải PostgreSQL, T13 hay support matrix,
+và không phải OS sandbox. Callback key/execution id/fingerprint chỉ ràng buộc
+intent/idempotency, không phải credential.
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1393,6 +1434,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Biên principal từ xác thực host | Đã kiểm chứng có phạm vi | `tests/test_host_principal_boundary.py`: subject/tenant do host ánh xạ, thiếu/sai credential, hết hạn, thu hồi, tự khai danh tính và thiếu grant đều bị từ chối trước provider (observer đếm 0 lần gọi); artifact `artifacts/sprint-8/workers/S8-T12-A3.md` | Chỉ lát cắt đọc `query`/resolve trên SQLite declared binding; frame dựng tay trong unit test không phải bằng chứng callback, chưa T13 hay support matrix |
 | Invoke xuyên module qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_invoke.py` → 10 passed; `CODOLOGY_HOST_INVOKE_LIVE=1 uv run pytest -q -s tests/test_host_invoke_live.py` nhận query/invoke/replay do OMP phát, đối chiếu SQLite độc lập và quan sát guarded write; artifact `artifacts/sprint-8/workers/OMP-H14-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/reconcile, chưa T13 hay support matrix; không retry mù, không API tắt engine, không OS isolation |
 | Tra cứu execution/reconcile độc lập qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_record.py` → 8 passed; `CODOLOGY_HOST_RECORD_LIVE=1 uv run pytest -q -s tests/test_host_record_live.py` nhận callback record do OMP phát (`COMMITTED` + `UNKNOWN`) và callback bị từ chối sau thu hồi grant, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H15-A1.md` | Chỉ Procurement/Finance tier-2 trên SQLite một session; chưa approval/resume, chưa T13 hay support matrix; không handler tự chạy lại, không lookup đặc quyền, không OS isolation |
+| Break-glass approval/resume qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_approval.py` → 22 passed; `CODOLOGY_HOST_APPROVAL_LIVE=1 uv run pytest -q -s tests/test_host_approval_live.py` nhận pending, callback và resume do OMP phát qua hai identity riêng, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H16-A1.md` | Chỉ break-glass trên SQLite declared binding, một fixture cô lập; chưa T13/support matrix, không giao effect thật, không phải OS sandbox; callback key/intent fingerprint không phải credential |
 
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
