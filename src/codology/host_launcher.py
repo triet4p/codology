@@ -3,7 +3,9 @@
 The launcher starts the operator-pinned OMP build as a JSONL stdio child. It
 passes only an allowlisted environment, dedicated empty working directory and
 three pipes; it never uses a shell, forwards inherited handles, supplies a
-database DSN or exposes the authority/business stores through arguments.
+database DSN or exposes the authority/business stores through arguments. Child
+JSONL is decoded explicitly as UTF-8 with strict errors, independent of the
+parent process locale.
 
 Effective configuration is observed from the child itself: the RPC ready frame
 and a narrow ``get_state`` probe must show the expected protocol limits and
@@ -44,6 +46,7 @@ _VERSION_TIMEOUT_SECONDS = 20.0
 _CLOSE_TIMEOUT_SECONDS = 5.0
 _MAX_CHILD_SECONDS = 86_400
 _MAX_REASSEMBLED_BYTES = 64 * 1024 * 1024
+_CHILD_ENCODING = "utf-8"
 
 _BASE_ENV_KEYS: tuple[str, ...] = (
     ("PATH", "SystemRoot", "TEMP", "TMP") if os.name == "nt" else ("PATH", "HOME", "TMPDIR")
@@ -271,6 +274,8 @@ def _probe_version(executable: str, env: Mapping[str, str], workspace: Path) -> 
             cwd=workspace,
             capture_output=True,
             text=True,
+            encoding=_CHILD_ENCODING,
+            errors="strict",
             timeout=_VERSION_TIMEOUT_SECONDS,
             check=False,
             shell=False,
@@ -467,6 +472,8 @@ def launch_child(profile: LaunchProfile, *, environ: Mapping[str, str] | None = 
             env=env,
             cwd=selected.workspace,
             text=True,
+            encoding=_CHILD_ENCODING,
+            errors="strict",
             bufsize=1,
             close_fds=True,
             shell=False,

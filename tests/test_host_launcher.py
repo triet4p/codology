@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -271,3 +272,166 @@ def test_probe_tool_schema_is_host_only(monkeypatch: pytest.MonkeyPatch) -> None
     assert json.dumps(tools[0], sort_keys=True)
     assert captured.get("type") == "set_host_tools"
     assert os.name in ("nt", "posix")
+
+
+_UTF8_PROBE_DRIVER = r"""import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def emit(frame: dict[str, object]) -> None:
+    sys.stdout.buffer.write(json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n")
+    sys.stdout.buffer.flush()
+
+
+def child(mode: str) -> int:
+    if mode == "--version":
+        sys.stdout.write("omp/19.2.1\n")
+        sys.stdout.flush()
+        return 0
+    if mode == "invalid":
+        ready = (
+            b'{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1,2],'
+            b'"maxFrameBytes":1048576,"maxReassembledFrameBytes":67108864}\n'
+        )
+        sys.stdout.buffer.write(ready + b"\xff\n")
+        sys.stdout.buffer.flush()
+        for _line in sys.stdin:
+            pass
+        return 0
+    emit(
+        {
+            "type": "ready",
+            "protocolVersion": 1,
+            "supportedProtocolVersions": [1, 2],
+            "maxFrameBytes": 1048576,
+            "maxReassembledFrameBytes": 67108864,
+        }
+    )
+    emit(
+        {
+            "type": "available_commands_update",
+            "commands": [{"name": "probe", "description": "⁂"}],
+        }
+    )
+    for line in sys.stdin:
+        request = json.loads(line)
+        if request.get("type") == "set_host_tools":
+            assert request.get("id") == "launch-host-tools", request.get("id")
+            tools = request.get("tools")
+            assert isinstance(tools, list) and tools, tools
+            assert tools[0].get("name") == "host_launch_probe", tools
+            emit(
+                {
+                    "id": "launch-host-tools",
+                    "type": "response",
+                    "success": True,
+                    "data": {"toolNames": ["host_launch_probe"]},
+                }
+            )
+        elif request.get("type") == "get_state":
+            emit(
+                {
+                    "id": request.get("id"),
+                    "type": "response",
+                    "success": True,
+                    "data": {
+                        "dumpTools": [{"name": "host_launch_probe"}],
+                        "systemPrompt": ["⁂ Runtime"],
+                    },
+                }
+            )
+        else:
+            raise SystemExit("unexpected request")
+    return 0
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--child":
+    raise SystemExit(child(sys.argv[2]))
+
+workspace = Path(sys.argv[1])
+sys.path.insert(0, sys.argv[2])
+import codology.host_launcher as host_launcher
+from codology.host_rpc import _FrameSource
+
+mode = "valid"
+real_popen = subprocess.Popen
+real_run = subprocess.run
+
+
+def fake_popen(argv, **kwargs):
+    del argv
+    return real_popen([sys.executable, __file__, "--child", mode], **kwargs)
+
+
+def fake_run(argv, **kwargs):
+    del argv
+    subprocess.Popen = real_popen
+    try:
+        return real_run([sys.executable, __file__, "--child", "--version"], **kwargs)
+    finally:
+        subprocess.Popen = fake_popen
+
+
+host_launcher.shutil.which = lambda *args, **kwargs: "omp"
+subprocess.Popen = fake_popen
+subprocess.run = fake_run
+profile = host_launcher.LaunchProfile(
+    workspace=workspace, child_id="child-1", channel_id="pipe-1"
+)
+child_process = host_launcher.launch_child(profile)
+pending = child_process.drain_pending_frames()
+assert pending and pending[0]["type"] == "available_commands_update", pending
+assert "⁂" in pending[0]["commands"][0]["description"], pending
+host_launcher._write_command(child_process.process, {"id": "after-launch", "type": "get_state"})
+frame = host_launcher._read_frame(child_process.process.stdout)
+assert frame["id"] == "after-launch", frame
+assert "⁂" in frame["data"]["systemPrompt"][0], frame
+source = _FrameSource(
+    child_process.process.stdout,
+    child_process.observation.max_frame_bytes,
+    child_process.observation.max_reassembled_frame_bytes,
+)
+host_launcher._write_command(child_process.process, {"id": "h07-pipe", "type": "get_state"})
+rpc_frame = source.next(time.monotonic() + 5.0)
+assert rpc_frame["id"] == "h07-pipe", rpc_frame
+assert "⁂" in rpc_frame["data"]["systemPrompt"][0], rpc_frame
+child_process.close()
+mode = "invalid"
+try:
+    host_launcher.launch_child(profile)
+except host_launcher.LaunchRefused as refused:
+    assert refused.reason == "protocol", refused.reason
+else:
+    raise SystemExit("invalid UTF-8 was accepted")
+print("UTF8_PROBE_OK")
+"""
+
+
+def test_launch_pins_utf8_stdio_independent_of_default_encoding(tmp_path: Path) -> None:
+    driver = tmp_path / "utf8_probe.py"
+    driver.write_text(_UTF8_PROBE_DRIVER, encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    repository = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "warn_default_encoding",
+            "-W",
+            "error::EncodingWarning",
+            str(driver),
+            str(workspace),
+            str(repository),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        cwd=repository,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "UTF8_PROBE_OK" in result.stdout
