@@ -93,6 +93,9 @@ uv run pytest -q tests/test_host_session.py
 uv run pyright src/codology/host_session.py tests/test_host_session.py
 uv run pytest -q tests/test_host_launcher.py
 uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
+uv run pytest -q tests/test_host_rpc.py
+uv run pyright src/codology/host_rpc.py tests/test_host_rpc.py
+CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -132,6 +135,7 @@ src/codology/
   host_recovery_records.py # Record/error của anchor, không chứa credential
   host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
   host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
+  host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -997,7 +1001,7 @@ sessions.logout(ticket)  # hoặc sessions.close() lúc exit
 
 Mỗi `authorize()` kiểm child/channel, hạn idle 15 phút và hạn tuyệt đối 8 giờ từ lúc login bằng đồng hồ monotonic (`time.monotonic`), rồi đọc lại account/membership trong một lần đọc nhất quán. Epoch credential đổi, membership thu hồi hoặc cấp lại với incarnation mới, account/tenant không active, kho lỗi/sai schema hoặc restore guard báo stale đều bị từ chối. Chỉ `record_activity()` gia hạn idle; tool/model chạy nền chỉ gọi `authorize()` nên không kéo dài phiên. Bất kỳ từ chối nào cũng hủy phiên ngay; logout, `close()` hay restart process cũng hủy, không replay hay khôi phục phiên cũ. `SessionGrantSet` trả role/permission đọc tại thời điểm kiểm để host dựng principal ở cửa nghiệp vụ; phiên không cache grant và không xuất ID hay secret ra protocol.
 
-Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Chưa có launcher, stdio RPC, child pin hay enforcement nghiệp vụ; policy/freshness và cửa engine thuộc H09/T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
+Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Launcher và kênh RPC đã có ở các phần dưới, nhưng phiên này vẫn không tự cấp quyền nghiệp vụ; policy/freshness và cửa engine thuộc H09/T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
 
 ## Khởi chạy child OMP theo profile
 
@@ -1010,7 +1014,7 @@ from codology.host_launcher import LaunchProfile, launch_child
 profile = LaunchProfile(workspace=Path("child-runtime"), child_id="child-1", channel_id="pipe-1")
 with launch_child(profile) as child:
     observation = child.observation  # protocol, frame limits, tool names, secret channel
-    startup_frames = child.drain_pending_frames()  # H07 consume trước khi đọc frame mới
+    startup_frames = child.drain_pending_frames()  # kênh RPC tiêu thụ frame startup trước khi đọc frame mới
 ```
 
 Child chỉ nhận stdin/stdout là pipe, stderr đưa ra `DEVNULL`, một thư mục làm việc riêng đang trống và env allowlist tối thiểu của OS. Không truyền DSN, khóa API, mật khẩu hay biến secret vào child; không dùng shell, `--api-key`, `--auto-approve`, extension/hook, skill, rule, context file, LSP, PTY hay session bền. Cờ `--no-tools` với danh sách công cụ tích hợp trống vẫn cho phép đăng ký host tool qua `set_host_tools`: launcher đăng ký một tool probe vô hại, rồi đọc `ready` và `get_state` để xác nhận giới hạn frame, giao thức và đúng tập tool hiệu dụng, đồng thời kiểm không có `sessionFile`. Sai lệch sẽ đóng child và từ chối khởi chạy; H07 thay tool probe bằng tool của mình và sở hữu protocol sau đó.
@@ -1018,6 +1022,27 @@ Child chỉ nhận stdin/stdout là pipe, stderr đưa ra `DEVNULL`, một thư 
 `provider_credentials` mặc định là `none`, loại bỏ các biến HOME/profile khỏi env child. `omp_profile` là lựa chọn rõ ràng của operator khi cần model thật: child có thể đọc kho credential của chính OMP qua biến HOME, nhưng đây là kênh secret và không phải isolation. Profile khai quyền truy DB nghiệp vụ/kho secret hoặc yêu cầu isolation khác `trusted_local_same_uid` đều bị từ chối; launcher không tự tạo ACL, process identity riêng hay network boundary.
 
 Giới hạn thật: OMP và `ctx` chạy cùng tài khoản OS với parent. Cùng UID/SID không phải phân cách: process đã bị compromise có thể đọc memory hoặc bất kỳ file nào tài khoản đó đọc được, kể cả DB/secret nếu chúng nằm trên máy. Env sạch và tool allowlist không đảo ngược quyền OS đó. Không có claim chống adversary cùng UID/SID, không thay thế T12/T13 và không khẳng định profile production đã được owner chấp nhận.
+
+
+## Kênh RPC local gắn phiền
+
+`codology.host_rpc.HostRpcChannel` nối child đã pin từ `launch_child` với phiên `host_session`: `open()` kiểm binding phiên trước khi gửi lệnh, thương lượng v2, đăng ký đúng danh sách tool do host khai qua `set_host_tools`, rồi đọc `get_state` để đối chiếu tool hiệu dụng. Chỉ tool phi nghiệp vụ với schema `additionalProperties: false`; đối số ngoài schema bị từ chối.
+
+```python
+from codology.host_rpc import HostRpcChannel, HostToolDefinition, ToolReply
+
+channel = HostRpcChannel(child, sessions, ticket, [HostToolDefinition(...)])
+observation = channel.open()  # subject/tenant lấy từ phiên, không từ agent
+channel.prompt("Hãy gọi tool đã đăng ký đúng một lần")
+served = channel.serve_one(lambda call, grants: ToolReply(("ok",)))
+channel.close()
+```
+
+Mỗi callback `host_tool_call` được kiểm correlation (`id`/`toolCallId`) và schema chính xác (trường thừa hoặc khóa lặp bị từ chối), rồi `authorize()` lại ngay trước handler. Grant lấy từ phiên, không từ JSON agent. Mỗi lần chỉ phục vụ một call; `host_tool_cancel` trả đúng một kết quả lỗi và bỏ kết quả handler về sau; mất stdin/stdout không bao giờ trả thành công cho call đang chờ. Khung được giới hạn bởi `maxFrameBytes`/`maxReassembledFrameBytes` quan sát từ child, chunk phải liên tục và đúng `byteLength`; frame quá lớn, JSON khóa lặp, id lạ, replay hay quá hạn đều fail closed. Không nhận subject, tenant, permission, SQL hay principal từ agent và không có tool mở DB/admin/verifier.
+
+Bằng chứng thật: `tests/test_host_rpc_live.py` (chỉ chạy khi đặt `CODOLOGY_HOST_RPC_LIVE=1`) dùng OMP thật, credential profile do operator cấp và một lượt model thật để nhận `host_tool_call` do chính OMP phát; correlation được in ra không chứa secret. Mặc định test này bị skip; `tests/test_host_rpc.py` kiểm cơ chế bằng frame giả lập và không phải bằng chứng callback thật.
+
+Giới hạn: kênh này không phải cửa nghiệp vụ, không xác thực hay cấp quyền, không chứng minh T12 và không thay approval/revocation tại engine. Không có OS sandbox hay claim chống cùng UID/SID; provider/model và network chỉ hiện diện khi operator chọn `provider_credentials="omp_profile"`.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
@@ -1040,6 +1065,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Fixture FIELD với cột vật lý đổi tên | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_field_binding_codec.py tests/test_conformance_harness.py` → 16 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T02-A1.md` | Chỉ SQLite file-backed với một field map cụ thể; không phải codec API tổng quát, không đổi shape `values`, không suy PostgreSQL |
 | Link binding và RI vật lý trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_link_ri.py` → 17 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T04-A1.md` | Chỉ SQLite file-backed; many-to-one và unique phía target của one-to-one do database enforce, không có traversal, association/resolver, inverse tự sinh hay cascade; chưa có PostgreSQL, chưa có public error code/redaction cho constraint |
 | Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
+| Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
