@@ -41,6 +41,7 @@ from codology.host_session import HostSession, SessionGrantSet, SessionRefused, 
 
 DEFAULT_CALL_TIMEOUT_SECONDS = 30.0
 DEFAULT_DISPATCH_TIMEOUT_SECONDS = 30.0
+_DISPATCH_POLL_SECONDS = 0.05
 MAX_ARGUMENT_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 64 * 1024
 MAX_FRAME_QUEUE_DEPTH = 16
@@ -117,6 +118,7 @@ class ServedCall:
 
     call: HostToolCall
     outcome: Literal["answered", "cancelled", "timed_out", "refused"]
+    reply: ToolReply | None = None
 
 
 @dataclass(slots=True)
@@ -495,9 +497,9 @@ class HostRpcChannel:
             arguments=arguments,
         )
 
-    def _respond(self, pending: _Pending, reply: ToolReply) -> None:
+    def _respond(self, pending: _Pending, reply: ToolReply) -> ToolReply:
         if pending.responded:
-            return
+            return reply
         result: dict[str, object] = {
             "type": "host_tool_result",
             "id": pending.call.id,
@@ -510,6 +512,7 @@ class HostRpcChannel:
             MAX_RESULT_BYTES, self._child.observation.max_frame_bytes
         )
         if not content or too_large:
+            reply = ToolReply(("tool result refused",), is_error=True)
             result = {
                 "type": "host_tool_result",
                 "id": pending.call.id,
@@ -518,6 +521,7 @@ class HostRpcChannel:
             }
         self._send(result)
         pending.responded = True
+        return reply
 
     def prompt(self, message: str) -> str:
         """Issue one trusted launcher prompt; its response id is correlated."""
@@ -566,9 +570,9 @@ class HostRpcChannel:
             if refused.reason != "session":
                 raise
             pending = _Pending(call)
-            self._respond(pending, ToolReply(("tool unavailable",), is_error=True))
+            sent = self._respond(pending, ToolReply(("tool unavailable",), is_error=True))
             self._unusable = True
-            return ServedCall(call, "refused")
+            return ServedCall(call, "refused", sent)
         pending = _Pending(call)
         self._busy = True
         box: dict[str, ToolReply] = {}
@@ -582,28 +586,32 @@ class HostRpcChannel:
         threading.Thread(target=work, daemon=True).start()
         dispatch_deadline = self._now() + self._dispatch_timeout
         outcome: Literal["answered", "cancelled", "timed_out"] = "timed_out"
+        sent: ToolReply | None = None
         try:
             while True:
                 if pending.cancelled:
-                    self._respond(pending, ToolReply(("tool cancelled",), is_error=True))
+                    sent = self._respond(pending, ToolReply(("tool cancelled",), is_error=True))
                     outcome = "cancelled"
                     break
                 if "reply" in box:
-                    self._respond(pending, box["reply"])
+                    sent = self._respond(pending, box["reply"])
                     outcome = "answered"
                     break
                 if self._now() >= dispatch_deadline:
-                    self._respond(pending, ToolReply(("tool timed out",), is_error=True))
+                    sent = self._respond(pending, ToolReply(("tool timed out",), is_error=True))
                     outcome = "timed_out"
                     break
                 try:
-                    frame = self._source.next(dispatch_deadline)
+                    poll_deadline = min(dispatch_deadline, self._now() + _DISPATCH_POLL_SECONDS)
+                    frame = self._source.next(poll_deadline)
                 except RpcRefused as refused:
                     if refused.reason != "timeout":
                         raise
-                    self._respond(pending, ToolReply(("tool timed out",), is_error=True))
-                    outcome = "timed_out"
-                    break
+                    if self._now() >= dispatch_deadline:
+                        sent = self._respond(pending, ToolReply(("tool timed out",), is_error=True))
+                        outcome = "timed_out"
+                        break
+                    continue
                 kind = frame.get("type")
                 if kind == "ready":
                     raise RpcRefused("protocol")
@@ -619,7 +627,7 @@ class HostRpcChannel:
                     pending.cancelled = True
         finally:
             self._busy = False
-        return ServedCall(call, outcome)
+        return ServedCall(call, outcome, sent)
 
     def close(self) -> None:
         """Disconnect: pending calls are never silently answered with success."""

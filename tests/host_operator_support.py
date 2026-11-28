@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -26,8 +27,15 @@ from codology.host_operator import (
     OperatorSession,
     OperatorSessionRequest,
 )
-from codology.host_rpc import HostToolDefinition, RpcObservation, RpcRefused
-from codology.host_session import HostSession, SessionRegistry
+from codology.host_rpc import (
+    HostToolCall,
+    HostToolDefinition,
+    RpcObservation,
+    RpcRefused,
+    ServedCall,
+    ToolReply,
+)
+from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 
 PASSWORD = "correct horse battery staple"
 NEW_PASSWORD = "a fresh entire operator passphrase"
@@ -136,21 +144,35 @@ class LaunchRecorder:
 
 
 class FakeChannel:
-    def __init__(self, child: FakeChild) -> None:
+    def __init__(self, child: FakeChild, tools: Sequence[HostToolDefinition] = ()) -> None:
         self.child = child
         self.closed = False
         self.prompt_called = False
+        self.tools = tuple(tools)
+        self.prompts: list[str] = []
 
     def open(self) -> RpcObservation:
+        names = tuple(tool.name for tool in self.tools) or (OPERATOR_TOOL_NAME,)
         return RpcObservation(
             protocol_version=2,
-            registered_tools=(OPERATOR_TOOL_NAME,),
-            observed_tools=(OPERATOR_TOOL_NAME,),
+            registered_tools=names,
+            observed_tools=names,
             max_frame_bytes=1024 * 1024,
             max_reassembled_bytes=1024 * 1024,
             subject="",
             tenant="",
         )
+
+    def prompt(self, message: str) -> str:
+        self.prompt_called = True
+        self.prompts.append(message)
+        return "prompt-1"
+
+    def serve_one(self, handler: object) -> ServedCall:
+        call = HostToolCall("call-1", "toolu-1", "host_read_query", {})
+        grants = SessionGrantSet("", "", 1, (), ())
+        reply = cast(Callable[[HostToolCall, SessionGrantSet], ToolReply], handler)(call, grants)
+        return ServedCall(call, "answered", reply)
 
     def close(self) -> None:
         self.closed = True
@@ -161,6 +183,7 @@ class ChannelRecorder:
     def __init__(self) -> None:
         self.channel: FakeChannel | None = None
         self.tools: tuple[HostToolDefinition, ...] = ()
+        self.options: dict[str, object] = {}
 
     def __call__(
         self,
@@ -168,9 +191,11 @@ class ChannelRecorder:
         registry: SessionRegistry,
         ticket: HostSession,
         tools: Sequence[HostToolDefinition],
+        **options: object,
     ) -> FakeChannel:
         self.tools = tuple(tools)
-        self.channel = FakeChannel(child)
+        self.options = options
+        self.channel = FakeChannel(child, self.tools)
         return self.channel
 
 
@@ -181,6 +206,7 @@ class FailingChannel:
         registry: SessionRegistry,
         ticket: HostSession,
         tools: Sequence[HostToolDefinition],
+        **options: object,
     ) -> None:
         self.child = child
 

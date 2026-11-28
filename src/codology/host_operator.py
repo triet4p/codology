@@ -5,25 +5,26 @@ passphrase without echo, verifies the host-managed credential, requires the
 named tenant to be an active membership, binds an in-memory session to one
 fresh child/channel pair, launches the pinned OMP child with no provider or
 business credential and opens the session-bound RPC channel with a single
-non-business tool definition.
+non-business tool definition. A caller that needs business reads supplies an
+explicit :class:`HostToolset` instead; its definitions replace the default tool
+surface and it is bound to the same ticket/child/channel after the channel
+opens. Only such a caller uses ``prompt`` and ``serve`` to run one trusted
+launcher-issued turn and answer its callbacks. The console ``session`` command
+keeps the default non-business surface and sends no prompt.
 
 The session ticket stays in this parent process. It is never sent to the child,
 written to the RPC wire, serialized, logged or used as an agent identity. Each
 ``check`` rereads the live authority through :class:`~codology.host_session.
 SessionRegistry`, refuses an expired or revoked session and closes the child so
-a stale ticket cannot be reused. ``close`` is idempotent and terminates the
-child before discarding the ticket.
+a stale ticket cannot be reused. ``close`` is idempotent, closes the supplied
+toolset and terminates the child before discarding the ticket.
 
-This module is an entry point, not a business gate. It registers no business
-tool, sends no prompt, runs no model turn and makes no authentication decision
-beyond calling the existing login, session, launcher and RPC primitives.
-
-A refusal keeps one uniform message for every caller. An operator who needs the
-stage of a failure can pass an explicit :class:`OperatorDiagnosticSink` (the
-console exposes ``--diagnostics PATH``). Records carry only closed-vocabulary
-stages and reasons, sanitized exception class names and a timestamp; they never
-carry the passphrase, a stored hash, a token, a raw exception message, a frame,
-an account identifier or a tenant selector.
+Without a supplied toolset it is an entry point, not a business gate: no
+business tool, prompt, model turn or new authentication decision. A refusal
+keeps one uniform message. An operator can pass an explicit
+:class:`OperatorDiagnosticSink` (console ``--diagnostics PATH``) for a
+closed-vocabulary stage/reason, sanitized exception class name and timestamp;
+it never carries a passphrase, hash, token, raw message, frame, account or tenant.
 """
 
 from __future__ import annotations
@@ -58,9 +59,20 @@ from codology.host_login import (
     RestoreGuard,
     ThrottleProfile,
 )
-from codology.host_rpc import HostRpcChannel, HostToolDefinition, RpcRefused
+from codology.host_policy import HostPolicyAuthority
+from codology.host_rpc import (
+    DEFAULT_CALL_TIMEOUT_SECONDS,
+    DEFAULT_DISPATCH_TIMEOUT_SECONDS,
+    HostRpcChannel,
+    HostToolCall,
+    HostToolDefinition,
+    RpcRefused,
+    ServedCall,
+    ToolReply,
+)
 from codology.host_session import (
     HostSession,
+    SessionGrantSet,
     SessionReason,
     SessionRefused,
     SessionRegistry,
@@ -93,6 +105,7 @@ OperatorStage = Literal[
     "launch",
     "rpc",
     "check",
+    "read",
     "close",
 ]
 
@@ -111,6 +124,31 @@ _OPERATOR_TOOLS: tuple[HostToolDefinition, ...] = (
         },
     ),
 )
+
+
+class HostToolset(Protocol):
+    """A host-owned tool surface bound to one operator session and channel.
+
+    The session registers exactly :meth:`definitions`, binds the toolset after
+    the child channel is open, and serves callbacks through :meth:`dispatch`
+    until it closes. The toolset receives no credential and no wire identity;
+    the policy service it binds to is owned by the session registry.
+    """
+
+    def definitions(self) -> tuple[HostToolDefinition, ...]: ...
+
+    def bind(
+        self,
+        ticket: HostSession,
+        *,
+        child: str,
+        channel: str,
+        policy: HostPolicyAuthority,
+    ) -> None: ...
+
+    def dispatch(self, call: HostToolCall, grants: SessionGrantSet) -> ToolReply: ...
+
+    def close(self) -> None: ...
 
 
 class OperatorSessionError(Exception):
@@ -291,6 +329,7 @@ class OperatorSessionRequest:
     tenant_id: str
     workspace: Path
     executable: str = "omp"
+    provider_credentials: Literal["none", "omp_profile"] = "none"
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,7 +345,7 @@ class OperatorSessionReceipt:
     child_version: str
     protocol_version: int
     registered_tools: tuple[str, ...]
-    provider_credential_channel: Literal["none"] = "none"
+    provider_credential_channel: Literal["none", "omp_profile"] = "none"
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,11 +404,14 @@ class OperatorSession:
         console: OperatorConsole,
         guard_path: str | Path,
         *,
+        toolset: HostToolset | None = None,
         clock: Callable[[], float] = time.monotonic,
         password_profile: PasswordProfile = DEFAULT_PASSWORD_PROFILE,
         throttle: ThrottleProfile = DEFAULT_THROTTLE_PROFILE,
         restore_guard: RestoreGuard | None = None,
         diagnostics: OperatorDiagnosticSink | None = None,
+        call_timeout: float = DEFAULT_CALL_TIMEOUT_SECONDS,
+        dispatch_timeout: float = DEFAULT_DISPATCH_TIMEOUT_SECONDS,
     ) -> None:
         self._authority = authority
         self._console = console
@@ -382,6 +424,11 @@ class OperatorSession:
             restore_guard=restore_guard,
         )
         self._registry = SessionRegistry(authority, clock=clock, restore_guard=restore_guard)
+        self._policy = HostPolicyAuthority(self._registry)
+        self._toolset = toolset
+        self._tools = tuple(_OPERATOR_TOOLS) if toolset is None else toolset.definitions()
+        self._call_timeout = call_timeout
+        self._dispatch_timeout = dispatch_timeout
         self._ticket: HostSession | None = None
         self._child: OmpChild | None = None
         self._channel: HostRpcChannel | None = None
@@ -432,14 +479,28 @@ class OperatorSession:
                     child_id=child_id,
                     channel_id=channel_id,
                     executable=request.executable,
-                    provider_credentials="none",
+                    provider_credentials=request.provider_credentials,
                 )
             )
             stage = "rpc"
-            channel = HostRpcChannel(child, self._registry, ticket, _OPERATOR_TOOLS)
+            channel = HostRpcChannel(
+                child,
+                self._registry,
+                ticket,
+                self._tools,
+                call_timeout=self._call_timeout,
+                dispatch_timeout=self._dispatch_timeout,
+            )
             observation = channel.open()
             stage = "session"
             grants = self._registry.authorize(ticket, child=child_id, channel=channel_id)
+            if self._toolset is not None:
+                self._toolset.bind(
+                    ticket,
+                    child=child_id,
+                    channel=channel_id,
+                    policy=self._policy,
+                )
         except SessionRefused as refused:
             _close_resources(channel, child)
             self._registry.logout(ticket)
@@ -483,6 +544,7 @@ class OperatorSession:
             child_version=child.observation.version,
             protocol_version=observation.protocol_version,
             registered_tools=observation.registered_tools,
+            provider_credential_channel=child.observation.provider_credential_channel,
         )
         self._receipt = receipt
         return receipt
@@ -518,6 +580,44 @@ class OperatorSession:
             child_closed=False,
         )
 
+    def prompt(self, message: str) -> str:
+        """Send one trusted launcher prompt to the bound child channel."""
+        channel = self._channel
+        if channel is None or self._closed:
+            raise self._fail("rpc", "closed", detail="not_open")
+        try:
+            return channel.prompt(message)
+        except RpcRefused as refused:
+            raise self._fail(
+                "rpc",
+                "revoked" if refused.reason == "session" else "protocol",
+                detail=refused.reason,
+                exception="RpcRefused",
+            ) from None
+
+    def serve(self) -> ServedCall:
+        """Serve at most one host-tool callback through the bound toolset."""
+        ticket = self._ticket
+        toolset = self._toolset
+        channel = self._channel
+        if ticket is None or toolset is None or channel is None or self._closed:
+            raise self._fail("read", "closed", detail="not_open")
+
+        def handler(call: HostToolCall, grants: SessionGrantSet) -> ToolReply:
+            return toolset.dispatch(call, grants)
+
+        try:
+            return channel.serve_one(handler)
+        except RpcRefused as refused:
+            if refused.reason == "session":
+                self._release()
+            raise self._fail(
+                "read",
+                "revoked" if refused.reason == "session" else "protocol",
+                detail=refused.reason,
+                exception="RpcRefused",
+            ) from None
+
     def close(self) -> OperatorSessionStatus:
         """Close the channel/child and discard the ticket; safe to repeat."""
         receipt = self._receipt
@@ -535,6 +635,10 @@ class OperatorSession:
         )
 
     def _release(self) -> None:
+        toolset = self._toolset
+        if toolset is not None:
+            with contextlib.suppress(Exception):
+                toolset.close()
         child = self._child
         _close_resources(self._channel, child)
         if self._ticket is not None:
@@ -679,6 +783,7 @@ def _poll_open(child: OmpChild) -> bool:
 
 __all__ = [
     "OPERATOR_TOOL_NAME",
+    "HostToolset",
     "OperatorDiagnostic",
     "OperatorDiagnosticError",
     "OperatorDiagnosticLog",

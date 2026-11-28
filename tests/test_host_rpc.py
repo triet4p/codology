@@ -435,6 +435,22 @@ def test_handler_receives_fresh_grants_not_wire_identity(root: Path) -> None:
     assert "password" not in str(observation).lower()
 
 
+def test_completed_handler_is_answered_without_another_child_frame(root: Path) -> None:
+    _, registry, ticket = bind(root)
+    fake = child_at(root)
+    channel = channel_for(fake, registry, ticket, dispatch_timeout=0.5)
+    script_open(fake.stdout)
+    channel.open()
+
+    fake.stdout.push(callback())
+    served = channel.serve_one(echo)
+
+    assert served.outcome == "answered"
+    assert served.reply is not None and served.reply.texts == ("host-ok",)
+    answers = results(fake.stdin)
+    assert answers[0]["result"] == {"content": [{"type": "text", "text": "host-ok"}]}
+
+
 def test_chunk_reassembly_validates_and_dispatches_callback(root: Path) -> None:
     _, registry, ticket = bind(root)
     fake = child_at(root)

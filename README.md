@@ -101,7 +101,10 @@ uv run pytest -q tests/test_host_rpc.py
 uv run pyright src/codology/host_rpc.py tests/test_host_rpc.py
 uv run pytest -q tests/test_host_operator.py
 uv run pyright src/codology/host_operator.py src/codology/host_console.py tests/test_host_operator.py
+uv run pytest -q tests/test_host_business.py
+uv run pyright src/codology/host_business.py tests/test_host_business.py
 CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
+CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -146,6 +149,7 @@ src/codology/
   host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
   host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
   host_operator.py       # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
+  host_business.py      # Tool đọc nghiệp vụ: projection + handle/cursor opaque gắn phiên, policy live
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -1245,6 +1249,42 @@ throttle, workspace không trống, executable thiếu, lỗi RPC và lỗi bấ
 redaction của diagnostic; handshake OMP thật chạy khi bản pin có trên máy và
 không cần provider credential hay lượt model.
 
+### Tool đọc nghiệp vụ qua launcher/RPC
+
+`codology.host_business.HostReadToolset` là bề mặt đọc nghiệp vụ gắn một
+`OperatorSession`. Caller cấu hình host truyền `toolset=` khi tạo session; session
+đăng ký đúng hai tool `host_read_query` và `host_read_resolve` qua H07 thay cho
+tool mặc định, rồi bind toolset vào ticket/child/channel sau khi kênh mở. Mỗi
+`host_tool_call` do OMP phát được kiểm session, child/channel và policy live
+(`HostPolicyAuthority`, operation `query`, `DefinitionKey` ghim và scope do host
+chọn) trước khi gọi provider; tenant/subject/permission/handle không bao giờ lấy
+từ đối số agent.
+
+`host_read_query` nhận `definition` trong allowlist, `limit`, `count` và cursor
+tùy chọn; nó chạy `query()`/`fetch`/`count` và trả projection đã chọn cùng handle
+opaque. `QueryRow.as_ref()` và `VersionedRef` chỉ nằm trong parent; response không
+có tenant/scope, row nội bộ hay lỗi backend. `host_read_resolve` nhận handle
+opaque, tra lại ref đã lưu, kiểm lại grant/tenant/scope/revision live rồi mới
+`resolve`, nên không dựng ref từ JSON. Handle và cursor là token CSPRNG có hạn
+dùng, giới hạn số lượng, gắn ticket/child/channel/subject/tenant và bị xóa khi
+`close`/hết phiên; handle giả, cũ, của phiên khác hoặc đã đóng đều trả đúng một
+câu từ chối, không kèm row/count/cursor/lỗi.
+
+`OperatorSession.prompt()`/`serve()` chỉ dành cho caller như vậy; console
+`session` mặc định vẫn không gửi prompt. Một lượt model thật cần
+`provider_credentials="omp_profile"`, tức child đọc profile OMP đã cài qua cơ chế
+launcher hiện có; không có secret nào được host đọc, sao chép hay in. Bằng chứng
+thật là `tests/test_host_business_live.py` (chỉ chạy khi đặt
+`CODOLOGY_HOST_BUSINESS_LIVE=1`): login host, child OMP thật, `host_read_query`
+và `host_read_resolve` do model phát, projection được đối chiếu bằng kết nối
+SQLite độc lập, và handle bị từ chối sau khi đóng phiên. `tests/test_host_business.py`
+kiểm tenant trùng key, page/cursor, thu hồi grant, revision stale, handle giả/cũ/
+khác phiên, input thừa và đóng phiên bằng frame điều khiển.
+
+Giới hạn: đây là cửa đọc `query`/resolve của hai lát cắt trên SQLite declared
+binding; chưa phải invoke/record/approval, chưa chứng minh T13 hay support matrix,
+và không phải OS sandbox. Cùng UID/SID vẫn ngoài guarantee.
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1268,6 +1308,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
 | Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
 | Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 25 passed + `tests/test_host_launcher.py` → 8 passed, gồm handshake OMP thật không provider credential và kiểm tra UTF-8 độc lập locale; `python -m codology.host_console session` với `--diagnostics` tùy chọn; artifact `artifacts/sprint-8/workers/OMP-H17-A3.md` | Chỉ lifecycle login → tenant → child/channel và chẩn đoán refusal đã khử secret; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
+| Tool đọc nghiệp vụ qua launcher/RPC | Đã kiểm chứng có phạm vi | `tests/test_host_business.py` → 7 passed; `CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py` nhận `host_read_query`/`host_read_resolve` do OMP phát trong lượt model thật, đối chiếu SQLite độc lập; artifact `artifacts/sprint-8/workers/OMP-H13-A1.md` | Chỉ `query`/resolve trên SQLite declared binding; chưa invoke/record/approval, chưa T13 hay support matrix; handle/cursor in-memory nên mất sau restart; không claim OS isolation |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
