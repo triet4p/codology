@@ -91,6 +91,8 @@ uv run pytest -q tests/test_host_recovery.py
 uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
 uv run pytest -q tests/test_host_session.py
 uv run pyright src/codology/host_session.py tests/test_host_session.py
+uv run pytest -q tests/test_host_launcher.py
+uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -129,6 +131,7 @@ src/codology/
   host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
   host_recovery_records.py # Record/error của anchor, không chứa credential
   host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
+  host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -995,6 +998,26 @@ sessions.logout(ticket)  # hoặc sessions.close() lúc exit
 Mỗi `authorize()` kiểm child/channel, hạn idle 15 phút và hạn tuyệt đối 8 giờ từ lúc login bằng đồng hồ monotonic (`time.monotonic`), rồi đọc lại account/membership trong một lần đọc nhất quán. Epoch credential đổi, membership thu hồi hoặc cấp lại với incarnation mới, account/tenant không active, kho lỗi/sai schema hoặc restore guard báo stale đều bị từ chối. Chỉ `record_activity()` gia hạn idle; tool/model chạy nền chỉ gọi `authorize()` nên không kéo dài phiên. Bất kỳ từ chối nào cũng hủy phiên ngay; logout, `close()` hay restart process cũng hủy, không replay hay khôi phục phiên cũ. `SessionGrantSet` trả role/permission đọc tại thời điểm kiểm để host dựng principal ở cửa nghiệp vụ; phiên không cache grant và không xuất ID hay secret ra protocol.
 
 Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Chưa có launcher, stdio RPC, child pin hay enforcement nghiệp vụ; policy/freshness và cửa engine thuộc H09/T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
+
+## Khởi chạy child OMP theo profile
+
+`codology.host_launcher.launch_child()` khởi chạy đúng bản OMP đã pin (`omp/19.2.1`, kiểm bằng `--version` trước khi spawn) qua JSONL stdio, không qua shell. Mọi bản khác bị từ chối; không có đường fallback sang công cụ trực tiếp hay môi trường rộng hơn.
+
+```python
+from pathlib import Path
+from codology.host_launcher import LaunchProfile, launch_child
+
+profile = LaunchProfile(workspace=Path("child-runtime"), child_id="child-1", channel_id="pipe-1")
+with launch_child(profile) as child:
+    observation = child.observation  # protocol, frame limits, tool names, secret channel
+    startup_frames = child.drain_pending_frames()  # H07 consume trước khi đọc frame mới
+```
+
+Child chỉ nhận stdin/stdout là pipe, stderr đưa ra `DEVNULL`, một thư mục làm việc riêng đang trống và env allowlist tối thiểu của OS. Không truyền DSN, khóa API, mật khẩu hay biến secret vào child; không dùng shell, `--api-key`, `--auto-approve`, extension/hook, skill, rule, context file, LSP, PTY hay session bền. Cờ `--no-tools` với danh sách công cụ tích hợp trống vẫn cho phép đăng ký host tool qua `set_host_tools`: launcher đăng ký một tool probe vô hại, rồi đọc `ready` và `get_state` để xác nhận giới hạn frame, giao thức và đúng tập tool hiệu dụng, đồng thời kiểm không có `sessionFile`. Sai lệch sẽ đóng child và từ chối khởi chạy; H07 thay tool probe bằng tool của mình và sở hữu protocol sau đó.
+
+`provider_credentials` mặc định là `none`, loại bỏ các biến HOME/profile khỏi env child. `omp_profile` là lựa chọn rõ ràng của operator khi cần model thật: child có thể đọc kho credential của chính OMP qua biến HOME, nhưng đây là kênh secret và không phải isolation. Profile khai quyền truy DB nghiệp vụ/kho secret hoặc yêu cầu isolation khác `trusted_local_same_uid` đều bị từ chối; launcher không tự tạo ACL, process identity riêng hay network boundary.
+
+Giới hạn thật: OMP và `ctx` chạy cùng tài khoản OS với parent. Cùng UID/SID không phải phân cách: process đã bị compromise có thể đọc memory hoặc bất kỳ file nào tài khoản đó đọc được, kể cả DB/secret nếu chúng nằm trên máy. Env sạch và tool allowlist không đảo ngược quyền OS đó. Không có claim chống adversary cùng UID/SID, không thay thế T12/T13 và không khẳng định profile production đã được owner chấp nhận.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
