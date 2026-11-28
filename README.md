@@ -89,6 +89,8 @@ uv run pytest -q tests/test_host_bootstrap.py
 uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
 uv run pytest -q tests/test_host_recovery.py
 uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
+uv run pytest -q tests/test_host_session.py
+uv run pyright src/codology/host_session.py tests/test_host_session.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -121,6 +123,7 @@ src/codology/
   host_authority_reads.py # Đọc authority live nhất quán: account/membership/grant
   host_authority_credentials.py # Reset/retire/recover credential trong transaction
   host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
+  host_session.py         # Phiên in-memory: binding subject/tenant/child, hạn, authority live
   host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
   host_recovery.py        # Reset/disable/recover credential có audit, operator console
   host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
@@ -863,7 +866,7 @@ store.add_membership("subject-1", "tenant-a", actor="operator")
 authority = store.authority_for("subject-1", "tenant-a")  # None nếu không còn live
 ```
 
-Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Đường deployment dùng bootstrap operator ở phần dưới; store chỉ `initialize()` rồi tạo account bằng API thô không có dấu bootstrap nên `provision` operator từ chối. Kho vẫn không cấp session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
+Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Đường deployment dùng bootstrap operator ở phần dưới; store chỉ `initialize()` rồi tạo account bằng API thô không có dấu bootstrap nên `provision` operator từ chối. Kho không tự cấp session hay ánh xạ sang `Principal`; `host_session` giữ phiên và đọc kho ở mỗi cửa kiểm.
 
 ## Đăng nhập host-local
 
@@ -884,7 +887,7 @@ stored_hash = hash_credential(passphrase)  # provisioning lưu hash này
 
 Bộ đếm thử nằm trong file SQLite riêng (`login-guard.sqlite3`), không lẫn với kho authority: 5 lần sai/5 phút khóa account 5 phút, 100 lần sai/15 phút khóa toàn host 5 phút; bộ đếm bền qua restart launcher. Login tối đa 256 ký tự, mật khẩu 1–1024 ký tự, cả hai chuẩn hóa NFC và không cắt chuỗi; input sai bị từ chối trước khi hash. Mật khẩu, hash và salt không được ghi vào guard, audit hay thông điệp lỗi.
 
-Giới hạn: chưa có phiên/TTL, chọn tenant hay membership binding; reset/disable/recovery nằm ở `host_recovery` phía dưới, còn blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo và stress đa tiến trình vẫn thuộc host task sau. Launcher chỉ được hưởng kiểm tra restore khi truyền `RestoreAnchor` làm `restore_guard` cho `HostLogin`; nếu không, chỉ đường `verify-restore` của operator khóa lại credential. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
+Giới hạn: `login()` trả `LoginIdentity` chứ không cấp tenant, permission hay phiên; phiên nằm ở `host_session` phía dưới. Blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo và stress đa tiến trình vẫn thuộc host task sau. Launcher nên truyền `RestoreAnchor` làm `restore_guard` cho cả `HostLogin` và `SessionRegistry`; nếu không, chỉ đường `verify-restore` của operator khóa lại credential. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
 
 ## Bootstrap và provisioning operator
 
@@ -929,7 +932,7 @@ receipt = bootstrapper.bootstrap(
 
 Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
 
-Giới hạn: chưa có session/TTL, policy hiện hành, MFA/SSO, ACL do code tạo hay chứng minh chống adversary cùng UID; các phần đó thuộc H05–H09. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+Giới hạn: bootstrap/provision không cấp session, TTL hay policy hiện hành; phiên nằm ở `host_session`, policy/permission live thuộc H09, MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
 
 ## Reset, disable và khôi phục credential
 
@@ -973,7 +976,25 @@ Giới hạn thực tế:
 - `--operator` là nhãn tự khai; recovery không xác thực danh tính người ngồi console.
 - Mất anchor thì mất khả năng phát hiện rollback; chỉ `init-recovery` lại trên kho có lịch sử thu hồi đã biết. Không re-arm tự động.
 - Profile hiện tại có đúng một host administrator: account của dòng audit `host.bootstrap`. Không có role đa admin mới, không có policy DSL hay thay đổi authorization runtime.
-- Anchor chỉ bảo vệ credential. Thu hồi membership/role/grant bị backup cũ hồi sinh vẫn thuộc H05/H09; bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
+- Anchor chỉ bảo vệ credential. Phiên `host_session` kiểm incarnation membership hiện hành nên revoke/regrant không hồi sinh phiên cũ; role/grant live và enforcement cửa nghiệp vụ vẫn thuộc H09/T13. Bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
+
+## Phiên local phía host
+
+`codology.host_session.SessionRegistry` giữ phiên trong bộ nhớ của tiến trình parent và chỉ mở từ `LoginIdentity` do `HostLogin` trả. `open()` nhận tenant như selector rõ ràng, phải là membership đang active của subject đã xác thực và không có giá trị mặc định; phiên bind subject, epoch credential, incarnation membership, tenant và child/channel. Không nhận credential, grant hay principal từ agent, không lưu role/permission hay hash trong phiên. Ticket là object rỗng trong process, không có ID, bearer/refresh token hay dạng serialize; registry hay process khác không dùng lại được ticket đó.
+
+```python
+from codology.host_session import SessionRegistry
+
+sessions = SessionRegistry(authority, restore_guard=anchor)  # anchor H04, không bắt buộc
+ticket = sessions.open(identity, tenant="tenant-a", child="child-1", channel="pipe-1")
+grants = sessions.authorize(ticket, child="child-1", channel="pipe-1")  # grant đọc lại mỗi lần
+sessions.record_activity(ticket, child="child-1", channel="pipe-1")  # chỉ activity người dùng
+sessions.logout(ticket)  # hoặc sessions.close() lúc exit
+```
+
+Mỗi `authorize()` kiểm child/channel, hạn idle 15 phút và hạn tuyệt đối 8 giờ từ lúc login bằng đồng hồ monotonic (`time.monotonic`), rồi đọc lại account/membership trong một lần đọc nhất quán. Epoch credential đổi, membership thu hồi hoặc cấp lại với incarnation mới, account/tenant không active, kho lỗi/sai schema hoặc restore guard báo stale đều bị từ chối. Chỉ `record_activity()` gia hạn idle; tool/model chạy nền chỉ gọi `authorize()` nên không kéo dài phiên. Bất kỳ từ chối nào cũng hủy phiên ngay; logout, `close()` hay restart process cũng hủy, không replay hay khôi phục phiên cũ. `SessionGrantSet` trả role/permission đọc tại thời điểm kiểm để host dựng principal ở cửa nghiệp vụ; phiên không cache grant và không xuất ID hay secret ra protocol.
+
+Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Chưa có launcher, stdio RPC, child pin hay enforcement nghiệp vụ; policy/freshness và cửa engine thuộc H09/T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
