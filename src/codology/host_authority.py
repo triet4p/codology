@@ -15,9 +15,12 @@ import json
 import sqlite3
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Literal, final
 
+from codology.host_authority_credentials import apply_recover, apply_reset, apply_retire
+from codology.host_authority_reads import read_active_authority
 from codology.host_authority_records import (
     Account,
     ActiveAuthority,
@@ -27,6 +30,7 @@ from codology.host_authority_records import (
     RoleGrant,
     Tenant,
     account_from_row,
+    audit_entry_from_row,
     membership_from_row,
     now_iso,
     require_epoch,
@@ -42,6 +46,7 @@ from codology.host_authority_schema import (
     AuthorityStoreError,
     AuthorityStoreUnavailable,
     CredentialConflict,
+    CredentialStateConflict,
     DanglingAuthorityGrant,
     DuplicateAuthorityEntry,
     InvalidAuthorityInput,
@@ -225,98 +230,33 @@ class AuthorityStore:
         subject = require_text(account_id, "account_id")
         tenant = require_text(tenant_id, "tenant_id")
         with self._connection(write=False) as connection:
-            row = connection.execute(
-                "SELECT a.account_id, a.login_name, a.status AS account_status, "
-                "a.credential_epoch, a.credential_hash, a.created_at AS account_created_at, "
-                "a.updated_at AS account_updated_at, "
-                "t.tenant_id, t.display_name, t.status AS tenant_status, "
-                "t.created_at AS tenant_created_at, t.updated_at AS tenant_updated_at, "
-                "m.membership_id, m.status AS membership_status, m.incarnation "
-                "FROM membership AS m "
-                "JOIN account AS a ON a.account_id = m.account_id "
-                "JOIN tenant AS t ON t.tenant_id = m.tenant_id "
-                "WHERE m.account_id = ? AND m.tenant_id = ?",
-                (subject, tenant),
-            ).fetchone()
-            if row is None:
-                return None
-            if (
-                row["account_status"] != "active"
-                or row["tenant_status"] != "active"
-                or row["membership_status"] != "active"
-            ):
-                return None
-            account = Account(
-                account_id=row["account_id"],
-                login_name=row["login_name"],
-                status="active",
-                credential_epoch=row["credential_epoch"],
-                credential_hash=row["credential_hash"],
-                created_at=row["account_created_at"],
-                updated_at=row["account_updated_at"],
-            )
-            tenant_record = Tenant(
-                tenant_id=row["tenant_id"],
-                display_name=row["display_name"],
-                status="active",
-                created_at=row["tenant_created_at"],
-                updated_at=row["tenant_updated_at"],
-            )
-            membership = Membership(
-                membership_id=row["membership_id"],
-                account_id=subject,
-                tenant_id=tenant,
-                status="active",
-                incarnation=row["incarnation"],
-            )
-            roles = tuple(
-                RoleGrant(
-                    membership_id=grant["membership_id"],
-                    incarnation=grant["incarnation"],
-                    role_code=grant["role_code"],
-                    scope=grant["scope"],
-                )
-                for grant in connection.execute(
-                    "SELECT membership_id, incarnation, role_code, scope FROM role_grant "
-                    "WHERE membership_id = ? AND incarnation = ?",
-                    (membership.membership_id, membership.incarnation),
-                )
-            )
-            permissions = tuple(
-                PermissionGrant(
-                    membership_id=grant["membership_id"],
-                    incarnation=grant["incarnation"],
-                    operation=grant["operation"],
-                    definition=grant["definition"],
-                    action=grant["action"],
-                    scope=grant["scope"],
-                )
-                for grant in connection.execute(
-                    "SELECT membership_id, incarnation, operation, definition, action, scope "
-                    "FROM permission_grant WHERE membership_id = ? AND incarnation = ?",
-                    (membership.membership_id, membership.incarnation),
-                )
-            )
-            return ActiveAuthority(account, tenant_record, membership, roles, permissions)
+            return read_active_authority(connection, subject, tenant)
 
     def audit_entries(self, *, limit: object = 100) -> tuple[AuditEntry, ...]:
+        return self.audit_entries_for_action(None, limit=limit)
+
+    def audit_entries_for_action(
+        self, action: object, *, limit: object = 100
+    ) -> tuple[AuditEntry, ...]:
+        """Read recent administrative audit rows, optionally for one action.
+
+        The action filter finds a persistent operator record without paging
+        through newer entries.
+        """
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise InvalidAuthorityInput("audit limit must be between 1 and 1000.")
+        checked = None if action is None else require_text(action, "action")
         with self._connection(write=False) as connection:
-            return tuple(
-                AuditEntry(
-                    audit_id=row["audit_id"],
-                    occurred_at=row["occurred_at"],
-                    actor=row["actor"],
-                    action=row["action"],
-                    target_type=row["target_type"],
-                    target_id=row["target_id"],
-                    detail=row["detail"],
-                )
-                for row in connection.execute(
+            if checked is None:
+                rows = connection.execute(
                     "SELECT * FROM admin_audit ORDER BY audit_id DESC LIMIT ?", (limit,)
                 )
-            )
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM admin_audit WHERE action = ? ORDER BY audit_id DESC LIMIT ?",
+                    (checked, limit),
+                )
+            return tuple(audit_entry_from_row(row) for row in rows)
 
     def create_account(
         self,
@@ -403,26 +343,105 @@ class AuthorityStore:
         assert found is not None
         return found
 
-    def reset_credential(self, account_id: str, credential_hash: str, *, actor: str) -> Account:
-        """Install a new credential and bump epoch in one authority transaction."""
+    def reset_credential(
+        self,
+        account_id: str,
+        credential_hash: str,
+        *,
+        actor: str,
+        expected_epoch: int | None = None,
+    ) -> Account:
+        """Replace an active credential and bump its epoch in one transaction.
+
+        A disabled account is not silently re-enabled: the operator recovery
+        path must install the new credential and state the activation in one
+        transaction. The old hash is overwritten, never returned, and the audit
+        detail carries no credential material.
+        """
         subject = require_text(account_id, "account_id")
         hashed = require_text(credential_hash, "credential_hash", limit=512)
+        epoch = None if expected_epoch is None else require_epoch(expected_epoch)
+        self._apply(
+            "credential.reset",
+            "account",
+            subject,
+            actor,
+            partial(
+                apply_reset,
+                account_id=subject,
+                credential_hash=hashed,
+                expected_epoch=epoch,
+            ),
+        )
+        found = self.account(subject)
+        assert found is not None
+        return found
 
-        def work(connection: sqlite3.Connection) -> str:
-            row = connection.execute(
-                "SELECT credential_epoch FROM account WHERE account_id = ?", (subject,)
-            ).fetchone()
-            if row is None:
-                raise AuthorityNotFound(f"no account {subject!r}.")
-            epoch = int(row[0]) + 1
-            connection.execute(
-                "UPDATE account SET credential_hash = ?, credential_epoch = ?, updated_at = ? "
-                "WHERE account_id = ?",
-                (hashed, epoch, now_iso(), subject),
-            )
-            return json.dumps({"account_id": subject, "credential_epoch": epoch}, sort_keys=True)
+    def retire_credential(
+        self,
+        account_id: str,
+        *,
+        actor: str,
+        expected_epoch: int | None = None,
+        minimum_epoch: int | None = None,
+        reason: str = "operator-disable",
+    ) -> Account:
+        """Disable an account, erase its hash and bump the epoch atomically.
 
-        self._apply("credential.reset", "account", subject, actor, work)
+        The stored credential is destroyed so a later status change, a stale
+        copy or a raw API caller cannot verify the old passphrase again. A
+        restore check may require the resulting epoch to reach the recorded
+        operator floor.
+        """
+        subject = require_text(account_id, "account_id")
+        epoch = None if expected_epoch is None else require_epoch(expected_epoch)
+        floor = None if minimum_epoch is None else require_epoch(minimum_epoch)
+        checked_reason = require_text(reason, "reason", limit=64)
+        self._apply(
+            "credential.retire",
+            "account",
+            subject,
+            actor,
+            partial(
+                apply_retire,
+                account_id=subject,
+                expected_epoch=epoch,
+                minimum_epoch=floor,
+                reason=checked_reason,
+            ),
+        )
+        found = self.account(subject)
+        assert found is not None
+        return found
+
+    def recover_credential(
+        self,
+        account_id: str,
+        credential_hash: str,
+        *,
+        actor: str,
+        expected_epoch: int | None = None,
+    ) -> Account:
+        """Install a fresh credential and re-enable a disabled account atomically.
+
+        This is the operator recovery mutation. It requires a new credential in
+        the same transaction, so re-enabling can never restore the retired one.
+        """
+        subject = require_text(account_id, "account_id")
+        hashed = require_text(credential_hash, "credential_hash", limit=512)
+        epoch = None if expected_epoch is None else require_epoch(expected_epoch)
+        self._apply(
+            "credential.recover",
+            "account",
+            subject,
+            actor,
+            partial(
+                apply_recover,
+                account_id=subject,
+                credential_hash=hashed,
+                expected_epoch=epoch,
+            ),
+        )
         found = self.account(subject)
         assert found is not None
         return found
@@ -768,6 +787,7 @@ __all__ = [
     "AuthorityStoreError",
     "AuthorityStoreUnavailable",
     "CredentialConflict",
+    "CredentialStateConflict",
     "DanglingAuthorityGrant",
     "DuplicateAuthorityEntry",
     "InvalidAuthorityInput",

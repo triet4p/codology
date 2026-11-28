@@ -82,11 +82,13 @@ uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass
 uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pytest -q tests/test_host_authority.py
-uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py tests/test_host_authority.py
+uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py src/codology/host_authority_reads.py src/codology/host_authority_credentials.py tests/test_host_authority.py
 uv run pytest -q tests/test_host_login.py
 uv run pyright src/codology/host_login.py tests/test_host_login.py
 uv run pytest -q tests/test_host_bootstrap.py
 uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
+uv run pytest -q tests/test_host_recovery.py
+uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -116,8 +118,13 @@ src/codology/
   host_authority.py       # Kho authority host-local: mutation quản trị và audit
   host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
   host_authority_records.py # Record bất biến account/tenant/membership/grant
+  host_authority_reads.py # Đọc authority live nhất quán: account/membership/grant
+  host_authority_credentials.py # Reset/retire/recover credential trong transaction
   host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
   host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
+  host_recovery.py        # Reset/disable/recover credential có audit, operator console
+  host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
+  host_recovery_records.py # Record/error của anchor, không chứa credential
   host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
@@ -877,7 +884,7 @@ stored_hash = hash_credential(passphrase)  # provisioning lưu hash này
 
 Bộ đếm thử nằm trong file SQLite riêng (`login-guard.sqlite3`), không lẫn với kho authority: 5 lần sai/5 phút khóa account 5 phút, 100 lần sai/15 phút khóa toàn host 5 phút; bộ đếm bền qua restart launcher. Login tối đa 256 ký tự, mật khẩu 1–1024 ký tự, cả hai chuẩn hóa NFC và không cắt chuỗi; input sai bị từ chối trước khi hash. Mật khẩu, hash và salt không được ghi vào guard, audit hay thông điệp lỗi.
 
-Giới hạn: chưa có phiên/TTL, chọn tenant, membership binding, reset/disable có audit, blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo hay stress đa tiến trình; các phần đó thuộc host task sau. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
+Giới hạn: chưa có phiên/TTL, chọn tenant hay membership binding; reset/disable/recovery nằm ở `host_recovery` phía dưới, còn blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo và stress đa tiến trình vẫn thuộc host task sau. Launcher chỉ được hưởng kiểm tra restore khi truyền `RestoreAnchor` làm `restore_guard` cho `HostLogin`; nếu không, chỉ đường `verify-restore` của operator khóa lại credential. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
 
 ## Bootstrap và provisioning operator
 
@@ -922,7 +929,51 @@ receipt = bootstrapper.bootstrap(
 
 Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
 
-Giới hạn: chưa có session/TTL, reset/disable, thu hồi credential, policy hiện hành, recovery, MFA/SSO, ACL do code tạo hay chứng minh chống adversary cùng UID; các phần đó thuộc H04–H09. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và H03 không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+Giới hạn: chưa có session/TTL, policy hiện hành, MFA/SSO, ACL do code tạo hay chứng minh chống adversary cùng UID; các phần đó thuộc H05–H09. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+
+## Reset, disable và khôi phục credential
+
+`codology.host_recovery.HostRecovery` là đường operator thay hoặc thu hồi credential, mở lại tài khoản bị khóa bằng credential mới và xử lý hậu quả của một lần restore kho authority. Nó chạy trên console tin cậy của `host_console`, ngoài OMP; không có tool, callback hay request nghiệp vụ nào được nối vào. Mỗi thao tác cần nhãn operator tự khai và câu xác nhận đúng. Thao tác cài credential mới hỏi passphrase hai lần không echo, không bao giờ hỏi hay hiển thị mật khẩu/hash cũ.
+
+- `reset` thay credential của account đang active và tăng `credential_epoch` trong cùng transaction với audit; account disabled bị từ chối để không mở lại ngầm.
+- `disable` đặt status disabled, xóa hash và tăng epoch trong cùng transaction. Nếu đó là admin host cuối cùng còn active, phải gõ `LOCKOUT` thay vì `DISABLE`; receipt ghi `last_admin_lockout=true`.
+- `recover` chỉ dùng cho account disabled: cài credential mới và active lại trong cùng transaction sau câu `RECOVER`. Đổi status bằng API thô không làm credential cũ đăng nhập lại vì hash đã bị xóa.
+- `init-recovery` tạo file anchor một lần; `check-restore` so kho với anchor; `verify-restore` (câu `RESTORE`) khóa lại mọi account cũ hơn anchor và bỏ floor của account đã mất.
+
+```bash
+python -m codology.host_console init-recovery \
+  --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
+
+python -m codology.host_console reset \
+  --store authority.sqlite3 --anchor recovery.sqlite3 \
+  --account-id subject-1 --operator operator-a
+
+python -m codology.host_console disable \
+  --store authority.sqlite3 --anchor recovery.sqlite3 \
+  --account-id subject-1 --operator operator-a
+
+python -m codology.host_console recover \
+  --store authority.sqlite3 --anchor recovery.sqlite3 \
+  --account-id subject-1 --operator operator-a
+
+python -m codology.host_console check-restore \
+  --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
+
+python -m codology.host_console verify-restore \
+  --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
+```
+
+Anchor là một file SQLite riêng, **nằm ngoài bản backup của kho authority**. Nó chỉ ghi account ID, epoch, trạng thái kỳ vọng và nhãn operator; không chứa passphrase hay hash. Mỗi credential change được plan trong anchor, áp bởi kho authority trong một transaction kèm audit, rồi confirm lại; crash giữa hai bước để lại event `planned` và khóa đường đăng nhập cho tới khi operator `verify-restore`. Sau restore, account có epoch thấp hơn floor hoặc active trở lại dù floor ghi disabled bị khóa lại với epoch ít nhất bằng floor và hash bị xóa.
+
+Diễn tập restore đã chạy trên SQLite file-backed: bootstrap + `init-recovery`; copy `authority.sqlite3`; `reset`/`disable` admin; dừng launcher rồi copy bản cũ trở lại; `check-restore` báo `epoch_below_floor`; login qua `restore_guard` bị từ chối trước khi verify credential; `verify-restore` khóa lại account; cả passphrase cũ và passphrase mới đều fail; `recover` với passphrase khác mở lại đúng account đó, còn passphrase cũ vẫn fail. Đây là diễn tập file-level trên SQLite, không phải PITR của database server.
+
+Giới hạn thực tế:
+
+- Anchor và store do tài khoản OS của operator kiểm soát bằng ACL; code không kiểm OS user/SID, không tạo ACL, không mã hóa và không claim OS isolation. Cùng UID/SID đọc hoặc sửa file, hoặc gọi thẳng API/CLI, nằm ngoài bảo đảm.
+- `--operator` là nhãn tự khai; recovery không xác thực danh tính người ngồi console.
+- Mất anchor thì mất khả năng phát hiện rollback; chỉ `init-recovery` lại trên kho có lịch sử thu hồi đã biết. Không re-arm tự động.
+- Profile hiện tại có đúng một host administrator: account của dòng audit `host.bootstrap`. Không có role đa admin mới, không có policy DSL hay thay đổi authorization runtime.
+- Anchor chỉ bảo vệ credential. Thu hồi membership/role/grant bị backup cũ hồi sinh vẫn thuộc H05/H09; bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 

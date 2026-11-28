@@ -140,6 +140,18 @@ def membership_from_row(row: sqlite3.Row) -> Membership:
     )
 
 
+def audit_entry_from_row(row: sqlite3.Row) -> AuditEntry:
+    return AuditEntry(
+        audit_id=row["audit_id"],
+        occurred_at=row["occurred_at"],
+        actor=row["actor"],
+        action=row["action"],
+        target_type=row["target_type"],
+        target_id=row["target_id"],
+        detail=row["detail"],
+    )
+
+
 __all__ = [
     "Account",
     "ActiveAuthority",
@@ -149,6 +161,7 @@ __all__ = [
     "RoleGrant",
     "Tenant",
     "account_from_row",
+    "audit_entry_from_row",
     "membership_from_row",
     "now_iso",
     "require_epoch",

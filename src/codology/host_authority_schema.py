@@ -175,6 +175,10 @@ class CredentialConflict(AuthorityStoreError):
     """A credential update lost a concurrent epoch race."""
 
 
+class CredentialStateConflict(AuthorityStoreError):
+    """The account is not in the state this credential change requires."""
+
+
 def translate_integrity_error(error: sqlite3.IntegrityError) -> AuthorityStoreError:
     message = str(error).lower()
     if "fk_" in message or "foreign key" in message:
@@ -221,6 +225,7 @@ __all__ = [
     "AuthorityStoreError",
     "AuthorityStoreUnavailable",
     "CredentialConflict",
+    "CredentialStateConflict",
     "DanglingAuthorityGrant",
     "DuplicateAuthorityEntry",
     "InvalidAuthorityInput",

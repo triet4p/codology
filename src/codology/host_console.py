@@ -1,18 +1,22 @@
 """Trusted terminal console and command-line path for host administration.
 
-Run the first-administrator bootstrap and later identity provisioning outside
-OMP::
+Run the first-administrator bootstrap, later identity provisioning, credential
+reset/disable/recovery and restore verification outside OMP::
 
     python -m codology.host_console bootstrap --store PATH --account-id ID ...
 
     python -m codology.host_console provision --store PATH --account-id ID ...
 
+    python -m codology.host_console init-recovery --store PATH --anchor PATH ...
+
+    python -m codology.host_console reset --store PATH --anchor PATH --account-id ID ...
+
 The passphrase is read twice at the terminal without echo. There is no
 ``--password`` option, no environment variable and no non-interactive switch:
 a redirected stdin or stdout refuses the operation. This console is the
 operator prerequisite from the host design, not an authentication protocol;
-the deployment owner designates the operator and protects the store with OS
-access control.
+the deployment owner designates the operator and protects the store, the
+recovery anchor and this console with OS access control.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO, final
 
+from codology.host_authority_schema import AuthorityStoreError
 from codology.host_bootstrap import (
     BOOTSTRAP_CONFIRMATION,
     PROVISION_CONFIRMATION,
@@ -32,6 +37,16 @@ from codology.host_bootstrap import (
     OperatorConsole,
     OperatorPrerequisiteError,
     ProvisionAccountRequest,
+)
+from codology.host_recovery import (
+    ArmRecoveryRequest,
+    DisableCredentialRequest,
+    HostRecovery,
+    RecoverCredentialRequest,
+    RecoveryError,
+    ResetCredentialRequest,
+    RestoreCheckRequest,
+    VerifyRestoreRequest,
 )
 
 
@@ -138,6 +153,52 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="Create the tenant with this display name when it does not exist yet.",
     )
+
+    recovery = argparse.ArgumentParser(add_help=False)
+    recovery.add_argument(
+        "--store",
+        type=str,
+        required=True,
+        metavar="PATH",
+        help="Host-local authority SQLite file controlled by the operator.",
+    )
+    recovery.add_argument(
+        "--anchor",
+        type=str,
+        required=True,
+        metavar="PATH",
+        help="Operator recovery anchor kept outside the authority-store backup.",
+    )
+    recovery.add_argument(
+        "--operator",
+        required=True,
+        help="Operator-asserted audit label (not derived from OMP or the OS session).",
+    )
+
+    commands.add_parser(
+        "init-recovery",
+        parents=[recovery],
+        help="Create the recovery anchor once and record current credential floors.",
+    )
+
+    for name, help_text in (
+        ("reset", "Replace one active credential; the old passphrase is never read."),
+        ("disable", "Retire one credential and disable the account."),
+        ("recover", "Install a new credential and re-enable a locked account."),
+    ):
+        command = commands.add_parser(name, parents=[recovery], help=help_text)
+        command.add_argument("--account-id", required=True, help="Account to change.")
+
+    commands.add_parser(
+        "check-restore",
+        parents=[recovery],
+        help="Compare the authority store with the recovery anchor without changing either.",
+    )
+    commands.add_parser(
+        "verify-restore",
+        parents=[recovery],
+        help="Confirm a restore and re-lock accounts older than the recovery anchor.",
+    )
     return parser
 
 
@@ -173,26 +234,85 @@ def main(
     stream = sys.stdout if output is None else output
     active_console = TerminalConsole(output_stream=stream) if console is None else console
     try:
-        bootstrapper = HostBootstrapper(args.store, active_console)
-        if args.command == "bootstrap":
-            receipt = bootstrapper.bootstrap(_bootstrap_request(args))
+        if args.command in ("bootstrap", "provision"):
+            bootstrapper = HostBootstrapper(args.store, active_console)
+            if args.command == "bootstrap":
+                receipt = bootstrapper.bootstrap(_bootstrap_request(args))
+                print(
+                    f"bootstrap account={receipt.account_id} tenant={receipt.tenant_id} "
+                    f"membership={receipt.membership_id} audit={receipt.audit_id}",
+                    file=stream,
+                )
+            else:
+                receipt = bootstrapper.provision(_provision_request(args))
+                print(
+                    f"provision account={receipt.account_id} tenant={receipt.tenant_id} "
+                    f"membership={receipt.membership_id} "
+                    f"created_tenant={str(receipt.created_tenant).lower()} "
+                    f"audit={receipt.audit_id}",
+                    file=stream,
+                )
+            return 0
+        recovery = HostRecovery(args.store, args.anchor, active_console)
+        if args.command == "init-recovery":
+            armed = recovery.arm(ArmRecoveryRequest(operator_label=args.operator))
             print(
-                f"bootstrap account={receipt.account_id} tenant={receipt.tenant_id} "
-                f"membership={receipt.membership_id} audit={receipt.audit_id}",
+                f"init-recovery admin={armed.authority_admin} accounts={armed.accounts} "
+                f"clean={str(armed.clean).lower()} anchor={armed.anchor_path}",
                 file=stream,
             )
-        elif args.command == "provision":
-            receipt = bootstrapper.provision(_provision_request(args))
+            return 0 if armed.clean else 2
+        if args.command in ("reset", "disable", "recover"):
+            if args.command == "reset":
+                changed = recovery.reset_credential(
+                    ResetCredentialRequest(account_id=args.account_id, operator_label=args.operator)
+                )
+            elif args.command == "disable":
+                changed = recovery.disable_credential(
+                    DisableCredentialRequest(
+                        account_id=args.account_id, operator_label=args.operator
+                    )
+                )
+            else:
+                changed = recovery.recover_credential(
+                    RecoverCredentialRequest(
+                        account_id=args.account_id, operator_label=args.operator
+                    )
+                )
             print(
-                f"provision account={receipt.account_id} tenant={receipt.tenant_id} "
-                f"membership={receipt.membership_id} "
-                f"created_tenant={str(receipt.created_tenant).lower()} "
-                f"audit={receipt.audit_id}",
+                f"{args.command} account={changed.account_id} action={changed.action} "
+                f"status={changed.status} epoch={changed.credential_epoch} "
+                f"prior_epoch={changed.prior_epoch} event={changed.event_id} "
+                f"last_admin_lockout={str(changed.last_admin_lockout).lower()}",
                 file=stream,
             )
-        else:  # pragma: no cover - argparse enforces the command set
-            parser.error("a command is required.")
-    except BootstrapError as error:
+            return 0
+        if args.command == "check-restore":
+            report = recovery.check_restore(RestoreCheckRequest(operator_label=args.operator))
+            if report.clean:
+                print("restore state=clean", file=stream)
+                return 0
+            for issue in report.issues:
+                print(
+                    f"restore issue={issue.kind} account={issue.account_id} "
+                    f"observed_epoch={issue.observed_epoch} floor_epoch={issue.floor_epoch} "
+                    f"event={issue.event_id}",
+                    file=stream,
+                )
+            return 2
+        if args.command == "verify-restore":
+            restored = recovery.verify_restore(VerifyRestoreRequest(operator_label=args.operator))
+            print(
+                f"verify-restore clean={str(restored.clean).lower()} "
+                f"revoked={len(restored.revoked_accounts)} "
+                f"forgotten={len(restored.forgotten_accounts)} "
+                f"settled={restored.settled_events} "
+                f"remaining={len(restored.remaining_issues)}",
+                file=stream,
+            )
+            return 0 if restored.clean else 1
+        parser.error("a command is required.")
+    except (AuthorityStoreError, BootstrapError, RecoveryError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

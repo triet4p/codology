@@ -27,7 +27,7 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, final
+from typing import Literal, Protocol, final
 
 from argon2 import Parameters, PasswordHasher, Type, extract_parameters
 from argon2.exceptions import Argon2Error, VerificationError, VerifyMismatchError
@@ -521,6 +521,19 @@ class LoginIdentity:
     credential_epoch: int
 
 
+class RestoreGuard(Protocol):
+    """Host-supplied check that the authority store is not a stale copy.
+
+    A launcher passes its operator recovery anchor here. The guard raises an
+    ``AuthorityStoreError`` when the store is older than the operator record or
+    the record cannot be read; login then refuses without evaluating any
+    credential. The guard is not an authentication factor and does not replace
+    the operator restore verification.
+    """
+
+    def assert_restore_clean(self, authority: AuthorityStore) -> None: ...
+
+
 def _attempt_key(account: Account | None, login_text: str) -> str:
     if account is not None:
         return f"account:{account.account_id}"
@@ -540,10 +553,12 @@ class HostLogin:
         profile: PasswordProfile = DEFAULT_PASSWORD_PROFILE,
         throttle: ThrottleProfile = DEFAULT_THROTTLE_PROFILE,
         clock: Callable[[], float] = time.time,
+        restore_guard: RestoreGuard | None = None,
     ) -> None:
         self._authority = authority
         self._profile = profile
         self._guard = LoginThrottle(guard_path, profile=throttle, clock=clock)
+        self._restore_guard = restore_guard
         if self._guard.path.resolve() == authority.path.resolve():
             raise LoginConfigurationError("login guard and authority store must be separate files.")
         self._decoy_hash = profile.hash_password(secrets.token_urlsafe(32))
@@ -565,6 +580,15 @@ class HostLogin:
             raise LoginRefused("unavailable") from None
 
     def _authenticate(self, login_name: object, password: object) -> LoginIdentity:
+        if self._restore_guard is not None:
+            try:
+                self._restore_guard.assert_restore_clean(self._authority)
+            except AuthorityStoreError:
+                raise
+            except Exception as error:  # any guard failure must fail closed
+                raise LoginUnavailableError(
+                    "the restore guard could not verify the authority store."
+                ) from error
         try:
             login_text = _normalized_login(login_name)
             secret = _normalized_password(password)
@@ -669,6 +693,7 @@ __all__ = [
     "LoginRefused",
     "LoginUnavailableError",
     "PasswordProfile",
+    "RestoreGuard",
     "ThrottleProfile",
     "hash_credential",
 ]
