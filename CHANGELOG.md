@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added operator-only grant and revocation commands to the host console: `grant-role`, `revoke-role`, `grant-permission` and `revoke-permission` name the account, tenant, scope and exact role or operation/definition/action tuple, require an interactive terminal and explicit confirmation, and commit each change with its administrative audit through the authority store; duplicate, missing or invalid targets and cancelled or redirected terminals refuse without a successful audit, and receipts carry no credential material.
 - Added a durable host policy authority read: each operation rechecks the bound session and reads current membership, role, permission and scope grants from the authority source before returning a narrow `Principal`/`ReadGrant` or live approval authority, so committed revocations appear on the next read and an unavailable source, ambiguous request or missing grant denies without reusing a cached grant.
 
 - Added a local RPC channel that binds a pinned OMP child to an in-memory host session: it negotiates protocol v2, registers only declared non-business tools, reauthorizes every emitted callback before its handler, and correlates one reply per call. Cancelled, disconnected, oversized, malformed, replayed or timed-out frames fail closed without returning success, grants or identity; a real OMP model turn can exercise the callback through an opt-in live check.

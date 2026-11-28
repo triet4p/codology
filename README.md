@@ -89,6 +89,8 @@ uv run pytest -q tests/test_host_bootstrap.py
 uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
 uv run pytest -q tests/test_host_recovery.py
 uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
+uv run pytest -q tests/test_host_grants.py
+uv run pyright src/codology/host_grants.py src/codology/host_console.py tests/test_host_grants.py
 uv run pytest -q tests/test_host_session.py
 uv run pyright src/codology/host_session.py tests/test_host_session.py
 uv run pytest -q tests/test_host_policy.py
@@ -133,6 +135,7 @@ src/codology/
   host_session.py         # Phiên in-memory: binding subject/tenant/child, hạn, authority live
   host_policy.py          # Policy live theo operation: principal/read grant/approval authority hẹp
   host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
+  host_grants.py         # Cấp/thu hồi role/permission qua console operator, audit giao dịch
   host_recovery.py        # Reset/disable/recover credential có audit, operator console
   host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
   host_recovery_records.py # Record/error của anchor, không chứa credential
@@ -943,6 +946,34 @@ receipt = bootstrapper.bootstrap(
 Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
 
 Giới hạn: bootstrap/provision không cấp session hay policy; phiên nằm ở `host_session`, còn policy/permission live do `codology.host_policy` đọc tại cửa nghiệp vụ. MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+
+## Cấp và thu hồi grant qua console operator
+
+`codology.host_grants.HostGrantAdmin` là đường operator cấp/thu hồi role và permission trên kho authority đã bootstrap; `codology.host_console` thêm bốn lệnh `grant-role`, `revoke-role`, `grant-permission`, `revoke-permission`. Chạy ngoài OMP/RPC, không có tool hay request nghiệp vụ nào nối vào. Mỗi lệnh cần terminal tương tác, câu xác nhận `GRANT`/`REVOKE` và định danh rõ account, tenant, scope cùng role hoặc bộ operation/definition/action; stdin/stdout bị chuyển hướng thì từ chối trước khi hỏi. Không có grant ngầm theo login hay tên account, và không cấp cho membership không active.
+
+```bash
+python -m codology.host_console grant-role \
+  --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
+  --role approver --scope team1 --operator operator-a
+
+python -m codology.host_console revoke-role \
+  --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
+  --role approver --scope team1 --operator operator-a
+
+python -m codology.host_console grant-permission \
+  --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
+  --operation query --definition purchase_order --action read \
+  --scope team1 --operator operator-a
+
+python -m codology.host_console revoke-permission \
+  --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
+  --operation query --definition purchase_order --action read \
+  --scope team1 --operator operator-a
+```
+
+Mỗi thay đổi đi qua `AuthorityStore`: mutation và audit `role.grant` / `role.revoke` / `permission.grant` / `permission.revoke` commit trong một transaction, actor là nhãn `--operator` tự khai, đích là `account/tenant` kèm chi tiết role/scope hoặc operation/definition/action/scope. Receipt CLI chỉ in action, account, tenant, scope và target; receipt API là các metadata đó. Không đọc hay in passphrase, hash hay secret. Grant trùng, grant không tồn tại, sai tenant, membership bị thu hồi, confirm sai hoặc input kết thúc đều bị từ chối mà không thêm audit thành công; kho lạ hoặc thiếu không bị bootstrap lại.
+
+Giới hạn: terminal tương tác chỉ là điều kiện do host kiểm tra, không thay ACL hệ điều hành hay chống cùng UID/SID. Lệnh này chỉ sửa nguồn authority; `codology.host_policy` đọc trạng thái mới ở operation tiếp theo, còn cho phép/từ chối tại cửa nghiệp vụ vẫn thuộc T13. Không tạo session hay credential và không thay audit của bootstrap/recovery.
 
 ## Reset, disable và khôi phục credential
 

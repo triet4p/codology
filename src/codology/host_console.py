@@ -11,6 +11,15 @@ reset/disable/recovery and restore verification outside OMP::
 
     python -m codology.host_console reset --store PATH --anchor PATH --account-id ID ...
 
+    python -m codology.host_console grant-role --store PATH --account-id ID ...
+    python -m codology.host_console revoke-role --store PATH --account-id ID ...
+    python -m codology.host_console grant-permission --store PATH --account-id ID ...
+    python -m codology.host_console revoke-permission --store PATH --account-id ID ...
+
+Grant changes name one account, tenant, scope and exact role or
+operation/definition/action tuple. They require the same trusted terminal and
+an explicit GRANT/REVOKE confirmation; terminal trust is not OS access control.
+
 The passphrase is read twice at the terminal without echo. There is no
 ``--password`` option, no environment variable and no non-interactive switch:
 a redirected stdin or stdout refuses the operation. This console is the
@@ -37,6 +46,12 @@ from codology.host_bootstrap import (
     OperatorConsole,
     OperatorPrerequisiteError,
     ProvisionAccountRequest,
+)
+from codology.host_grants import (
+    GrantError,
+    HostGrantAdmin,
+    PermissionGrantRequest,
+    RoleGrantRequest,
 )
 from codology.host_recovery import (
     ArmRecoveryRequest,
@@ -199,6 +214,52 @@ def _parser() -> argparse.ArgumentParser:
         parents=[recovery],
         help="Confirm a restore and re-lock accounts older than the recovery anchor.",
     )
+    grant_common = argparse.ArgumentParser(add_help=False)
+    grant_common.add_argument(
+        "--store",
+        type=str,
+        required=True,
+        metavar="PATH",
+        help="Host-local authority SQLite file controlled by the operator.",
+    )
+    grant_common.add_argument(
+        "--account-id",
+        required=True,
+        help="Existing internal account ID; never derived from a login name.",
+    )
+    grant_common.add_argument(
+        "--tenant-id",
+        required=True,
+        help="Existing tenant ID for the subject's active membership.",
+    )
+    grant_common.add_argument(
+        "--operator",
+        required=True,
+        help="Operator-asserted audit label (not derived from OMP or the OS session).",
+    )
+
+    for name, help_text in (
+        ("grant-role", "Grant one exact role and scope to an active membership."),
+        ("revoke-role", "Revoke one exact role grant and scope."),
+    ):
+        command = commands.add_parser(name, parents=[grant_common], help=help_text)
+        command.add_argument("--role", required=True, help="Exact role code to change.")
+        command.add_argument("--scope", required=True, help="Explicit scope of the grant.")
+
+    for name, help_text in (
+        ("grant-permission", "Grant one operation/definition/action permission."),
+        ("revoke-permission", "Revoke one exact permission grant."),
+    ):
+        command = commands.add_parser(name, parents=[grant_common], help=help_text)
+        command.add_argument(
+            "--operation", required=True, help="Gate operation named by the grant."
+        )
+        command.add_argument(
+            "--definition", required=True, help="Definition identity named by the grant."
+        )
+        command.add_argument("--action", required=True, help="Exact action named by the grant.")
+        command.add_argument("--scope", required=True, help="Explicit scope of the grant.")
+
     return parser
 
 
@@ -252,6 +313,48 @@ def main(
                     f"audit={receipt.audit_id}",
                     file=stream,
                 )
+            return 0
+        if args.command in (
+            "grant-role",
+            "revoke-role",
+            "grant-permission",
+            "revoke-permission",
+        ):
+            grants = HostGrantAdmin(args.store, active_console)
+            if args.command in ("grant-role", "revoke-role"):
+                role_request = RoleGrantRequest(
+                    account_id=args.account_id,
+                    tenant_id=args.tenant_id,
+                    role=args.role,
+                    scope=args.scope,
+                    operator_label=args.operator,
+                )
+                receipt = (
+                    grants.grant_role(role_request)
+                    if args.command == "grant-role"
+                    else grants.revoke_role(role_request)
+                )
+            else:
+                permission_request = PermissionGrantRequest(
+                    account_id=args.account_id,
+                    tenant_id=args.tenant_id,
+                    operation=args.operation,
+                    definition=args.definition,
+                    action=args.action,
+                    scope=args.scope,
+                    operator_label=args.operator,
+                )
+                receipt = (
+                    grants.grant_permission(permission_request)
+                    if args.command == "grant-permission"
+                    else grants.revoke_permission(permission_request)
+                )
+            print(
+                f"{receipt.action} account={receipt.account_id} "
+                f"tenant={receipt.tenant_id} scope={receipt.scope} "
+                f"target={receipt.target}",
+                file=stream,
+            )
             return 0
         recovery = HostRecovery(args.store, args.anchor, active_console)
         if args.command == "init-recovery":
@@ -312,7 +415,7 @@ def main(
             )
             return 0 if restored.clean else 1
         parser.error("a command is required.")
-    except (AuthorityStoreError, BootstrapError, RecoveryError) as error:
+    except (AuthorityStoreError, BootstrapError, RecoveryError, GrantError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
