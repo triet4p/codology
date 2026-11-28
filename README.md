@@ -91,6 +91,8 @@ uv run pytest -q tests/test_host_recovery.py
 uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
 uv run pytest -q tests/test_host_session.py
 uv run pyright src/codology/host_session.py tests/test_host_session.py
+uv run pytest -q tests/test_host_policy.py
+uv run pyright src/codology/host_policy.py tests/test_host_policy.py
 uv run pytest -q tests/test_host_launcher.py
 uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
 uv run pytest -q tests/test_host_rpc.py
@@ -129,6 +131,7 @@ src/codology/
   host_authority_credentials.py # Reset/retire/recover credential trong transaction
   host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
   host_session.py         # Phiên in-memory: binding subject/tenant/child, hạn, authority live
+  host_policy.py          # Policy live theo operation: principal/read grant/approval authority hẹp
   host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
   host_recovery.py        # Reset/disable/recover credential có audit, operator console
   host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
@@ -939,7 +942,7 @@ receipt = bootstrapper.bootstrap(
 
 Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
 
-Giới hạn: bootstrap/provision không cấp session, TTL hay policy hiện hành; phiên nằm ở `host_session`, policy/permission live thuộc H09, MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+Giới hạn: bootstrap/provision không cấp session hay policy; phiên nằm ở `host_session`, còn policy/permission live do `codology.host_policy` đọc tại cửa nghiệp vụ. MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
 
 ## Reset, disable và khôi phục credential
 
@@ -983,7 +986,7 @@ Giới hạn thực tế:
 - `--operator` là nhãn tự khai; recovery không xác thực danh tính người ngồi console.
 - Mất anchor thì mất khả năng phát hiện rollback; chỉ `init-recovery` lại trên kho có lịch sử thu hồi đã biết. Không re-arm tự động.
 - Profile hiện tại có đúng một host administrator: account của dòng audit `host.bootstrap`. Không có role đa admin mới, không có policy DSL hay thay đổi authorization runtime.
-- Anchor chỉ bảo vệ credential. Phiên `host_session` kiểm incarnation membership hiện hành nên revoke/regrant không hồi sinh phiên cũ; role/grant live và enforcement cửa nghiệp vụ vẫn thuộc H09/T13. Bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
+- Anchor chỉ bảo vệ credential. Phiên `host_session` kiểm incarnation membership hiện hành nên revoke/regrant không hồi sinh phiên cũ; `codology.host_policy` đọc role/grant live ở mỗi operation, còn enforcement cửa nghiệp vụ thuộc T13. Bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
 
 ## Phiên local phía host
 
@@ -1001,7 +1004,33 @@ sessions.logout(ticket)  # hoặc sessions.close() lúc exit
 
 Mỗi `authorize()` kiểm child/channel, hạn idle 15 phút và hạn tuyệt đối 8 giờ từ lúc login bằng đồng hồ monotonic (`time.monotonic`), rồi đọc lại account/membership trong một lần đọc nhất quán. Epoch credential đổi, membership thu hồi hoặc cấp lại với incarnation mới, account/tenant không active, kho lỗi/sai schema hoặc restore guard báo stale đều bị từ chối. Chỉ `record_activity()` gia hạn idle; tool/model chạy nền chỉ gọi `authorize()` nên không kéo dài phiên. Bất kỳ từ chối nào cũng hủy phiên ngay; logout, `close()` hay restart process cũng hủy, không replay hay khôi phục phiên cũ. `SessionGrantSet` trả role/permission đọc tại thời điểm kiểm để host dựng principal ở cửa nghiệp vụ; phiên không cache grant và không xuất ID hay secret ra protocol.
 
-Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Launcher và kênh RPC đã có ở các phần dưới, nhưng phiên này vẫn không tự cấp quyền nghiệp vụ; policy/freshness và cửa engine thuộc H09/T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
+Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Launcher và kênh RPC đã có ở các phần dưới, nhưng phiên này vẫn không tự cấp quyền nghiệp vụ; policy/freshness nằm ở `codology.host_policy`, cửa engine thuộc T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
+
+## Nguồn policy hiện hành theo operation
+
+`codology.host_policy.HostPolicyAuthority` là lớp host đổi grant vừa đọc được sang authority của engine. Mỗi `authorize()` đi qua `SessionRegistry`: binding child/channel, hạn và restore guard H04 được kiểm, rồi membership/role/permission/scope được đọc lại từ kho authority trước khi dựng `Principal`, `ReadGrant` hoặc authority của callback. Không có grant hay principal được cache giữa hai operation; thay đổi đã commit tại nguồn thấy ở lần đọc tiếp theo.
+
+```python
+from codology.host_policy import HostPolicyAuthority, OperationTarget, PermissionClaim
+from codology.snapshot import DefinitionKey
+
+policy = HostPolicyAuthority(sessions)
+definition = DefinitionKey("purchase_order", "1.0.0")
+target = OperationTarget(
+    operation="query",
+    definition=definition,
+    claims=(PermissionClaim("purchase_order", "read", "purchase_order.read"),),
+    scopes=("team1",),
+)
+decision = policy.authorize(ticket, child="child-1", channel="pipe-1", target=target)
+```
+
+`PermissionClaim` nối một quyền khai báo trong engine với các trường grant thật của host (operation/definition/action/scope); mọi scope yêu cầu cần grant hiện hành cho **mọi** claim. Operation nằm trong allowlist cố định `query`, `invoke`, `record`, `approval`; giá trị mơ hồ, trùng, có wildcard hoặc ngoài allowlist bị từ chối. `decision.principal` và `decision.read_grant` chỉ chứa các quyền đã yêu cầu và đã được cấp, không chứa hash, credential hay role thô. `approval_provider()` trả authority đọc lại ngay tại callback cho `ApprovalAuthorityProvider` hiện có, kể cả khi replay; principal sai subject/tenant hoặc nguồn lỗi đều trả revoked.
+
+Operator thu hồi bằng API quản trị thật trên cùng kho (`revoke_permission`, `revoke_role`, `revoke_membership`, audit trong transaction): lượt gọi ngay sau commit không còn thấy grant cũ. Membership bị thu hồi hoặc cấp lại với incarnation mới cũng khóa ticket cũ; đăng nhập và grant mới phải được thiết lập lại. Mọi từ chối dùng một thông điệp chung, lý do chỉ dành cho audit được bảo vệ của host.
+
+Giới hạn thực tế: anchor H04 chỉ bảo vệ credential; trạng thái membership/role/grant sau restore được đọc từ nguồn hiện hành, không được anchor xác minh. Lớp này chỉ cấp authority đầu vào cho cửa engine hiện có; nó không chạy query/invoke/reconcile/approval, không thay declaration hay binding, không tạo policy DSL hay quyền ngầm, không dựng ref/cursor và không thay đổi kết quả đã commit. Kiểm authorization và thu hồi đầy đủ tại cửa nghiệp vụ vẫn thuộc T13; không có fixture H08, OMP thật hay secret được dùng ở đây.
+
 
 ## Khởi chạy child OMP theo profile
 
