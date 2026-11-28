@@ -18,9 +18,19 @@ reset/disable/recovery and restore verification outside OMP::
 
     python -m codology.host_console prepare-fixture --target PATH [--binding declared|field]
 
+    python -m codology.host_console session --store PATH --guard PATH \\
+        --login NAME --tenant-id ID --workspace PATH
+
 The prepare-fixture command creates one fresh synthetic business SQLite file
 under the isolated workspace fixture area for the local integration profile.
 It never reads credentials, touches the authority store or uses OMP/RPC.
+
+The session command is the operator entry point: it reads the passphrase
+without echo at the trusted terminal, verifies the credential, requires the
+tenant to be an active membership, binds an in-memory session, launches the
+pinned OMP child with no provider or business credential, opens the
+non-business RPC channel, and then accepts ``check`` and ``close`` commands.
+It sends no prompt and runs no model turn.
 
 Grant changes name one account, tenant, scope and exact role or
 operation/definition/action tuple. They require the same trusted terminal and
@@ -40,8 +50,10 @@ import argparse
 import getpass
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO, final
 
+from codology.host_authority import AuthorityStore
 from codology.host_authority_schema import AuthorityStoreError
 from codology.host_bootstrap import (
     BOOTSTRAP_CONFIRMATION,
@@ -59,6 +71,13 @@ from codology.host_grants import (
     HostGrantAdmin,
     PermissionGrantRequest,
     RoleGrantRequest,
+)
+from codology.host_login import LoginError
+from codology.host_operator import (
+    OperatorSession,
+    OperatorSessionError,
+    OperatorSessionRefused,
+    OperatorSessionRequest,
 )
 from codology.host_recovery import (
     ArmRecoveryRequest,
@@ -287,6 +306,49 @@ def _parser() -> argparse.ArgumentParser:
         help="Published conformance binding used for the physical columns.",
     )
 
+    session = commands.add_parser(
+        "session",
+        help=(
+            "Open one operator session: terminal login, tenant selector, real "
+            "OMP child and session-bound stdio channel."
+        ),
+    )
+    session.add_argument(
+        "--store",
+        type=str,
+        required=True,
+        metavar="PATH",
+        help="Host-local authority SQLite file controlled by the operator.",
+    )
+    session.add_argument(
+        "--guard",
+        type=str,
+        required=True,
+        metavar="PATH",
+        help="Dedicated durable login-guard SQLite file; never the authority store.",
+    )
+    session.add_argument(
+        "--login",
+        required=True,
+        help="Login name the operator entered; the passphrase is read at the terminal.",
+    )
+    session.add_argument(
+        "--tenant-id",
+        required=True,
+        help="Tenant selector that must be an active membership of the account.",
+    )
+    session.add_argument(
+        "--workspace",
+        required=True,
+        metavar="PATH",
+        help="Existing empty directory used as the child working directory.",
+    )
+    session.add_argument(
+        "--executable",
+        default="omp",
+        help="Pinned OMP executable name on PATH (default: omp).",
+    )
+
     return parser
 
 
@@ -308,6 +370,67 @@ def _provision_request(args: argparse.Namespace) -> ProvisionAccountRequest:
         operator_label=args.operator,
         tenant_display_name=args.tenant_name,
     )
+
+
+def _run_session(
+    args: argparse.Namespace,
+    console: OperatorConsole,
+    stream: TextIO,
+) -> int:
+    """Open one operator session and accept ``check``/``close`` until it ends."""
+    session = OperatorSession(AuthorityStore(args.store), console, args.guard)
+    receipt = session.open(
+        OperatorSessionRequest(
+            login_name=args.login,
+            tenant_id=args.tenant_id,
+            workspace=Path(args.workspace).resolve(),
+            executable=args.executable,
+        )
+    )
+    tools = ",".join(receipt.registered_tools)
+    print(
+        f"session state=open subject={receipt.subject} tenant={receipt.tenant} "
+        f"membership={receipt.membership_incarnation} epoch={receipt.credential_epoch} "
+        f"child={receipt.child_id} channel={receipt.channel_id} "
+        f"build={receipt.child_version} protocol={receipt.protocol_version} "
+        f"tools={tools} provider_credentials={receipt.provider_credential_channel}",
+        file=stream,
+    )
+    try:
+        while True:
+            try:
+                command = console.prompt("session> ")
+            except (EOFError, OSError, OperatorPrerequisiteError):
+                break
+            action = command.strip()
+            if action in ("close", "quit", "exit"):
+                break
+            if action == "":
+                continue
+            if action != "check":
+                print("session commands: check | close", file=stream)
+                continue
+            try:
+                status = session.check()
+            except OperatorSessionRefused:
+                print("session state=refused", file=stream)
+                return 1
+            print(
+                f"session state={status.state} subject={status.subject} "
+                f"tenant={status.tenant} membership={status.membership_incarnation} "
+                f"epoch={status.credential_epoch}",
+                file=stream,
+            )
+    finally:
+        closed = session.close()
+        print(
+            f"session state=closed subject={closed.subject} tenant={closed.tenant} "
+            f"membership={closed.membership_incarnation} "
+            f"epoch={closed.credential_epoch} "
+            f"child_closed={str(closed.child_closed).lower()}",
+            file=stream,
+        )
+    return 0
 
 
 def main(
@@ -388,6 +511,8 @@ def main(
             receipt = prepare_fixture(FixtureRequest(args.target, args.binding))
             print(receipt.as_json(), file=stream)
             return 0
+        if args.command == "session":
+            return _run_session(args, active_console, stream)
         recovery = HostRecovery(args.store, args.anchor, active_console)
         if args.command == "init-recovery":
             armed = recovery.arm(ArmRecoveryRequest(operator_label=args.operator))
@@ -453,6 +578,8 @@ def main(
         RecoveryError,
         GrantError,
         FixturePrepError,
+        LoginError,
+        OperatorSessionError,
     ) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1

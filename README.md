@@ -99,6 +99,8 @@ uv run pytest -q tests/test_host_launcher.py
 uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
 uv run pytest -q tests/test_host_rpc.py
 uv run pyright src/codology/host_rpc.py tests/test_host_rpc.py
+uv run pytest -q tests/test_host_operator.py
+uv run pyright src/codology/host_operator.py src/codology/host_console.py tests/test_host_operator.py
 CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
@@ -143,6 +145,7 @@ src/codology/
   host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
   host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
   host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
+  host_operator.py       # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -1143,6 +1146,72 @@ Bằng chứng thật: `tests/test_host_rpc_live.py` (chỉ chạy khi đặt `C
 
 Giới hạn: kênh này không phải cửa nghiệp vụ, không xác thực hay cấp quyền, không chứng minh T12 và không thay approval/revocation tại engine. Không có OS sandbox hay claim chống cùng UID/SID; provider/model và network chỉ hiện diện khi operator chọn `provider_credentials="omp_profile"`.
 
+## Entry point phiên operator: login → tenant → child OMP
+
+`codology.host_operator.OperatorSession` ghép các primitive host sẵn có thành một
+entry point parent dùng lại được: `HostLogin`, `SessionRegistry`, launcher child
+pinned và `HostRpcChannel`. `python -m codology.host_console session` bọc nó cho
+operator trên terminal tin cậy. Một lượt mở phiên đọc passphrase không echo, xác
+thực credential, yêu cầu tenant đã chọn là membership đang active, mở ticket
+in-memory, spawn đúng một child OMP đã pin với `provider_credentials="none"`,
+rồi mở kênh stdio với đúng một tool phi nghiệp vụ. Không có prompt, lượt model,
+provider credential, DB nghiệp vụ hay quyền nghiệp vụ nào được chuyển vào child.
+
+```bash
+mkdir -p .tmp/host-session/child-1/workspace
+python -m codology.host_console session \
+  --store authority.sqlite3 --guard login-guard.sqlite3 \
+  --login alice@example.test --tenant-id tenant-a \
+  --workspace .tmp/host-session/child-1/workspace
+```
+
+Lệnh in một dòng metadata an toàn khi mở (`state=open`, subject/tenant nội bộ,
+incarnation/epoch, child/channel ID do parent sinh, build/protocol, tool đã đăng
+ký, `provider_credentials=none`) rồi nhận `check` hoặc `close`:
+
+- `check` gọi lại H05 `authorize`, đọc live account/membership/epoch và không
+  gia hạn idle. Session quá idle 15 phút, quá hạn tuyệt đối 8 giờ, credential bị
+  reset/disable (epoch đổi) hoặc membership bị thu hồi/cấp lại đều bị từ chối;
+  refusal đóng kênh/child, bỏ ticket và in `state=refused` (lý do chi tiết chỉ
+  dành cho audit nội bộ, không in).
+- `close`, EOF hay Ctrl-C đóng kênh/child trước, rồi bỏ ticket; `child_closed`
+  trong dòng cuối xác nhận tiến trình con đã dừng. Ticket cũ không dùng lại
+  được, và một `OperatorSession` chỉ mở một lần.
+
+```python
+from pathlib import Path
+
+from codology.host_authority import AuthorityStore
+from codology.host_console import TerminalConsole
+from codology.host_operator import OperatorSession, OperatorSessionRequest
+
+store = AuthorityStore("authority.sqlite3")
+with OperatorSession(store, TerminalConsole(), "login-guard.sqlite3") as operator:
+    receipt = operator.open(
+        OperatorSessionRequest(
+            login_name="alice@example.test",
+            tenant_id="tenant-a",
+            workspace=Path(".tmp/host-session/child-1/workspace"),
+        )
+    )
+    operator.check()  # đọc lại authority; hết hạn/thu hồi sẽ đóng child và bỏ ticket
+```
+
+Passphrase chỉ đến từ `read_secret()` của console; không có trường request,
+`--password`, biến môi trường, pipe hay file. Terminal không tương tác bị từ chối
+trước khi hỏi secret. Child ID/channel ID mới được sinh cho mỗi lần mở và chỉ bind
+vào ticket in-memory; ticket không đi vào child, wire RPC, log hay prompt. Chỉ
+`host_operator_status` được đăng ký làm allowlist phi nghiệp vụ và không được
+gọi, nên entry point không chạy lượt model và không có callback nghiệp vụ.
+
+Giới hạn: đây là entry point lifecycle, không phải cửa nghiệp vụ hay T12/T13;
+không cấp grant, không dùng fixture H08, không thay dispatcher/policy engine.
+Terminal trust không thay ACL hệ điều hành và không chống process cùng UID/SID.
+Test `tests/test_host_operator.py` chạy các ca valid/login sai/tenant ngoài
+membership/idle/absolute expiry/thu hồi credential/mất child/lỗi startup/logout
+và handshake OMP thật khi bản pin có trên máy; handshake thật không cần provider
+credential hay lượt model.
+
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
 Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-claim, không phải tính năng được hứa. Lệnh và kết quả thực tế nằm ở [bằng chứng bàn giao](artifacts/sprint-6/tasks/S6-T5-A1.md).
@@ -1165,6 +1234,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Link binding và RI vật lý trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_link_ri.py` → 17 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T04-A1.md` | Chỉ SQLite file-backed; many-to-one và unique phía target của one-to-one do database enforce, không có traversal, association/resolver, inverse tự sinh hay cascade; chưa có PostgreSQL, chưa có public error code/redaction cho constraint |
 | Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
 | Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
+| Entry point phiên operator với child OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_operator.py` → 16 passed, gồm handshake OMP thật không provider credential; `python -m codology.host_console session`; artifact `artifacts/sprint-8/workers/OMP-H17-A1.md` | Chỉ lifecycle login → tenant → child/channel; không gửi prompt/lượt model, không business tool hay grant H08, không T12/T13 PASS; không claim OS isolation |
 
 Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit, ref do CLI query lại có version mới nên `invoke` cùng key bị từ chối; dùng `reconcile` với key/id gốc. Đây là giới hạn đã kiểm chứng, không phải cam kết replay vô điều kiện.
 
