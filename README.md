@@ -47,7 +47,7 @@ Sprint 6 bàn giao thêm [hướng dẫn author](docs/author-extension-guide.md)
 uv sync
 ```
 
-Lệnh trên tạo `.venv`, cài package ở chế độ editable và cài nhóm dependency `dev` (pytest, Pyright, Ruff).
+Lệnh trên tạo `.venv`, cài package ở chế độ editable và cài nhóm dependency `dev` (pytest, Pyright, Ruff, `argon2-cffi`). Tích hợp host thật cài thêm extra `host` để có verifier Argon2id: `uv sync --extra host` hoặc `uv add "codology[host]"`.
 
 Để tái lập trong môi trường tách biệt mà không thay `.venv` hiện có, đặt `UV_PROJECT_ENVIRONMENT` trước `uv sync` và giữ nó cho mọi `uv run` tiếp theo, ví dụ `UV_PROJECT_ENVIRONMENT=.tmp/verify/venv uv sync`. `.tmp/` đã được git-ignore; đây là cách gói bàn giao được chạy lại độc lập.
 
@@ -83,6 +83,8 @@ uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_code
 uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pytest -q tests/test_host_authority.py
 uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py tests/test_host_authority.py
+uv run pytest -q tests/test_host_login.py
+uv run pyright src/codology/host_login.py tests/test_host_login.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -112,6 +114,7 @@ src/codology/
   host_authority.py       # Kho authority host-local: mutation quản trị và audit
   host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
   host_authority_records.py # Record bất biến account/tenant/membership/grant
+  host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -842,14 +845,35 @@ Chế độ `--runtime` mở DB riêng cho từng ca và assert: request 30 phú
 from codology.host_authority import AuthorityStore
 
 store = AuthorityStore("authority.sqlite3")
-store.initialize()                        # chỉ một lần, trên file mới
+store.initialize()  # chỉ một lần, trên file mới
 store.create_account("subject-1", "alice@example.test", actor="operator")
 store.create_tenant("tenant-a", "Tenant A", actor="operator")
 store.add_membership("subject-1", "tenant-a", actor="operator")
 authority = store.authority_for("subject-1", "tenant-a")  # None nếu không còn live
 ```
 
-Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Chưa có bootstrap operator, verifier, session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
+Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Chưa có bootstrap operator, session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
+
+## Đăng nhập host-local
+
+`codology.host_login.HostLogin` kiểm credential do host quản lý ở điểm vào console do launcher sở hữu, không đi qua OMP. Verifier dùng `argon2-cffi` với profile chuẩn `RFC_9106_LOW_MEMORY` của Argon2id (`m=65536`, `t=3`, `p=4`, salt 16 byte do thư viện sinh, hash 32 byte); dependency pin trong extra `host`. Chỉ hash `argon2id`, version 19 và tham số trong giới hạn cấu hình (`t` 2–10, `m` 19456–262144 KiB, `p` 1–8, hash 32–64 byte, salt 16–64 byte) mới được đưa cho thư viện verify; hash lạ, lệch version, tham số ngoài biên hoặc chuỗi hỏng bị từ chối, không thử thuật toán khác.
+
+```python
+from codology.host_authority import AuthorityStore
+from codology.host_login import HostLogin, hash_credential
+
+store = AuthorityStore("authority.sqlite3")  # đã initialize và provision
+login = HostLogin(store, "login-guard.sqlite3")  # guard là file riêng, cố định
+identity = login.login("alice@example.test", passphrase)
+# identity.account_id là ID nội bộ; không có tenant, permission hay session
+stored_hash = hash_credential(passphrase)  # provisioning lưu hash này
+```
+
+`login()` kiểm rate limit bền, tra account theo login NFC, verify đúng một lần với chi phí tương đương cho account không tồn tại/hash thiếu/corrupt, rồi từ chối chung `login was not accepted` cho sai mật khẩu, không tồn tại, disabled, hash hỏng hoặc lỗi kho. Đăng nhập thành công trả `LoginIdentity(account_id, credential_epoch)` sau khi đọc lại account để xác nhận còn active và epoch chưa đổi; hash cũ trong biên được rehash theo profile hiện hành bằng update có điều kiện theo epoch, nên reset cạnh tranh không bị ghi đè và login bị từ chối nếu epoch đã đổi. Lỗi chỉ mang mã lý do thô (`credentials`, `throttled`, `unavailable`) cho audit nội bộ của host; message không chứa login, mật khẩu hay hash.
+
+Bộ đếm thử nằm trong file SQLite riêng (`login-guard.sqlite3`), không lẫn với kho authority: 5 lần sai/5 phút khóa account 5 phút, 100 lần sai/15 phút khóa toàn host 5 phút; bộ đếm bền qua restart launcher. Login tối đa 256 ký tự, mật khẩu 1–1024 ký tự, cả hai chuẩn hóa NFC và không cắt chuỗi; input sai bị từ chối trước khi hash. Mật khẩu, hash và salt không được ghi vào guard, audit hay thông điệp lỗi.
+
+Giới hạn: chưa có phiên/TTL, chọn tenant, membership binding, bootstrap/provisioning admin, reset/disable có audit, blocklist mật khẩu phổ biến, MFA/SSO, ACL hệ điều hành hay stress đa tiến trình; các phần đó thuộc host task sau. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
