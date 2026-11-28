@@ -81,6 +81,8 @@ uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_ap
 uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
 uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
+uv run pytest -q tests/test_host_authority.py
+uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py tests/test_host_authority.py
 uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
 
@@ -107,6 +109,9 @@ src/codology/
   relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
   results.py        # Attempt/execution record, replay có quyền và reconcile
   binding.py        # Deployment binding: capability, write set, enlistment plan
+  host_authority.py       # Kho authority host-local: mutation quản trị và audit
+  host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
+  host_authority_records.py # Record bất biến account/tenant/membership/grant
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
@@ -828,6 +833,23 @@ uv run python -m examples.break_glass_access --runtime
 
 Chế độ `--runtime` mở DB riêng cho từng ca và assert: request 30 phút không nhạy cảm đi thẳng (hai write, ledger và outbox commit cùng nhau); đúng ngưỡng 60 phút và ca `CRITICAL` 15 phút đều `AWAITING_APPROVAL` mà không ghi business/outbox; callback sai authority `DENIED` không kết thúc execution đang chờ; approve hợp lệ chưa commit cho tới `resume`, replay cùng key/ref không ghi lại; relay chỉ giao sau commit và không chạy lại handler. `tests/test_break_glass_access_runtime.py` đối chiếu từng kết quả API bằng connection SQLite độc lập và kiểm `bind_action()` từ chối deployment tách session.
 
+
+## Kho authority host-local
+
+`codology.host_authority.AuthorityStore` lưu authority trên một file SQLite riêng, không dùng chung với DB nghiệp vụ. Schema được version ở cả bảng `schema_meta` và `PRAGMA user_version`; mỗi lần đọc hoặc ghi đều kiểm schema, khóa ngoại và liên kết trước khi truy vấn. Account có ID không tái dùng, login unique, trạng thái và epoch/hash; tenant, membership theo `(subject, tenant)` với incarnation, role grant và permission grant theo operation/definition/action/scope đều bền qua restart. Revoke membership tăng incarnation nên grant của incarnation cũ hết hiệu lực; grant trùng hoặc trỏ tới chủ thể không tồn tại bị từ chối trong cùng transaction với audit quản trị.
+
+```python
+from codology.host_authority import AuthorityStore
+
+store = AuthorityStore("authority.sqlite3")
+store.initialize()                        # chỉ một lần, trên file mới
+store.create_account("subject-1", "alice@example.test", actor="operator")
+store.create_tenant("tenant-a", "Tenant A", actor="operator")
+store.add_membership("subject-1", "tenant-a", actor="operator")
+authority = store.authority_for("subject-1", "tenant-a")  # None nếu không còn live
+```
+
+Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Chưa có bootstrap operator, verifier, session hay ánh xạ sang `Principal`; các phần đó thuộc host task riêng.
 
 ## Ma trận hỗ trợ (đã kiểm chứng)
 
