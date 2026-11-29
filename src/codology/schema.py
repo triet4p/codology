@@ -11,7 +11,7 @@ access, or fills a missing value with a default.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Protocol, cast
 
@@ -26,6 +26,7 @@ from codology.query import (
     ReadGrant,
     SecureQueryProvider,
     VersionedRef,
+    issued_provenance,
     query,
 )
 from codology.snapshot import DefinitionKey
@@ -267,6 +268,9 @@ class ReadProjection:
     definition: DefinitionKey
     _fields: Mapping[str, FieldSpec] = field(repr=False)
     _values: Mapping[str, object] = field(repr=False)
+    row_key: str | None = field(default=None)
+    tenant: str | None = field(default=None)
+    revision: int | None = field(default=None)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_fields", MappingProxyType(dict(self._fields)))
@@ -340,7 +344,13 @@ def project_row(
     """Project one already-authorized row of the schema's pinned definition."""
     if not isinstance(cast(object, row), QueryRow) or row.definition != schema.definition:
         raise ProjectionRefused("the row is not from the schema's definition.")
-    return project(schema, row.values, request, authority)
+    provenance = issued_provenance(row)
+    return replace(
+        project(schema, row.values, request, authority),
+        row_key=row.key,
+        tenant=None if provenance is None else provenance.tenant,
+        revision=row.instance_version,
+    )
 
 
 def visible_fields(

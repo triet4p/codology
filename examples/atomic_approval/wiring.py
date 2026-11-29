@@ -21,19 +21,27 @@ from codology import (
     DelegationPrincipal,
     Deployment,
     Enlistment,
+    FieldGrant,
+    KeyEntry,
+    KeyLedger,
     LinkedDeclarations,
     ModuleDeclarations,
+    ObjectMaterializationError,
+    ObjectMaterializer,
+    ObjectReadGate,
     Principal,
     Provider,
     ReadGrant,
     Snapshot,
     bind_action,
+    inspect_unique_key,
     link,
     load,
     snapshot,
 )
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.schema import FieldSpec, LogicalSchema
+from codology.storage import StorageBoundProvider
 from codology.value_codec import (
     DecimalSpec,
     DecimalUnit,
@@ -83,15 +91,11 @@ _RESOURCES = (
 )
 
 
-def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
-    """Host-pinned codec bindings for the typed fields of this example.
-
-    One currency/exponent pair covers every money field in the active
-    snapshot; the percent-point scale is never converted to a ratio.
-    """
+def typed_order_schema() -> LogicalSchema:
+    """The logical order shape pinned with the typed codec binding."""
     money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
     discount = DecimalSpec(DISCOUNT_SCALE, DISCOUNT_UNIT)
-    order_schema = LogicalSchema(
+    return LogicalSchema(
         ORDER_KEY,
         runtime.PurchaseOrder,
         {
@@ -109,8 +113,48 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
             "discount_rate": FieldSpec(discount.accepts),
         },
     )
+
+
+def typed_budget_schema() -> LogicalSchema:
+    """The logical budget shape pinned with the typed codec binding."""
+    money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
+    return LogicalSchema(
+        BUDGET_KEY,
+        runtime.Budget,
+        {
+            "ceiling": FieldSpec(lambda value: type(value) is int),
+            "reserved": FieldSpec(lambda value: type(value) is int),
+            "commitment_limit": FieldSpec(money.accepts),
+        },
+    )
+
+
+def typed_order_keys() -> KeyLedger:
+    """Host key issuance for the example's two tenants and two object types."""
+    return KeyLedger(
+        (
+            KeyEntry(ORDER_KEY, TENANT_A, "PO-1"),
+            KeyEntry(ORDER_KEY, TENANT_A, "PO-2"),
+            KeyEntry(ORDER_KEY, TENANT_B, "PO-9"),
+            KeyEntry(ORDER_KEY, TENANT_B, "PO-1"),
+            KeyEntry(BUDGET_KEY, TENANT_A, "B-1"),
+            KeyEntry(BUDGET_KEY, TENANT_A, "PO-1"),
+            KeyEntry(BUDGET_KEY, TENANT_B, "B-1"),
+            KeyEntry(BUDGET_KEY, TENANT_B, "B-9"),
+        )
+    )
+
+
+def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
+    """Host-pinned codec bindings for the typed fields of this example.
+
+    One currency/exponent pair covers every money field in the active
+    snapshot; the percent-point scale is never converted to a ratio.
+    """
+    money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
+    discount = DecimalSpec(DISCOUNT_SCALE, DISCOUNT_UNIT)
     order = ValueCodec.bind(
-        order_schema,
+        typed_order_schema(),
         types={
             "status": LogicalType.TEXT,
             "active": LogicalType.BOOLEAN,
@@ -135,17 +179,8 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
         table="po_doc",
         passthrough=("id", "version", "tenant", "scope"),
     )
-    budget_schema = LogicalSchema(
-        BUDGET_KEY,
-        runtime.Budget,
-        {
-            "ceiling": FieldSpec(lambda value: type(value) is int),
-            "reserved": FieldSpec(lambda value: type(value) is int),
-            "commitment_limit": FieldSpec(money.accepts),
-        },
-    )
     budget = ValueCodec.bind(
-        budget_schema,
+        typed_budget_schema(),
         types={
             "ceiling": LogicalType.INTEGER,
             "reserved": LogicalType.INTEGER,
@@ -161,6 +196,28 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
         passthrough=("id", "version", "tenant", "scope"),
     )
     return order, budget
+
+
+def typed_read_gate(provider: StorageBoundProvider) -> ObjectReadGate:
+    """Host-bound read entry proven from the provider's own physical storage."""
+    binding = provider.storage_binding(ORDER_KEY)
+    if binding is None:
+        raise ObjectMaterializationError("the provider has no proven storage binding for orders.")
+    codec = typed_value_codecs()[0]
+    proof = inspect_unique_key(
+        Path(binding.identity.path),
+        ORDER_KEY,
+        table=binding.mapping.table,
+        tenant_column=binding.mapping.tenant_column,
+        key_column=binding.mapping.key_column,
+    )
+    materializer = ObjectMaterializer(
+        (codec,),
+        typed_order_keys(),
+        authority=FieldGrant(ORDER_KEY, frozenset(codec.fields)),
+        proofs=(proof,),
+    )
+    return ObjectReadGate(materializer)
 
 
 def linked_graph() -> LinkedDeclarations:
@@ -280,6 +337,7 @@ __all__ = [
     "RESERVE_KEY",
     "RESERVE_PERMISSION",
     "SCOPE",
+    "typed_read_gate",
     "SESSION",
     "TENANT_A",
     "TENANT_B",
@@ -287,6 +345,9 @@ __all__ = [
     "bob",
     "bound_approval",
     "deployment",
+    "typed_budget_schema",
+    "typed_order_keys",
+    "typed_order_schema",
     "grants_for",
     "linked_graph",
     "outsider",

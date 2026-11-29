@@ -20,17 +20,26 @@ from codology import (
     DefinitionKey,
     LinkedDeclarations,
     MinorMoney,
+    ObjectReadGate,
     OrderBy,
     Principal,
     QueryPage,
     QueryRow,
     ReadGrant,
+    ReadRequest,
     SecureQueryProvider,
+    TypedPage,
     VersionedRef,
     query,
 )
 from codology.engine import ActionResult, ScopedEngineProvider, invoke
-from examples.atomic_approval.wiring import APPROVE_KEY, BUDGET_KEY, ORDER_KEY
+from examples.atomic_approval.wiring import (
+    APPROVE_KEY,
+    BUDGET_KEY,
+    ORDER_KEY,
+    typed_order_schema,
+    typed_value_codecs,
+)
 from examples.procurement_finance import runtime
 
 
@@ -129,6 +138,30 @@ def find_orders_by_settlement(
     )
 
 
+def typed_objects(
+    provider: SecureQueryProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    *,
+    gate: ObjectReadGate,
+    status: str = "PENDING_APPROVAL",
+    limit: int = 20,
+) -> TypedPage[object]:
+    """Read one authorized page through the host-bound typed read gate."""
+    fields = tuple(typed_value_codecs()[0].fields)
+    return gate.objects(
+        provider=provider,
+        principal=principal,
+        grant=grants[ORDER_KEY],
+        schema=typed_order_schema(),
+        request=ReadRequest(fields),
+        order=OrderBy("created_at"),
+        predicate=Comparison("status", "==", status),
+        limit=limit,
+        count_requested=True,
+    )
+
+
 def approve(
     *,
     provider: ScopedEngineProvider,
@@ -161,6 +194,7 @@ def approve(
 
 
 __all__ = [
+    "typed_objects",
     "approve",
     "find_budget",
     "find_orders",

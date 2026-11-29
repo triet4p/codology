@@ -49,6 +49,8 @@ from codology.query import (
     issue_provenance,
     issued_provenance,
 )
+from codology.snapshot import DefinitionKey
+from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 from codology.waiting import encode_approval
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -622,6 +624,26 @@ class SQLiteProvider:
             if binding.identity in self.resources:
                 raise ValueError(f"resource {binding.identity!r} is mapped twice.")
             self.resources[binding.identity] = binding
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        """The exact file and physical columns this provider reads for a definition."""
+        identity = definition.identity if type(definition) is DefinitionKey else None
+        binding = None if identity is None else self.resources.get(identity)
+        if (
+            binding is None
+            or binding.version != definition.version
+            or binding.tenant_column is None
+        ):
+            return None
+        try:
+            return bind_storage(
+                self.database,
+                table=binding.table,
+                tenant_column=binding.tenant_column,
+                key_column=binding.key_column,
+            )
+        except StorageIdentityError:
+            return None
 
     def begin(self, plan: SessionPlan) -> UnitOfWork:
         """Open ``BEGIN IMMEDIATE`` only if the plan names this exact session."""

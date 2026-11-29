@@ -37,6 +37,8 @@ from codology.query import (
     VersionedRef,
     issued_provenance,
 )
+from codology.snapshot import DefinitionKey
+from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _STORAGE_TYPE: dict[type, str] = {str: "TEXT", int: "INTEGER"}
@@ -280,6 +282,21 @@ class FieldMappedProvider:
             effect_dedup=effect_dedup,
             write_observer=write_observer,
         )
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        """The physical table and columns behind the declared field map."""
+        mapping = self._maps.get(definition.identity) if type(definition) is DefinitionKey else None
+        if mapping is None or mapping.definition_version != definition.version:
+            return None
+        try:
+            return bind_storage(
+                self.database,
+                table=mapping.table,
+                tenant_column=mapping.tenant_column,
+                key_column=mapping.key_column,
+            )
+        except StorageIdentityError:
+            return None
 
     @staticmethod
     def _properties(mapping: FieldMap) -> tuple[str, ...]:

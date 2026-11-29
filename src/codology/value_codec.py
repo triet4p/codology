@@ -40,6 +40,7 @@ from codology.query import (
 )
 from codology.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
 from codology.snapshot import DefinitionKey
+from codology.storage import StorageBinding
 
 CODEC_REVISION = 1
 
@@ -653,6 +654,17 @@ class TypedProvider:
         self.resources: Mapping[str, object] = (
             resources if resources is not None else MappingProxyType({})
         )
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        """Delegate the exact storage binding to the wrapped real provider."""
+        method = getattr(self._inner, "storage_binding", None)
+        if not callable(method) or type(definition) is not DefinitionKey:
+            return None
+        try:
+            binding = method(definition)
+        except Exception:
+            return None
+        return binding if type(binding) is StorageBinding else None
 
     def _codec(self, definition: DefinitionKey) -> ValueCodec:
         if type(definition) is not DefinitionKey:
