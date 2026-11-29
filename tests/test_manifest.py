@@ -541,6 +541,22 @@ def test_digest_covers_the_loaded_source_bytes(
     assert error.value.identity == "artifact.act"
 
 
+def test_source_file_rename_keeps_the_pinned_revision(
+    artifact: Callable[[str, str], tuple[ModuleType, Path]],
+) -> None:
+    first, first_path = artifact("identity_artifact_first", _ARTIFACT_SOURCE.format(step=4))
+    renamed, renamed_path = artifact("identity_artifact_renamed", _ARTIFACT_SOURCE.format(step=4))
+    manifest = pin_manifest(_artifact_graph(first), DefinitionKey("artifact.act", "1.0.0"))
+    renamed_manifest = pin_manifest(
+        _artifact_graph(renamed), DefinitionKey("artifact.act", "1.0.0")
+    )
+
+    assert first_path.name != renamed_path.name
+    assert manifest.root == renamed_manifest.root
+    assert manifest.find("artifact.act", "9.9.9") is None
+    assert resolve_manifest(manifest, _artifact_graph(renamed)).root.definition.version == "1.0.0"
+
+
 def test_digest_normalizes_line_endings(
     artifact: Callable[[str, str], tuple[ModuleType, Path]],
 ) -> None:

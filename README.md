@@ -288,7 +288,7 @@ class Procurement(Module):
 order_ref = ObjectRef[PurchaseOrder]
 ```
 
-Identity và version phải được khai báo tường minh, không suy từ tên class. Class khai báo và các collection đầu vào (`exports`, `links`, annotation) được sao chép và đóng băng lúc tạo; sửa chúng sau đó không làm đổi declaration. `exports` là ranh giới sở hữu, không phải quyền truy cập; việc kiểm tra reference liên module thuộc pha Link (chưa triển khai).
+Identity và version phải được khai báo tường minh, không suy từ tên class. Identity là chuỗi tường minh khác rỗng; không có grammar bắt buộc hay quy tắc tiền tố theo module. Owner được lấy từ metadata của nhóm `ModuleDeclarations`, và reference liên module chỉ hợp lệ khi đích nằm trong `exports` của owner; export so theo identity, không theo class Python. Class khai báo và các collection đầu vào (`exports`, `links`, annotation) được sao chép và đóng băng lúc tạo; sửa chúng sau đó không làm đổi declaration. `exports` là ranh giới sở hữu, không phải quyền truy cập; việc kiểm tra reference liên module được thực hiện ở pha Link. Đổi tên class, file hay bảng/cột vật lý không đổi identity, version hay key tra cứu; xem [hợp đồng definition identity](docs/official/design/definition-identity.md).
 
 ## Khai báo hành vi và governance
 
@@ -398,6 +398,8 @@ assert DefinitionKey("finance.reserve_budget", "1.0.0") in published.entries
 ```
 
 Mỗi `SnapshotEntry` có `dependencies` (cạnh `calls`/`reads`/`writes`/`params`/`links`/`effects` kèm identity, version và owner của đích) và `approval` dạng cây biểu thức bất biến. `ComparisonExpr.operator` giữ nguyên toán tử nên consumer phân biệt được `>` và `>=`, kể cả trong `all_of`/`any_of`/`not_`. Key tra cứu lấy từ identity đã khai báo: đổi tên class host không làm đổi identity hay lookup.
+
+Tra cứu luôn dùng cặp chính xác `(identity, version)`: không có `latest`, không fallback khi version sai hoặc thiếu, và cùng một identity với hai version khác nhau trong một load set bị từ chối ở Load. Host có thể giữ nhiều revision set riêng; manifest ghim đúng revision từng set, kể cả khi cùng identity xuất hiện ở hai version. Một fixture Local kiểm các cạnh này tại [tests/test_definition_identity.py](tests/test_definition_identity.py) và [tests/test_manifest.py](tests/test_manifest.py).
 
 `Snapshot` không công bố digest của handler: nó là view của graph đã link và không nạp artifact nào. Digest artifact được định nghĩa ở lớp manifest ngay dưới, nơi bytes thực sự nạp và phạm vi pin được xác định; không có hash tùy ý nào trong snapshot được gọi là digest. Snapshot không kéo theo engine, authorization hay execution.
 

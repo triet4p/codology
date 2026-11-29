@@ -284,14 +284,26 @@ Các quyết định T1-D1/D2/D5, T3-D1/D5, T4-D5/D6, T8-D1–D7, T9-D1–D8 v�
 | Case cross-module unexported | §4.3 (U1–U7), F-C03-UNEXPORTED | Local cho `NotExported`; U5/U7 nêu đúng hành vi thay vì lặp lại comment |
 | Case rename logical ID đối chiếu compat | §4.4 (R1–R8), F-C03-ID-RENAME | R1–R5/R7 suy ra từ source; R6/R8 là hợp đồng S10 |
 | Tách hiện trạng khỏi hợp đồng tương lai và quyết định owner | §1.1, cột trạng thái ở §4, §6 | Tuân thủ; không ca S9/S10 nào được ghi là đã chạy |
-| Không hạ C-ID khỏi mục tiêu, không implementation/release claim | §1.3, §8 | C03 giữ là nền tảng; không PASS |
+| Không hạ C-ID khỏi mục tiêu, không implementation/release claim | §1.3, §9 | C03 giữ là nền tảng; không PASS |
 
-## 8. Non-claims và liên kết
+## 8. Bằng chứng Local cho hợp đồng identity
+
+Các ca dưới đây đã được chạy trên graph in-process trong repository, không phải trên consumer ngoài graph hay backend khác:
+
+| Ca | Bằng chứng | Quan sát |
+| --- | --- | --- |
+| Identity ngoài grammar đề xuất, owner và export theo metadata | [test_definition_identity.py](../../../tests/test_definition_identity.py) | ID dạng `legacy:purchase-order/2024` load/link/snapshot được; owner là module đã khai, cạnh `reads` mang đúng identity/version/owner; definition không export bị `NotExported` ở Link; identity rỗng/khoảng trắng và version khoảng trắng bị `DeclarationError` lúc khai báo. |
+| Rename host, file và bảng vật lý | cùng test ở trên và [test_manifest.py](../../../tests/test_manifest.py) | Đổi tên class declaration và module mà giữ identity/version thì toàn bộ `SnapshotEntry` và dependency bằng nhau; đổi tên file mà giữ bytes thì manifest/root digest và pin như cũ; `ResourceBinding` đổi `table` nhưng identity/version và key tra cứu không đổi. |
+| Trùng identity, sai/thiếu version, hai version | [test_loading.py](../../../tests/test_loading.py), [test_snapshot.py](../../../tests/test_snapshot.py), [test_manifest.py](../../../tests/test_manifest.py), [test_definition_identity.py](../../../tests/test_definition_identity.py) | Cùng identity dù khác version trong một load set bị `DuplicateIdentity` ở Load; `lookup` sai/thiếu version nêu các version có sẵn và không trả bản khác; khi host giữ hai revision set, manifest chọn đúng bản đã ghim, trong đó cùng identity có hai version. |
+
+Phần còn lại của §4 vẫn là đặc tả hoặc hợp đồng chưa chạy: ref sống qua rename có grant, introspection/phân quyền, migration và consumer ngoài graph tiếp tục nằm ngoài bằng chứng Local này.
+
+## 9. Non-claims và liên kết
 
 **Non-claims**
 
 - Chưa có grammar validator cho identity/version, alias/redirect, multi-version serving, publish registry hay deprecation window được cài đặt hoặc chứng minh trong Sprint 7. Owner đã chọn identity flexible (chuỗi không rỗng) cho T10-D1; SemVer validation, aliases và multi-version vẫn chưa chọn/chưa được cài đặt.
-- Các fixture §4 là đặc tả. H1, H4, B1–B4, B7, U1–U5 và R7 có bằng chứng Local từ test đã có; H2/H6, B5/B6/B8/B9, R1–R5 là đọc mã (Static), chưa chạy thành ca rename; H3/H5, H7, R6, R8 là hợp đồng S9/S10.
+- Các fixture §4 là đặc tả; §8 ghi những ca đã có bằng chứng Local bổ sung. H1, H4, B1–B5, B7, U1–U5 và R7 có bằng chứng Local; H2/H6, B6/B8/B9, R1–R5 là đọc mã (Static) hoặc được §8 bao phủ ở dạng in-process; H3/H5, H7, R6, R8 vẫn là hợp đồng S9/S10.
 - Không tuyên bố host rename đã được chứng minh trên consumer ngoài graph, SDK sinh tự động hay dữ liệu đã migrate; đây là phần "chưa quan sát được" của [evolution §2.4](evolution-and-cross-domain.md#2-hợp-đồng-tiến-hóa-và-versioning).
 - T10-D1 có owner disposition theo S9-T01; T10-D2–D8 vẫn là đề xuất. Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt được dùng để đánh fail task khác.
 - Không sửa trạng thái plan, không commit/push/checkpoint; không đánh PASS cho C03, F01/F02/F12, runtime, production hay release.
