@@ -97,6 +97,21 @@ Quy tắc với khóa và fingerprint:
 - `ref` mang type + version; engine resolve lại dưới policy live ở invoke, không tin version do caller tự khai.
 - Phát lại payload chỉ để đọc/tra cứu thì cần read authorization trên execution record. Thực hiện lại mutation cần invoke authorization đầy đủ + key còn retention + revalidate live.
 
+### 2.4 Gọi Function thuần
+
+`call_function()` là cửa riêng cho `Function` đã export, không phải `engine.invoke()` của `Action` và không dùng ledger hay request key. Host trước hết gọi `bind_function(published, key)` để tra đúng `identity`/`version` trong snapshot: entry phải là `Function`, được export, có `permission` riêng và mọi dependency phải trỏ tới definition đã publish ở đúng version. Mọi revision sai, dependency mất/private hoặc không do cửa này bảo đảm thì từ chối trước khi chạy handler.
+
+```python
+bound = bind_function(published, DefinitionKey("finance.rate_scale", "1.0.0"))
+contract = bind_function_contract(linked, bound, parameters, result)
+outcome = call_function(
+    published=published, bound=bound, linked=linked,
+    principal=p, contract=contract, parameters={"rate": Decimal("12.50")},
+)
+```
+
+Quyền gọi được kiểm từ `permission` đã publish của Function trong `principal.permissions` **trước** khi validate input hay chạy handler; read grant của object không tự ý nghĩa là quyền gọi. `contract` do host gắn theo đúng definition: scalar và Value đi qua cùng codec D1 đã pin (kể cả scale/đơn vị/currency), `ObjectRef` chỉ nhận ref do query phát hành đúng type và tenant hiện hành. Kết quả được validate cùng hợp đồng trước khi trả; lỗi input/output, từ chối quyền, dependency hỏng và handler lỗi đều trả thông điệp tĩnh, không kèm cause, value, key hay chi tiết handler. Provenance chỉ mang definition/dependency đã publish, revision và correlation id sinh mới, không mang dữ liệu. `FunctionContext` không có `uow`, `call`, `resolve` hay provider: framework không mở write, Action, approval, effect hay kết nối thật; `ctx` không phải sandbox hay isolation đã duyệt.
+
 ## 3. Envelope kết quả qua ba nấc
 
 ### 3.1 Hình dạng chung

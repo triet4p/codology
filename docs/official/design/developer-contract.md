@@ -87,6 +87,7 @@ class RemainingBudget(Function):
 
     identity = "finance.remaining_budget"
     version = "1.0.0"
+    permission = "finance.read"
     budget: ObjectRef[Budget]
     result = Money
 
@@ -95,7 +96,7 @@ class RemainingBudget(Function):
 ```
 
 - `ObjectRef[T]` là tham chiếu có kiểu: engine kiểm tra `T` tồn tại và resolve đúng type ở invoke-time, trả handle kèm `version`. Tham số kiểu `str` trần bị từ chối ở pha Link vì mất toàn bộ khả năng kiểm tra.
-- `Function` chỉ đọc: không `writes`, không `approval`, không `effects`; chạy dưới read authorization của principal và không ghi gì. Dùng cho derived/normalized view như `normalized_amount` hay `remaining_budget`.
+- `Function` cũng khai `permission` riêng cho quyền gọi, tách khỏi read grant của object; snapshot publish giá trị này cùng `exported` để cửa gọi kiểm trước khi chạy handler.
 - Cả hai đều là definition có `identity` + `version`, chịu cùng luật export như Action.
 
 ### 2.4 Action: trường nào thuộc nấc nào

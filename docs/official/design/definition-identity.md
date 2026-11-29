@@ -86,7 +86,7 @@ Bảng dưới trả lời trực tiếp yêu cầu "độc lập với class/fi
 | Sản phẩm consumer thấy | Khóa bằng | Ghi chú hiện trạng |
 | --- | --- | --- |
 | `Snapshot.lookup(identity, version)` | `DefinitionKey(identity, version)` | Không có `latest`, không fallback theo identity; `versions_of(identity)` liệt kê version đã publish ([`snapshot.py`](../../../src/codology/snapshot.py)) |
-| `SnapshotEntry` | `identity` + `version` + `owner` + `kind` | Không giữ class; `dependencies` mang `target_identity`/`target_version`/`target_owner`/`target_kind` |
+| `SnapshotEntry` | `identity` + `version` + `owner` + `kind` | Không giữ class; `dependencies` mang `target_identity`/`target_version`/`target_owner`/`target_kind`; `exported` là kết quả tra `Module.exports` theo identity lúc publish, không phải quyền gọi |
 | `UnknownDefinition` | cặp identity + version | Mang `available` là tuple version của identity đó (rỗng nếu identity chưa từng publish) |
 | `ReadGrant.definition` | `DefinitionKey` | `ReadGrant` từ chối definition không phải `DefinitionKey`; `_authorize` so cả identity và version ([`query.py`](../../../src/codology/query.py)) |
 | `VersionedRef.definition` | `DefinitionKey` | Ref mang type identity + definition version + key + instance revision; không cấp quyền |
