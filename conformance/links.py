@@ -19,6 +19,7 @@ from typing import cast
 
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
+from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
 from codology.link_graph import (
     BoundLink,
     BoundLinkGraph,
@@ -535,6 +536,21 @@ def validate_link_bindings(
     return graph
 
 
+def prove_link_mapping(
+    linked: LinkedDeclarations,
+    bindings: Sequence[ResourceBinding],
+    database: Path,
+) -> LinkMappingProof:
+    """Preflight a declared graph and seal it to the exact provider file.
+
+    The preflight rejects declaration/DDL drift; the proof then binds that
+    graph to this database and its current mapped-table DDL. This fixture
+    helper grants no authority, provider capability or traversal by itself.
+    """
+    graph = validate_link_bindings(linked, bindings, database)
+    return issue_link_mapping_proof(graph, bindings, database)
+
+
 _KEY_COLUMNS: Mapping[str, str] = {
     "purchase_orders": "id",
     "budgets": "id",
@@ -606,6 +622,7 @@ __all__ = [
     "PROFILE_BINDING",
     "PROFILE_KEY",
     "AccountSeed",
+    "LinkMappingProof",
     "LinkObserver",
     "LinkOrderSeed",
     "ProfileSeed",
@@ -615,5 +632,6 @@ __all__ = [
     "one_to_one_links",
     "one_to_one_provider",
     "procurement_links",
+    "prove_link_mapping",
     "validate_link_bindings",
 ]
