@@ -135,6 +135,14 @@ from codology.query import (
     is_issued_ref,
     query,
 )
+from codology.query_policy import (
+    QUERY_OPERATIONS,
+    FieldQueryAuthority,
+    QueryAuthority,
+    QueryPolicy,
+    authorize_query_policy,
+    issue_query_policy,
+)
 from codology.relay import (
     EFFECT_READ_PERMISSION,
     Delivery,
@@ -289,6 +297,7 @@ __all__ = [
     "FieldPath",
     "FieldAuthority",
     "FieldGrant",
+    "FieldQueryAuthority",
     "FieldSpec",
     "FieldValueRejected",
     "LogicalSchema",
@@ -406,6 +415,9 @@ __all__ = [
     "QueryPage",
     "QueryRequest",
     "QueryPredicate",
+    "QueryAuthority",
+    "QueryPolicy",
+    "QUERY_OPERATIONS",
     "QueryRow",
     "ReadDenied",
     "ReadGrant",
@@ -417,6 +429,8 @@ __all__ = [
     "LedgerEntry",
     "LedgerProvider",
     "RequestScope",
+    "authorize_query_policy",
+    "issue_query_policy",
     "query",
     "__version__",
     "bind_action",

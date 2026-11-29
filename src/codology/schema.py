@@ -29,6 +29,7 @@ from codology.query import (
     issued_provenance,
     query,
 )
+from codology.query_policy import FieldQueryAuthority, issue_query_policy
 from codology.snapshot import DefinitionKey
 
 _MISSING: object = object()
@@ -411,6 +412,19 @@ def query_projection(
     if grant.definition != schema.definition:
         raise ProjectionRefused("the read grant is not for the schema's definition.")
     checked_fields(schema, request, authority, extra=_query_fields(order, predicate))
+    policy = issue_query_policy(
+        FieldQueryAuthority(authority),
+        definition=schema.definition,
+        principal=principal.identity,
+        tenant=principal.tenant,
+        candidates={
+            "projection": request.selected,
+            "predicate": _predicate_fields(predicate),
+            "order": (order.field,),
+            "count": (),
+            "cursor": (),
+        },
+    )
     page: QueryPage[object] = query(
         provider=provider,
         principal=principal,
@@ -422,6 +436,7 @@ def query_projection(
         cursor=cursor,
         limit=limit,
         count_requested=count_requested,
+        policy=policy,
     )
     return ProjectedPage(
         tuple(

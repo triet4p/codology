@@ -107,3 +107,13 @@
 **Reason:** D1 left the ref surface open and D2 requires authority to be rechecked live. A broader-scope lookup could capture a same-key row from another scope, and an unbound seal could be retargeted inside the process. Rechecking issuance and authority at resolve/invoke closes both without expanding the public surface or claiming a trust boundary the runtime does not provide.
 
 **Consequences:** Focused SQLite evidence covers renamed columns, identical keys across tenant and type, forged/tampered/unmapped/revoked refs and staleness at read and write, with an independent observer. No wire ref, cross-request snapshot, sandbox or PostgreSQL claim is added; link traversal and Function invocation remain with later tasks.
+
+## [2026-11-29] Snapshot policy theo request cho mọi operation đọc của query
+
+**Decision:** Host chụp authority hiện hành thành `QueryPolicy` cho từng request và truyền vào `query()`. Policy kiểm projection, predicate, order, count và cursor trước khi gọi provider; field không nằm trong allow-list projection bị loại khỏi `QueryRow.values`, revision của policy nằm trong scope cursor, và mọi deny dùng một thông điệp tĩnh. `query_projection()` dùng cùng cửa này với `FieldAuthority` đã có; `aggregate` chỉ là tên operation dự phòng, không có entry point công khai trong lát cắt này.
+
+**Alternatives considered:** Để `query()` nguyên vẹn và chỉ lọc trong `ReadProjection`; mở rộng `ReadGrant` với field allow-list; mỗi provider tự quyết định cột được đọc; hoặc thêm ngay API sum/avg/min/max.
+
+**Reason:** Main chọn thiết kế nội bộ có biên duy nhất tại cửa query public, theo D2/D3 và các quyết định T03/T06 đã ghi: quyền hết hạn phải được kiểm lại mỗi request, và page/count/cursor chỉ được tính từ tập đã authorize. Đưa policy vào grant hoặc provider tạo đường đọc thứ hai có policy yếu hơn; mở aggregate khi chưa có unit/contract đã chọn là vượt phạm vi.
+
+**Consequences:** SQLite file-backed và authority trong process có bằng chứng canary allowed/denied, revoke và authority unavailable fail closed. Adapter vẫn SELECT cột đã map nên đây không phải suppress cột ở SQL; không có live host policy, cross-request snapshot, wire hay PostgreSQL claim. Hành vi legacy `query()` không truyền policy giữ nguyên; consumer được quản trị dùng `query(policy=...)` hoặc `query_projection()`.

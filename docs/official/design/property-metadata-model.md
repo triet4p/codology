@@ -162,6 +162,14 @@ SQLite từ chối cả link `navigable` là tiền lệ: refusal là hồi quy 
 
 Đề xuất một mã field-level duy nhất cho mọi bề mặt trên để caller không phân biệt "field không tồn tại", "field tồn tại nhưng bị chặn" và "field sai kiểu". Chi tiết message do owner chốt cùng T3-D6 và [chính sách chất lượng](quality-compatibility-policy.md); version của envelope thuộc S10. Trước khi có mã mới, fail closed bằng `ReadDenied` hoặc `UnsupportedSecureQuery` đều được phép, miễn không lộ field. Không coi thông điệp `DENIED` chung hiện tại là redaction đã đầy đủ.
 
+### 4.5 Lát cắt S9 đã chạy tại cửa query
+
+Phần này mô tả hành vi đã có bằng chứng Local, không đổi các hợp đồng §4.1–§4.4. `issue_query_policy()` chụp authority hiện hành của host cho một `(principal, tenant, DefinitionKey)` và trả `QueryPolicy` có `revision` bắt nguồn từ các operation/field đang được phép. `query(policy=...)` kiểm policy trước khi gọi provider: projection dùng allow-list để loại field khỏi `QueryRow.values`; predicate và order dùng field phải nằm đúng operation của chúng; `count_requested` cần operation `count`; mọi request có thể phát hành hoặc tiếp tục cursor cần operation `cursor`. `aggregate` chỉ là operation được đặt tên trong hợp đồng, chưa có entry point công khai và không được suy từ `count`.
+
+`query_projection()` dựng policy từ `FieldAuthority` đã có của T03, nên cùng một field grant tiếp tục áp cho filter/sort/projection, trong khi count/cursor đi theo grant đọc định nghĩa. Revision policy nằm trong scope cursor: thu hồi field hoặc operation làm cursor cũ `InvalidCursor` (hoặc deny trước decode). Mọi deny ở cửa `query` dùng một thông điệp tĩnh, không kèm tên field, giá trị canary, count hay cursor. Fixture SQLite trong `tests/test_query_policy.py` đối chiếu hai canary allowed/denied trên hai cơ sở dữ liệu chỉ khác field ẩn để quan sát set/thứ tự/count/cursor/error; authority thiếu, thu hồi hoặc ném lỗi đều dừng trước provider và state không đổi.
+
+**Giới hạn đã quan sát:** SQLite file-backed và authority trong process; adapter vẫn chọn các cột đã map nên việc loại field diễn ra ở engine sau khi provider trả row, chưa phải suppress cột trong câu SQL; chưa có live host policy, aggregate mở rộng, cross-request snapshot hay bằng chứng PostgreSQL; `__repr__`/inspect chỉ an toàn với dữ liệu đã đi qua cửa có policy.
+
 <a id="fixtures"></a>
 
 ## 5. Fixture C02: valid / missing / null / wrong type và field deny

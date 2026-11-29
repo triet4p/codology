@@ -15,11 +15,16 @@ import hmac
 import json
 import secrets
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
 from codology.money import MinorMoney
+from codology.query_policy import (
+    QueryPolicy,
+    authorize_query_policy,
+    predicate_field_names,
+)
 from codology.snapshot import DefinitionKey
 
 CompareOp = Literal["==", "!=", ">", ">=", "<", "<="]
@@ -29,6 +34,7 @@ TraversalKind = Literal["navigable", "internal"]
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _DIRECTIONS = frozenset({"asc", "desc"})
 _TRAVERSALS = frozenset({"navigable", "internal"})
+_SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
 
 _ISSUANCE_KEY = secrets.token_bytes(32)
 
@@ -338,6 +344,7 @@ def query[T](
     limit: int = 20,
     count_requested: bool = False,
     traverse: str | None = None,
+    policy: QueryPolicy | None = None,
 ) -> QueryPage[T]:
     """Authorize, validate and push down one typed read of the allowed set."""
     _authorize(principal, grant, from_)
@@ -355,7 +362,31 @@ def query[T](
     if traverse is not None:
         _require_text(traverse, "traverse")
 
-    scope = _cursor_scope(from_, grant, predicate, order, traverse)
+    if policy is not None:
+        operations = ["projection", "order", "cursor"]
+        if predicate is not None:
+            operations.append("predicate")
+        if count_requested:
+            operations.append("count")
+        used_fields = {
+            "order": (order.field,),
+            "predicate": () if predicate is None else predicate_field_names(predicate),
+        }
+        try:
+            authorize_query_policy(
+                policy,
+                principal=principal,
+                grant=grant,
+                definition=from_,
+                operations=operations,
+                fields=used_fields,
+            )
+        except PermissionError as exc:
+            raise ReadDenied(str(exc)) from None
+
+    scope = _cursor_scope(
+        from_, grant, predicate, order, traverse, policy.revision if policy is not None else None
+    )
     after = _decode_cursor(cursor, scope) if cursor is not None else None
     request = QueryRequest(
         definition=from_,
@@ -371,7 +402,19 @@ def query[T](
     page = provider.fetch(request)
     if page.next_cursor is not None:
         _decode_cursor(page.next_cursor, scope)
+    if policy is not None:
+        page = _redact_page(page, policy)
     return cast(QueryPage[T], page)
+
+
+def _redact_page[T](page: QueryPage[T], policy: QueryPolicy) -> QueryPage[T]:
+    """Drop fields the current policy does not allow from issued rows."""
+    allowed = set(policy.visible_fields("projection")) | _SYSTEM_FIELDS
+    rows = tuple(
+        replace(row, values={name: value for name, value in row.values.items() if name in allowed})
+        for row in page.rows
+    )
+    return QueryPage(rows=rows, count=page.count, next_cursor=page.next_cursor)
 
 
 def issue_cursor(scope: str, order_value: object, key: str) -> str:
@@ -458,6 +501,7 @@ def _cursor_scope(
     predicate: QueryPredicate | None,
     order: OrderBy,
     traverse: str | None,
+    policy_revision: str | None = None,
 ) -> str:
     payload = json.dumps(
         [
@@ -466,6 +510,7 @@ def _cursor_scope(
             _canonical_predicate(predicate),
             [order.field, order.direction],
             traverse,
+            policy_revision,
         ],
         separators=(",", ":"),
         ensure_ascii=False,
@@ -495,7 +540,7 @@ __all__ = [
     "LinkBinding",
     "OrderBy",
     "Principal",
-    "QueryPage",
+    "QueryPolicy",
     "QueryPredicate",
     "QueryRequest",
     "QueryRow",
