@@ -2,12 +2,15 @@
 
 This is deliberately separate from the static tier-3 declarations in
 ``procurement.py``: no ``approval`` and no ``effects``, and handlers that run
-inside a scoped unit of work. Amounts use exact ``MinorMoney`` values with one
-pinned currency; the SQLite adapter stores integer minor units and rejects any
-other currency at the write boundary.
+inside a scoped unit of work. Integer amount columns stay unchanged; the
+host-pinned codec exposes money as ``MinorMoney`` and a percent-point rate as
+``Decimal`` on the read boundary. The SQLite adapter stores integer minor units
+and rejects any other currency at the write boundary.
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 from codology.declarations import Action, CommitRequirement, Link, Module, ObjectRef, ObjectType
 from codology.engine import HandlerCtx
@@ -25,6 +28,8 @@ class PurchaseOrder(ObjectType):
     active: bool
     approved_amount: int
     created_at: int
+    settlement_amount: MinorMoney
+    discount_rate: Decimal
     budget = Link["finance.budget", "one", "navigable"]
 
 
@@ -37,6 +42,7 @@ class Budget(ObjectType):
 
     ceiling: int
     reserved: int
+    commitment_limit: MinorMoney
 
 
 class ReserveBudget(Action):

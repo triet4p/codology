@@ -15,6 +15,7 @@ import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
@@ -22,6 +23,7 @@ from typing import Protocol, cast
 
 from codology.binding import SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
+from codology.money import MinorMoney
 from codology.ports import ApplyResult, Assignment, Condition, GuardedWrite, UnitOfWork
 from codology.query import (
     AllOf,
@@ -56,6 +58,11 @@ _BAD_STORED_VALUE = "a stored value violates its declared contract."
 _UNKNOWN_FIELD = "the field has no pinned codec."
 _MISSING_REQUIRED = "a required typed field is missing."
 _PHYSICAL_NAME = "a physical column name reached the typed boundary."
+_CURRENCY = re.compile(r"^[A-Z]{3}$")
+_BAD_DECIMAL = "a decimal input is not exact at the pinned scale and unit."
+_BAD_MONEY = "a money input does not match the pinned currency."
+_BAD_SPEC = "a typed numeric field needs an exact scale, unit, currency or exponent."
+_CONFLICTING_PIN = "one currency cannot have two exponents in one codec snapshot."
 
 
 class CodecBindingError(SchemaError):
@@ -68,6 +75,8 @@ class LogicalType(StrEnum):
     TEXT = "str"
     INTEGER = "int"
     BOOLEAN = "bool"
+    DECIMAL = "decimal"
+    MONEY = "money"
 
 
 class StorageProfile(StrEnum):
@@ -81,6 +90,8 @@ _SQLITE_STORAGE: dict[LogicalType, str] = {
     LogicalType.TEXT: "TEXT",
     LogicalType.INTEGER: "INTEGER",
     LogicalType.BOOLEAN: "INTEGER",
+    LogicalType.DECIMAL: "INTEGER",
+    LogicalType.MONEY: "INTEGER",
 }
 
 
@@ -104,6 +115,89 @@ def _is_scalar_text(value: str) -> bool:
     )
 
 
+class DecimalUnit(StrEnum):
+    """Semantic unit of a fixed-point decimal; never converted by the codec."""
+
+    UNITLESS = "unitless"
+    PERCENT_POINT = "percent_point"
+
+
+@dataclass(frozen=True, slots=True)
+class DecimalSpec:
+    """Immutable scale and unit pin for one decimal field."""
+
+    scale: int
+    unit: DecimalUnit
+
+    def __post_init__(self) -> None:
+        if type(self.scale) is not int or not 0 <= self.scale <= 18:
+            raise CodecBindingError("decimal scale must be an integer from 0 to 18.")
+        if type(self.unit) is not DecimalUnit:
+            raise CodecBindingError("a decimal needs an exact semantic unit.")
+
+    def accepts(self, value: object) -> bool:
+        """Reusable validator: finite Decimal at exactly the pinned scale."""
+        if type(value) is not Decimal or not value.is_finite():
+            return False
+        exponent = value.as_tuple().exponent
+        return isinstance(exponent, int) and exponent == -self.scale
+
+
+@dataclass(frozen=True, slots=True)
+class MoneySpec:
+    """Immutable currency and exponent pin shared by a resource's money fields."""
+
+    currency: str
+    exponent: int
+
+    def __post_init__(self) -> None:
+        if type(self.currency) is not str or not _CURRENCY.fullmatch(self.currency):
+            raise CodecBindingError("money currency must be three upper-case ASCII letters.")
+        if type(self.exponent) is not int or not 0 <= self.exponent <= 18:
+            raise CodecBindingError("money exponent must be an integer from 0 to 18.")
+
+    def accepts(self, value: object) -> bool:
+        """Reusable validator: exact MinorMoney of the pinned currency."""
+        return type(value) is MinorMoney and value.currency == self.currency
+
+
+ValueSpec = DecimalSpec | MoneySpec
+
+
+def _decimal_to_i64(value: Decimal, spec: DecimalSpec) -> int:
+    """Scale an exact finite decimal to an i64 coefficient without Decimal context."""
+    if not value.is_finite():
+        raise FieldValueRejected(_BAD_DECIMAL)
+    sign, digits, raw_exponent = value.as_tuple()
+    if not isinstance(raw_exponent, int):
+        raise FieldValueRejected(_BAD_DECIMAL)
+    significant = list(digits)
+    exponent = raw_exponent
+    while significant and significant[-1] == 0:
+        significant.pop()
+        exponent += 1
+    if not significant:
+        return 0
+    scaled = exponent + spec.scale
+    if scaled < 0:
+        raise FieldValueRejected(_BAD_DECIMAL)
+    if len(significant) + scaled > 19:
+        raise FieldValueRejected(_OVERFLOW)
+    coefficient = int("".join(str(digit) for digit in significant))
+    physical = -coefficient if sign else coefficient
+    if scaled:
+        physical *= 10**scaled
+    if not _I64_MIN <= physical <= _I64_MAX:
+        raise FieldValueRejected(_OVERFLOW)
+    return physical
+
+
+def _decimal_from_i64(physical: int, spec: DecimalSpec) -> Decimal:
+    """Rebuild the pinned scale exactly from an integer coefficient."""
+    digits = tuple(int(character) for character in str(abs(physical)))
+    return Decimal((1 if physical < 0 else 0, digits, -spec.scale))
+
+
 @dataclass(frozen=True, slots=True)
 class FieldCodec:
     """One field's pinned type, nullability and reusable domain validator."""
@@ -113,6 +207,7 @@ class FieldCodec:
     validator: Callable[[object], bool]
     required: bool
     nullable: bool
+    spec: ValueSpec | None = None
 
     def __post_init__(self) -> None:
         _name(self.name, "codec field")
@@ -122,6 +217,16 @@ class FieldCodec:
             raise CodecBindingError("a codec field needs a callable validator.")
         if type(self.required) is not bool or type(self.nullable) is not bool:
             raise CodecBindingError("required and nullable must be booleans.")
+        expected: type[ValueSpec] | None = None
+        if self.logical_type is LogicalType.DECIMAL:
+            expected = DecimalSpec
+        elif self.logical_type is LogicalType.MONEY:
+            expected = MoneySpec
+        if expected is None:
+            if self.spec is not None:
+                raise CodecBindingError(_BAD_SPEC)
+        elif type(self.spec) is not expected:
+            raise CodecBindingError(_BAD_SPEC)
 
     def encode(self, value: object, storage: StorageProfile) -> object:
         """Validate a logical input, then produce its exact physical value."""
@@ -130,6 +235,9 @@ class FieldCodec:
                 raise FieldValueRejected(_NULL_INPUT)
             return None
         logical = self._checked(value, storage, incoming=True)
+        if self.logical_type is LogicalType.DECIMAL:
+            pinned = cast(DecimalSpec, self.spec)
+            logical = _decimal_from_i64(_decimal_to_i64(cast(Decimal, logical), pinned), pinned)
         if not _accepts(self.validator, logical):
             raise FieldValueRejected(_BAD_INPUT_VALUE)
         return self._physical(logical, storage)
@@ -159,6 +267,26 @@ class FieldCodec:
             if not _I64_MIN <= value <= _I64_MAX:
                 raise FieldValueRejected(_OVERFLOW if incoming else wrong)
             return value
+        if self.logical_type is LogicalType.DECIMAL:
+            decimal_spec = cast(DecimalSpec, self.spec)
+            if incoming:
+                if type(value) is not Decimal or not value.is_finite():
+                    raise FieldValueRejected(_BAD_DECIMAL)
+                return value
+            if type(value) is not int or not _I64_MIN <= value <= _I64_MAX:
+                raise FieldValueRejected(_BAD_STORED_TYPE)
+            return _decimal_from_i64(value, decimal_spec)
+        if self.logical_type is LogicalType.MONEY:
+            money_spec = cast(MoneySpec, self.spec)
+            if incoming:
+                if type(value) is not MinorMoney or value.currency != money_spec.currency:
+                    raise FieldValueRejected(_BAD_MONEY)
+                if not _I64_MIN <= value.minor <= _I64_MAX:
+                    raise FieldValueRejected(_OVERFLOW)
+                return value
+            if type(value) is not int or not _I64_MIN <= value <= _I64_MAX:
+                raise FieldValueRejected(_BAD_STORED_TYPE)
+            return MinorMoney(money_spec.currency, value)
         if incoming:
             if type(value) is not bool:
                 raise FieldValueRejected(_BAD_INPUT_TYPE)
@@ -176,6 +304,10 @@ class FieldCodec:
     def _physical(self, logical: object, storage: StorageProfile) -> object:
         if self.logical_type is LogicalType.BOOLEAN and storage is StorageProfile.SQLITE:
             return int(cast(bool, logical))
+        if self.logical_type is LogicalType.DECIMAL:
+            return _decimal_to_i64(cast(Decimal, logical), cast(DecimalSpec, self.spec))
+        if self.logical_type is LogicalType.MONEY:
+            return cast(MinorMoney, logical).minor
         return logical
 
 
@@ -231,6 +363,7 @@ class ValueCodec:
         table: str,
         storage: StorageProfile = StorageProfile.SQLITE,
         revision: int = CODEC_REVISION,
+        specs: Mapping[str, ValueSpec] | None = None,
         passthrough: Sequence[str] = (),
     ) -> ValueCodec:
         """Bind declared fields to exact types; reuse each ``FieldSpec`` validator."""
@@ -239,13 +372,31 @@ class ValueCodec:
         declared = dict(types)
         if not declared:
             raise CodecBindingError("a codec needs at least one typed field.")
+        provided = dict(specs) if specs is not None else {}
+        pinned = {
+            name
+            for name, logical_type in declared.items()
+            if logical_type in (LogicalType.DECIMAL, LogicalType.MONEY)
+        }
+        if set(provided) != pinned:
+            raise CodecBindingError(_BAD_SPEC)
         fields: dict[str, FieldCodec] = {}
         for name, logical_type in declared.items():
-            spec = schema.fields.get(name)
-            if type(spec) is not FieldSpec or type(logical_type) is not LogicalType:
+            field_spec = schema.fields.get(name)
+            if type(field_spec) is not FieldSpec or type(logical_type) is not LogicalType:
                 raise CodecBindingError("a typed field must match a declared FieldSpec.")
+            value_spec = provided.get(name)
+            if name in pinned:
+                expected = DecimalSpec if logical_type is LogicalType.DECIMAL else MoneySpec
+                if type(value_spec) is not expected:
+                    raise CodecBindingError(_BAD_SPEC)
             fields[name] = FieldCodec(
-                name, logical_type, spec.accepts, spec.required, spec.nullable
+                name,
+                logical_type,
+                field_spec.accepts,
+                field_spec.required,
+                field_spec.nullable,
+                value_spec,
             )
         return cls(
             schema.definition,
@@ -374,6 +525,16 @@ class TypedProvider:
             if identity in by_identity:
                 raise CodecBindingError("one definition cannot have two codec bindings.")
             by_identity[identity] = codec
+        money_pins: dict[str, int] = {}
+        for codec in by_identity.values():
+            for field in codec.fields.values():
+                if field.logical_type is not LogicalType.MONEY:
+                    continue
+                money_spec = cast(MoneySpec, field.spec)
+                pinned = money_pins.get(money_spec.currency)
+                if pinned is not None and pinned != money_spec.exponent:
+                    raise CodecBindingError(_CONFLICTING_PIN)
+                money_pins[money_spec.currency] = money_spec.exponent
         raw: object = getattr(inner, "resources", None)
         resources: Mapping[str, object] | None = (
             cast(Mapping[str, object], raw) if isinstance(raw, Mapping) else None
@@ -461,10 +622,14 @@ class TypedUnit:
 __all__ = [
     "CODEC_REVISION",
     "CodecBindingError",
+    "DecimalSpec",
+    "DecimalUnit",
     "FieldCodec",
     "LogicalType",
+    "MoneySpec",
     "StorageProfile",
     "TypedProvider",
     "TypedUnit",
     "ValueCodec",
+    "ValueSpec",
 ]

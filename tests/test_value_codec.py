@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -33,26 +34,60 @@ from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CODEC_REVISION,
     CodecBindingError,
-    LogicalType,
+    DecimalSpec,
+    MoneySpec,
     TypedProvider,
     ValueCodec,
 )
 from conformance.field_fixture import BUDGET_FIELDS, FIELD_SCHEMA, ORDER_FIELDS
-from conformance.fieldmap import FieldMap, FieldMappedProvider, MappingDrift
+from conformance.fieldmap import FieldMap, FieldMappedProvider, FixtureValueMismatch, MappingDrift
 from conformance.fixtures import BUDGETS, ORDERS
+from examples.atomic_approval import consumer
 from examples.atomic_approval.consumer import find_budget, find_orders
-from examples.atomic_approval.wiring import BUDGET_KEY, ORDER_KEY, SESSION, alice, grants_for
+from examples.atomic_approval.wiring import (
+    BUDGET_KEY,
+    DISCOUNT_UNIT,
+    MONEY_CURRENCY,
+    MONEY_EXPONENT,
+    ORDER_KEY,
+    SESSION,
+    alice,
+    grants_for,
+    typed_value_codecs,
+)
 from examples.procurement_finance import runtime
 
 _TYPED_SCHEMA = FIELD_SCHEMA.replace(
     "    po_status TEXT NOT NULL,\n",
-    "    po_status TEXT NOT NULL,\n    po_active INTEGER NOT NULL,\n",
+    "    po_status TEXT NOT NULL,\n"
+    "    po_active INTEGER NOT NULL,\n"
+    "    po_settlement_minor INTEGER NOT NULL,\n"
+    "    po_discount_coeff INTEGER NOT NULL,\n",
+    1,
+).replace(
+    "    reserved_minor INTEGER NOT NULL,\n",
+    "    reserved_minor INTEGER NOT NULL,\n    budget_commitment_minor INTEGER NOT NULL,\n",
     1,
 )
 _TYPED_ORDER_FIELDS = replace(
     ORDER_FIELDS,
-    fields={**dict(ORDER_FIELDS.fields), "active": "po_active"},
-    value_types={**dict(ORDER_FIELDS.value_types), "active": int},
+    fields={
+        **dict(ORDER_FIELDS.fields),
+        "active": "po_active",
+        "settlement_amount": "po_settlement_minor",
+        "discount_rate": "po_discount_coeff",
+    },
+    value_types={
+        **dict(ORDER_FIELDS.value_types),
+        "active": int,
+        "settlement_amount": int,
+        "discount_rate": int,
+    },
+)
+_TYPED_BUDGET_FIELDS = replace(
+    BUDGET_FIELDS,
+    fields={**dict(BUDGET_FIELDS.fields), "commitment_limit": "budget_commitment_minor"},
+    value_types={**dict(BUDGET_FIELDS.value_types), "commitment_limit": int},
 )
 _ORDER_SEED = (
     "id",
@@ -62,9 +97,19 @@ _ORDER_SEED = (
     "approved_amount",
     "created_at",
     "active",
+    "settlement_amount",
+    "discount_rate",
     "version",
 )
-_BUDGET_SEED = ("id", "tenant", "scope", "ceiling", "reserved", "version")
+_BUDGET_SEED = (
+    "id",
+    "tenant",
+    "scope",
+    "ceiling",
+    "reserved",
+    "commitment_limit",
+    "version",
+)
 _SYSTEM = ("id", "version", "tenant", "scope")
 _STATUS_VALUES = frozenset({"PENDING_APPROVAL", "APPROVED"})
 
@@ -93,6 +138,14 @@ def _exact(kind: type[object]) -> Callable[[object], bool]:
     return accepts
 
 
+def _numeric_seed(index: int, key: str) -> tuple[int, int]:
+    if key == "PO-1":
+        return 123_456, 1_250
+    if key == "PO-2":
+        return 2_500, 500
+    return 1_000 + index * 100, 100
+
+
 def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
     target = Path(path)
     if target.exists():
@@ -102,7 +155,7 @@ def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
         connection.executescript(schema)
         order_columns = ", ".join(_TYPED_ORDER_FIELDS.physical(name) for name in _ORDER_SEED)
         connection.executemany(
-            f"INSERT INTO po_doc ({order_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO po_doc ({order_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             tuple(
                 (
                     row.key,
@@ -112,16 +165,26 @@ def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
                     row.approved_amount,
                     row.created_at,
                     int(row.key.endswith("1")),
+                    _numeric_seed(index, row.key)[0],
+                    _numeric_seed(index, row.key)[1],
                     row.version,
                 )
-                for row in ORDERS
+                for index, row in enumerate(ORDERS)
             ),
         )
-        budget_columns = ", ".join(BUDGET_FIELDS.physical(name) for name in _BUDGET_SEED)
+        budget_columns = ", ".join(_TYPED_BUDGET_FIELDS.physical(name) for name in _BUDGET_SEED)
         connection.executemany(
-            f"INSERT INTO budget_doc ({budget_columns}) VALUES (?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO budget_doc ({budget_columns}) VALUES (?, ?, ?, ?, ?, ?, ?)",
             tuple(
-                (row.key, row.tenant, row.scope, row.ceiling, row.reserved, row.version)
+                (
+                    row.key,
+                    row.tenant,
+                    row.scope,
+                    row.ceiling,
+                    row.reserved,
+                    5_000_000,
+                    row.version,
+                )
                 for row in BUDGETS
             ),
         )
@@ -130,45 +193,19 @@ def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
 
 
 def _order_codec(*, revision: int = CODEC_REVISION, version: str = ORDER_KEY.version) -> ValueCodec:
-    schema = LogicalSchema(
-        DefinitionKey(ORDER_KEY.identity, version),
-        runtime.PurchaseOrder,
-        {
-            "status": FieldSpec(_status),
-            "active": FieldSpec(_exact(bool)),
-            "approved_amount": FieldSpec(_exact(int), required=False, nullable=True),
-            "created_at": FieldSpec(_exact(int)),
-        },
-    )
-    fields = ("status", "active", "approved_amount", "created_at")
-    return ValueCodec.bind(
-        schema,
-        types={
-            "status": LogicalType.TEXT,
-            "active": LogicalType.BOOLEAN,
-            "approved_amount": LogicalType.INTEGER,
-            "created_at": LogicalType.INTEGER,
-        },
-        columns={name: _TYPED_ORDER_FIELDS.physical(name) for name in fields},
-        table="po_doc",
-        revision=revision,
-        passthrough=_SYSTEM,
-    )
+    codec, _ = typed_value_codecs()
+    if revision != codec.revision or version != codec.definition.version:
+        return replace(
+            codec,
+            revision=revision,
+            definition=DefinitionKey(ORDER_KEY.identity, version),
+        )
+    return codec
 
 
 def _budget_codec() -> ValueCodec:
-    schema = LogicalSchema(
-        BUDGET_KEY,
-        runtime.Budget,
-        {"ceiling": FieldSpec(_exact(int)), "reserved": FieldSpec(_exact(int))},
-    )
-    return ValueCodec.bind(
-        schema,
-        types={"ceiling": LogicalType.INTEGER, "reserved": LogicalType.INTEGER},
-        columns={name: BUDGET_FIELDS.physical(name) for name in ("ceiling", "reserved")},
-        table="budget_doc",
-        passthrough=_SYSTEM,
-    )
+    _, codec = typed_value_codecs()
+    return codec
 
 
 def _provider(
@@ -181,7 +218,7 @@ def _provider(
     inner = FieldMappedProvider(
         database=database,
         session=SESSION,
-        maps=maps if maps is not None else (_TYPED_ORDER_FIELDS, BUDGET_FIELDS),
+        maps=maps if maps is not None else (_TYPED_ORDER_FIELDS, _TYPED_BUDGET_FIELDS),
         ledger_table="ledger_entry",
         write_observer=observer,
     )
@@ -233,15 +270,24 @@ def test_public_read_round_trips_text_integer_boolean_and_null(tmp_path: Path) -
 
     assert orders.count == 2
     assert [row.key for row in orders.rows] == ["PO-1", "PO-2"]
-    first = orders.rows[0].values
+    first_row = orders.rows[0]
+    first = first_row.values
     assert type(first["status"]) is str and first["status"] == "PENDING_APPROVAL"
     assert type(first["active"]) is bool and first["active"] is True
     assert type(first["created_at"]) is int and first["created_at"] == 1
     assert first["approved_amount"] is None
-    assert not (set(first) & {"po_status", "po_active", "po_key"})
+    amount, rate = consumer.typed_settlement(first_row)
+    assert type(amount) is MinorMoney and amount == MinorMoney(MONEY_CURRENCY, 123_456)
+    assert type(rate) is Decimal and rate == Decimal("12.50")
+    assert not (
+        set(first)
+        & {"po_status", "po_active", "po_key", "po_settlement_minor", "po_discount_coeff"}
+    )
     assert type(budget.values["ceiling"]) is int and budget.values["ceiling"] == 100_000
+    assert budget.values["commitment_limit"] == MinorMoney(MONEY_CURRENCY, 5_000_000)
     stored = _observed(database)
     assert stored is not None and stored["active"] == 1
+    assert stored["settlement_amount"] == 123_456 and stored["discount_rate"] == 1_250
 
 
 def test_typed_rows_feed_the_existing_logical_projection(tmp_path: Path) -> None:
@@ -469,3 +515,228 @@ def test_money_is_not_coerced_into_an_integer_codec(tmp_path: Path) -> None:
             "SELECT reserved_minor FROM budget_doc WHERE budget_key = 'B-1'"
         ).fetchone()
     assert found is not None and found[0] == 0
+
+
+def test_round_trip_percent_points_and_money_through_public_consumer(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "numeric.sqlite3")
+    provider = _provider(database)
+    principal = alice()
+    grants = grants_for(principal)
+
+    row = find_orders(provider, principal, grants).rows[0]
+    amount, rate = consumer.typed_settlement(row)
+    assert type(amount) is MinorMoney and amount == MinorMoney(MONEY_CURRENCY, 123_456)
+    assert type(rate) is Decimal and rate == Decimal("12.50")
+    assert str(rate) == "12.50"
+    assert rate != Decimal("0.125")
+    budget = find_budget(provider, principal, grants)
+    limit = budget.values["commitment_limit"]
+    assert type(limit) is MinorMoney and limit == MinorMoney(MONEY_CURRENCY, 5_000_000)
+    with closing(sqlite3.connect(database)) as connection:
+        physical = connection.execute(
+            "SELECT budget_commitment_minor FROM budget_doc WHERE budget_key = 'B-1'"
+        ).fetchone()
+    assert physical is not None and type(physical[0]) is int and physical[0] == 5_000_000
+
+
+def test_public_money_predicate_and_wrong_currency_refuse_before_sql(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "money_predicate.sqlite3")
+    statements: list[WriteStatement] = []
+    provider = _provider(database, observer=statements.append)
+    principal = alice()
+    grants = grants_for(principal)
+
+    page = consumer.find_orders_by_settlement(
+        provider, principal, grants, MinorMoney(MONEY_CURRENCY, 123_456)
+    )
+    assert [row.key for row in page.rows] == ["PO-1"]
+    assert page.count == 1
+    with pytest.raises(FieldValueRejected):
+        consumer.find_orders_by_settlement(provider, principal, grants, MinorMoney("EUR", 123_456))
+    unit = provider.begin(_BUDGET_PLAN)
+    try:
+        with pytest.raises(FieldValueRejected):
+            unit.apply(
+                GuardedWrite(
+                    resource=BUDGET_KEY.identity,
+                    key="B-1",
+                    expected_version=1,
+                    changes=(Assignment("commitment_limit", "set", MinorMoney("EUR", 1)),),
+                    conditions=(Condition("reserved", "==", 0),),
+                    tenant="tenant-a",
+                    scopes=("team-1",),
+                )
+            )
+        unit.rollback()
+    finally:
+        unit.close()
+    assert statements == []
+
+
+def test_decimal_exactness_rejects_fraction_nonfinite_float_and_ratio(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "exactness.sqlite3")
+    codec, _ = typed_value_codecs()
+    bad_values: tuple[object, ...] = (
+        Decimal("12.345"),
+        Decimal("0.125"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+        12.5,
+        Decimal("1E+100"),
+    )
+    for bad in bad_values:
+        with pytest.raises(FieldValueRejected):
+            codec.encode_value("discount_rate", bad)
+    assert codec.encode_value("discount_rate", Decimal("0E+100")) == 0
+    assert codec.decode_value("discount_rate", 0) == Decimal("0.00")
+    assert codec.decode_value("discount_rate", -0) == Decimal("0.00")
+    with pytest.raises(FieldValueRejected):
+        codec.decode_value("discount_rate", "1250")
+
+    statements: list[WriteStatement] = []
+    provider = _provider(database, observer=statements.append)
+    before = _observed(database)
+    unit = provider.begin(_ORDER_PLAN)
+    try:
+        for bad in bad_values:
+            with pytest.raises(FieldValueRejected):
+                unit.apply(_write(discount_rate=bad))
+        unit.rollback()
+    finally:
+        unit.close()
+    assert _observed(database) == before
+    assert statements == []
+
+
+def test_signed_i64_bounds_trailing_zeros_and_signed_zero(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "bounds.sqlite3")
+    codec, _ = typed_value_codecs()
+    assert codec.encode_value("discount_rate", Decimal("92233720368547758.07")) == 2**63 - 1
+    assert codec.encode_value("discount_rate", Decimal("-92233720368547758.08")) == -(2**63)
+    assert codec.decode_value("discount_rate", 2**63 - 1) == Decimal("92233720368547758.07")
+    assert codec.decode_value("discount_rate", -(2**63)) == Decimal("-92233720368547758.08")
+    with pytest.raises(FieldValueRejected):
+        codec.encode_value("discount_rate", Decimal("92233720368547758.08"))
+    with pytest.raises(FieldValueRejected):
+        codec.encode_value("discount_rate", Decimal("-92233720368547758.09"))
+    with pytest.raises(FieldValueRejected):
+        codec.decode_value("discount_rate", 2**63)
+    assert (
+        codec.encode_value("settlement_amount", MinorMoney(MONEY_CURRENCY, 2**63 - 1)) == 2**63 - 1
+    )
+    assert codec.encode_value("settlement_amount", MinorMoney(MONEY_CURRENCY, -(2**63))) == -(2**63)
+    for bad in (MinorMoney(MONEY_CURRENCY, 2**63), MinorMoney(MONEY_CURRENCY, -(2**63) - 1)):
+        with pytest.raises(FieldValueRejected):
+            codec.encode_value("settlement_amount", bad)
+
+    provider = _provider(database)
+    unit = provider.begin(_ORDER_PLAN)
+    try:
+        result = unit.apply(
+            _write(
+                discount_rate=Decimal("12.5000"),
+                settlement_amount=MinorMoney(MONEY_CURRENCY, 0),
+            )
+        )
+        assert result.rowcount == 1
+        unit.commit()
+    finally:
+        unit.close()
+    stored = _observed(database)
+    assert stored is not None
+    assert stored["discount_rate"] == 1_250 and stored["settlement_amount"] == 0
+    principal = alice()
+    row = next(
+        item
+        for item in find_orders(provider, principal, grants_for(principal)).rows
+        if item.key == "PO-1"
+    )
+    amount, rate = consumer.typed_settlement(row)
+    assert amount == MinorMoney(MONEY_CURRENCY, 0)
+    assert rate == Decimal("12.50") and str(rate) == "12.50"
+
+
+def test_numeric_type_isolation_and_pin_mismatches_fail_closed(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "pins.sqlite3")
+    statements: list[WriteStatement] = []
+    provider = _provider(database, observer=statements.append)
+    principal = alice()
+    grants = grants_for(principal)
+    codec, budget = typed_value_codecs()
+
+    with pytest.raises(CodecBindingError):
+        replace(codec.fields["discount_rate"], spec=None)
+    with pytest.raises(CodecBindingError):
+        replace(codec.fields["settlement_amount"], spec=DecimalSpec(2, DISCOUNT_UNIT))
+    wrong_currency = replace(
+        codec,
+        fields={
+            **dict(codec.fields),
+            "settlement_amount": replace(
+                codec.fields["settlement_amount"], spec=MoneySpec("EUR", MONEY_EXPONENT)
+            ),
+        },
+    )
+    with pytest.raises(FieldValueRejected):
+        find_orders(_provider(database, codecs=(wrong_currency, budget)), principal, grants)
+    wrong_scale = replace(
+        codec,
+        fields={
+            **dict(codec.fields),
+            "discount_rate": replace(
+                codec.fields["discount_rate"], spec=DecimalSpec(4, DISCOUNT_UNIT)
+            ),
+        },
+    )
+    with pytest.raises(FieldValueRejected):
+        find_orders(_provider(database, codecs=(wrong_scale, budget)), principal, grants)
+    conflicting = replace(
+        budget,
+        fields={
+            **dict(budget.fields),
+            "commitment_limit": replace(
+                budget.fields["commitment_limit"], spec=MoneySpec(MONEY_CURRENCY, 3)
+            ),
+        },
+    )
+    with pytest.raises(CodecBindingError):
+        _provider(database, codecs=(codec, conflicting))
+
+    before = _observed(database)
+    unit = provider.begin(_ORDER_PLAN)
+    try:
+        for field, bad in (
+            ("discount_rate", 1_250),
+            ("discount_rate", MinorMoney(MONEY_CURRENCY, 1_250)),
+            ("settlement_amount", 123_456),
+            ("settlement_amount", Decimal("1234.56")),
+            ("approved_amount", Decimal("40")),
+        ):
+            with pytest.raises(FieldValueRejected):
+                unit.apply(_write(**{field: bad}))
+        unit.rollback()
+    finally:
+        unit.close()
+    assert _observed(database) == before
+    assert statements == []
+
+
+def test_corrupt_numeric_storage_refuses_whole_page_and_redacts(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "corrupt_numeric.sqlite3")
+    provider = _provider(database)
+    principal = alice()
+    grants = grants_for(principal)
+    _corrupt(database, "po_discount_coeff", "12.50")
+
+    with pytest.raises((FixtureValueMismatch, FieldValueRejected)) as caught:
+        find_orders(provider, principal, grants)
+    message = str(caught.value)
+    assert "12.50" not in message and "po_discount_coeff" not in message
+    assert "tenant-a" not in message and "PO-2" not in message
+    assert _observed(database, "PO-2") is not None
+
+    codec, _ = typed_value_codecs()
+    with pytest.raises(FieldValueRejected) as stored:
+        codec.decode_value("settlement_amount", "123456")
+    assert "123456" not in str(stored.value)

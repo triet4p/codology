@@ -769,10 +769,23 @@ Field không được chọn thì vắng mặt; `NULL` trên field nullable là 
 
 ## Codec value typed trên provider đã cấu hình
 
-`ValueCodec` khóa một phiên bản definition, revision codec, kiểu Python chính xác của từng field, cột vật lý và storage profile do host khai báo; không suy kiểu từ annotation, tên cột, kiểu SQL hay dữ liệu. `TypedProvider` áp codec đó ở cửa đọc và guarded write của provider đã cấu hình, dùng lại validator từ `FieldSpec` **trước encode và sau decode**. Giá trị giữ nguyên kiểu native: `str` UTF-8 scalar (không NUL/surrogate lẻ), `int` trong `i64`, `bool` đúng `True`/`False` (SQLite lưu `0/1`), `None` chỉ trên field nullable, `False` khác `NULL` và field bị thiếu. Sai kiểu, vượt `i64`, dữ liệu vật lý hỏng, lệch revision/version/DDL đều fail closed với thông báo tĩnh, không lộ giá trị hay cột vật lý, không trả page/count/ref một phần và không để ghi dở. Không có wire value, lớp Value mới, FX hay chuyển đơn vị.
+`ValueCodec` khóa một phiên bản definition, revision codec, kiểu Python chính xác của từng field, cột vật lý và storage profile do host khai báo; không suy kiểu từ annotation, tên cột, kiểu SQL hay dữ liệu. `TypedProvider` áp codec đó ở cửa đọc và guarded write của provider đã cấu hình, dùng lại validator từ `FieldSpec` **trước encode và sau decode**. Giá trị giữ nguyên kiểu native: `str` UTF-8 scalar (không NUL/surrogate lẻ), `int` trong `i64`, `bool` đúng `True`/`False` (SQLite lưu `0/1`), `None` chỉ trên field nullable, `False` khác `NULL` và field bị thiếu. `Decimal` finite có scale nguyên `0..18` và unit `unitless`/`percent_point` được lưu thành coefficient `i64` đúng scale, decode về `Decimal` đúng scale đã pin; `MinorMoney` lưu `minor` `i64` dưới currency ba chữ hoa ASCII và exponent nguyên `0..18` do host pin cho mọi field money của resource. Sai kiểu, sai currency/pin, phần thập phân vượt quantum, NaN/∞, vượt `i64`, dữ liệu vật lý hỏng, lệch revision/version/DDL đều fail closed với thông báo tĩnh, không lộ giá trị hay cột vật lý, không trả page/count/ref một phần và không để ghi dở. Không có wire value, lớp Value mới, FX hay chuyển đơn vị (percent point không đổi sang tỉ lệ).
 
 ```python
-from codology import DefinitionKey, FieldSpec, LogicalSchema, LogicalType, TypedProvider, ValueCodec
+from decimal import Decimal
+
+from codology import (
+    DecimalSpec,
+    DecimalUnit,
+    DefinitionKey,
+    FieldSpec,
+    LogicalSchema,
+    LogicalType,
+    MinorMoney,
+    MoneySpec,
+    TypedProvider,
+    ValueCodec,
+)
 
 definition = DefinitionKey("procurement.purchase_order", "1.0.0")
 schema = LogicalSchema(
@@ -781,19 +794,37 @@ schema = LogicalSchema(
     {
         "status": FieldSpec(lambda value: type(value) is str),
         "active": FieldSpec(lambda value: type(value) is bool),
+        "discount_rate": FieldSpec(DecimalSpec(2, DecimalUnit.PERCENT_POINT).accepts),
+        "settlement_amount": FieldSpec(MoneySpec("USD", 2).accepts),
     },
 )
 codec = ValueCodec.bind(
     schema,
-    types={"status": LogicalType.TEXT, "active": LogicalType.BOOLEAN},
-    columns={"status": "po_status", "active": "po_active"},
+    types={
+        "status": LogicalType.TEXT,
+        "active": LogicalType.BOOLEAN,
+        "discount_rate": LogicalType.DECIMAL,
+        "settlement_amount": LogicalType.MONEY,
+    },
+    specs={
+        "discount_rate": DecimalSpec(2, DecimalUnit.PERCENT_POINT),
+        "settlement_amount": MoneySpec("USD", 2),
+    },
+    columns={
+        "status": "po_status",
+        "active": "po_active",
+        "discount_rate": "po_discount_coeff",
+        "settlement_amount": "po_settlement_minor",
+    },
     table="po_doc",
     passthrough=("id", "version", "tenant", "scope"),
 )
 provider = TypedProvider(configured_provider, (codec,), database=path)
+rate = Decimal("12.50")           # 12.50 percent points, not a 0.125 ratio
+amount = MinorMoney("USD", 1250)  # 12.50 USD at exponent 2
 ```
 
-`query()` và `GuardedWrite` đi qua provider này với consumer/handler không đổi; [test codec](tests/test_value_codec.py) chạy trên SQLite file-backed với hai field map đổi tên và observer độc lập. Đây là nền cho `Decimal`/`MinorMoney` và date/instant/duration ở các task tiếp theo, chưa phải support matrix hay public wire format. Xem [quyết định codec](docs/sprint-plans/sprint-9.md#d1-value-codec) và [hợp đồng Value](docs/official/design/value-model.md).
+`query()` và `GuardedWrite` đi qua provider này với consumer/handler không đổi; [test codec](tests/test_value_codec.py) chạy trên SQLite file-backed với hai field map đổi tên và observer độc lập, gồm round-trip percent point/minor money, sai currency, lệch pin và hai đầu `i64`. Cấu hình host dùng chung cho ví dụ nằm ở `examples/atomic_approval/wiring.py`; consumer đọc giá trị đã decode qua `typed_settlement()` và lọc theo `MinorMoney` bằng `find_orders_by_settlement()`. Date/instant/duration vẫn chờ task tiếp theo; đây chưa phải support matrix hay public wire format. Xem [quyết định codec](docs/sprint-plans/sprint-9.md#d1-value-codec) và [hợp đồng Value](docs/official/design/value-model.md).
 
 ## Invoke đồng bộ và scoped UoW
 

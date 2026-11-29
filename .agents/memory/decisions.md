@@ -57,3 +57,13 @@
 **Reason:** Main chose the routine internal design under the sprint plan's D1 anchor (`docs/sprint-plans/sprint-9.md#d1-value-codec`), which is a technical decision by the orchestrator, not owner approval of a support matrix or public API. The existing read and write contracts already fail closed on unauthorized rows and denied fields; a codec that guesses or coerces would create a second, weaker boundary. SQLite remains the product path with scaled/epoch `i64` storage for the tasks that follow; PostgreSQL `boolean` is a pinned profile, not a claimed integration.
 
 **Consequences:** T04 can prove typed round-trips and fail-closed refusals without changing the legacy adapter, `QueryRow.values`, ref/ledger paths or later matrix tasks. T04A (Decimal/MinorMoney) and T04B (date/instant/duration) must extend this same binding with their own pinned scale/unit/epoch parameters; changing representation or revision needs migration and consumer checks. Unsupported types (`bytes`, `float`, JSON/composite), FX and wire values stay out of scope until separately decided.
+
+## [2026-11-29] Extend the shared typed codec with exact decimals and money
+
+**Decision:** Keep codec revision 1 and extend the same host-pinned boundary with `Decimal` (scale `0..18`, unit `unitless` or `percent_point`, coefficient `i64`) and `MinorMoney` (three upper-case ASCII currency letters, exponent `0..18`, one currency/exponent pair per active resource snapshot). Decode always rebuilds the pinned scale without Decimal context; extra input trailing zeros and signed zero normalize by numeric value. The shipped example declares and binds these fields, and its consumer exposes them, so the codec is a public integration rather than a test-only helper.
+
+**Alternatives considered:** A separate test-only codec; native PostgreSQL `NUMERIC`/money types; a ratio representation for percentages; deriving currency exponent from the `MinorMoney` helper or row data; accepting FX or converting units at the boundary; bumping the codec revision for an additive type extension.
+
+**Reason:** Main chose the routine internal design under the sprint plan's D1 anchor (`docs/sprint-plans/sprint-9.md#d1-value-codec`), consistent with the earlier decision to avoid inference and coercion. Scaled `i64` keeps ordering and fail-closed bounds common to both backends; adding types does not change any existing representation, so prior bindings and revision stay valid.
+
+**Consequences:** Binding now requires an exact spec per decimal/money field and refuses conflicting currency exponents across the active codec set. Dates, instants and durations remain for a later task with their own epoch pins; no support matrix, wire value, FX or PostgreSQL driver claim is made.

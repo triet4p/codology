@@ -9,8 +9,11 @@ permissions, inspect budgets, build SQL or resolve ids itself.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from decimal import Decimal
+from typing import cast
 
 from codology import (
+    AllOf,
     BoundAction,
     Comparison,
     DefinitionKey,
@@ -77,6 +80,42 @@ def find_budget(
     return page.rows[0]
 
 
+def typed_settlement(row: QueryRow[runtime.PurchaseOrder]) -> tuple[MinorMoney, Decimal]:
+    """Return the codec-bound amount and percent-point rate of an authorized row."""
+    values = row.values
+    return (
+        cast(MinorMoney, values["settlement_amount"]),
+        cast(Decimal, values["discount_rate"]),
+    )
+
+
+def find_orders_by_settlement(
+    provider: SecureQueryProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    amount: MinorMoney,
+    *,
+    limit: int = 20,
+) -> QueryPage[runtime.PurchaseOrder]:
+    """Read authorized orders holding one exact pinned-currency amount."""
+    return query(
+        provider=provider,
+        principal=principal,
+        grant=grants[ORDER_KEY],
+        from_=ORDER_KEY,
+        target=runtime.PurchaseOrder,
+        order=OrderBy("created_at"),
+        predicate=AllOf(
+            (
+                Comparison("status", "==", "PENDING_APPROVAL"),
+                Comparison("settlement_amount", "==", amount),
+            )
+        ),
+        limit=limit,
+        count_requested=True,
+    )
+
+
 def approve(
     *,
     provider: ScopedEngineProvider,
@@ -108,4 +147,10 @@ def approve(
     )
 
 
-__all__ = ["approve", "find_budget", "find_orders"]
+__all__ = [
+    "approve",
+    "find_budget",
+    "find_orders",
+    "find_orders_by_settlement",
+    "typed_settlement",
+]

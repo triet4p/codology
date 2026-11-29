@@ -32,6 +32,14 @@ from codology import (
     snapshot,
 )
 from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.schema import FieldSpec, LogicalSchema
+from codology.value_codec import (
+    DecimalSpec,
+    DecimalUnit,
+    LogicalType,
+    MoneySpec,
+    ValueCodec,
+)
 from examples.procurement_finance import runtime
 
 ORDER_KEY = DefinitionKey("procurement.purchase_order", "1.0.0")
@@ -48,6 +56,10 @@ READ_ORDER = "purchase_order.read"
 READ_BUDGET = "finance.budget.read"
 APPROVE_PERMISSION = "purchase_order.approve"
 RESERVE_PERMISSION = "budget.reserve"
+MONEY_CURRENCY = "USD"
+MONEY_EXPONENT = 2
+DISCOUNT_SCALE = 2
+DISCOUNT_UNIT = DecimalUnit.PERCENT_POINT
 
 _RESOURCES = (
     ResourceBinding(
@@ -68,6 +80,80 @@ _RESOURCES = (
         currency="USD",
     ),
 )
+
+
+def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
+    """Host-pinned codec bindings for the typed fields of this example.
+
+    One currency/exponent pair covers every money field in the active
+    snapshot; the percent-point scale is never converted to a ratio.
+    """
+    money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
+    discount = DecimalSpec(DISCOUNT_SCALE, DISCOUNT_UNIT)
+    order_schema = LogicalSchema(
+        ORDER_KEY,
+        runtime.PurchaseOrder,
+        {
+            "status": FieldSpec(
+                lambda value: type(value) is str and value in ("PENDING_APPROVAL", "APPROVED")
+            ),
+            "active": FieldSpec(lambda value: type(value) is bool),
+            "approved_amount": FieldSpec(
+                lambda value: type(value) is int, required=False, nullable=True
+            ),
+            "created_at": FieldSpec(lambda value: type(value) is int),
+            "settlement_amount": FieldSpec(money.accepts),
+            "discount_rate": FieldSpec(discount.accepts),
+        },
+    )
+    order = ValueCodec.bind(
+        order_schema,
+        types={
+            "status": LogicalType.TEXT,
+            "active": LogicalType.BOOLEAN,
+            "approved_amount": LogicalType.INTEGER,
+            "created_at": LogicalType.INTEGER,
+            "settlement_amount": LogicalType.MONEY,
+            "discount_rate": LogicalType.DECIMAL,
+        },
+        specs={"settlement_amount": money, "discount_rate": discount},
+        columns={
+            "status": "po_status",
+            "active": "po_active",
+            "approved_amount": "approved_amt",
+            "created_at": "created_epoch",
+            "settlement_amount": "po_settlement_minor",
+            "discount_rate": "po_discount_coeff",
+        },
+        table="po_doc",
+        passthrough=("id", "version", "tenant", "scope"),
+    )
+    budget_schema = LogicalSchema(
+        BUDGET_KEY,
+        runtime.Budget,
+        {
+            "ceiling": FieldSpec(lambda value: type(value) is int),
+            "reserved": FieldSpec(lambda value: type(value) is int),
+            "commitment_limit": FieldSpec(money.accepts),
+        },
+    )
+    budget = ValueCodec.bind(
+        budget_schema,
+        types={
+            "ceiling": LogicalType.INTEGER,
+            "reserved": LogicalType.INTEGER,
+            "commitment_limit": LogicalType.MONEY,
+        },
+        specs={"commitment_limit": money},
+        columns={
+            "ceiling": "ceiling_minor",
+            "reserved": "reserved_minor",
+            "commitment_limit": "budget_commitment_minor",
+        },
+        table="budget_doc",
+        passthrough=("id", "version", "tenant", "scope"),
+    )
+    return order, budget
 
 
 def linked_graph() -> LinkedDeclarations:
@@ -200,4 +286,9 @@ __all__ = [
     "published_snapshot",
     "split_deployment",
     "sqlite_provider",
+    "MONEY_CURRENCY",
+    "MONEY_EXPONENT",
+    "DISCOUNT_SCALE",
+    "DISCOUNT_UNIT",
+    "typed_value_codecs",
 ]
