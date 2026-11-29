@@ -115,6 +115,8 @@ Refusal là fail closed có kết quả quan sát được: `UnsupportedSecureQu
 - **ObjectSet first-class.** Không có builder/lazy collection; criterion không yêu cầu, nhưng nếu owner chọn thì đó là API mới có semantic diff riêng (`T17-D1`).
 - **Ref không cấp quyền và không gia hạn.** `row.as_ref()` phát handle do query issued; resolve/invoke kiểm lại grant hiện hành ([object ref §2.5](object-ref.md#25-live-auth-và-lỗi-không-lộ-tồn-tại)). Không dùng ref để đọc lại page cũ ngoài policy.
 
+**Traversal pages (S9-T14).** `query_link_route()` áp query shape lên tập đích duy nhất đã authorize do bộ thực thi route trả, không phải lên từng hop hay lên luồng graph thô. Đây là nhánh **bounded pre-authorized có biên được chứng minh** (§2.5): biên là giới hạn depth/expansion/row/work/time do caller cấp và adapter kiểm trong một câu route; predicate/order/count/page được đánh giá trên tập đã nạp trọn và đã qua mọi policy hop, trước khi phát page/count/cursor. Không có SQL pushdown của predicate route, không postfilter unbounded và không snapshot xuyên request. `count` là số target identity khác nhau (fan-in trùng đích đếm một), không phải số đường; cursor gắn plan/grant/policy/mapping/codec/hình dạng query, nên đổi tuyến, thu hồi grant, drift binding hay đổi filter/order/limit/count làm cursor cũ vô hiệu. Row đích phát ref có kiểu, resolve dưới grant live và là parameter `ObjectRef` cho một Action thật qua `engine.invoke()`; revoke/tenant khác/thiếu authority bị DENIED trước guarded mutation, observer xác nhận không có partial effect. Ref không cấp quyền và không thay Function gate (T16–T17). Chưa có discovery hay PostgreSQL claim cho đường này.
+
 <a id="proposed-semantics"></a>
 
 ## 3. Hợp đồng đề xuất C10

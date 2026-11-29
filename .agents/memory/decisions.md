@@ -178,3 +178,23 @@
 
 **Consequences:** SQLite preflight proves the exact FK direction and tenant/key endpoints; route execution supports source-FK `one` and target-FK `many` only. Required minimum cardinality on target-FK `many` is checked for each visible source during read, not claimed as a write invariant. Routes remain explicit, acyclic, bounded and policy-checked; no association table, discovery, generic `query(traverse=...)`, pagination, PostgreSQL capability or cross-request snapshot is implied.
 
+
+## [2026-11-29] Compose query shape on the bounded authorized route target set
+
+**Decision:** `query_link_route()` applies predicate, order, count and keyset page to the distinct, fully authorized target rows returned by `execute_link_route()`. The bound is the caller's `LinkTraversalLimits`, enforced by the route adapter in one SQLite statement; a pinned target codec validates operands and decodes values, and the destination rows issue typed refs resolved under live grant. The cursor scope binds plan, all grants/policy revisions, mapping fingerprint, codec and query shape.
+
+**Alternatives considered:** Push the target predicate into the route SQL (would bypass per-hop corruption validation and dedup ordering); an unbounded client postfilter over a full graph read (banned); reuse the old source-only cursor scope; or treat edge cardinality or JOIN row count as the result count.
+
+**Reason:** D3 allows bounded pre-authorized evaluation with an explicit, proven bound, while D4 requires per-edge cardinality to stay an RI invariant separate from a deduplicated target set. Evaluating on the already bounded authorized set keeps one read statement, preserves fan-in dedup and hop corruption checks, and avoids inventing a traversal pushdown capability that has not been proven. Count over the whole filtered set precedes keyset paging, so no page or path can change it.
+
+**Consequences:** Filtering and ordering are limited to target fields the live policy lets the caller project; changing route, grant, policy, mapping or query shape invalidates an outstanding cursor; drift or revocation refuses the whole request. This is not a claim of SQL predicate pushdown for traversal, snapshot across requests, discovery, Function invocation, generic provider capability or PostgreSQL support.
+
+## [2026-11-29] Invoke a declared Action from a route-issued destination ref
+
+**Decision:** A typed ref issued by a paged route result is a valid `ObjectRef` parameter for a declared Action invoked through the real `engine.invoke()` entry point. The engine resolves it again under the current grant, the handler reads the typed object, and a guarded no-op mutation records one version bump under the ref's expected version. Revoked scope, cross-tenant grant, missing invoke permission or a retargeted ref yields a DENIED attempt before any mutation.
+
+**Alternatives considered:** Treating `provider.resolve()` alone as the resolve/invoke evidence; deferring Action invocation to the Function task T16; fabricating a ref or injecting a principal to make the handler run; skipping the guarded mutation so the bound Action cannot be bound at all.
+
+**Reason:** The criterion names `query → row → ref → resolve/invoke` at the read boundary, so the consumer path must reach the real Action entry point with a ref issued by the route page. Re-resolution under live authority keeps the ref free of grant power; DENIED before mutation and an independent state observer demonstrate no partial effect. Function invocation remains a separate, later gate and is not claimed here.
+
+**Consequences:** The fixture Action declares a write so `bind_action` produces a session plan and registers exactly one guarded mutation whose value equals the resolved label; a denial leaves source, middle, target, ledger and outbox state byte-identical. No SQL, discovery, PostgreSQL, generic provider capability or Function invoke claim is added.
