@@ -67,3 +67,13 @@
 **Reason:** Main chose the routine internal design under the sprint plan's D1 anchor (`docs/sprint-plans/sprint-9.md#d1-value-codec`), consistent with the earlier decision to avoid inference and coercion. Scaled `i64` keeps ordering and fail-closed bounds common to both backends; adding types does not change any existing representation, so prior bindings and revision stay valid.
 
 **Consequences:** Binding now requires an exact spec per decimal/money field and refuses conflicting currency exponents across the active codec set. Dates, instants and durations remain for a later task with their own epoch pins; no support matrix, wire value, FX or PostgreSQL driver claim is made.
+
+## [2026-11-29] Extend the shared typed codec with epoch-based temporal values
+
+**Decision:** Keep codec revision 1 and extend the same host-pinned boundary with `date` (Gregorian calendar days from `1970-01-01`), aware `datetime` (UTC microseconds from the epoch, accepting `datetime.timezone` UTC/fixed offsets and normalizing output to UTC) and `timedelta` (signed elapsed `i64` microseconds). The shipped Procurement declaration and host wiring bind `created_at`, `effective_on` and `settlement_window`; the consumer exposes `typed_temporal()`. Conversions use integer calendar/epoch arithmetic without float timestamps, local time, DST, named zones or unit coercion, and decode validates bounds before producing a value.
+
+**Alternatives considered:** Native SQL temporal columns or driver-provided timestamps; `timestamp()` floats or text dates; storing the caller's offset or local wall clock; accepting `zoneinfo`/named zones; publishing temporal pushdown predicates at the query gate; a codec revision bump for an additive type extension.
+
+**Reason:** Main chose the routine internal design under the sprint plan's D1 anchor (`docs/sprint-plans/sprint-9.md#d1-value-codec`), consistent with the earlier decisions to avoid inference and coercion. A common signed `i64` representation keeps ordering and fail-closed bounds across the pinned profiles; changing only the logical type set does not invalidate existing bindings.
+
+**Consequences:** Reads, projections and guarded writes now preserve exact temporal types through the shared codec, with both renamed FIELD maps and an independent SQLite observer. Query-gate operand contracts and aggregates remain with T08/T09; no support matrix, wire value, PostgreSQL driver claim or implicit migration of legacy integer columns is made.

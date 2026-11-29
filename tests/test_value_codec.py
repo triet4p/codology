@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -62,7 +63,9 @@ _TYPED_SCHEMA = FIELD_SCHEMA.replace(
     "    po_status TEXT NOT NULL,\n"
     "    po_active INTEGER NOT NULL,\n"
     "    po_settlement_minor INTEGER NOT NULL,\n"
-    "    po_discount_coeff INTEGER NOT NULL,\n",
+    "    po_discount_coeff INTEGER NOT NULL,\n"
+    "    po_effective_day INTEGER NOT NULL,\n"
+    "    po_window_us INTEGER NOT NULL,\n",
     1,
 ).replace(
     "    reserved_minor INTEGER NOT NULL,\n",
@@ -76,12 +79,16 @@ _TYPED_ORDER_FIELDS = replace(
         "active": "po_active",
         "settlement_amount": "po_settlement_minor",
         "discount_rate": "po_discount_coeff",
+        "effective_on": "po_effective_day",
+        "settlement_window": "po_window_us",
     },
     value_types={
         **dict(ORDER_FIELDS.value_types),
         "active": int,
         "settlement_amount": int,
         "discount_rate": int,
+        "effective_on": int,
+        "settlement_window": int,
     },
 )
 _TYPED_BUDGET_FIELDS = replace(
@@ -96,6 +103,8 @@ _ORDER_SEED = (
     "status",
     "approved_amount",
     "created_at",
+    "effective_on",
+    "settlement_window",
     "active",
     "settlement_amount",
     "discount_rate",
@@ -112,6 +121,35 @@ _BUDGET_SEED = (
 )
 _SYSTEM = ("id", "version", "tenant", "scope")
 _STATUS_VALUES = frozenset({"PENDING_APPROVAL", "APPROVED"})
+
+_UTC = UTC
+_TEMPORAL_SEED = (
+    (
+        datetime(1969, 12, 31, 23, 59, 59, 123456, tzinfo=_UTC),
+        date(1969, 12, 31),
+        timedelta(microseconds=-1),
+    ),
+    (
+        datetime(2024, 2, 29, 0, 0, 0, 1, tzinfo=_UTC),
+        date(2024, 2, 29),
+        timedelta(days=1, seconds=2, microseconds=3),
+    ),
+    (
+        datetime(1970, 1, 1, tzinfo=_UTC),
+        date(1970, 1, 1),
+        timedelta(0),
+    ),
+    (
+        datetime(2030, 2, 28, 12, tzinfo=_UTC),
+        date(2030, 2, 28),
+        timedelta(days=-2),
+    ),
+    (
+        datetime(2038, 1, 19, 3, 14, 7, 999999, tzinfo=_UTC),
+        date(2038, 1, 19),
+        timedelta(seconds=1),
+    ),
+)
 
 _ORDER_PLAN = SessionPlan(
     "approval-db",
@@ -151,11 +189,20 @@ def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
     if target.exists():
         target.unlink()
     target.parent.mkdir(parents=True, exist_ok=True)
+    codec, _ = typed_value_codecs()
+    temporal = tuple(
+        (
+            codec.encode_value("created_at", values[0]),
+            codec.encode_value("effective_on", values[1]),
+            codec.encode_value("settlement_window", values[2]),
+        )
+        for values in _TEMPORAL_SEED
+    )
     with closing(sqlite3.connect(target)) as connection:
         connection.executescript(schema)
         order_columns = ", ".join(_TYPED_ORDER_FIELDS.physical(name) for name in _ORDER_SEED)
         connection.executemany(
-            f"INSERT INTO po_doc ({order_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO po_doc ({order_columns}) VALUES ({', '.join('?' for _ in _ORDER_SEED)})",
             tuple(
                 (
                     row.key,
@@ -163,7 +210,9 @@ def _build_database(path: Path, *, schema: str = _TYPED_SCHEMA) -> Path:
                     row.scope,
                     row.status,
                     row.approved_amount,
-                    row.created_at,
+                    temporal[index][0],
+                    temporal[index][1],
+                    temporal[index][2],
                     int(row.key.endswith("1")),
                     _numeric_seed(index, row.key)[0],
                     _numeric_seed(index, row.key)[1],
@@ -274,7 +323,11 @@ def test_public_read_round_trips_text_integer_boolean_and_null(tmp_path: Path) -
     first = first_row.values
     assert type(first["status"]) is str and first["status"] == "PENDING_APPROVAL"
     assert type(first["active"]) is bool and first["active"] is True
-    assert type(first["created_at"]) is int and first["created_at"] == 1
+    instant, day, span = consumer.typed_temporal(first_row)
+    assert type(first["created_at"]) is datetime and first["created_at"].tzinfo is _UTC
+    assert instant == _TEMPORAL_SEED[0][0] and type(day) is date
+    assert day == _TEMPORAL_SEED[0][1] and type(span) is timedelta
+    assert span == _TEMPORAL_SEED[0][2]
     assert first["approved_amount"] is None
     amount, rate = consumer.typed_settlement(first_row)
     assert type(amount) is MinorMoney and amount == MinorMoney(MONEY_CURRENCY, 123_456)
@@ -299,7 +352,7 @@ def test_typed_rows_feed_the_existing_logical_projection(tmp_path: Path) -> None
         ORDER_KEY,
         runtime.PurchaseOrder,
         {
-            "created_at": FieldSpec(_exact(int)),
+            "created_at": FieldSpec(_exact(datetime)),
             "status": FieldSpec(_status),
             "active": FieldSpec(_exact(bool)),
             "approved_amount": FieldSpec(_exact(int), required=False, nullable=True),

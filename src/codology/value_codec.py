@@ -15,6 +15,7 @@ import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -63,6 +64,9 @@ _BAD_DECIMAL = "a decimal input is not exact at the pinned scale and unit."
 _BAD_MONEY = "a money input does not match the pinned currency."
 _BAD_SPEC = "a typed numeric field needs an exact scale, unit, currency or exponent."
 _CONFLICTING_PIN = "one currency cannot have two exponents in one codec snapshot."
+_BAD_DATE = "a date input is outside the pinned Gregorian calendar range."
+_BAD_INSTANT = "an instant input is not a UTC or fixed-offset datetime in range."
+_BAD_DURATION = "a duration input is not an exact signed 64-bit microsecond count."
 
 
 class CodecBindingError(SchemaError):
@@ -77,6 +81,9 @@ class LogicalType(StrEnum):
     BOOLEAN = "bool"
     DECIMAL = "decimal"
     MONEY = "money"
+    DATE = "date"
+    INSTANT = "instant"
+    DURATION = "duration"
 
 
 class StorageProfile(StrEnum):
@@ -92,6 +99,9 @@ _SQLITE_STORAGE: dict[LogicalType, str] = {
     LogicalType.BOOLEAN: "INTEGER",
     LogicalType.DECIMAL: "INTEGER",
     LogicalType.MONEY: "INTEGER",
+    LogicalType.DATE: "INTEGER",
+    LogicalType.INSTANT: "INTEGER",
+    LogicalType.DURATION: "INTEGER",
 }
 
 
@@ -198,6 +208,72 @@ def _decimal_from_i64(physical: int, spec: DecimalSpec) -> Decimal:
     return Decimal((1 if physical < 0 else 0, digits, -spec.scale))
 
 
+_EPOCH_DATE = date(1970, 1, 1)
+_EPOCH_UTC = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _timedelta_microseconds(delta: timedelta) -> int:
+    """Exact signed microseconds of a normalized timedelta; never uses float."""
+    return delta.days * 86_400_000_000 + delta.seconds * 1_000_000 + delta.microseconds
+
+
+_EPOCH_DAY_MIN = (date.min - _EPOCH_DATE).days
+_EPOCH_DAY_MAX = (date.max - _EPOCH_DATE).days
+_EPOCH_US_MIN = _timedelta_microseconds(datetime.min.replace(tzinfo=UTC) - _EPOCH_UTC)
+_EPOCH_US_MAX = _timedelta_microseconds(datetime.max.replace(tzinfo=UTC) - _EPOCH_UTC)
+
+
+def _date_to_days(value: object) -> int:
+    if type(value) is not date:
+        raise FieldValueRejected(_BAD_DATE)
+    return (value - _EPOCH_DATE).days
+
+
+def _date_from_days(value: object, *, incoming: bool) -> date:
+    rejected = _BAD_DATE if incoming else _BAD_STORED_VALUE
+    if type(value) is not int or not _EPOCH_DAY_MIN <= value <= _EPOCH_DAY_MAX:
+        raise FieldValueRejected(rejected)
+    return _EPOCH_DATE + timedelta(days=value)
+
+
+def _instant_to_microseconds(value: object) -> int:
+    if type(value) is not datetime or type(value.tzinfo) is not timezone:
+        raise FieldValueRejected(_BAD_INSTANT)
+    try:
+        utc = value.astimezone(UTC)
+        return _timedelta_microseconds(utc - _EPOCH_UTC)
+    except (OverflowError, ValueError):
+        raise FieldValueRejected(_BAD_INSTANT) from None
+
+
+def _instant_from_microseconds(value: object, *, incoming: bool) -> datetime:
+    rejected = _BAD_INSTANT if incoming else _BAD_STORED_VALUE
+    if type(value) is not int or not _I64_MIN <= value <= _I64_MAX:
+        raise FieldValueRejected(rejected)
+    if not _EPOCH_US_MIN <= value <= _EPOCH_US_MAX:
+        raise FieldValueRejected(rejected)
+    try:
+        return _EPOCH_UTC + timedelta(microseconds=value)
+    except OverflowError:
+        raise FieldValueRejected(rejected) from None
+
+
+def _duration_to_microseconds(value: object) -> int:
+    if type(value) is not timedelta:
+        raise FieldValueRejected(_BAD_DURATION)
+    microseconds = _timedelta_microseconds(value)
+    if not _I64_MIN <= microseconds <= _I64_MAX:
+        raise FieldValueRejected(_OVERFLOW)
+    return microseconds
+
+
+def _duration_from_microseconds(value: object, *, incoming: bool) -> timedelta:
+    rejected = _BAD_DURATION if incoming else _BAD_STORED_VALUE
+    if type(value) is not int or not _I64_MIN <= value <= _I64_MAX:
+        raise FieldValueRejected(rejected)
+    return timedelta(microseconds=value)
+
+
 @dataclass(frozen=True, slots=True)
 class FieldCodec:
     """One field's pinned type, nullability and reusable domain validator."""
@@ -267,6 +343,14 @@ class FieldCodec:
             if not _I64_MIN <= value <= _I64_MAX:
                 raise FieldValueRejected(_OVERFLOW if incoming else wrong)
             return value
+        if self.logical_type in (
+            LogicalType.DATE,
+            LogicalType.INSTANT,
+            LogicalType.DURATION,
+        ):
+            if incoming:
+                return self._temporal_logical(self._temporal_physical(value), incoming=True)
+            return self._temporal_logical(value, incoming=False)
         if self.logical_type is LogicalType.DECIMAL:
             decimal_spec = cast(DecimalSpec, self.spec)
             if incoming:
@@ -304,11 +388,31 @@ class FieldCodec:
     def _physical(self, logical: object, storage: StorageProfile) -> object:
         if self.logical_type is LogicalType.BOOLEAN and storage is StorageProfile.SQLITE:
             return int(cast(bool, logical))
+        if self.logical_type in (
+            LogicalType.DATE,
+            LogicalType.INSTANT,
+            LogicalType.DURATION,
+        ):
+            return self._temporal_physical(logical)
         if self.logical_type is LogicalType.DECIMAL:
             return _decimal_to_i64(cast(Decimal, logical), cast(DecimalSpec, self.spec))
         if self.logical_type is LogicalType.MONEY:
             return cast(MinorMoney, logical).minor
         return logical
+
+    def _temporal_physical(self, value: object) -> int:
+        if self.logical_type is LogicalType.DATE:
+            return _date_to_days(value)
+        if self.logical_type is LogicalType.INSTANT:
+            return _instant_to_microseconds(value)
+        return _duration_to_microseconds(value)
+
+    def _temporal_logical(self, value: object, *, incoming: bool) -> object:
+        if self.logical_type is LogicalType.DATE:
+            return _date_from_days(value, incoming=incoming)
+        if self.logical_type is LogicalType.INSTANT:
+            return _instant_from_microseconds(value, incoming=incoming)
+        return _duration_from_microseconds(value, incoming=incoming)
 
 
 @dataclass(frozen=True, slots=True)

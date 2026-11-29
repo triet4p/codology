@@ -3,13 +3,13 @@
 This is deliberately separate from the static tier-3 declarations in
 ``procurement.py``: no ``approval`` and no ``effects``, and handlers that run
 inside a scoped unit of work. Integer amount columns stay unchanged; the
-host-pinned codec exposes money as ``MinorMoney`` and a percent-point rate as
-``Decimal`` on the read boundary. The SQLite adapter stores integer minor units
-and rejects any other currency at the write boundary.
+host-pinned codec exposes money as ``MinorMoney``, a percent-point rate as
+``Decimal`` and temporal properties as an aware UTC instant, a calendar date
+and an elapsed duration on the read boundary. Storage keeps integer minor
+units and epoch integers, and rejects any other currency at the write boundary.
 """
 
-from __future__ import annotations
-
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from codology.declarations import Action, CommitRequirement, Link, Module, ObjectRef, ObjectType
@@ -27,7 +27,9 @@ class PurchaseOrder(ObjectType):
     status: str
     active: bool
     approved_amount: int
-    created_at: int
+    created_at: datetime
+    effective_on: date
+    settlement_window: timedelta
     settlement_amount: MinorMoney
     discount_rate: Decimal
     budget = Link["finance.budget", "one", "navigable"]

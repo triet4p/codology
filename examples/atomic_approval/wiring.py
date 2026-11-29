@@ -9,6 +9,7 @@ arithmetic and writes live in the declared handlers and the engine.
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from codology import (
@@ -101,7 +102,9 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
             "approved_amount": FieldSpec(
                 lambda value: type(value) is int, required=False, nullable=True
             ),
-            "created_at": FieldSpec(lambda value: type(value) is int),
+            "created_at": FieldSpec(lambda value: type(value) is datetime),
+            "effective_on": FieldSpec(lambda value: type(value) is date),
+            "settlement_window": FieldSpec(lambda value: type(value) is timedelta),
             "settlement_amount": FieldSpec(money.accepts),
             "discount_rate": FieldSpec(discount.accepts),
         },
@@ -112,7 +115,9 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
             "status": LogicalType.TEXT,
             "active": LogicalType.BOOLEAN,
             "approved_amount": LogicalType.INTEGER,
-            "created_at": LogicalType.INTEGER,
+            "created_at": LogicalType.INSTANT,
+            "effective_on": LogicalType.DATE,
+            "settlement_window": LogicalType.DURATION,
             "settlement_amount": LogicalType.MONEY,
             "discount_rate": LogicalType.DECIMAL,
         },
@@ -122,6 +127,8 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
             "active": "po_active",
             "approved_amount": "approved_amt",
             "created_at": "created_epoch",
+            "effective_on": "po_effective_day",
+            "settlement_window": "po_window_us",
             "settlement_amount": "po_settlement_minor",
             "discount_rate": "po_discount_coeff",
         },

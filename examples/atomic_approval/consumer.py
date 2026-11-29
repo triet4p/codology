@@ -9,6 +9,7 @@ permissions, inspect budgets, build SQL or resolve ids itself.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 
@@ -89,6 +90,18 @@ def typed_settlement(row: QueryRow[runtime.PurchaseOrder]) -> tuple[MinorMoney, 
     )
 
 
+def typed_temporal(
+    row: QueryRow[runtime.PurchaseOrder],
+) -> tuple[datetime, date, timedelta]:
+    """Return the authorized row's UTC instant, calendar date and elapsed span."""
+    values = row.values
+    return (
+        cast(datetime, values["created_at"]),
+        cast(date, values["effective_on"]),
+        cast(timedelta, values["settlement_window"]),
+    )
+
+
 def find_orders_by_settlement(
     provider: SecureQueryProvider,
     principal: Principal,
@@ -153,4 +166,5 @@ __all__ = [
     "find_orders",
     "find_orders_by_settlement",
     "typed_settlement",
+    "typed_temporal",
 ]

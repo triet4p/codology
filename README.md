@@ -769,9 +769,12 @@ Field không được chọn thì vắng mặt; `NULL` trên field nullable là 
 
 ## Codec value typed trên provider đã cấu hình
 
-`ValueCodec` khóa một phiên bản definition, revision codec, kiểu Python chính xác của từng field, cột vật lý và storage profile do host khai báo; không suy kiểu từ annotation, tên cột, kiểu SQL hay dữ liệu. `TypedProvider` áp codec đó ở cửa đọc và guarded write của provider đã cấu hình, dùng lại validator từ `FieldSpec` **trước encode và sau decode**. Giá trị giữ nguyên kiểu native: `str` UTF-8 scalar (không NUL/surrogate lẻ), `int` trong `i64`, `bool` đúng `True`/`False` (SQLite lưu `0/1`), `None` chỉ trên field nullable, `False` khác `NULL` và field bị thiếu. `Decimal` finite có scale nguyên `0..18` và unit `unitless`/`percent_point` được lưu thành coefficient `i64` đúng scale, decode về `Decimal` đúng scale đã pin; `MinorMoney` lưu `minor` `i64` dưới currency ba chữ hoa ASCII và exponent nguyên `0..18` do host pin cho mọi field money của resource. Sai kiểu, sai currency/pin, phần thập phân vượt quantum, NaN/∞, vượt `i64`, dữ liệu vật lý hỏng, lệch revision/version/DDL đều fail closed với thông báo tĩnh, không lộ giá trị hay cột vật lý, không trả page/count/ref một phần và không để ghi dở. Không có wire value, lớp Value mới, FX hay chuyển đơn vị (percent point không đổi sang tỉ lệ).
+`ValueCodec` khóa một phiên bản definition, revision codec, kiểu Python chính xác của từng field, cột vật lý và storage profile do host khai báo; không suy kiểu từ annotation, tên cột, kiểu SQL hay dữ liệu. `TypedProvider` áp codec đó ở cửa đọc và guarded write của provider đã cấu hình, dùng lại validator từ `FieldSpec` **trước encode và sau decode**. Giá trị giữ nguyên kiểu native: `str` UTF-8 scalar (không NUL/surrogate lẻ), `int` trong `i64`, `bool` đúng `True`/`False` (SQLite lưu `0/1`), `None` chỉ trên field nullable, `False` khác `NULL` và field bị thiếu. `Decimal` finite có scale nguyên `0..18` và unit `unitless`/`percent_point` được lưu thành coefficient `i64` đúng scale, decode về `Decimal` đúng scale đã pin; `MinorMoney` lưu `minor` `i64` dưới currency ba chữ hoa ASCII và exponent nguyên `0..18` do host pin cho mọi field money của resource.
+
+`date` là ngày lịch Gregory, lưu số ngày nguyên tính từ `1970-01-01` (epoch = `0`, có số âm), decode chỉ trong `date.min..date.max` và không đổi thành midnight instant. `datetime` phải aware theo UTC hoặc fixed offset `datetime.timezone`; kết quả decode luôn là UTC, lưu số microsecond `i64` tính từ `1970-01-01T00:00:00Z` mà không dùng `timestamp()` float, giờ địa phương hay DST. `timedelta` là elapsed time, lưu tổng microsecond `i64` có dấu từ days/seconds/microseconds nguyên. Naive datetime, timezone có tên, sai kiểu, ngày ngoài lịch, microsecond ngoài `datetime.min..max`, vượt `i64` và dữ liệu vật lý hỏng đều bị từ chối; offset đầu vào không được lưu lại và không có phép chuyển unit hay làm tròn ngầm.
 
 ```python
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from codology import (
@@ -795,6 +798,9 @@ schema = LogicalSchema(
         "status": FieldSpec(lambda value: type(value) is str),
         "active": FieldSpec(lambda value: type(value) is bool),
         "discount_rate": FieldSpec(DecimalSpec(2, DecimalUnit.PERCENT_POINT).accepts),
+        "created_at": FieldSpec(lambda value: type(value) is datetime),
+        "effective_on": FieldSpec(lambda value: type(value) is date),
+        "settlement_window": FieldSpec(lambda value: type(value) is timedelta),
         "settlement_amount": FieldSpec(MoneySpec("USD", 2).accepts),
     },
 )
@@ -805,6 +811,9 @@ codec = ValueCodec.bind(
         "active": LogicalType.BOOLEAN,
         "discount_rate": LogicalType.DECIMAL,
         "settlement_amount": LogicalType.MONEY,
+        "created_at": LogicalType.INSTANT,
+        "effective_on": LogicalType.DATE,
+        "settlement_window": LogicalType.DURATION,
     },
     specs={
         "discount_rate": DecimalSpec(2, DecimalUnit.PERCENT_POINT),
@@ -815,16 +824,22 @@ codec = ValueCodec.bind(
         "active": "po_active",
         "discount_rate": "po_discount_coeff",
         "settlement_amount": "po_settlement_minor",
+        "created_at": "created_epoch",
+        "effective_on": "po_effective_day",
+        "settlement_window": "po_window_us",
     },
     table="po_doc",
     passthrough=("id", "version", "tenant", "scope"),
 )
 provider = TypedProvider(configured_provider, (codec,), database=path)
-rate = Decimal("12.50")           # 12.50 percent points, not a 0.125 ratio
-amount = MinorMoney("USD", 1250)  # 12.50 USD at exponent 2
+rate = Decimal("12.50")                # 12.50 percent points, not a 0.125 ratio
+amount = MinorMoney("USD", 1250)       # 12.50 USD at exponent 2
+instant = datetime(2024, 2, 29, 1, 2, 3, 456789, tzinfo=timezone.utc)
+day = date(2024, 2, 29)                # a calendar date, not an instant
+span = timedelta(seconds=-90)          # signed elapsed microseconds
 ```
 
-`query()` và `GuardedWrite` đi qua provider này với consumer/handler không đổi; [test codec](tests/test_value_codec.py) chạy trên SQLite file-backed với hai field map đổi tên và observer độc lập, gồm round-trip percent point/minor money, sai currency, lệch pin và hai đầu `i64`. Cấu hình host dùng chung cho ví dụ nằm ở `examples/atomic_approval/wiring.py`; consumer đọc giá trị đã decode qua `typed_settlement()` và lọc theo `MinorMoney` bằng `find_orders_by_settlement()`. Date/instant/duration vẫn chờ task tiếp theo; đây chưa phải support matrix hay public wire format. Xem [quyết định codec](docs/sprint-plans/sprint-9.md#d1-value-codec) và [hợp đồng Value](docs/official/design/value-model.md).
+`query()` và `GuardedWrite` đi qua provider này với consumer/handler không đổi; [test codec](tests/test_value_codec.py) và [test temporal](tests/test_temporal_value_codec.py) chạy trên SQLite file-backed với field map đổi tên và observer độc lập, gồm round-trip percent point/minor money, ngày nhuận, instant trước/sau epoch, fixed-offset tương đương UTC, duration âm/0/dương, sai kiểu/offset/pin, lệch version/DDL, corruption và hai đầu `i64`. Cấu hình host dùng chung cho ví dụ nằm ở `examples/atomic_approval/wiring.py`; consumer đọc giá trị đã decode qua `typed_settlement()`, `typed_temporal()` và lọc theo `MinorMoney` bằng `find_orders_by_settlement()`. Predicate date/instant/duration qua query gate chưa được công bố (thuộc T08/T09); đây chưa phải support matrix hay public wire format. Xem [quyết định codec](docs/sprint-plans/sprint-9.md#d1-value-codec) và [hợp đồng Value](docs/official/design/value-model.md).
 
 ## Invoke đồng bộ và scoped UoW
 
