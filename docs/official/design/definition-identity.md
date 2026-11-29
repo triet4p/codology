@@ -1,6 +1,6 @@
 # Definition Identity — Logical ID, Version, Ownership and Rename (C03)
 
-*Đề xuất cho S7-T10, **chưa được owner duyệt và không tạo bằng chứng runtime mới**. Tài liệu chốt quy tắc logical ID/version, namespace/owner/export độc lập với class/file/table, rồi đặc tả bốn ca: rename host giữ public lookup/ref/dependency, duplicate identity, cross-module unexported và rename logical ID đối chiếu compat. Bằng chứng hiện trạng là Static/Local đọc từ source và test đã có; hành vi conformance S9 và compatibility S10 được ghi là **hợp đồng cần chứng minh**, không phải kết quả đã chạy. Không cài đặt, không đổi profile P0, không đánh PASS cho runtime, production hay release.*
+*Hợp đồng C03, ban đầu đề xuất cho S7-T10. Owner đã chọn T10-D1 trong quyết định S9-T01: giữ logical identity là chuỗi tường minh không rỗng, xác minh namespace/owner qua metadata, lookup theo cặp `(identity, version)` chính xác và không `latest`; không thêm grammar hay quy tắc tiền tố module. T10-D2–D8 vẫn là đề xuất chờ owner. Tài liệu tách hiện trạng khỏi hợp đồng còn phải kiểm chứng: S9 conformance/S10 compatibility không phải kết quả đã chạy. Quyết định owner được Main relay từ form S9-T01; không có session URI ổn định đã xác minh. Tính tương thích là tradeoff được nêu lúc chọn, không suy thêm động cơ. Không đổi profile P0, không đánh PASS cho runtime, production hay release.*
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -12,7 +12,7 @@
 | Hiện trạng | **Local** | Test/source cụ thể trên host + SQLite/in-process đã có trong repo | Đúng trên backend, tenant hay phiên bản khác |
 | Hiện trạng | **Chưa chứng minh** | Không thấy bằng chứng tương ứng trong hồ sơ đã đối chiếu | Không thể làm, đã bị owner loại hoặc là non-goal |
 | Hợp đồng | **S9 conformance / S10 compat** | Tiêu chí phải chứng minh ở sprint sau, kèm kết quả mong đợi | Kết quả đã đạt |
-| Quyết định | **Đề xuất / Owner đã duyệt** | `T10-D*` là đề xuất chờ owner; không dòng nào tự thành approval | Đề xuất là cam kết hỗ trợ |
+| Quyết định | **Đề xuất / Owner đã duyệt** | T10-D1 về identity linh hoạt, metadata ownership và exact-version lookup đã được owner chọn qua S9-T01; T10-D2–D8 vẫn chờ | Chỉ disposition T10-D1 được duyệt; không kéo theo quyết định khác |
 
 Definition identity là khái niệm **M1** (author khai báo), khác primitive M2 và instance M0. Tài liệu này chỉ bàn định danh **definition**; canonical key, phạm vi duy nhất và vòng đời của **instance** thuộc C04/S7-T11. Câu "identity" trong tài liệu này luôn là logical ID/version của definition, không phải khóa dòng, không phải `instance_version`.
 
@@ -102,18 +102,18 @@ Hệ quả: mọi thứ consumer dùng để tra cứu và tham chiếu đều b
 
 ## 3. Quy tắc logical ID và version
 
-### 3.1 Grammar identity: đề xuất và hiện trạng
+### 3.1 Identity string và ownership: owner-selected contract
 
-[Developer Contract §2.1](developer-contract.md) đã mô tả dạng `<domain>.<snake_name>`; tài liệu này đề xuất biến mô tả đó thành kiểm tra, nhưng **hiện chưa enforce**.
+**Owner decision (T10-D1, S9-T01):** giữ nguyên contract source hiện tại: identity là chuỗi tường minh không rỗng. Không thêm grammar ký tự/segment hay ràng buộc identity phải có tiền tố bằng `Module.identity`. Xác định namespace/owner bằng metadata sở hữu module và `exports`, không parse owner từ chuỗi identity. Identity và version tách biệt; lookup chính xác theo `(identity, version)`, không `latest`/fallback. Identity không phụ thuộc tên class, file, table hay physical column.
 
-| Quy tắc đề xuất | Hiện trạng | Enforce đề xuất | Bằng chứng cần thu |
+**Provenance:** owner chọn qua form S9-T01; Main relay quyết định trong attempt này. Không có session URI ổn định đã xác minh. Tính tương thích được nêu là tradeoff; không ghi thêm lý do chưa được xác nhận. Quyết định này không duyệt SemVer validation, nhiều version đồng thời, alias/tombstone hay các D1–D8 khác.
+
+| Concern | Hiện trạng | Contract được chọn | Evidence cần ở T02 |
 | --- | --- | --- | --- |
-| Identity gồm ≥ 2 segment ngăn bởi `.`, mỗi segment `[a-z][a-z0-9_]*` | Chỉ "chuỗi khác rỗng" | Load, trước khi index | Fixture identity sai dạng → lỗi ổn định kèm module/identity/field |
-| Identity không chứa version, tên class, tên file, tên bảng, số thứ tự sprint | Không kiểm | Load (rule tất định) + review author | Bộ identity mẫu qua `snapshot`/`manifest`; diff tên host không đổi identity |
-| Namespace = tiền tố identity; owner = `Module.identity` | Không ràng buộc tiền tố với owner | Đề xuất: definition export phải có tiền tố bằng module identity (T10-D1) | Fixture lệch tiền tố; quyết định owner trước S9 |
-| Identity là chuỗi so sánh chính xác, không normalize | `dict`/`DefinitionKey` so sánh chính xác; không casefold | Đề xuất từ chối chữ hoa thay vì tự chuẩn hóa | Ca `"Finance.Budget"` vs `"finance.budget"` |
-| Identity không bao giờ bị tái dùng cho nghĩa khác | Không kiểm; không có publish registry | Chính sách + kiểm tra ở pipeline publish S10 | Sổ identity đã publish; migration note |
-| Tên hiển thị (display name) tách khỏi identity | Không có trường display name | Chỉ thêm khi có consumer thật | Không dùng display name làm khóa |
+| Grammar identity | Declaration chỉ yêu cầu chuỗi tường minh không rỗng; không kiểm charset/segment | Giữ behavior đó; không enforce `<domain>.<snake_name>` hoặc module-prefix | Empty/whitespace-only bị từ chối; non-empty ngoài grammar đề xuất (ví dụ `legacy:purchase-order`) được tra đúng |
+| Namespace/ownership | Owner là module metadata; cross-module reference cần export; không kiểm identity prefix | Xác minh metadata owner/export; không suy owner từ chuỗi ID | ID không có tiền tố giống module vẫn hợp lệ nếu owner/export metadata đúng; sai owner hoặc thiếu export bị từ chối |
+| Identity và host/storage names | Identity/version là trường tường minh; binding chứa physical table/column riêng | Rename class/file/table/column không đổi logical identity hay lookup key | Cùng identity/version sau rename vẫn lookup/ref/dependency đúng; mapping vật lý đổi riêng |
+| Version | Lookup exact `(identity, version)`, hiện không có `latest`; SemVer không kiểm ở Load | Giữ exact version/no fallback; T10-D2 về grammar/validation SemVer vẫn pending | Thiếu/sai version không fallback sang version khác; không suy multi-version trong một load set |
 
 ### 3.2 Version: bốn nghĩa phải tách
 
@@ -245,9 +245,9 @@ Hệ quả: mọi thứ consumer dùng để tra cứu và tham chiếu đều b
 
 | ID | Quy tắc | Hiện trạng | Đề xuất | Ai enforce | Sprint |
 | --- | --- | --- | --- | --- | --- |
-| C03-R1 | Identity/version tường minh, không suy từ class/file/bảng | Enforced | Giữ; thêm kiểm grammar | Declaration metaclass, Load | S9 |
-| C03-R2 | Identity dạng `<domain>.<snake_name>`, không chứa version | Không kiểm | Enforce ở Load sau owner duyệt | Load | S9 |
-| C03-R3 | Version là trường riêng; lookup đúng cặp, không `latest` | Enforced | Giữ | Snapshot/binding | S9 |
+| C03-R1 | Identity/version tường minh, không suy từ class/file/table/column | Enforced | Giữ; T10-D1 xác nhận identity không phụ thuộc host/storage names | Declaration metaclass, Load | S9 |
+| C03-R2 | Identity là chuỗi không rỗng, không thêm syntax hoặc module-prefix rule | Enforced cho non-empty string | Owner chọn giữ behavior hiện tại; namespace/owner qua metadata | Declaration, module metadata, Link | S9 |
+| C03-R3 | Version là trường riêng; lookup đúng cặp, không `latest` | Enforced | Owner xác nhận exact-version/no-fallback; SemVer validation vẫn chờ T10-D2 | Snapshot/binding | S9 |
 | C03-R4 | Identity duy nhất toàn load set, xuyên version | Enforced | Giữ; tách "coexistence nhiều version" thành cơ chế riêng (T10-D3) | Load | S9–S10 |
 | C03-R5 | Owner = module identity, một owner duy nhất | Enforced | Giữ | Load | S9 |
 | C03-R6 | Export theo identity; mặc định nội bộ | Enforced | Giữ; xác nhận `Value` anonymous được dùng làm property type liên module (T10-D5) | Link | S9 |
@@ -258,11 +258,11 @@ Hệ quả: mọi thứ consumer dùng để tra cứu và tham chiếu đều b
 
 ## 6. Quyết định owner cần chốt cho C03
 
-Đề xuất chờ owner; không tự coi là đã duyệt và không dùng để đánh fail task khác.
+T10-D1 đã có disposition owner như ghi dưới đây; T10-D2–D8 vẫn là đề xuất chờ owner. Không mục nào khác tự thành approval hay dùng để đánh fail task khác.
 
 | ID | Quyết định | Đề xuất / trạng thái | Vì sao cần trước S9/S10 | Không được suy ra |
 | --- | --- | --- | --- | --- |
-| T10-D1 | Grammar identity và quan hệ namespace ↔ owner | Enforce `<domain>.<snake_name>`; definition export phải có tiền tố bằng module identity | Xác định identity hợp lệ trước khi build fixture S9 | Mọi identity hiện có tự động hợp lệ |
+| T10-D1 | Grammar identity và quan hệ namespace ↔ owner | **Owner chọn:** giữ chuỗi identity tường minh không rỗng như source hiện tại; không ép `<domain>.<snake_name>` hay prefix khớp module. Xác minh owner/namespace bằng metadata; dùng exact `(identity, version)`, không `latest`. Identity độc lập class/file/table/column. | Chốt đầu vào identity cho T02; provenance là lựa chọn owner qua form S9-T01, do Main relay; không có session URI ổn định. Compatibility là tradeoff được nêu, không suy thêm lý do. | Không duyệt SemVer validation (T10-D2), multi-version serving (T10-D3), alias/tombstone (T10-D4/D8), hay D1–D8 khác |
 | T10-D2 | Grammar/validation version và nơi kiểm SemVer | Version là SemVer; validate ở pipeline publish, không ở Load runtime | Tránh đổi hành vi load của consumer hiện có | Số version hiện tại là SemVer đã kiểm |
 | T10-D3 | Có phục vụ đồng thời nhiều version của một identity không, và bằng cơ chế gì | Hiện không; đề xuất nghiên cứu registry/snapshot đa version thay vì nới Load | S10 cần compat consumer cũ song song bản mới | Thêm key `(identity, version)` vào Load là đủ |
 | T10-D4 | Chính sách đổi identity: alias/redirect hay cắt MAJOR | Đề xuất cắt MAJOR + migration note; alias là lựa chọn riêng có hợp đồng | Quyết định compat program S10 | Đã có alias hoặc deprecation window |
@@ -277,8 +277,8 @@ Các quyết định T1-D1/D2/D5, T3-D1/D5, T4-D5/D6, T8-D1–D7, T9-D1–D8 v�
 
 | Tiêu chí S7-T10 | Nơi đáp ứng | Trạng thái |
 | --- | --- | --- |
-| Quy tắc logical ID/version | §2.1, §3.1, §3.2, §5 | Hiện trạng + đề xuất tách bạch; grammar/SemVer là đề xuất chờ owner |
-| Namespace/owner/export độc lập với class/file/table | §2.2 (bảng bề mặt host), §3.3, C03-R5/R6 | Enforced cho owner/export; ba phụ thuộc host name còn lại được nêu rõ |
+| Quy tắc logical ID/version | §2.1, §3.1, §3.2, §5, §6 | T10-D1 owner chọn identity không grammar, metadata ownership và exact version/no fallback; SemVer validation vẫn pending ở T10-D2; không phải runtime PASS |
+| Namespace/owner/export độc lập với class/file/table | §2.2, §3.1, §3.3, C03-R5/R6 | Owner/export kiểm bằng metadata; identity prefix không phải quy tắc; fixture T02/S9 cần chứng minh |
 | Case rename host giữ public lookup/ref/dependency | §4.1 (H1–H7), F-C03-HOST-RENAME | Lookup/dependency có Local test; ref/physical/manifest là hợp đồng S9/S10 |
 | Case duplicate identity | §4.2 (B1–B9), F-C03-DUPLICATE | Local cho B1–B4/B7; B2 là ca compat trọng tâm |
 | Case cross-module unexported | §4.3 (U1–U7), F-C03-UNEXPORTED | Local cho `NotExported`; U5/U7 nêu đúng hành vi thay vì lặp lại comment |
@@ -290,10 +290,10 @@ Các quyết định T1-D1/D2/D5, T3-D1/D5, T4-D5/D6, T8-D1–D7, T9-D1–D8 v�
 
 **Non-claims**
 
-- Không có grammar identity/version, alias/redirect, multi-version serving, publish registry hay deprecation window nào được cài đặt hoặc chứng minh trong Sprint 7.
+- Chưa có grammar validator cho identity/version, alias/redirect, multi-version serving, publish registry hay deprecation window được cài đặt hoặc chứng minh trong Sprint 7. Owner đã chọn identity flexible (chuỗi không rỗng) cho T10-D1; SemVer validation, aliases và multi-version vẫn chưa chọn/chưa được cài đặt.
 - Các fixture §4 là đặc tả. H1, H4, B1–B4, B7, U1–U5 và R7 có bằng chứng Local từ test đã có; H2/H6, B5/B6/B8/B9, R1–R5 là đọc mã (Static), chưa chạy thành ca rename; H3/H5, H7, R6, R8 là hợp đồng S9/S10.
 - Không tuyên bố host rename đã được chứng minh trên consumer ngoài graph, SDK sinh tự động hay dữ liệu đã migrate; đây là phần "chưa quan sát được" của [evolution §2.4](evolution-and-cross-domain.md#2-hợp-đồng-tiến-hóa-và-versioning).
-- T10-D1–D8 là đề xuất, không phải approval. Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt được dùng để đánh fail task khác.
+- T10-D1 có owner disposition theo S9-T01; T10-D2–D8 vẫn là đề xuất. Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt được dùng để đánh fail task khác.
 - Không sửa trạng thái plan, không commit/push/checkpoint; không đánh PASS cho C03, F01/F02/F12, runtime, production hay release.
 
 **Liên kết**
