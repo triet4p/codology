@@ -110,7 +110,27 @@ outcome = call_function(
 )
 ```
 
-Quyền gọi được kiểm từ `permission` đã publish của Function trong `principal.permissions` **trước** khi validate input hay chạy handler; read grant của object không tự ý nghĩa là quyền gọi. `contract` do host gắn theo đúng definition: scalar và Value đi qua cùng codec D1 đã pin (kể cả scale/đơn vị/currency), `ObjectRef` chỉ nhận ref do query phát hành đúng type và tenant hiện hành. Kết quả được validate cùng hợp đồng trước khi trả; lỗi input/output, từ chối quyền, dependency hỏng và handler lỗi đều trả thông điệp tĩnh, không kèm cause, value, key hay chi tiết handler. Provenance chỉ mang definition/dependency đã publish, revision và correlation id sinh mới, không mang dữ liệu. `FunctionContext` không có `uow`, `call`, `resolve` hay provider: framework không mở write, Action, approval, effect hay kết nối thật; `ctx` không phải sandbox hay isolation đã duyệt.
+Quyền gọi được kiểm từ `permission` đã publish của Function trong `principal.permissions` **trước** khi validate input hay chạy handler; read grant của object không tự ý nghĩa là quyền gọi. `contract` do host gắn theo đúng definition: scalar và Value đi qua cùng codec D1 đã pin (kể cả scale/đơn vị/currency), `ObjectRef` chỉ nhận ref do query phát hành đúng type và tenant hiện hành. Kết quả được validate cùng hợp đồng trước khi trả; lỗi input/output, từ chối quyền, dependency hỏng và handler lỗi đều trả thông điệp tĩnh, không kèm cause, value, key hay chi tiết handler. Provenance chỉ mang definition/dependency đã publish, revision và correlation id sinh mới, không mang dữ liệu. `FunctionContext` không có `uow`, `call`, provider hay kết nối thật; read chỉ đi qua `query`/`resolve`/`traverse` ở §2.5, và framework không mở write, Action, approval hay effect. `ctx` không phải sandbox hay isolation đã duyệt.
+
+### 2.5 Read context trong Function
+
+`Function` đọc bằng chính các cửa consumer: `ctx.query()` gọi lại `query()` với policy field hiện hành, `ctx.resolve(ref)` chỉ nhận ref do query phát hành và lọc value theo projection được phép, còn `ctx.traverse(source, links, target_type)` lập và thực thi route qua `plan_link_route()`/`execute_link_route()` với grant từng node và authority từng edge. Caller khai `reads` trên Function; mọi target ngoài read set bị từ chối trước khi hỏi provider.
+
+```python
+class RemainingBudget(Function):
+    identity = "finance.remaining_budget"
+    version = "1.0.0"
+    permission = "finance.read"
+    budget: ObjectRef[Budget]
+    reads = (Budget,)
+    result = int
+
+    def handler(self, ctx, budget: Budget) -> int:
+        row = ctx.resolve(budget)
+        return 0 if row is None else int(row.values["limit"] - row.values["reserved"])
+```
+
+Host truyền `FunctionReads(provider=..., authority=..., graph=..., adapter=..., limits=...)` vào `call_function()`. Authority được hỏi lại cho từng thao tác, nên thu hồi giữa hai lần đọc có hiệu lực ngay; thiếu grant, grant khác tenant, policy thiếu và authority lỗi đều dừng handler với một lỗi tĩnh. Context không mở write, Action, approval, effect, ledger hay provider/connection port, và `calls` không được hỗ trợ. Đây là read surface của framework, không phải sandbox Python: handler vẫn là mã host tin cậy.
 
 ## 3. Envelope kết quả qua ba nấc
 

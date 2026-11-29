@@ -15,6 +15,7 @@ from codology import (
     FieldValueRejected,
     FunctionCallDenied,
     FunctionContractError,
+    FunctionReadRejected,
     FunctionRefSpec,
     FunctionUnavailable,
     LinkedDeclarations,
@@ -68,11 +69,11 @@ class ToggleDecision(Function):
     threshold: int
     result = bool
 
-    def handler(self, ctx: object, active: bool, threshold: int) -> bool:
+    def handler(self, ctx: FunctionContext, active: bool, threshold: int) -> bool:
         assert not hasattr(ctx, "uow")
         assert not hasattr(ctx, "call")
-        assert not hasattr(ctx, "resolve")
         assert not hasattr(ctx, "provider")
+        assert callable(ctx.query)
         return active and threshold > 0
 
 
@@ -532,8 +533,24 @@ def test_contract_must_fit_the_pinned_declaration_and_its_dependencies() -> None
 def test_context_is_a_narrow_read_only_surface() -> None:
     context = FunctionContext(_ALLOWED, (_BUDGET,))
     assert context.dependencies == (_BUDGET,)
-    for forbidden in ("uow", "call", "resolve", "provider", "writes", "reads", "require"):
+    for forbidden in (
+        "uow",
+        "call",
+        "provider",
+        "writes",
+        "require",
+        "grants",
+        "adapter",
+        "connection",
+        "ledger",
+        "enqueue_effect",
+        "approve",
+    ):
         assert not hasattr(context, forbidden)
+    for read in ("query", "resolve", "traverse"):
+        assert callable(getattr(context, read))
+    with pytest.raises(FunctionReadRejected):
+        context.query(Budget, order=OrderBy("limit"))
     assert not any(
         name in call_function.__code__.co_varnames
         for name in ("provider", "request_key", "ledger", "action")

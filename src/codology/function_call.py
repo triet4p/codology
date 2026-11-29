@@ -12,18 +12,33 @@ provenance are static: they carry no values, keys, tenants or handler detail.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from typing import cast
 
 from codology.declarations import Function, ObjectRef, ObjectType, Value
+from codology.function_read import (
+    FunctionReadRejected,
+    FunctionReads,
+    FunctionReadSession,
+)
 from codology.gate_support import ref_target
+from codology.link_traversal import LinkTraversalResult
 from codology.linking import LinkedDeclarations
 from codology.money import MinorMoney
-from codology.query import Principal, VersionedRef, is_issued_ref, issued_provenance
+from codology.query import (
+    OrderBy,
+    Principal,
+    QueryPage,
+    QueryPredicate,
+    QueryRow,
+    VersionedRef,
+    is_issued_ref,
+    issued_provenance,
+)
 from codology.schema import FieldValueRejected
 from codology.snapshot import (
     DefinitionKey,
@@ -268,15 +283,61 @@ def _match_value(
 
 @dataclass(frozen=True, slots=True)
 class FunctionContext:
-    """The only surface a Function handler sees; it exposes no write port."""
+    """The only surface a Function handler sees; it exposes no write port.
+
+    Query, issued-ref and Link-route reads run through the same governed gates
+    as an ordinary consumer. Each target must be one of the Function's declared
+    dependencies, and current field/edge authority is asked per operation. The
+    session is host-supplied and never exposes its provider or connection.
+    """
 
     principal: Principal
     dependencies: tuple[DefinitionKey, ...]
+    _session: FunctionReadSession | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.principal), Principal):
             raise TypeError("a function context needs a Principal.")
         object.__setattr__(self, "dependencies", tuple(self.dependencies))
+
+    def _reads(self) -> FunctionReadSession:
+        if self._session is None:
+            raise FunctionReadRejected()
+        return self._session
+
+    def query[T](
+        self,
+        target: type[T],
+        *,
+        order: OrderBy,
+        predicate: QueryPredicate | None = None,
+        cursor: str | None = None,
+        limit: int = 20,
+        count_requested: bool = False,
+    ) -> QueryPage[T]:
+        """Read one declared dependency through the public typed query gate."""
+        return self._reads().query(
+            target,
+            order=order,
+            predicate=predicate,
+            cursor=cursor,
+            limit=limit,
+            count_requested=count_requested,
+        )
+
+    def resolve(self, ref: object) -> QueryRow[object] | None:
+        """Resolve an issued ref of a declared dependency under live authority."""
+        return self._reads().resolve(ref)
+
+    def traverse[T](
+        self,
+        *,
+        source: DefinitionKey,
+        links: Sequence[str],
+        target_type: type[T],
+    ) -> LinkTraversalResult[T]:
+        """Plan and execute a selected Link route over declared dependencies."""
+        return self._reads().traverse(source=source, links=links, target_type=target_type)
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,8 +366,15 @@ def call_function(
     principal: Principal,
     contract: FunctionContract,
     parameters: Mapping[str, object],
+    reads: FunctionReads | None = None,
 ) -> FunctionResult[object]:
-    """Run one pure Function under live invoke authority and typed contracts."""
+    """Run one pure Function under live invoke authority and typed contracts.
+
+    ``reads`` binds the host's read-only authority for the declared dependency
+    set. The session is opened just before the handler and closed on success,
+    handler error and cancellation. Without ``reads`` the context offers no
+    read operation; a handler that asks for one is refused.
+    """
     if not isinstance(cast(object, published), Snapshot):
         raise TypeError("call_function() expects a Snapshot.")
     if not isinstance(cast(object, bound), BoundFunction):
@@ -319,6 +387,8 @@ def call_function(
         raise TypeError("call_function() expects a FunctionContract.")
     if not isinstance(cast(object, parameters), Mapping):
         raise TypeError("function arguments must be a mapping.")
+    if reads is not None and not isinstance(cast(object, reads), FunctionReads):
+        raise TypeError("call_function() reads must be FunctionReads or None.")
     if contract.definition != bound.function:
         raise FunctionContractError(_CONTRACT)
 
@@ -350,11 +420,31 @@ def call_function(
         raise FunctionUnavailable(_UNAVAILABLE)
 
     arguments = _validate_arguments(contract, parameters, principal)
-    ctx = FunctionContext(principal, bound.dependencies)
+    session: FunctionReadSession | None = None
+    if reads is not None:
+        try:
+            session = FunctionReadSession(
+                reads, principal, bound.dependencies, function=bound.function
+            )
+        except Exception:
+            raise FunctionCallDenied(_DENIED) from None
+    completed = False
+    cancelled = False
     try:
-        value = handler(declaration(), ctx, **arguments)
-    except Exception:
-        raise FunctionCallDenied(_HANDLER) from None
+        ctx = FunctionContext(principal, bound.dependencies, session)
+        try:
+            value = handler(declaration(), ctx, **arguments)
+            completed = True
+        except FunctionReadRejected:
+            raise FunctionCallDenied(_DENIED) from None
+        except Exception:
+            raise FunctionCallDenied(_HANDLER) from None
+        except BaseException:
+            cancelled = True
+            raise
+    finally:
+        if session is not None:
+            session.close("completed" if completed else ("cancelled" if cancelled else "error"))
     result = _validate_value(contract.result, value, contract.storage, principal, _OUTPUT)
     provenance = FunctionProvenance(
         bound.function,
