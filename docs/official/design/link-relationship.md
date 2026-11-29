@@ -1,0 +1,384 @@
+# Link Relationship — Direction, Cardinality, Inverse and Referential Integrity (C05)
+
+*Đề xuất cho C05, **chưa được owner duyệt và không tạo bằng chứng runtime mới**. Tài liệu chốt hướng và inverse của các cạnh được chọn, `one`/`many` cùng min/max/optionality, invariant referential integrity và trách nhiệm enforce khi đọc/ghi; kèm fixture 0/1/n, thiếu đích, duplicate to-one và race ghi/commit không che dữ liệu hỏng. Bằng chứng **Static/Local** đọc từ source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture runtime là **đặc tả S8/S9**, không phải kết quả đã chạy.*
+
+## 1. Cách đọc, phạm vi và non-claims
+
+<a id="axes"></a>
+
+### 1.1 Năm nhãn không được gộp
+
+| Nhãn | Nghĩa ở đây | Không được suy ra |
+| --- | --- | --- |
+| **Static** | Hành vi đọc được từ khai báo, source hoặc kiểm tra pha Link | Đã chạy đúng trên dữ liệu |
+| **Local** | Test/source cụ thể trên host + SQLite, gọi hàm trong cùng process | Đúng trên backend, tenant hay mapping khác |
+| **Chưa chứng minh** | Không có bằng chứng tương ứng trong hồ sơ đối chiếu | Không thể làm, đã bị owner loại hay là non-goal |
+| **Đề xuất** | Hợp đồng định chốt cho S8/S9 | Đã được owner duyệt hoặc đã có runtime PASS |
+| **Lựa chọn owner** | `T14-D*` chờ quyết định, có trigger và hệ quả riêng | Tài liệu này tự chọn công nghệ hay ngưỡng số cho owner |
+
+Ba nguyên tắc đọc bắt buộc:
+
+1. **Khai báo Link không phải traversal.** `Link` là metadata M2/M1 mô tả quan hệ; pha Link chỉ kiểm target, kind và export. Không có join, không có đọc đích, không có cardinality trên dữ liệu. Traversal là hành vi runtime thuộc C06/T15, hiện bị adapter từ chối.
+2. **Cardinality khai báo không phải ràng buộc dữ liệu.** `one`/`many` hiện là chuỗi hợp lệ trong declaration; không có `required`, `min`, `max` hay inverse, và không có enforcement nào trên row.
+3. **Link không cấp quyền.** Export, `navigable` và khai báo cạnh đều không thay `Principal`/`ReadGrant`; mọi traversal tương lai phải kiểm policy nguồn, cạnh và đích trước khi trả row/count/cursor ([trust model §4.2](trust-model.md#42-query-và-metadata), [consumer contract §2](consumer-contract.md)).
+
+### 1.2 Phạm vi C05 và phần giao task khác
+
+**Trong phạm vi:** bảng source/target của các cạnh được chọn; hướng và inverse; `one`/`many`, min/max/optionality; invariant referential integrity; ai enforce ở read/write; fixture 0/1/n, missing target, duplicate to-one; race ghi/commit và quan sát không che hỏng dữ liệu; tách static linking khỏi runtime traversal.
+
+| Concern | Chủ sở hữu | Ràng buộc từ C05 |
+| --- | --- | --- |
+| Visibility `internal`/`navigable`, policy traversal, page/count/cursor | C06/T15 | C05 chỉ định nghĩa cardinality/RI mà traversal phải giữ; không mở đường đọc |
+| Physical mapping: FK, association table, resolver | C12/T18, [adapter contrast](adapter-contrast.md) | C05 nêu invariant, không chốt DDL hay tên bảng |
+| Canonical key và phạm vi instance | C04/T11, [instance identity](instance-identity.md) | Cạnh trỏ tới instance bằng canonical key; không suy key từ link |
+| `ObjectRef`, resolve/invoke và lỗi không lộ tồn tại | C07/T12, [object ref](object-ref.md) | Traversal trả handle theo cùng cửa resolve; ref không cấp quyền |
+| Definition identity/version, export | C03/T10, [definition identity](definition-identity.md) | Target đã khai báo phải phân giải và export được; inverse là definition riêng |
+| Thay đổi required/cardinality/inverse qua version | C11/T19 | Thêm optional/inverse là additive; siết required/unique có thể breaking dữ liệu |
+| Profile backend và capability traversal | T1/T2, [profile](product-scope-profile.md) | Chưa chọn công nghệ hay backend mới trong tài liệu này |
+
+### 1.3 Non-claims
+
+- Không sửa `src/`, `tests/`, `examples/`; không thêm primitive, join, inverse tự sinh, FK hay migration. Mọi fixture ở §4 là đặc tả.
+- Không tuyên bố traversal `navigable` chạy được, cardinality được enforce, duplicate to-one bị chặn, FK tồn tại, race liên kết đã kiểm hay inverse đã có.
+- Không đánh PASS cho C05/C06, F01/F03/F10, runtime, production hay release; SQLite từ chối traversal là **hồi quy an toàn**, không thay ca traversal thành công.
+- Không tự duyệt `T14-D*`, không đổi status plan.
+
+## 2. Hiện trạng: bốn lớp rời nhau
+
+<a id="current-runtime"></a>
+
+### 2.1 `Link` chỉ giữ target, cardinality và traversal
+
+[`Link`](../../../src/codology/declarations/primitives.py#L219-L252) là declaration bất biến, tạo bằng `Link[target, cardinality, traversal]`:
+
+| Trường | Giá trị hiện tại | Kiểm tra | Không có |
+| --- | --- | --- | --- |
+| `target` | `ObjectType` hoặc forward-reference string | [`_validate_target`](../../../src/codology/declarations/primitives.py#L206-L216) chỉ nhận hai dạng này; rỗng/sai kiểu → `DeclarationError` | Target đã resolve tại thời điểm khai báo |
+| `cardinality` | `"one"` hoặc `"many"` | Tập `_CARDINALITIES`; giá trị khác → `DeclarationError` | `required`, `min`, `max`, one-to-one, optionality |
+| `traversal` | `"navigable"` hoặc `"internal"` | Tập `_TRAVERSALS`; giá trị khác → `DeclarationError` | Quyền, policy hay khả năng đọc đích |
+
+`ObjectType` gom link từ class body và mapping `links`, làm phẳng vào `MappingProxyType` rồi freeze ([primitives.py:158–186](../../../src/codology/declarations/primitives.py#L158-L186)). Đây là **static integrity**: tên link là duy nhất trong một class, spec không đổi sau khi tạo, nhưng không có ràng buộc nào trên dữ liệu hay giữa hai đầu của cạnh.
+
+### 2.2 Pha Link kiểm graph tĩnh, không kiểm dữ liệu
+
+[`linking.py`](../../../src/codology/linking.py#L228-L235) resolve `spec.target`, yêu cầu target là `ObjectType`, phải export được, rồi thêm reference `links.<name>`. Vì vậy pha Link bắt được:
+
+- target không phân giải, sai kind hoặc không export (`UnresolvedReference`, `WrongKind`, `NotExported`);
+- reference graph dùng cho snapshot/manifest/diagnostics.
+
+Pha Link **không** bắt được: thiếu target row, target ngoài tenant/scope, hai target cho `one`, inverse lệch, FK trỏ sai, hay DDL thiếu cột. Đây là ranh giới quan trọng: graph tĩnh đúng không chứng minh dữ liệu đúng và không chứng minh traversal chạy được.
+
+### 2.3 `LinkBinding` là cấu hình host, chưa nối với declaration
+
+[`LinkBinding`](../../../src/codology/query.py#L142-L155) có `name`, `target: DefinitionKey`, `traversal`, `foreign_key`. Nó nằm trong `ResourceBinding.links` ([adapter.py:177–217](../../../src/codology/adapter.py#L177-L217)) và chỉ được kiểm:
+
+- `name`/`foreign_key` là text và là SQL identifier;
+- không trùng `name` trong cùng resource.
+
+Không có kiểm tra nào cho thấy `name` tồn tại trong `ObjectType.links`, `target` khớp `Link.target`, `traversal` khớp declaration, hay `foreign_key` tồn tại trong bảng/`columns`. Test hiện tại chứng minh khoảng trống này: `PurchaseOrder` trong [`test_query.py`](../../../tests/test_query.py#L44-L49) chỉ khai `status`/`approved_amount`, nhưng binding khai hai link `budget` (internal) và `budget_view` (navigable) với FK `budget_id` ([test_query.py:104–105](../../../tests/test_query.py#L104-L105)); không lớp nào báo lệch.
+
+`foreign_key` cũng **không được đọc ở runtime**: nó chỉ được validate như identifier lúc tạo binding. Không có join, không có inverse, không có FK check.
+
+### 2.4 Read: traversal bị từ chối trước khi chạm đích
+
+[`SQLiteProvider.fetch`](../../../src/codology/adapter.py#L676-L706) xử lý `request.traverse` như sau:
+
+1. không có binding cho definition → `UnsupportedSecureQuery`;
+2. traverse không có trong `binding.links` → `UnsupportedSecureQuery`;
+3. link `internal` → `UnsupportedSecureQuery`;
+4. link `navigable` → **luôn** `UnsupportedSecureQuery` vì chưa có pushdown đạt conformance.
+
+Vì vậy mọi traversal đều fail closed; không có page rỗng thay thế, không có postfilter client-side. [`resolve`](../../../src/codology/adapter.py#L787-L827) cũng chỉ đọc bảng của chính definition, lọc tenant/scope/key; nó không đi qua link, không đọc `LinkBinding`, và `.fetchone()` chỉ áp cho row của chính instance.
+
+Hệ quả trung thực: **C05 chưa có read runtime**. Các hành vi 0/1/n, missing target, duplicate to-one chỉ là tiêu chí phải chứng minh khi traversal được mở ở S9.
+
+### 2.5 Write: chỉ UPDATE cột đã map, không có RI
+
+Handler ghi qua `ctx.uow.register_mutation`, engine dựng `GuardedWrite` từ các cột adapter đã map ([engine.py:223–248](../../../src/codology/engine.py#L223-L248), [engine.py:714–740](../../../src/codology/engine.py#L714-L740)). Adapter chạy một câu:
+
+```sql
+UPDATE <table> SET <changes>, version = version + 1
+WHERE <key> = ? AND version = ? AND <guards>
+```
+
+([`apply`](../../../src/codology/adapter.py#L289-L341)). Các điểm liên quan C05:
+
+- Cột FK chỉ ghi được nếu host đưa nó vào `ResourceBinding.columns`; khi đó nó là scalar bình thường, không phải link có kiểm target.
+- Guard gồm key, version và mọi cột scalar đang có value; thay đổi đồng thời trên **cùng row** bị `StalePlan`.
+- Không có `INSERT`, `DELETE`, join hay kiểm tồn tại target trong adapter.
+- DDL mẫu không khai `FOREIGN KEY`, `UNIQUE` hay association table ([database.py:17–47](../../../examples/atomic_approval/database.py#L17-L47)); `budget_id` thậm chí không tồn tại trong DDL của test query.
+
+Vì vậy referential integrity hiện **không do framework enforce**; nếu DB có FK/unique thì host/DB enforce, nhưng repo chưa có ca nào chứng minh.
+
+### 2.6 Concurrency và commit: đúng cho cột được guard, chưa đúng cho quan hệ
+
+- SQLite mở `BEGIN IMMEDIATE` cho một transaction ghi ([adapter.py:606–629](../../../src/codology/adapter.py#L606-L629)); mọi write, ledger và outbox nằm trong một unit.
+- Guard/version sai → `StalePlan`; `commit_guarded_writes` rollback toàn bộ rồi re-raise ([uow.py:23–79](../../../src/codology/uow.py#L23-L79)).
+- Test Local: hai connection tranh một budget, đúng một commit, bên thua `StalePlan` ([test_transaction.py:404–452](../../../tests/test_transaction.py#L404-L452)); thay đổi state giữa resolve và commit bị stale ([test_invoke.py:463–485](../../../tests/test_invoke.py#L463-L485)); lỗi sau write đầu rollback sạch ([test_transaction.py:349–362](../../../tests/test_transaction.py#L349-L362)).
+- Commit không rõ kết quả → `UNKNOWN`, không tuyên bố rollback hay retry mù ([engine.py:597–601](../../../src/codology/engine.py#L597-L601), [ports.py](../../../src/codology/ports.py)).
+
+Giới hạn C05: cơ chế trên bảo vệ **giá trị cột được guard**, không bảo vệ **sự tồn tại của target**. Nếu một connection khác xoá target hoặc đổi key target, source row không đổi version, nên guarded UPDATE vẫn có thể commit một FK treo. Ngoài ra, nếu thêm FK thật, `sqlite3.IntegrityError` từ `apply` hiện không được ánh xạ: `apply` chỉ bắt `OperationalError` ([adapter.py:322–327](../../../src/codology/adapter.py#L322-L327)), còn `invoke` chỉ bắt `ValueError`/`PermissionError` cùng các lỗi engine ([engine.py:567–601](../../../src/codology/engine.py#L567-L601)). S9 phải thêm ánh xạ lỗi ràng buộc; không được coi là đã có.
+
+### 2.7 Kết luận hiện trạng
+
+| Câu hỏi C05 | Đi quan sát được | Hệ quả |
+| --- | --- | --- |
+| Source/target của cạnh | `Link.target` + reference `links.<name>` | Chỉ graph tĩnh; không có row |
+| Hướng | Cạnh khai trên source, trỏ target | Không có reverse; `internal`/`navigable` không phải hướng |
+| Inverse | Không có trường/primitive nào | Không suy được; phải khai riêng |
+| `one`/`many` | Chuỗi hợp lệ trong declaration | Không enforce max; không có min/required |
+| Optionality/min/max | Không có | `one` hiện không có nghĩa "bắt buộc" |
+| RI khi đọc | Traversal bị từ chối | Chưa có read runtime |
+| RI khi ghi | Không kiểm target; DDL không FK | Không enforce |
+| Race trên link | Guard bảo vệ cột/row, không bảo vệ target | Có thể commit dangling nếu không thêm RI |
+
+## 3. Đề xuất semantics cho C05
+
+<a id="proposed-semantics"></a>
+
+### 3.1 Hướng, inverse và quyền sở hữu
+
+1. **Cạnh có hướng.** Link được khai trên source `ObjectType` và trỏ tới target; `navigable`/`internal` là visibility của cạnh, không phải hướng ngược. Một cạnh chỉ khai một phía không tạo khả năng đi ngược.
+2. **Inverse là definition riêng, không tự sinh.** Đề xuất P0: muốn đi ngược phải khai một `Link` trên target trỏ lại source, do module sở hữu target khai và export. Không thêm cạnh ẩn, không sinh tên từ tên class/bảng.
+3. **Hai phía có thể lệch có chủ đích.** Inverse không bắt buộc cho mọi cạnh; nếu không khai, truy vấn từ target là `UnsupportedSecureQuery`, **không** trả tập rỗng. Nếu khai, cả hai cạnh phải nhất quán theo invariant §3.4.
+4. **Quyền sở hữu.** Source module sở hữu cạnh forward; target module sở hữu cạnh inverse. Export target là điều kiện static; policy đọc target vẫn do grant quyết định (T15).
+5. **Cardinality của inverse không suy từ một phía.** `one` chỉ nói mỗi source có tối đa một target; nó không nói mỗi target có bao nhiêu source. `one` đối `one` mới là one-to-one, và chỉ khi cả hai phía cùng khai `one` cùng uniqueness tương ứng; `one` đối `many` là many-to-one. Min của inverse càng không suy được: mỗi order có một budget không có nghĩa mỗi budget phải có ít nhất một order.
+
+### 3.2 Các cạnh được chọn
+
+<a id="selected-edges"></a>
+
+Chọn một cạnh thật trong repo và một inverse đề xuất; các cạnh minh hoạ khác không được chọn để tránh tuyên bố quá mức.
+
+| ID | Source | Target | Hướng | Inverse | Cardinality / min-max | Traversal | Mapping đề xuất | Bằng chứng / trạng thái |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| E1 | `procurement.purchase_order` | `finance.budget` | forward | E2 (đề xuất) | `one`, **0..1** optional | `navigable` | FK phía source `purchase_orders.budget_id` | **Static**: [`procurement.py:36`](../../../examples/procurement_finance/procurement.py#L36), [`runtime.py:26`](../../../examples/procurement_finance/runtime.py#L26); binding test dùng `budget_id` ([test_query.py:104–105](../../../tests/test_query.py#L104-L105)); chưa có DDL/FK thật |
+| E2 | `finance.budget` | `procurement.purchase_order` | inverse | E1 | `many`, **0..n**, không max | `navigable` (đề xuất) | Cùng FK `purchase_orders.budget_id`, đọc theo target | **Đề xuất**: không có declaration nào trong repo; cần owner chốt inverse model |
+
+Cạnh được xem nhưng **không chọn**:
+
+| Cạnh minh hoạ | Lý do không chọn |
+| --- | --- |
+| `PurchaseOrder.lines` → `PurchaseOrderLine` (`many`, navigable) trong [developer contract §2.2](developer-contract.md#22-objecttype-value-link) | Target không có declaration trong repo; không có bằng chứng static/local. Chỉ dùng làm ví dụ minh hoạ, không tính là fixture |
+| `PurchaseOrder.approval_note` → `ApprovalNote` (`many`, internal) trong cùng contract | `internal` thuộc C06/T15; không phải cạnh runtime P0 và không có declaration |
+| `PurchaseOrder.budget_view` trong binding test | Binding không có declaration tương ứng; là ca lệch cần bị từ chối, không phải cạnh được chọn |
+
+### 3.3 `one`/`many`, min/max và optionality
+
+| Khai báo | Max | Min mặc định | Optionality đề xuất | Hành vi dữ liệu phải có |
+| --- | --- | --- | --- | --- |
+| `one` | 1 target / source | 0 | **Optional 0..1** trừ khi khai `required` | 0 → absent/`None`; 1 → đúng target; ≥2 → integrity violation |
+| `one` + `required` (đề xuất, chưa có) | 1 | 1 | Required 1..1 | 0 → integrity violation; 1 → target; ≥2 → violation |
+| `many` | không giới hạn mặc định | 0 | Optional 0..n | 0 → tập rỗng; 1..n → tập target; max nếu khai phải reject vượt max |
+| `many` + `max`/`min` (đề xuất, chưa có) | theo khai báo | theo khai báo | Theo khai báo | Vượt max hoặc dưới min → integrity violation |
+
+Quy tắc:
+
+- **`one` không đồng nghĩa required.** Đây là sửa hiểu nhầm quan trọng: `one` hiện chỉ là max 1. Không được viết "mỗi order phải có budget" nếu chưa có `required` và dữ liệu chứng minh.
+- **`many` không đồng nghĩa "ít nhất một".** Budget có 0 order là hợp lệ theo E2.
+- **Min/max phải khai tường minh.** Không suy min từ dữ liệu hiện có, không tự đặt ngưỡng. Thêm `required`/`min`/`max` là thay đổi declaration + evolution (C11/T19), không phải default ngầm.
+- **One-to-one cần cả hai phía `one` và uniqueness phía target.** Một `one` duy nhất chỉ là many-to-one.
+- **Min của inverse độc lập.** Ví dụ nếu E1 là 1..1, E2 vẫn có thể 0..n; chỉ max suy được (`one` ↔ `many`), min thì không.
+
+### 3.4 Invariant referential integrity
+
+<a id="ri-invariants"></a>
+
+Cho một cạnh E từ source S tới target T, với grant hiện hành:
+
+| ID | Invariant | Phạm vi |
+| --- | --- | --- |
+| **RI-1 — Target tồn tại và đúng loại** | Mọi target được trả cho E phải resolve được thành row của đúng `DefinitionKey` (`identity` + `version`), dưới cùng tenant/scope policy; không trả row của type/version khác | Read + write |
+| **RI-2 — Cardinality tối đa** | Với `one`: tối đa một target cho mỗi source. Với `many`: tập target không vượt `max` nếu có khai báo | Read + write |
+| **RI-3 — Cardinality tối thiểu / optionality** | Với `required`/`min > 0`: phải có ít nhất min target. Với optional: 0 target là hợp lệ và phải quan sát như absent, không phải lỗi | Read + write |
+| **RI-4 — Không chọn row tùy tiện** | Khi dữ liệu vi phạm RI-2/RI-3, không được trả row đầu tiên, không được lấy `.fetchone()` rồi bỏ qua row thứ hai, không được biến vi phạm thành page rỗng hay count 0 | Read |
+| **RI-5 — Inverse nhất quán** | Nếu E và E′ là inverse của nhau, `t ∈ E(s)` khi và chỉ khi `s ∈ E′(t)`; không có cạnh một phía, không duplicate logic | Read + write |
+| **RI-6 — Write nguyên tử** | Mọi thay đổi ảnh hưởng E (set/clear FK, tạo/xoá target, đổi key) phải để RI-1..RI-5 đúng tại thời điểm commit; vi phạm thì rollback toàn bộ unit, không ledger/outbox, không `COMMITTED` | Write + commit |
+
+RI-1..RI-6 là hợp đồng **logic**. Cách map vật lý (FK, association table, resolver) do C12/T18 chốt; T14 chỉ nói kết quả phải quan sát được.
+
+### 3.5 Ai enforce ở read/write
+
+<a id="enforcement"></a>
+
+| Lớp | Read | Write | Trạng thái |
+| --- | --- | --- | --- |
+| Declaration (`Link`) | Không; chỉ target/cardinality/traversal | Không | Static |
+| Pha Link | Target kind/export/reference graph | Không | Static; không phải RI |
+| Snapshot/manifest | Pin identity/version | Không | Static; không phải dữ liệu |
+| `ResourceBinding`/`LinkBinding` | Đề xuất: bind phải đối chiếu `name`/`target`/`traversal` với declaration, và `foreign_key` với `columns`/DDL | Map FK column; đề xuất cùng đối chiếu | Hiện chỉ syntax/duplicate name; **gap** |
+| Engine query/authorize | Grant, predicate, page/count | Không | Local; không biết link |
+| Adapter read | Hiện từ chối mọi traverse; S9 phải kiểm policy + RI-1..RI-4 | Không | Refusal Local; traversal **chưa chứng minh** |
+| Handler/`register_mutation` | Không | Chỉ cột đã map; guard scalar/version | Local; không biết target |
+| Adapter write | Không | Guarded UPDATE; **không** FK/unique hiện tại | Local; **không RI** |
+| DB/host | FK/unique nếu có; tenant/scope row | FK/unique/delete lifecycle; seed | Chỉ enforcer thật nếu host khai; repo chưa có |
+| Engine commit | Không | Rollback/`StalePlan`/`UNKNOWN`; cần ánh xạ constraint error | Local; **chưa có nhánh `IntegrityError`** |
+| Consumer | Không traverse raw; không tự sửa | Không | Contract |
+
+**Đề xuất trách nhiệm:**
+
+- **Read:** provider chịu RI-1..RI-4 trong cùng cửa policy; engine không postfilter và không "đoán" target. Với `one`, provider phải phát hiện >1 target (ví dụ giới hạn 2 row hoặc count) trước khi trả; với `many`, page/count phải nhất quán trong giới hạn isolation đã công bố.
+- **Write:** DB constraint (FK, unique) là lớp ưu tiên khi backend hỗ trợ; nếu không, provider/engine phải kiểm trong **cùng transaction** với write và rollback khi vi phạm. Không kiểm trước transaction rồi commit sau.
+- **Commit:** lỗi ràng buộc phải được ánh xạ thành mã ổn định (`StalePlan`, `DENIED` có kiểm soát, hoặc lỗi integrity riêng do owner chốt) và không được rò dữ liệu target. Commit mơ hồ → `UNKNOWN` + reconcile, không tuyên bố thành công.
+- **Host:** sở hữu DDL/constraint, delete/retention và seed. Framework không tự xoá cascade hay "sửa" dữ liệu hỏng.
+
+### 3.6 Không che dữ liệu hỏng
+
+Các hành vi bị cấm, kể cả khi tiện:
+
+- trả target đầu tiên khi `one` có hai target;
+- trả `None`/tập rỗng cho FK không null trỏ target không tồn tại và gọi đó là "không có link";
+- trả count/page đã lọc bỏ row lỗi mà không nêu violation;
+- đổi `one` thành `many` hoặc ngược lại để tránh lỗi;
+- coi lỗi constraint là `COMMITTED` hoặc retry mù sau commit mơ hồ;
+- dùng `navigable` để bỏ qua grant target.
+
+Khi có violation, kết quả phải nói **loại vi phạm** (cardinality, missing required, duplicate, inverse mismatch) ở mức không vượt quyền của caller; không kèm field/row/count của target ngoài grant.
+
+### 3.7 Quy tắc C05 đề xuất
+
+| ID | Quy tắc | Enforce đề xuất |
+| --- | --- | --- |
+| C05-R1 | Mỗi Link có source, target, hướng; target phải là `ObjectType` đã resolve và export | Static: Link |
+| C05-R2 | `one` = tối đa 1; optional mặc định 0..1; required/min/max phải khai tường minh | Declaration + provider |
+| C05-R3 | `many` = 0..n mặc định; chỉ chặn khi max/min được khai và dữ liệu vượt | Declaration + provider |
+| C05-R4 | Inverse là cạnh khai riêng trên target, cùng owner/export; không tự sinh, không suy min | Static + owner |
+| C05-R5 | Binding phải khớp declaration (name/target/traversal) và FK phải có trong mapping/DDL | Binding/conformance |
+| C05-R6 | Read phải giữ RI-1..RI-4; không trả row đầu tiên, không page rỗng thay violation | Provider S9 |
+| C05-R7 | Write phải giữ RI-1..RI-6 trong cùng transaction; constraint/guard thắng, rollback toàn bộ | Provider + engine |
+| C05-R8 | Constraint failure có mã ổn định, rollback, không ledger/outbox; commit mơ hồ là `UNKNOWN` | Engine + provider |
+| C05-R9 | Không dùng static link, export hay `navigable` làm bằng chứng authorization hay traversal thành công | Engine + host |
+| C05-R10 | Thay required/inverse/unique/cardinality là thay đổi contract; phân loại compat ở C11/T19 | Owner + evolution |
+
+## 4. Fixture C05
+
+<a id="fixtures"></a>
+
+Thiết lập chung (đề xuất S8/S9): declaration Procurement/Finance hiện có; E1 optional `one`; bảng `purchase_orders` có `budget_id TEXT NULL` và `budgets`; grant đọc cả hai definition cho tenant/scope; mọi quan sát state qua connection độc lập. **Không fixture nào ở đây được chạy trong Sprint 7.**
+
+### 4.1 F-C05-ZERO — 0 target
+
+| Biến thể | Dựng | Kết quả mong đợi | Trạng thái |
+| --- | --- | --- | --- |
+| Optional `one` | `PO-1.budget_id = NULL`; traversal E1 | Absent/`None`; không lỗi, không target giả, không count target | **Đề xuất** S9; hiện traversal bị từ chối toàn bộ |
+| Required `one` (nếu owner chọn) | `PO-1.budget_id = NULL`; E1 required | Integrity violation có kiểu; không trả page rỗng; state không đổi | **Đề xuất** phụ thuộc `T14-D1` |
+| `many` | Budget không có order nào; traversal E2 | Tập rỗng, count 0; phân biệt với "inverse chưa khai" (phải là unsupported, không phải rỗng) | **Đề xuất** S9 |
+| FK null vs missing | `budget_id IS NULL` so với `budget_id='B-X'` không tồn tại | Null là hợp lệ optional; giá trị không tồn tại là violation RI-1 | **Đề xuất** S9 |
+
+### 4.2 F-C05-ONE — đúng 1 target
+
+| Bước | Kết quả mong đợi | Trạng thái |
+| --- | --- | --- |
+| `PO-1.budget_id = B-1`, B-1 tồn tại cùng tenant/scope; query/traversal E1 | Trả đúng một handle/row của `finance.budget`; definition đúng version; target nằm trong grant | **Đề xuất** S9; **Local** cho resolve độc lập của chính instance ([test_invoke.py](../../../tests/test_invoke.py)) |
+| Target ngoài scope | Không trả target; không xác nhận target tồn tại ở scope khác; lỗi/absent theo policy T15 | **Đề xuất** |
+| E1 `one`, E2 `many` (many-to-one) | Hợp lệ: một budget có nhiều order; E1 vẫn tối đa một budget cho mỗi order | **Đề xuất**, `T14-D2` |
+| Cả hai phía `one` (one-to-one nếu chọn) | Hai source cùng trỏ một target là violation uniqueness; commit/read phải chặn, không chọn một | **Đề xuất**, `T14-D2/D4` |
+
+### 4.3 F-C05-N — nhiều target
+
+| Biến thể | Kết quả mong đợi | Trạng thái |
+| --- | --- | --- |
+| E2 có 3 order cùng budget | Trả đủ 3 (không trùng lặp), thứ tự xác định, count khớp tập đã lọc policy | **Đề xuất** S9 |
+| Page limit 2 | Page 1 có 2, cursor/next page có 1; count (nếu yêu cầu) trên cùng tập policy; không lộ row ngoài grant | **Đề xuất**; cursor hiện có cho query thường, chưa cho link |
+| Max khai báo nhỏ hơn n | Integrity violation tại read; không cắt bớt để vừa max | **Đề xuất**, `T14-D1` |
+| Duplicate identical target row | Không tạo hai logical edge/count 2; mapping phải dedupe xác định hoặc reject là duplicate | **Đề xuất**, `T14-D5` |
+
+### 4.4 F-C05-MISSING — thiếu target
+
+| Biến thể | Dựng | Kết quả mong đợi | Trạng thái |
+| --- | --- | --- | --- |
+| Dangling FK | `budget_id = 'B-DELETED'`; không có row B-DELETED | Integrity violation RI-1; không trả `None` như optional, không trả target giả; không sửa dữ liệu | **Đề xuất** S9 |
+| Target bị xoá sau khi đọc source | Source row còn, target biến mất | Read fail closed; write liên quan phải fail tại commit, không commit dangling | **Đề xuất** S9 |
+| Target ngoài tenant/scope | Target tồn tại nhưng ngoài grant | Không trả target; không xác nhận tồn tại; phân biệt với dangling ở mức policy cho phép, không rò metadata | **Đề xuất** T15 |
+| Inverse thiếu nhưng forward có | E1 có target nhưng E2 không trả source | Inverse mismatch RI-5; không tự thêm cạnh ảo | **Đề xuất**, `T14-D2` |
+
+### 4.5 F-C05-DUP-TO-ONE — duplicate to-one
+
+**Dựng:** E1 khai `one` nhưng mapping/association trả hai target khác nhau cho cùng `PO-1` (ví dụ join qua bảng phụ có hai dòng `B-1`, `B-2`; hoặc view trả lặp).
+
+| Kết quả mong đợi | Trạng thái |
+| --- | --- |
+| Integrity violation RI-2; **không** trả `B-1`, không `.fetchone()` bỏ `B-2`, không chọn theo thứ tự DB | **Đề xuất** S9; đây là ca bắt buộc, không thay bằng "chọn một row" |
+| Không trả count 2 như thể `one` có hai giá trị hợp lệ; lỗi có kiểu, không lộ field target ngoài grant | **Đề xuất** |
+| Nếu dữ liệu hỏng đã tồn tại, read phát hiện thay vì im lặng; write sau đó không "sửa" bằng cách ghi đè target đầu | **Đề xuất** |
+| Ghi mới tạo target thứ hai cho cùng source khi `one` | Commit bị chặn (unique/guard trong transaction), rollback, không ledger | **Đề xuất** S9; chưa có mapping unique |
+
+### 4.6 F-C05-INVERSE — nhất quán hai phía
+
+**Điều kiện:** cả E1 và E2 được khai và export. Nếu chỉ E1 tồn tại, traversal E2 là `UnsupportedSecureQuery`, không phải tập rỗng.
+
+| Ca | Kết quả mong đợi | Trạng thái |
+| --- | --- | --- |
+| `PO-1 ∈ E2(B-1)` | `B-1 ∈ E1(PO-1)`; cùng target definition/version, cùng policy | **Đề xuất** S9 |
+| Gỡ E1 khỏi `PO-1` | E2 không còn `PO-1`; cả hai phía đổi trong một transaction | **Đề xuất** S9 |
+| E2 trả source nhưng E1 không trả target | RI-5 violation; không che bằng cách lọc im lặng | **Đề xuất** |
+| E2 chưa khai | Traversal từ budget bị từ chối; không giả là "0 order" | **Static/Local** theo refusal hiện tại |
+
+### 4.7 F-C05-RACE — write/commit tranh chấp
+
+<a id="race"></a>
+
+Các ca dưới dùng **cùng khả năng ghi hiện có** (một transaction SQLite, guarded write) nhưng thêm điều kiện target bị thay đổi bởi connection độc lập. Chúng là đặc tả S8/S9; **chưa ca nào chạy cho link**.
+
+| ID | Dựng | Kết quả mong đợi | Bằng chứng hiện trạng |
+| --- | --- | --- | --- |
+| **F-C05-RACE-FK** | W đọc `PO-1` (budget B-1), chuẩn bị set `budget_id = B-2`; giữa read và commit, connection khác xoá B-2 (hoặc đổi key) | Commit fail toàn bộ (FK/guard existence); `PO-1` giữ B-1; không ledger/outbox; không `COMMITTED`; đọc độc lập không thấy dangling | **Chưa chứng minh**; hiện không FK/guard target → có thể commit dangling. Đây là gap trung tâm |
+| **F-C05-RACE-UNIQUE** | Hai writer cùng tạo cạnh target-side cho cùng một target dưới ràng buộc one-to-one (nếu chọn) | Đúng một commit; bên thua integrity/`StalePlan`; không overwrite; state có đúng một cạnh | **Chưa chứng minh**; không có unique mapping cho link |
+| **F-C05-RACE-COLUMN** | Hai writer cùng set `PO-1.budget_id` từ cùng version | Đúng một commit; bên thua `StalePlan`; version +1 một lần; state đọc lại khớp bên thắng | **Local analog**: cơ chế guard/version được kiểm trên cột thường ([test_transaction.py:404–452](../../../tests/test_transaction.py#L404-L452)); chưa chạy với cột FK |
+| **F-C05-RACE-COMMIT-UNKNOWN** | Commit ném lỗi không xác định sau khi write đã apply | `UNKNOWN` + reconcile; không tuyên bố rollback/committed; không retry mù; state được kiểm bằng kết nối độc lập | **Local** cho envelope ([engine.py:597–601](../../../src/codology/engine.py#L597-L601)); chưa cho RI |
+| **F-C05-RACE-PREEXISTING** | Dữ liệu đã có dangling/duplicate trước khi chạy | Read/write phát hiện violation; không "chuẩn hoá" thành optional/empty; báo cáo để host sửa, không tự xoá | **Đề xuất** |
+
+**Điều kiện không được nới:** không dùng `BEGIN IMMEDIATE` hay khóa writer làm bằng chứng RI. Khóa chỉ tuần tự hoá writer trên cùng file; target có thể bị host/connection khác sửa ngoài transaction, và backend khác có isolation khác. RI phải dựa trên constraint/guard trong transaction, không dựa vào may mắn thời điểm.
+
+### 4.8 F-C05-NO-CONCEAL — quan sát không che hỏng
+
+| Quan sát | Kết quả đúng | Kết quả sai bị cấm |
+| --- | --- | --- |
+| `one` có 2 target | Lỗi cardinality; không row | Trả target đầu tiên hoặc count 1 |
+| FK non-null không có target | Lỗi RI-1 | `None`/page rỗng như optional |
+| Target ngoài grant | Không target, không xác nhận tồn tại | Empty page kèm metadata/count của target |
+| Write vi phạm | Rollback; state như trước; không ledger/outbox | `COMMITTED` với state nửa vời |
+| Commit mơ hồ | `UNKNOWN`; reconcile | Báo rollback hoặc retry mù |
+| Dữ liệu hỏng có sẵn | Violation được báo khi chạm | Im lặng lọc bỏ hoặc tự sửa |
+
+## 5. Quyết định owner cần chốt
+
+<a id="owner-decisions"></a>
+
+Mọi dòng là đề xuất; không dòng nào tự thành đã duyệt.
+
+| ID | Quyết định | Đề xuất / trigger | Hệ quả nếu chọn | Không được suy ra |
+| --- | --- | --- | --- | --- |
+| T14-D1 | Optionality/min/max của `one`/`many` | `one` optional 0..1; `many` 0..n; `required`/`min`/`max` khai tường minh khi cần | Thêm field declaration, freeze/manifest, evolution; fixture ZERO/MAX | `one` đã là required |
+| T14-D2 | Inverse model: cạnh riêng hay metadata `inverse_of` | P0 cạnh riêng trên target, owner target khai; không tự sinh | Snapshot/graph có thêm node/edge; export hai phía; compat khi thêm | Inverse suy từ một Link hoặc từ tên class |
+| T14-D3 | Mapping P0 cho từng cardinality | Source-side FK cho many-to-one; unique target-side cho one-to-one; association table deferred có trigger | DDL, binding, provider join; C12/T18 phụ thuộc | `LinkBinding.foreign_key` hiện là mapping đủ |
+| T14-D4 | Cơ chế RI khi ghi: DB FK/unique hay check trong transaction | Ưu tiên DB constraint; fallback check cùng transaction; không check-then-commit ngoài transaction | Lỗi constraint, rollback, mã lỗi; S8 backend phải tương đương | `BEGIN IMMEDIATE` đủ bảo vệ RI |
+| T14-D5 | Semantics duplicate/association row | Edge là set; duplicate identical target không nhân đôi count; duplicate khác target là violation | Provider dedupe/reject; fixture DUP-TO-ONE/N | Chọn một row là "an toàn" |
+| T14-D6 | Mã lỗi và mức redaction cho violation | Mã riêng cho cardinality/RI, detail chung theo T3-D6/T4-D5; `StalePlan` cho tranh chấp được authorize | Consumer đọc mã; test anti-oracle; envelope version | Message hiện tại đã redaction đầy đủ |
+| T14-D7 | Lifecycle xoá target và dangling refs | Chưa có delete API; host sở hữu delete/retention; cấm cascade ngầm; trigger khi có nhu cầu xoá | Runbook/DDL; có thể cần tombstone C04 | Framework tự xoá/sửa dữ liệu hỏng |
+
+Các quyết định T1-D*, T3-D*, T4-D5, T10-D*, T11-D1–D9, T12-D*, T15-D* và T18/T19 vẫn do task tương ứng sở hữu; C05 không thay thế.
+
+## 6. Tự đối chiếu, non-claims và liên kết
+
+<a id="traceability"></a>
+
+| Tiêu chí C05 | Nơi đáp ứng | Trạng thái |
+| --- | --- | --- |
+| Bảng source/target, hướng/inverse | §3.1–3.2 (E1/E2), bảng cạnh không chọn | Static cho E1; E2 là đề xuất |
+| `one`/`many`, min/max/optionality | §3.3, C05-R2/R3 | Static syntax; semantics đề xuất |
+| Invariant referential integrity và ai enforce | §3.4 RI-1..RI-6, §3.5 | Đề xuất; hiện không enforce |
+| Fixture 0/1/n | F-C05-ZERO/ONE/N | Đặc tả S9 |
+| Missing target | F-C05-MISSING | Đặc tả S9 |
+| Duplicate to-one | F-C05-DUP-TO-ONE | Đặc tả S9; không chọn row |
+| Write capability + race/commit | F-C05-RACE-FK/UNIQUE/COLUMN/UNKNOWN | Local analog cho guard; **link RI chưa chứng minh** |
+| Không che hỏng dữ liệu | §3.6, F-C05-NO-CONCEAL | Đề xuất + gap `IntegrityError` |
+| Không gộp static link với runtime traversal | §1.1, §2.2–2.4, §2.7, C05-R9 | Tuân thủ; traversal hiện bị từ chối |
+
+**Non-claims cuối:**
+
+- Không có `LinkBinding`/DDL/FK thật cho E1 trong repo; không có traversal `navigable`; không có inverse E2; không có min/max/required.
+- Không tuyên bố race link đã kiểm, constraint error đã ánh xạ, hay dữ liệu hỏng được phát hiện tự động.
+- Không đánh PASS cho C05/C06, F01/F03/F10, runtime, production hay release; mọi quyết định owner vẫn mở.
+
+**Liên kết:** [Object model](object-model.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Property/metadata](property-metadata-model.md) · [Adapter contrast](adapter-contrast.md) · [Trust model](trust-model.md) · [Developer contract §2.2](developer-contract.md#22-objecttype-value-link) · [Meta-model §22](../05-ontology-meta-model.md#sec-22) · [Source §22](../../research/init.md#L1959-L2005) · [Product readiness C05](../../product-readiness.md#ma-tran-core-ontology) · Worker record: [C05](../../../artifacts/sprint-7/s7-t14-worker.md)
