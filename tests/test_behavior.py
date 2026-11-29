@@ -225,6 +225,7 @@ def test_read_only_function_carries_result_and_no_mutation_fields() -> None:
         version = "1.0.0"
         budget: ObjectRef[Budget]
         result = Money
+        permission = "finance.read"
         reads = (Budget,)
 
         def handler(self, ctx: object, budget: Budget) -> Money:
