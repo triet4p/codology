@@ -125,6 +125,7 @@ class SnapshotEntry:
     approval: ApprovalView | None
     permission: str | None
     commit_requirement: str | None
+    exported: bool
 
 
 class UnknownDefinition(LookupError):
@@ -182,14 +183,16 @@ def snapshot(linked: LinkedDeclarations) -> Snapshot:
         if identity is None:
             continue
         version = cast(str, definition.version)
-        entries[DefinitionKey(identity, version)] = _entry(item, identity, version)
+        entries[DefinitionKey(identity, version)] = _entry(
+            item, identity, version, _is_exported(linked, item)
+        )
         grouped.setdefault(identity, []).append(version)
 
     versions = {identity: tuple(sorted(found)) for identity, found in grouped.items()}
     return Snapshot(entries=entries, versions=versions)
 
 
-def _entry(item: LinkedDefinition, identity: str, version: str) -> SnapshotEntry:
+def _entry(item: LinkedDefinition, identity: str, version: str, exported: bool) -> SnapshotEntry:
     declaration = item.definition.declaration
     return SnapshotEntry(
         identity=identity,
@@ -200,7 +203,15 @@ def _entry(item: LinkedDefinition, identity: str, version: str) -> SnapshotEntry
         approval=_approval(getattr(declaration, "approval", None)),
         permission=_text(getattr(declaration, "permission", None)),
         commit_requirement=_commit(getattr(declaration, "commitRequirement", None)),
+        exported=exported,
     )
+
+
+def _is_exported(linked: LinkedDeclarations, item: LinkedDefinition) -> bool:
+    module = linked.source.modules.get(item.definition.owner)
+    if module is None:
+        return False
+    return module.declaration.is_exported(item.definition.declaration)
 
 
 def _dependency(reference: ResolvedReference) -> Dependency:

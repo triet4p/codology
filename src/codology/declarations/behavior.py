@@ -456,6 +456,7 @@ class Function(Declaration):
     result: type | str | None = None
     reads: tuple[type[ObjectType] | str, ...] = ()
     calls: tuple[str, ...] = ()
+    permission: str = ""
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -469,9 +470,11 @@ class Function(Declaration):
         checked_result: object = _require_result(result, f"{cls.__qualname__}.result")
         reads = _object_types(cls, "reads")
         calls = _identities(cls, "calls")
+        permission = _required_text(cls, "permission", getattr(cls, "permission", None))
         type.__setattr__(cls, "result", checked_result)
         type.__setattr__(cls, "reads", reads)
         type.__setattr__(cls, "calls", calls)
+        type.__setattr__(cls, "permission", permission)
         type.__setattr__(cls, "params", cls.properties)
 
 
