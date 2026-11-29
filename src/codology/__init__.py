@@ -53,6 +53,13 @@ from codology.ledger import (
     LedgerProvider,
     RequestScope,
 )
+from codology.link_query import (
+    LinkRoutePage,
+    RouteValueCodec,
+    link_route_aggregate,
+    query_link_route,
+    route_query_scope,
+)
 from codology.link_traversal import (
     LinkTraversalAdapter,
     LinkTraversalCancelled,
@@ -433,6 +440,11 @@ __all__ = [
     "LinkTraversalResult",
     "LinkTraversalLimitExceeded",
     "execute_link_route",
+    "LinkRoutePage",
+    "RouteValueCodec",
+    "link_route_aggregate",
+    "query_link_route",
+    "route_query_scope",
     "OrderBy",
     "Principal",
     "QueryPage",

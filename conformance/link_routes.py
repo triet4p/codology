@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from codology.adapter import ResourceBinding
@@ -13,7 +14,9 @@ from codology.declarations import Link, Module, ObjectType
 from codology.linking import LinkedDeclarations, link
 from codology.loading import ModuleDeclarations, load
 from codology.query import LinkBinding
+from codology.schema import FieldSpec, LogicalSchema
 from codology.snapshot import DefinitionKey
+from codology.value_codec import LogicalType, StorageProfile, ValueCodec
 
 ROUTE_SESSION = "sqlite:link-routes"
 ROUTE_SOURCE_KEY = DefinitionKey("conformance.route_source", "1.0.0")
@@ -48,6 +51,8 @@ class RouteTarget(ObjectType):
     identity = ROUTE_TARGET_KEY.identity
     version = ROUTE_TARGET_KEY.version
     label: str
+    rank: int
+    effective: date
 
 
 class RouteSourceModule(Module):
@@ -82,6 +87,8 @@ CREATE TABLE route_targets (
     tenant TEXT NOT NULL,
     scope TEXT NOT NULL,
     label TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    effective INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
 );
@@ -148,7 +155,7 @@ ROUTE_TARGET_BINDING = ResourceBinding(
     ROUTE_TARGET_KEY.identity,
     ROUTE_TARGET_KEY.version,
     "route_targets",
-    ("label",),
+    ("label", "rank", "effective"),
     tenant_column="tenant",
     scope_column="scope",
 )
@@ -170,6 +177,36 @@ def route_declarations() -> LinkedDeclarations:
     )
 
 
+ROUTE_TARGET_DAYS = {
+    "C-1": (date(2024, 1, 10) - date(1970, 1, 1)).days,
+    "C-2": (date(2023, 12, 1) - date(1970, 1, 1)).days,
+}
+
+
+def route_target_codec() -> ValueCodec:
+    """Bind the target's exact logical fields to their pinned SQLite storage."""
+    schema = LogicalSchema(
+        ROUTE_TARGET_KEY,
+        RouteTarget,
+        {
+            "label": FieldSpec(lambda value: type(value) is str),
+            "rank": FieldSpec(lambda value: type(value) is int),
+            "effective": FieldSpec(lambda value: type(value) is date),
+        },
+    )
+    return ValueCodec.bind(
+        schema,
+        types={
+            "label": LogicalType.TEXT,
+            "rank": LogicalType.INTEGER,
+            "effective": LogicalType.DATE,
+        },
+        columns={"label": "label", "rank": "rank", "effective": "effective"},
+        table="route_targets",
+        storage=StorageProfile.SQLITE,
+    )
+
+
 def build_route_database(path: Path) -> Path:
     """Create the real, constrained SQLite route fixture at a fresh path."""
     database = Path(path)
@@ -187,10 +224,26 @@ def build_route_database(path: Path) -> Path:
             ),
         )
         connection.executemany(
-            "INSERT INTO route_targets VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO route_targets VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
-                ("C-1", ROUTE_TENANT, ROUTE_SCOPE, "shared-target", 1),
-                ("C-2", ROUTE_TENANT, ROUTE_SCOPE, "second-target", 1),
+                (
+                    "C-1",
+                    ROUTE_TENANT,
+                    ROUTE_SCOPE,
+                    "shared-target",
+                    2,
+                    ROUTE_TARGET_DAYS["C-1"],
+                    1,
+                ),
+                (
+                    "C-2",
+                    ROUTE_TENANT,
+                    ROUTE_SCOPE,
+                    "second-target",
+                    1,
+                    ROUTE_TARGET_DAYS["C-2"],
+                    1,
+                ),
             ),
         )
         connection.executemany(
@@ -229,6 +282,7 @@ __all__ = [
     "ROUTE_SCOPE",
     "ROUTE_SESSION",
     "ROUTE_SOURCE_KEY",
+    "ROUTE_TARGET_DAYS",
     "ROUTE_TARGET_KEY",
     "ROUTE_TENANT",
     "RouteMiddle",
@@ -237,4 +291,5 @@ __all__ = [
     "RouteTarget",
     "build_route_database",
     "route_declarations",
+    "route_target_codec",
 ]
