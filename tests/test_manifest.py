@@ -78,7 +78,7 @@ class PurchaseOrder(ObjectType):
     version = "1.0.0"
     keyType = "PO"
     amount: Money
-    budget = Link["finance.budget", "one", "navigable"]
+    budget = Link["finance.budget", "one", "navigable", "optional"]
 
 
 class Ledger(ObjectType):

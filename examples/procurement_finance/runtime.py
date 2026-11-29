@@ -32,7 +32,7 @@ class PurchaseOrder(ObjectType):
     settlement_window: timedelta
     settlement_amount: MinorMoney
     discount_rate: Decimal
-    budget = Link["finance.budget", "one", "navigable"]
+    budget = Link["finance.budget", "one", "navigable", "optional"]
 
 
 class Budget(ObjectType):

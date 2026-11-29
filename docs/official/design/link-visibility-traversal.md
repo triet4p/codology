@@ -1,6 +1,6 @@
 # Link Visibility — Module Exports, Navigable Traversal and Runtime Authority (C06)
 
-*Đề xuất cho S7-T15, **chưa được owner duyệt và không tạo bằng chứng runtime mới**. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và quyền thực tế; định nghĩa ca traversal `navigable` thành công mà S9 phải chứng minh trên adapter đã conformance; khóa thứ tự policy source/cạnh/đích trước row, count và cursor. Các nhãn Static/Local/Chưa chứng minh chỉ mô tả bằng chứng hiện có trong source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture S9 là đặc tả, không phải kết quả đã chạy. Không cài đặt traversal, không thêm backend hay capability, không đánh PASS cho runtime, production hay release.*
+*Đề xuất cho S7-T15; chưa có bằng chứng runtime traversal thành công. S9-T10 bổ sung preflight graph/DDL cục bộ trên SQLite tại §2.2 nhưng không mở traversal hay thêm capability. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và quyền thực tế; định nghĩa ca traversal `navigable` thành công mà S9 phải chứng minh trên adapter đã conformance; khóa thứ tự policy source/cạnh/đích trước row, count và cursor. Các nhãn Static/Local/Chưa chứng minh chỉ mô tả bằng chứng hiện có trong source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture S9 là đặc tả, không phải kết quả đã chạy. Không cài đặt traversal, không thêm backend hay capability, không đánh PASS cho runtime, production hay release.
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -22,7 +22,7 @@ Bốn lớp của C06 phải đọc riêng, kể cả khi cùng xuất hiện tr
 | --- | --- | --- | --- |
 | `Module.exports` | Definition có được module khác **reference** không | Load/Link, theo identity ([linking.py](../../../src/codology/linking.py#L411-L430)) | Quyền đọc dữ liệu lúc runtime |
 | `Link.traversal` | Cạnh được **khai** là `navigable` hay `internal` | Declaration bất biến ([primitives.py](../../../src/codology/declarations/primitives.py#L219-L252)) | Lệnh đích, grant hay bằng chứng pushdown |
-| `LinkBinding` | Host **map** cạnh vào cột/đích vật lý nào | Chỉ validate cú pháp ([query.py](../../../src/codology/query.py#L142-L155)); adapter đọc `traversal` ([adapter.py](../../../src/codology/adapter.py#L684-L697)) | Đối chiếu với graph đã link hay kiểm quyền |
+| `LinkBinding` | Host map cạnh vật lý | Bản thân chỉ validate cú pháp; `bind_link_graph()`/SQLite `validate_link_bindings()` đối chiếu definition và DDL theo preflight riêng | Không thay policy, capability hoặc quyền |
 | Runtime authority | Principal/grant nào đang có hiệu lực cho nguồn và đích | `query._authorize` cho nguồn ([query.py](../../../src/codology/query.py#L319-L329)); đích **chưa có** vì chưa có traversal | Export, khai báo cạnh hay ref đã phát hành |
 
 Ba nguyên tắc đọc bắt buộc:
@@ -57,13 +57,13 @@ Ba nguyên tắc đọc bắt buộc:
 
 [`Module`](../../../src/codology/declarations/primitives.py#L120-L155) thu hẹp mọi definition của module khi Load, lưu `exports` theo [`LoadedModule`](../../../src/codology/loading.py#L108-L116) và cho phép module khác reference identity nằm trong `exports`. Pha Link áp kiểm này cho `reads`, `writes`, `calls`, `links.*`, `result`, `payload` và `effects` ([linking.py](../../../src/codology/linking.py#L215-L234), [linking.py](../../../src/codology/linking.py#L411-L430)); cross-module thiếu export → `NotExported`. [`Link[target, cardinality, traversal]`](../../../src/codology/declarations/primitives.py#L219-L252) chỉ nhận `"one"|"many"` và `"navigable"|"internal"`; nó không chứa principal, grant hay lời hứa đọc đích. E1 `procurement.purchase_order.budget` được khai `navigable` trong [procurement.py](../../../examples/procurement_finance/procurement.py#L36), target `finance.budget` nằm trong `exports` của [finance.py](../../../examples/procurement_finance/finance.py#L42), và ca gỡ export có sẵn trong [scenarios.py](../../../examples/procurement_finance/scenarios.py#L53-L72).
 
-Hệ quả trung thực: unexported cross-module bị chặn **trước runtime**; nếu host tự thêm `LinkBinding` trỏ identity không có trong graph đã link, không có bước nào đối chiếu binding với `exports` hay declaration (xem §2.2), nên đây là **gap phải bịt ở S8/S9**, không phải enforcement hiện hữu.
+Hệ quả trung thực: unexported cross-module bị chặn **trước runtime**; T10 preflight cũng từ chối mapping sai target/version/export/declaration và SQLite DDL yếu. Preflight không chạy tự động trong `query()`/provider và không cấp quyền/capability; bỏ qua preflight vẫn không mở traversal, vì SQLite provider tiếp tục từ chối mọi Link.
 
 ### 2.2 `LinkBinding`, `query` và adapter: ba điểm lệch
 
 | Điểm quan sát được | Bằng chứng | Gap cho C06 |
 | --- | --- | --- |
-| `LinkBinding` chỉ validate `name`/`foreign_key` là text và `traversal` thuộc hai literal | [query.py:142–155](../../../src/codology/query.py#L142-L155) | Không kiểm `name`/`target`/`traversal` khớp `ObjectType.links` hay identity đã export |
+| `LinkBinding` chỉ validate cú pháp khi khởi tạo; T10 có preflight riêng so khớp declaration/export và SQLite DDL | [query.py:142–155](../../../src/codology/query.py#L142-L155), [link_graph.py](../../../src/codology/link_graph.py), [conformance/links.py](../../../conformance/links.py) | `query()` không tự gọi preflight; không có grant đích/capability traversal |
 | Test query khai binding `budget` (`internal`) và `budget_view` (`navigable`) trong khi `PurchaseOrder` thử nghiệm không khai link nào | [test_query.py:42–49](../../../tests/test_query.py#L42-L49), [test_query.py:103–106](../../../tests/test_query.py#L103-L106) | Có thể map cạnh "ảo"; declaration `navigable` không tự bảo vệ runtime |
 | `query` authorize nguồn, kiểm `target` class khớp `from_`, validate predicate/limit/`traverse` rồi gọi `provider.fetch` | [query.py:259–305](../../../src/codology/query.py#L259-L305) | Kiểu `target` là của **nguồn**; không có đường customize target identity của cạnh, không có grant đích, không đối chiếu declaration |
 | `cursor_scope` băm definition+grant nguồn, predicate, order và tên `traverse` | [query.py:380–398](../../../src/codology/query.py#L380-L398) | Chưa băm policy đích, phiên bản binding hay bằng chứng capability; grant đích đổi không làm cursor cũ vô hiệu |
@@ -76,7 +76,7 @@ Hệ quả trung thực: unexported cross-module bị chặn **trước runtime*
 
 `_authorize` kiểm `grant.principal == principal.identity`, `grant.tenant == principal.tenant`, `grant.definition == from_` và `grant.permission in principal.permissions` trước fetch ([query.py](../../../src/codology/query.py#L319-L329)); host dựng lại principal/grant cho mỗi request, engine không tự refresh hay tự thu hồi ([trust model §4.1](trust-model.md#41-ai-enforce-cái-gì)). [`VersionedRef`](../../../src/codology/query.py#L158-L184) mang seal nội tiến trình và không mang authority; `ctx.resolve` kiểm lại grant hiện hành ([engine.py](../../../src/codology/engine.py#L690-L707)). Đó là một ca C07 hợp lệ, nhưng resolve một handle **không** đi qua cạnh, không trả tập đích và không thay ca traversal S9.
 
-Bảng tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration eligibility; `LinkBinding` = host mapping chưa đối chiếu; `Principal`/`ReadGrant` = authority duy nhất được engine kiểm; adapter = nơi thực thi lọc vật lý và nơi refusal SQLite được quan sát.
+Tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration eligibility; static Link graph/preflight = declaration và DDL mapping, không phải authority/capability; `Principal`/`ReadGrant` = authority duy nhất được engine kiểm; adapter vẫn refusal traversal SQLite.
 
 ## 3. Hợp đồng đề xuất cho C06
 

@@ -44,7 +44,7 @@ class LocalOrder(ObjectType):
     identity = "procurement.local_order"
     version = "1.0.0"
     amount: Decimal
-    budget = Link[Budget, "one", "navigable"]
+    budget = Link[Budget, "one", "navigable", "optional"]
 
 
 class ApprovePurchaseOrder(Action):

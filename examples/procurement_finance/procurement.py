@@ -33,7 +33,7 @@ class PurchaseOrder(ObjectType):
 
     status: str
     amount: Money
-    budget = Link["finance.budget", "one", "navigable"]
+    budget = Link["finance.budget", "one", "navigable", "optional"]
 
 
 class OrderApprovedPayload(Value):

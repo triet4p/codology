@@ -224,7 +224,7 @@ Relationship nên là first-class concept thay vì chỉ là object attribute.
 Ví dụ:
 
 ```
-@link_type(    source=PurchaseOrder,    target=Supplier,    cardinality="many-to-one")class PurchaseOrderSupplier:    source_key = "supplier_id"    target_key = "id"
+@link_type(source=PurchaseOrder, target=Supplier, cardinality="many-to-one", optionality="optional")
 ```
 
 Framework cần hiểu relationship ở cấp metadata để hỗ trợ:
@@ -239,6 +239,7 @@ Framework cần hiểu relationship ở cấp metadata để hỗ trợ:
 | Constraints        | Referential integrity                        |
 | Link authorization | Có được traverse relationship không          |
 | Documentation      | Ý nghĩa nghiệp vụ của relationship           |
+| Optionality | Số target tối thiểu do author khai (`optional` hoặc `required`); không suy từ `one` hay từ các row hiện có |
 
 Link logical có thể được resolve bằng nhiều backend khác nhau.
 

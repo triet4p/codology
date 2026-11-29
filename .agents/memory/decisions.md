@@ -137,3 +137,13 @@
 **Reason:** The T01 D3 packet selected filtered count as the only mandatory aggregate for this profile and deferred sum/avg/min/max/group-by/federation until a use case and a pinned unit contract exist. D1 keeps the door open for a later sum only with exact type/unit/range and overflow refusal, never a float fallback. Reusing the existing governed query path avoids a second weaker read boundary and keeps every new aggregate under the same live policy.
 
 **Consequences:** Focused SQLite evidence covers whole-set count, empty and NULL sets, exact int type, canary isolation, input/result policy denial and safe refusal of unsupported operations, with a caller regression through `query_projection()`. No support matrix, PostgreSQL, unit conversion, sum/avg/min/max, group-by, federation, cross-request snapshot or public error-code version is claimed; `T17-D4` remains deferred.
+
+## [2026-11-29] Require explicit Link optionality at binding
+
+**Decision:** Four-field `Link[target, cardinality, traversal, optionality]` declarations bind only when `optional` or `required` agrees with enforced source-FK nullability; legacy three-field declarations remain static-loadable with no bindable optionality.
+
+**Alternatives considered:** Infer optionality from SQL nullability, default existing `Link`s to optional, or reject legacy declarations at import.
+
+**Reason:** Authors own semantic requiredness while hosts own DDL; inferring from storage or defaulting old declarations would hide contract drift, but rejecting all old declarations at import would break static models unrelated to a backend. Failing closed only at binding preserves construction compatibility without claiming unsupported edges.
+
+**Consequences:** The versioned graph records only explicit directed declarations and mappings; SQLite conformance preflight proves nullable/`NOT NULL`, composite tenant keys, FK targets and uniqueness before treating a mapping as supported. No authority, traversal capability, FK discovery or inverse synthesis is added.

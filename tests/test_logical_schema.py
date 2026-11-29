@@ -50,7 +50,7 @@ class OrderWithLink(ObjectType):
     identity = "schema.order_with_link"
     version = "1.0.0"
     status: str
-    budget = Link[Budget, "one", "navigable"]
+    budget = Link[Budget, "one", "navigable", "optional"]
 
 
 def is_text(value: object) -> bool:

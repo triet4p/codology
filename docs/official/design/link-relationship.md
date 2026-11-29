@@ -1,6 +1,6 @@
 # Link Relationship — Direction, Cardinality, Inverse and Referential Integrity (C05)
 
-*Đề xuất cho C05, **chưa được owner duyệt và không tạo bằng chứng runtime mới**. Tài liệu chốt hướng và inverse của các cạnh được chọn, `one`/`many` cùng min/max/optionality, invariant referential integrity và trách nhiệm enforce khi đọc/ghi; kèm fixture 0/1/n, thiếu đích, duplicate to-one và race ghi/commit không che dữ liệu hỏng. Bằng chứng **Static/Local** đọc từ source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture runtime là **đặc tả S8/S9**, không phải kết quả đã chạy.*
+*Đề xuất ban đầu C05; §2.8 ghi nhận kết quả binding cục bộ của S9-T10, không phải bằng chứng traversal hay RI khi đọc. Các phân biệt Static/Local vẫn áp dụng; fixture ngoài kết quả đó vẫn là đề xuất hoặc chưa được kiểm chứng.*
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -47,15 +47,16 @@ Ba nguyên tắc đọc bắt buộc:
 
 <a id="current-runtime"></a>
 
-### 2.1 `Link` chỉ giữ target, cardinality và traversal
+### 2.1 `Link` giữ target, cardinality, traversal và optionality
 
-[`Link`](../../../src/codology/declarations/primitives.py#L219-L252) là declaration bất biến, tạo bằng `Link[target, cardinality, traversal]`:
+[`Link`](../../../src/codology/declarations/primitives.py#L219-L252) là declaration bất biến, tạo bằng `Link[target, cardinality, traversal, optionality]`; cú pháp ba trường cũ vẫn static-loadable nhưng không có optionality để bind:
 
 | Trường | Giá trị hiện tại | Kiểm tra | Không có |
 | --- | --- | --- | --- |
 | `target` | `ObjectType` hoặc forward-reference string | [`_validate_target`](../../../src/codology/declarations/primitives.py#L206-L216) chỉ nhận hai dạng này; rỗng/sai kiểu → `DeclarationError` | Target đã resolve tại thời điểm khai báo |
-| `cardinality` | `"one"` hoặc `"many"` | Tập `_CARDINALITIES`; giá trị khác → `DeclarationError` | `required`, `min`, `max`, one-to-one, optionality |
+| `cardinality` | `"one"` hoặc `"many"` | Tập `_CARDINALITIES`; giá trị khác → `DeclarationError` | Min/max ngoài optionality |
 | `traversal` | `"navigable"` hoặc `"internal"` | Tập `_TRAVERSALS`; giá trị khác → `DeclarationError` | Quyền, policy hay khả năng đọc đích |
+| `optionality` | `"optional"` hoặc `"required"`; `None` chỉ từ cú pháp ba trường cũ | Bốn trường kiểm tra literal; binder từ chối nếu thiếu | Enforcement nếu thiếu DDL khớp |
 
 `ObjectType` gom link từ class body và mapping `links`, làm phẳng vào `MappingProxyType` rồi freeze ([primitives.py:158–186](../../../src/codology/declarations/primitives.py#L158-L186)). Đây là **static integrity**: tên link là duy nhất trong một class, spec không đổi sau khi tạo, nhưng không có ràng buộc nào trên dữ liệu hay giữa hai đầu của cạnh.
 
@@ -119,7 +120,7 @@ Vì vậy referential integrity hiện **không do framework enforce**; nếu DB
 
 Giới hạn C05: cơ chế trên bảo vệ **giá trị cột được guard**, không bảo vệ **sự tồn tại của target**. Nếu một connection khác xoá target hoặc đổi key target, source row không đổi version, nên guarded UPDATE vẫn có thể commit một FK treo. Ngoài ra, nếu thêm FK thật, `sqlite3.IntegrityError` từ `apply` hiện không được ánh xạ: `apply` chỉ bắt `OperationalError` ([adapter.py:322–327](../../../src/codology/adapter.py#L322-L327)), còn `invoke` chỉ bắt `ValueError`/`PermissionError` cùng các lỗi engine ([engine.py:567–601](../../../src/codology/engine.py#L567-L601)). S9 phải thêm ánh xạ lỗi ràng buộc; không được coi là đã có.
 
-### 2.7 Kết luận hiện trạng
+### 2.7 Kết luận hiện trạng trước Link preflight
 
 | Câu hỏi C05 | Đi quan sát được | Hệ quả |
 | --- | --- | --- |
@@ -131,6 +132,13 @@ Giới hạn C05: cơ chế trên bảo vệ **giá trị cột được guard**
 | RI khi đọc | Traversal bị từ chối | Chưa có read runtime |
 | RI khi ghi | Không kiểm target; DDL không FK | Không enforce |
 | Race trên link | Guard bảo vệ cột/row, không bảo vệ target | Có thể commit dangling nếu không thêm RI |
+### 2.8 Kết quả binding S9-T10
+
+`Link` lưu optionality tường minh (`optional`/`required`) cùng cardinality. Cú pháp ba trường còn dùng được cho mô hình cũ, nhưng không bind được cạnh vì optionality vắng mặt. `bind_link_graph()` ghép mỗi `LinkBinding` khai báo vào cạnh có hướng `source → target` theo `DefinitionKey` chính xác, kèm export, visibility, cardinality, optionality và mapping; graph giữ nhiều cạnh đi ra, không dò FK và không suy inverse.
+
+SQLite `validate_link_bindings()` thêm preflight DDL: kiểm các cột mapped, tenant/scope, khóa `(tenant, key)` duy nhất ở hai endpoint, composite FK tenant→tenant và ref→target key, nullability khớp optional/required, cùng uniqueness claim phía target. Mapping FK phía source chỉ hỗ trợ cardinality `one`; `many` và schema không đủ constraint bị từ chối.
+
+Preflight là static conformance, không cấp authorization/capability và không thực thi traversal. `SQLiteProvider` vẫn từ chối `internal`/`navigable`; PostgreSQL có bằng chứng S8 riêng về physical RI/atomic write nhưng không có graph-preflight claim. Chi tiết lệnh và kết quả nằm trong [artifact worker T10](../../../artifacts/sprint-9/workers/S9-T10-A2.md).
 
 ## 3. Đề xuất semantics cho C05
 
@@ -165,18 +173,18 @@ Cạnh được xem nhưng **không chọn**:
 
 ### 3.3 `one`/`many`, min/max và optionality
 
-| Khai báo | Max | Min mặc định | Optionality đề xuất | Hành vi dữ liệu phải có |
+| Khai báo | Max | Min | Optionality | Hành vi dữ liệu phải có |
 | --- | --- | --- | --- | --- |
-| `one` | 1 target / source | 0 | **Optional 0..1** trừ khi khai `required` | 0 → absent/`None`; 1 → đúng target; ≥2 → integrity violation |
-| `one` + `required` (đề xuất, chưa có) | 1 | 1 | Required 1..1 | 0 → integrity violation; 1 → target; ≥2 → violation |
-| `many` | không giới hạn mặc định | 0 | Optional 0..n | 0 → tập rỗng; 1..n → tập target; max nếu khai phải reject vượt max |
-| `many` + `max`/`min` (đề xuất, chưa có) | theo khai báo | theo khai báo | Theo khai báo | Vượt max hoặc dưới min → integrity violation |
+| `one` + `optional` | 1 target / source | 0 | Optional 0..1 | FK nullable; 0 → absent, 1 → đúng target, ≥2 → violation |
+| `one` + `required` | 1 | 1 | Required 1..1 | FK `NOT NULL`; 0 → violation, 1 → đúng target, ≥2 → violation |
+| `many` + `optional` | không giới hạn | 0 | Optional 0..n | Mapping FK phía nguồn hiện từ chối cardinality này |
+| `many` + `required` | không giới hạn | 1 | Required 1..n | Mapping FK phía nguồn hiện từ chối cardinality này |
 
 Quy tắc:
 
 - **`one` không đồng nghĩa required.** Đây là sửa hiểu nhầm quan trọng: `one` hiện chỉ là max 1. Không được viết "mỗi order phải có budget" nếu chưa có `required` và dữ liệu chứng minh.
 - **`many` không đồng nghĩa "ít nhất một".** Budget có 0 order là hợp lệ theo E2.
-- **Min/max phải khai tường minh.** Không suy min từ dữ liệu hiện có, không tự đặt ngưỡng. Thêm `required`/`min`/`max` là thay đổi declaration + evolution (C11/T19), không phải default ngầm.
+- **Optionality phải khai tường minh để bind.** `one` không đồng nghĩa required và `many` không đồng nghĩa optional; `min`/`max` ngoài `optional`/`required` vẫn chưa có trong API. FK phía nguồn hiện chỉ chứng minh cardinality `one`.
 - **One-to-one cần cả hai phía `one` và uniqueness phía target.** Một `one` duy nhất chỉ là many-to-one.
 - **Min của inverse độc lập.** Ví dụ nếu E1 là 1..1, E2 vẫn có thể 0..n; chỉ max suy được (`one` ↔ `many`), min thì không.
 
@@ -349,7 +357,7 @@ Mọi dòng là đề xuất; không dòng nào tự thành đã duyệt.
 
 | ID | Quyết định | Đề xuất / trigger | Hệ quả nếu chọn | Không được suy ra |
 | --- | --- | --- | --- | --- |
-| T14-D1 | Optionality/min/max của `one`/`many` | `one` optional 0..1; `many` 0..n; `required`/`min`/`max` khai tường minh khi cần | Thêm field declaration, freeze/manifest, evolution; fixture ZERO/MAX | `one` đã là required |
+| T14-D1 | Optionality/min/max của `one`/`many` | T10 yêu cầu `optional`/`required` tường minh và DDL nullable/`NOT NULL` khớp cho source-FK `one`; generic `many`/min/max ngoài hai mức này vẫn mở | Thêm metadata declaration; cú pháp ba trường cũ không bind được | `one` tự mang optionality |
 | T14-D2 | Inverse model: cạnh riêng hay metadata `inverse_of` | P0 cạnh riêng trên target, owner target khai; không tự sinh | Snapshot/graph có thêm node/edge; export hai phía; compat khi thêm | Inverse suy từ một Link hoặc từ tên class |
 | T14-D3 | Mapping P0 cho từng cardinality | Source-side FK cho many-to-one; unique target-side cho one-to-one; association table deferred có trigger | DDL, binding, provider join; C12/T18 phụ thuộc | `LinkBinding.foreign_key` hiện là mapping đủ |
 | T14-D4 | Cơ chế RI khi ghi: DB FK/unique hay check trong transaction | Ưu tiên DB constraint; fallback check cùng transaction; không check-then-commit ngoài transaction | Lỗi constraint, rollback, mã lỗi; S8 backend phải tương đương | `BEGIN IMMEDIATE` đủ bảo vệ RI |

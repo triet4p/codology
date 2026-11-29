@@ -10,7 +10,7 @@ Sprint 6 bàn giao thêm [hướng dẫn author](docs/author-extension-guide.md)
 
 
 - `codology` import được từ môi trường sạch, không cần database, credential hay backend SDK.
-- `codology.declarations` cung cấp primitive cấu trúc bất biến `Module`, `ObjectType`, `Value`, `Link` và `ObjectRef[T]`: identity/version tường minh, property có kiểu, link có target/cardinality/traversal và `exports` đóng băng.
+- `codology.declarations` cung cấp primitive cấu trúc bất biến `Module`, `ObjectType`, `Value`, `Link` và `ObjectRef[T]`: identity/version tường minh, property có kiểu, Link có target, cardinality, hướng source→target, visibility và optionality tường minh, cùng `exports` đóng băng.
 - `codology.declarations` cung cấp `Action`, `Function`, `Effect` và predicate approval cấu trúc: `params`, `reads`/`writes`/`calls`, `permission`, `commitRequirement`, `approval` và `effects` được đóng băng lúc khai báo; không chạy handler hay đánh giá predicate.
 - Load, Link và `snapshot()` đã được triển khai; snapshot công bố graph đã link dưới dạng bất biến, tra cứu tường minh theo identity/version.
 - `pin_manifest()` / `resolve_manifest()` định nghĩa một manifest bền vững cho logic của execution: root Action, child Action/Function, effect và ontology revision đã khai báo, mỗi revision kèm digest SHA-256 của source module thực sự nạp. Host giữ nhiều revision set vẫn phân giải đúng revision đã ghim, không dùng default/latest; artifact thiếu, byte đổi, kind đổi hoặc closure khác bị từ chối trước khi chạy handler. Chưa có publish pipeline hay registry.
@@ -32,7 +32,7 @@ Sprint 6 bàn giao thêm [hướng dẫn author](docs/author-extension-guide.md)
 - Cửa `engine.query` (hàm `query()`) authorize principal/grant trước khi đọc, chỉ nhận predicate có pushdown đã kiểm chứng, áp tenant/scope ở adapter trước phân trang/count và phát hành ref có type/version từ row. `invoke()` chạy một handler đã khai báo sau khi kiểm quyền ghi live, resolve lại ref theo scope hiện tại, cấp `HandlerCtx` hẹp, revalidate rồi commit một transaction duy nhất cùng bản ghi ledger; publish artifact **chưa được triển khai**.
 - Cửa đọc từ chối trùng canonical key trong cùng `(type, tenant)` trước khi đếm/phân trang/phát hành ref, kể cả khi hai row nằm ở hai scope khác nhau. Ref do query phát hành mang provenance tenant/scope của row ngay trong tiến trình và chỉ resolve khi provenance đó còn khớp grant hiện hành; ref lấy ở tenant khác không resolve được dù caller có grant đọc row cùng key. Host cấp key và ngăn tái dùng gây nhầm; framework không sinh key, không tombstone và không công bố wire shape cho ref.
 
-- Fixture link kiểm binding nguồn/đích theo `DefinitionKey` (kể cả version), visibility `internal`/`navigable` và cột FK/unique khớp declaration: many-to-one dùng FK phía nguồn với composite tenant, one-to-one dùng unique index phía target trên schema conformance riêng. SQLite bật foreign-key enforcement cho write session, nên dangling/cross-tenant reference và contender phá uniqueness bị database từ chối, cả unit rollback trước commit và không để lại ledger/outbox; khai báo `navigable` vẫn không mở traversal.
+- Fixture Link kiểm binding nguồn/đích theo `DefinitionKey` phiên bản chính xác, export, hướng source→target, visibility, cardinality và optionality; SQLite preflight yêu cầu mapping cột đúng, FK source với composite tenant, `(tenant, key)` duy nhất ở hai đầu, và nullability đúng (`optional` ↔ nullable, `required` ↔ `NOT NULL`). Cú pháp Link ba trường cũ vẫn load nhưng không bind khi thiếu optionality. Không dò FK để tạo cạnh hay tự sinh inverse. Graph giữ mọi cạnh đi ra được khai và map cho tuyến nhiều hop; đây chỉ là dữ liệu tĩnh, không cấp quyền/capability hay bật traversal (SQLite vẫn từ chối). S8 đã chứng minh RI và ghi nguyên tử bằng observer độc lập trên SQLite/PostgreSQL; không claim PostgreSQL graph preflight hoặc traversal.
 - Fixture guarded write seed cùng key/revision ở hai tenant và chạy nguyên action duyệt đơn: predicate `UPDATE` thật (quan sát qua seam của adapter) mang tenant/scope đã authorize, chỉ row đúng tenant tăng revision đúng một lần, còn scope đổi/thu hồi sau read, revision cũ, business guard sai, mapping thiếu tenant/scope và write không mang scope đều không commit; một control chứng minh `rowcount > 1` không phải là scope guard.
 
 
@@ -276,7 +276,7 @@ class PurchaseOrder(ObjectType):
     identity = "procurement.purchase_order"
     version = "1.0.0"
     keyType = "PO"
-    budget = Link[Budget, "one", "navigable"]
+    budget = Link[Budget, "one", "navigable", "optional"]
 
 
 class Procurement(Module):

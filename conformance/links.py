@@ -19,8 +19,14 @@ from typing import cast
 
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
+from codology.link_graph import (
+    BoundLink,
+    BoundLinkGraph,
+    bind_link_graph,
+)
+from codology.link_graph import LinkMappingDrift as _LinkMappingDrift
 from codology.linking import LinkedDeclarations, link
-from codology.loading import LoadedDefinition, ModuleDeclarations, load
+from codology.loading import ModuleDeclarations, load
 from codology.query import LinkBinding
 from codology.snapshot import DefinitionKey
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
@@ -79,7 +85,7 @@ class BillingProfile(ObjectType):
     keyType = "BP"
 
     tier: str
-    account = Link["conformance.ledger_account", "one", "internal"]
+    account = Link["conformance.ledger_account", "one", "internal", "optional"]
 
 
 class LedgerAccount(ObjectType):
@@ -90,7 +96,7 @@ class LedgerAccount(ObjectType):
     keyType = "AC"
 
     status: str
-    profile = Link["conformance.billing_profile", "one", "navigable"]
+    profile = Link["conformance.billing_profile", "one", "navigable", "optional"]
 
 
 class Billing(Module):
@@ -335,33 +341,13 @@ def one_to_one_links() -> LinkedDeclarations:
     )
 
 
-class LinkMappingDrift(ValueError):
-    """A link binding disagrees with its linked declaration or physical DDL."""
-
-
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _identifier(value: str, label: str) -> str:
     if not _IDENTIFIER.fullmatch(value):
-        raise LinkMappingDrift(f"{label} must be a plain identifier.")
+        raise _LinkMappingDrift(f"{label} must be a plain identifier.")
     return value
-
-
-def _loaded(
-    linked: LinkedDeclarations,
-    identity: str,
-    version: str,
-    label: str,
-) -> LoadedDefinition:
-    found = linked.definitions.get(identity)
-    if (
-        found is None
-        or found.definition.identity != identity
-        or found.definition.version != version
-    ):
-        raise LinkMappingDrift(f"no linked {label} at {identity!r}@{version!r}.")
-    return found.definition
 
 
 def _foreign_keys(
@@ -405,22 +391,72 @@ def _unique_columns(
     return tuple(unique)
 
 
+def _table_columns(connection: sqlite3.Connection, table: str) -> dict[str, bool]:
+    table = _identifier(table, "table")
+    columns = {
+        str(row[1]): bool(int(cast(int, row[3])))
+        for row in connection.execute(f"PRAGMA table_info({table})")
+    }
+    if not columns:
+        raise _LinkMappingDrift(f"mapped table {table!r} does not exist or has no columns.")
+    return columns
+
+
+def _check_resource_schema(
+    connection: sqlite3.Connection,
+    binding: ResourceBinding,
+) -> dict[str, bool]:
+    tenant = binding.tenant_column
+    scope = binding.scope_column
+    if tenant is None or scope is None:
+        raise _LinkMappingDrift(
+            f"resource {binding.identity!r} needs mapped tenant and scope columns."
+        )
+
+    columns = _table_columns(connection, binding.table)
+    required = set(binding.columns)
+    required.update((binding.key_column, binding.version_column, tenant, scope))
+    missing = sorted(required.difference(columns))
+    if missing:
+        raise _LinkMappingDrift(
+            f"resource {binding.identity!r} maps columns absent from "
+            f"{binding.table!r}: {missing!r}."
+        )
+    if tenant == binding.key_column:
+        raise _LinkMappingDrift(
+            f"resource {binding.identity!r} maps tenant and key columns ambiguously."
+        )
+    if not columns[tenant]:
+        raise _LinkMappingDrift(f"resource {binding.identity!r} has a nullable tenant column.")
+    if not columns[binding.key_column]:
+        raise _LinkMappingDrift(
+            f"resource {binding.identity!r} has a nullable canonical key column."
+        )
+
+    identity_columns = frozenset((tenant, binding.key_column))
+    if not any(unique == identity_columns for unique in _unique_columns(connection, binding.table)):
+        raise _LinkMappingDrift(
+            f"resource {binding.identity!r} has no unique tenant/key constraint."
+        )
+    return columns
+
+
 def _check_foreign_key(
     connection: sqlite3.Connection,
     source: ResourceBinding,
-    link_binding: LinkBinding,
+    edge: BoundLink,
     target: ResourceBinding,
 ) -> None:
     tenant = source.tenant_column
     target_tenant = target.tenant_column
     if tenant is None or target_tenant is None:
-        raise LinkMappingDrift(
-            f"link {link_binding.name!r} needs tenant-scoped source and target mappings."
+        raise _LinkMappingDrift(
+            f"link {edge.name!r} needs tenant-scoped source and target mappings."
         )
-    expected = {tenant: target_tenant, link_binding.foreign_key: target.key_column}
+    expected = {tenant: target_tenant, edge.foreign_key: target.key_column}
     if len(expected) != 2 or target_tenant == target.key_column:
-        raise LinkMappingDrift(
-            f"link {link_binding.name!r} maps the tenant and reference columns ambiguously."
+        raise _LinkMappingDrift(
+            f"link {edge.name!r} maps the tenant and reference columns ambiguously."
         )
     for parent, from_columns, to_columns in _foreign_keys(connection, source.table):
         if (
@@ -429,8 +465,8 @@ def _check_foreign_key(
             and dict(zip(from_columns, to_columns, strict=True)) == expected
         ):
             return
-    raise LinkMappingDrift(
-        f"link {link_binding.name!r} has no matching foreign key from "
+    raise _LinkMappingDrift(
+        f"link {edge.name!r} has no matching tenant-scoped foreign key from "
         f"{source.table!r} to {target.table!r}."
     )
 
@@ -438,111 +474,65 @@ def _check_foreign_key(
 def _check_unique(
     connection: sqlite3.Connection,
     source: ResourceBinding,
-    link_binding: LinkBinding,
+    edge: BoundLink,
 ) -> None:
     tenant = source.tenant_column
     if tenant is None:
-        raise LinkMappingDrift(f"link {link_binding.name!r} needs a tenant-scoped source mapping.")
-    allowed = frozenset({tenant, link_binding.foreign_key})
+        raise _LinkMappingDrift(f"link {edge.name!r} needs a tenant-scoped source mapping.")
+    allowed = frozenset({tenant, edge.foreign_key})
     candidates = tuple(
         columns for columns in _unique_columns(connection, source.table) if columns == allowed
     )
-    if link_binding.unique_target and not candidates:
-        raise LinkMappingDrift(
-            f"link {link_binding.name!r} claims a unique target without a matching index."
+    if edge.unique_target and not candidates:
+        raise _LinkMappingDrift(
+            f"link {edge.name!r} claims a unique target without a matching index."
         )
-    if not link_binding.unique_target and candidates:
-        raise LinkMappingDrift(
-            f"link {link_binding.name!r} maps a unique target but does not declare it."
-        )
+    if not edge.unique_target and candidates:
+        raise _LinkMappingDrift(f"link {edge.name!r} maps a unique target but does not declare it.")
 
 
 def validate_link_bindings(
     linked: LinkedDeclarations,
     bindings: Sequence[ResourceBinding],
     database: Path,
-) -> tuple[LinkBinding, ...]:
-    """Check every mapped link against its declaration and the physical DDL.
+) -> BoundLinkGraph:
+    """Bind the declared graph and fail unless SQLite DDL enforces each mapping.
 
-    The check compares the versioned source and destination definitions, the
-    declared link name, cardinality and visibility, the mapped foreign-key
-    column, the matching composite tenant foreign key and the uniqueness claim.
-    It never reads a target row and never resolves or traverses a link.
+    The preflight checks exact definition versions, exports, directed Link
+    metadata, mapped columns, composite tenant keys, FK target keys,
+    cardinality-compatible source mappings and optionality nullability. It
+    reads schema metadata only: it grants no authority or traversal capability
+    and does not discover links from foreign keys.
     """
-    indexed: dict[str, ResourceBinding] = {}
-    for binding in bindings:
-        if binding.identity in indexed:
-            raise LinkMappingDrift(f"resource {binding.identity!r} is mapped twice.")
-        indexed[binding.identity] = binding
-
-    validated: list[LinkBinding] = []
+    graph = bind_link_graph(linked, bindings)
+    bindings_by_definition = {
+        DefinitionKey(binding.identity, binding.version): binding for binding in bindings
+    }
+    schema_columns: dict[DefinitionKey, dict[str, bool]] = {}
     with closing(sqlite3.connect(database)) as connection:
-        for binding in bindings:
-            entry = linked.definitions.get(binding.identity)
-            if (
-                entry is None
-                or entry.definition.identity != binding.identity
-                or entry.definition.version != binding.version
-            ):
-                raise LinkMappingDrift(
-                    f"no linked source at {binding.identity!r}@{binding.version!r}."
+        for edge in graph.edges:
+            source = bindings_by_definition[edge.source]
+            target = bindings_by_definition[edge.target]
+            source_columns = schema_columns.get(edge.source)
+            if source_columns is None:
+                source_columns = _check_resource_schema(connection, source)
+                schema_columns[edge.source] = source_columns
+            if edge.target not in schema_columns:
+                schema_columns[edge.target] = _check_resource_schema(connection, target)
+            reference_not_null = source_columns[edge.foreign_key]
+            if edge.optionality == "optional" and reference_not_null:
+                raise _LinkMappingDrift(
+                    f"link {edge.name!r} declares optionality 'optional' but its "
+                    "source foreign-key column is NOT NULL."
                 )
-            if not issubclass(entry.definition.declaration, ObjectType):
-                raise LinkMappingDrift(
-                    f"resource {binding.identity!r} is not a declared object type."
+            if edge.optionality == "required" and not reference_not_null:
+                raise _LinkMappingDrift(
+                    f"link {edge.name!r} declares optionality 'required' but its "
+                    "source foreign-key column is nullable."
                 )
-            declared = entry.definition.declaration
-            for link_binding in binding.links:
-                spec = declared.links.get(link_binding.name)
-                if spec is None:
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} is not declared on {binding.identity!r}."
-                    )
-                if spec.traversal != link_binding.traversal:
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} maps visibility "
-                        f"{link_binding.traversal!r} but is declared {spec.traversal!r}."
-                    )
-                if link_binding.unique_target and spec.cardinality != "one":
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} cannot be unique per target "
-                        f"with declared cardinality {spec.cardinality!r}."
-                    )
-                field = f"links.{link_binding.name}"
-                reference = next((item for item in entry.references if item.field == field), None)
-                if (
-                    reference is None
-                    or reference.target.identity != link_binding.target.identity
-                    or reference.target.version != link_binding.target.version
-                ):
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} does not point at the declared "
-                        f"destination {link_binding.target.identity!r}"
-                        f"@{link_binding.target.version!r}."
-                    )
-                _loaded(
-                    linked,
-                    link_binding.target.identity,
-                    link_binding.target.version,
-                    "target",
-                )
-                target_binding = indexed.get(link_binding.target.identity)
-                if target_binding is None:
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} has no mapped destination resource."
-                    )
-                if target_binding.version != link_binding.target.version:
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} maps a destination binding at another version."
-                    )
-                if link_binding.foreign_key not in binding.columns:
-                    raise LinkMappingDrift(
-                        f"link {link_binding.name!r} maps an unmapped foreign-key column."
-                    )
-                _check_foreign_key(connection, binding, link_binding, target_binding)
-                _check_unique(connection, binding, link_binding)
-                validated.append(link_binding)
-    return tuple(validated)
+            _check_foreign_key(connection, source, edge, target)
+            _check_unique(connection, source, edge)
+    return graph
 
 
 _KEY_COLUMNS: Mapping[str, str] = {
@@ -616,7 +606,6 @@ __all__ = [
     "PROFILE_BINDING",
     "PROFILE_KEY",
     "AccountSeed",
-    "LinkMappingDrift",
     "LinkObserver",
     "LinkOrderSeed",
     "ProfileSeed",

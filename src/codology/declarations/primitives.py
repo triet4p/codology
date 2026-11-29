@@ -20,8 +20,10 @@ from codology.declarations.annotations import raw_annotations
 
 Cardinality = Literal["one", "many"]
 Traversal = Literal["navigable", "internal"]
+Optionality = Literal["optional", "required"]
 _CARDINALITIES: Final = frozenset({"one", "many"})
 _TRAVERSALS: Final = frozenset({"navigable", "internal"})
+_OPTIONALITIES: Final = frozenset({"optional", "required"})
 
 DECLARATION_FIELDS: Final = frozenset(
     {
@@ -217,22 +219,38 @@ def _validate_target(target: object) -> None:
 
 
 class Link(metaclass=DeclarationMeta):
-    """Immutable relationship spec: target, cardinality, and traversal."""
+    """Immutable directed relationship spec with explicit optionality for binding."""
 
     target: object
     cardinality: str
     traversal: str
+    optionality: str | None
 
     def __new__(cls, *args: object, **kwargs: object) -> Link:
-        raise DeclarationError("Declare a link with Link[target, cardinality, traversal].")
+        raise DeclarationError(
+            "Declare a link with Link[target, cardinality, traversal, optionality]; "
+            "the legacy three-argument form has no bindable optionality."
+        )
 
     def __class_getitem__(cls, item: object) -> type[Link]:
         if not isinstance(item, tuple):
-            raise DeclarationError("Link[...] expects exactly (target, cardinality, traversal).")
-        params = cast(tuple[object, object, object], item)
-        if len(params) != 3:
-            raise DeclarationError("Link[...] expects exactly (target, cardinality, traversal).")
-        target, cardinality, traversal = params
+            raise DeclarationError(
+                "Link[...] expects (target, cardinality, traversal[, optionality])."
+            )
+        params = cast(tuple[object, ...], item)
+        if len(params) == 3:
+            target, cardinality, traversal = params
+            optionality = None
+        elif len(params) == 4:
+            target, cardinality, traversal, optionality = params
+            if optionality not in _OPTIONALITIES:
+                raise DeclarationError(
+                    f"Link optionality must be 'optional' or 'required'; found {optionality!r}."
+                )
+        else:
+            raise DeclarationError(
+                "Link[...] expects (target, cardinality, traversal[, optionality])."
+            )
         _validate_target(target)
         if cardinality not in _CARDINALITIES:
             raise DeclarationError(
@@ -247,7 +265,12 @@ class Link(metaclass=DeclarationMeta):
             DeclarationMeta(
                 cls.__name__,
                 (cls,),
-                {"target": target, "cardinality": cardinality, "traversal": traversal},
+                {
+                    "target": target,
+                    "cardinality": cardinality,
+                    "traversal": traversal,
+                    "optionality": optionality,
+                },
             ),
         )
 

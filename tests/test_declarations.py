@@ -38,7 +38,7 @@ class PurchaseOrder(ObjectType):
 
     status: Literal["PENDING", "APPROVED"]
     amount: Money
-    budget = Link[Budget, "one", "navigable"]
+    budget = Link[Budget, "one", "navigable", "optional"]
 
 
 class Procurement(Module):
@@ -71,6 +71,8 @@ def test_purchase_order_budget_and_money_are_constructible_without_a_backend() -
     assert budget_link.target is Budget
     assert budget_link.cardinality == "one"
     assert budget_link.traversal == "navigable"
+    assert budget_link.optionality == "optional"
+    assert budget_link.optionality == "optional"
 
     assert Procurement.exports == (PurchaseOrder,)
     assert Procurement.is_exported(PurchaseOrder)
@@ -99,12 +101,14 @@ def test_declaration_classes_reject_post_creation_mutation() -> None:
     with pytest.raises(TypeError):
         cast(dict[str, object], Budget.properties)["amount"] = str
     with pytest.raises(TypeError):
-        cast(dict[str, object], PurchaseOrder.links)["other"] = Link[Budget, "many", "internal"]
+        cast(dict[str, object], PurchaseOrder.links)["other"] = Link[
+            Budget, "many", "internal", "optional"
+        ]
 
 
 def test_mutating_input_collections_does_not_change_declarations() -> None:
     exported_definitions: list[type[Declaration]] = [PurchaseOrder]
-    input_links: dict[str, type[Link]] = {"budget": Link[Budget, "one", "navigable"]}
+    input_links: dict[str, type[Link]] = {"budget": Link[Budget, "one", "navigable", "optional"]}
 
     class LocalOrder(ObjectType):
         identity = "procurement.local_order"
@@ -122,7 +126,7 @@ def test_mutating_input_collections_does_not_change_declarations() -> None:
     )
 
     exported_definitions.append(Budget)
-    input_links["extra"] = Link[Budget, "one", "navigable"]
+    input_links["extra"] = Link[Budget, "one", "navigable", "optional"]
     LocalOrder.__annotations__["amount"] = str
 
     assert module.exports == (PurchaseOrder,)
@@ -153,11 +157,15 @@ def test_invalid_declarations_are_rejected_with_context() -> None:
     with pytest.raises(DeclarationError, match="identity"):
         DeclarationMeta("MissingIdentity", (ObjectType,), {"version": "1.0.0"})
     with pytest.raises(DeclarationError, match="cardinality"):
-        Link[Budget, "some", "navigable"]
+        Link[Budget, "some", "navigable", "optional"]
     with pytest.raises(DeclarationError, match="traversal"):
-        Link[Budget, "one", "hidden"]
+        Link[Budget, "one", "hidden", "optional"]
     with pytest.raises(DeclarationError, match="target"):
-        Link[str, "one", "navigable"]
+        Link[str, "one", "navigable", "optional"]
+    with pytest.raises(DeclarationError, match="optionality"):
+        Link[Budget, "one", "navigable", "maybe"]
+    with pytest.raises(DeclarationError, match="optionality"):
+        Link[Budget, "one", "navigable", "maybe"]
     with pytest.raises(DeclarationError, match="exports"):
         DeclarationMeta(
             "BadModule",

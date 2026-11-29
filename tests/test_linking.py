@@ -46,7 +46,7 @@ class PurchaseOrder(ObjectType):
     identity = "procurement.purchase_order"
     version = "1.0.0"
     keyType = "PO"
-    budget = Link["Budget", "one", "navigable"]
+    budget = Link["Budget", "one", "navigable", "optional"]
     amount: Money
 
 

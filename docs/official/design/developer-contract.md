@@ -67,15 +67,15 @@ class PurchaseOrder(ObjectType):
     status: Literal["PENDING", "APPROVED", "CANCELLED"]
     amount: Money                       # comparisonUnit khai báo khi dùng để so sánh ngưỡng
 
-    supplier: Link[Supplier, "one", "navigable"]
-    lines: Link[PurchaseOrderLine, "many", "navigable"]
-    approval_note: Link[ApprovalNote, "many", "internal"]
-    budget: Link[Budget, "one", "navigable"]   # cạnh có kiểu sang Finance
+    supplier: Link[Supplier, "one", "navigable", "optional"]
+    lines: Link[PurchaseOrderLine, "many", "navigable", "optional"]
+    approval_note: Link[ApprovalNote, "many", "internal", "optional"]
+    budget: Link[Budget, "one", "navigable", "optional"]   # cạnh có kiểu sang Finance
 ```
 
 - `keyType` cố định cách sinh canonical key; ID definition không phải key instance. `ObjectRef` mang type ID + canonical key, adapter ánh xạ key logic sang nguồn vật lý.
 - Property luôn có kiểu; `required` và `comparisonUnit` chỉ khai báo khi contract cần. Core không hard-code ngưỡng tiền, vai trò Finance hay quy tắc Procurement.
-- `Link` gồm `name`, `target`, `cardinality` (`one` | `many`), `traversal` (`navigable` | `internal`). Chỉ `navigable` mới đi qua query boundary; `internal` không lộ ra ngoài module.
+`Link` gồm `name`, `target`, `cardinality` (`one` | `many`), `traversal` (`navigable` | `internal`) và `optionality` (`optional` | `required`). Dùng `Link[target, cardinality, traversal, optionality]` khi định nghĩa cạnh hỗ trợ; `one` chỉ giới hạn tối đa một target, không mặc định là bắt buộc. Cú pháp ba trường cũ vẫn load được nhưng không thể bind cho tới khi author khai optionality tường minh. Mapping nguồn-FK hiện chỉ hỗ trợ cardinality `one`; preflight cần DDL khớp optionality và tenant/key. Metadata không cấp quyền hay traversal.
 - Khai báo link hoặc export **không** cấp quyền đọc. Cạnh `budget` tồn tại từ `1.0.0` nhưng Nấc 1 không đọc được `Budget` vì `reads` của action không chứa nó.
 - Thêm property/link là thay đổi khai báo; xếp hạng PATCH/MINOR/MAJOR thuộc [Evolution & Cross-Domain Validation](./evolution-and-cross-domain.md) (Nấc 4), không quyết định ở đây.
 

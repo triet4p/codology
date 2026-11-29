@@ -19,6 +19,7 @@ import pytest
 from codology.adapter import ConstraintViolation, ResourceBinding
 from codology.binding import Capability, SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
+from codology.link_graph import LinkMappingDrift
 from codology.ports import ApplyResult, Assignment, GuardedWrite
 from codology.query import LinkBinding, OrderBy, UnsupportedSecureQuery, query
 from codology.snapshot import DefinitionKey
@@ -35,7 +36,6 @@ from conformance.links import (
     ONE_TO_ONE_BINDINGS,
     PROFILE_BINDING,
     PROFILE_KEY,
-    LinkMappingDrift,
     LinkObserver,
     build_link_database,
     build_one_to_one_database,
@@ -123,8 +123,11 @@ def test_link_bindings_match_declared_versions_visibility_and_constraints(
 ) -> None:
     database = build_link_database(tmp_path / "many.sqlite3")
     validated = validate_link_bindings(procurement_links(), LINK_BINDINGS, database)
-    assert [(item.name, item.target, item.unique_target) for item in validated] == [
+    assert [(edge.name, edge.target, edge.unique_target) for edge in validated.edges] == [
         ("budget", BUDGET_KEY, False)
+    ]
+    assert [(edge.cardinality, edge.optionality) for edge in validated.edges] == [
+        ("one", "optional")
     ]
 
     with closing(sqlite3.connect(database)) as connection:
@@ -136,8 +139,11 @@ def test_link_bindings_match_declared_versions_visibility_and_constraints(
 
     one_to_one = build_one_to_one_database(tmp_path / "one.sqlite3")
     validated = validate_link_bindings(one_to_one_links(), ONE_TO_ONE_BINDINGS, one_to_one)
-    assert [(item.name, item.target, item.unique_target) for item in validated] == [
+    assert [(edge.name, edge.target, edge.unique_target) for edge in validated.edges] == [
         ("profile", PROFILE_KEY, True)
+    ]
+    assert [(edge.cardinality, edge.optionality) for edge in validated.edges] == [
+        ("one", "optional")
     ]
     with closing(sqlite3.connect(one_to_one)) as connection:
         indexes = connection.execute("PRAGMA index_list(ledger_accounts)").fetchall()
@@ -178,6 +184,18 @@ def test_link_bindings_match_declared_versions_visibility_and_constraints(
                 LinkBinding("budget", BUDGET_KEY, "navigable", "budget_id", unique_target=True),
             ),
         ),
+        replace(LINK_ORDER_BINDING, tenant_column="scope"),
+        replace(
+            LINK_ORDER_BINDING,
+            links=(
+                LinkBinding(
+                    "budget",
+                    DefinitionKey("finance.other_budget", "1.0.0"),
+                    "navigable",
+                    "budget_id",
+                ),
+            ),
+        ),
     ],
 )
 def test_wrong_endpoint_visibility_or_constraint_claim_fails_closed(
@@ -202,7 +220,11 @@ def test_missing_or_misdirected_foreign_key_fails_closed(tmp_path: Path) -> None
         "REFERENCES budgets (tenant, id)",
         "REFERENCES purchase_orders (tenant, id)",
     )
-    for index, schema in enumerate((absent, misdirected)):
+    tenant_misdirected = LINK_SCHEMA.replace(
+        "REFERENCES budgets (tenant, id)",
+        "REFERENCES budgets (scope, id)",
+    )
+    for index, schema in enumerate((absent, misdirected, tenant_misdirected)):
         database = build_link_database(tmp_path / f"fk-{index}.sqlite3", schema=schema)
         with pytest.raises(LinkMappingDrift):
             validate_link_bindings(procurement_links(), LINK_BINDINGS, database)
