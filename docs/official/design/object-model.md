@@ -141,12 +141,13 @@ Các điểm cần nhớ:
 
 ### 4.3 `VersionedRef`
 
-`VersionedRef` mang `definition`, `key`, `instance_version` và seal ([`query.py`](../../../src/codology/query.py)). Ref là handle có kiểu, không cấp quyền:
+`VersionedRef` mang `definition`, `key`, `instance_version`, seal và một dấu vân tay nội tiến trình ([`query.py`](../../../src/codology/query.py)). Ref là handle có kiểu, không cấp quyền. Bề mặt consumer trong profile này là `row.as_ref()` rồi đưa ref vào `resolve`/`invoke`; `issue()` là cửa dựng trong process cho adapter/host, không phải cách consumer tự cấp quyền:
 
-- `ctx.resolve(ref)` kiểm `is_issued_ref`, kiểm definition nằm trong `reads`, rồi authorize lại grant hiện hành và resolve lại row. Ref không mang grant. `is_issued_ref` yêu cầu đúng `type(ref) is VersionedRef` và seal của module query, nên `QueryRow`/`ResolvedObject` không lọt qua cửa này.
-- `invoke` nhận tham số `ObjectRef[T]`, kiểm ref đã issued, kiểm definition khớp target, rồi resolve dưới grant hiện tại ([`engine.py`](../../../src/codology/engine.py)).
-- Ref sai type, ngoài read set, ngoài tenant/scope hoặc stale bị từ chối; lỗi không trả object.
-- `VersionedRef.issue` cũng là classmethod public. Việc tự gọi `issue` không vượt qua grant, read set, tenant/scope hay version guard, nhưng nó có nghĩa "seal" chỉ là quy ước provenance trong process, không phải bằng chứng row đã được đọc. Đây là gap cần chốt ở T8-D3, không phải authorization bypass đã chứng minh.
+- `ctx.resolve(ref)` kiểm `is_issued_ref`, kiểm definition nằm trong `reads`, rồi authorize lại grant hiện hành và resolve lại row. Ref không mang grant. `is_issued_ref` yêu cầu đúng `type(ref) is VersionedRef`, provenance có tenant/scope không rỗng và dấu vân tay khớp đúng `(definition, key, instance_version, tenant, scopes)` của seal.
+- `invoke` nhận tham số `ObjectRef[T]`, kiểm ref đã issued, kiểm definition khớp target, rồi resolve dưới grant hiện tại ([`engine.py`](../../../src/codology/engine.py)); definition version và state revision là hai trục riêng.
+- Ref sai type, tự dựng, đã chỉnh sửa (đổi key/definition/revision/seal), ngoài read set, ngoài tenant/scope hoặc stale bị từ chối; lỗi không trả object.
+- Resolve đọc đúng tenant và scope của row đã phát hành dù grant hiện hành rộng hơn; provider có field map từ chối ref không issued hoặc definition version lệch trước khi mở đọc. Cùng key ở tenant/type khác và đổi tên cột vật lý không làm ref trỏ sang row khác.
+- Dấu vân tay chỉ là tamper guard trong cùng process: không phải chữ ký tin cậy có thể serialize, không phải grant, sandbox hay bằng chứng row đã được đọc bởi một policy live. `VersionedRef.issue` tự gọi không vượt qua grant, read set, tenant/scope hay version guard.
 
 Wire shape, serialization và version của ref nằm ngoài C01; xem C07/T12.
 

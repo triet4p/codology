@@ -35,6 +35,7 @@ from codology.query import (
     ReadGrant,
     UnsupportedSecureQuery,
     VersionedRef,
+    is_issued_ref,
     issued_provenance,
 )
 from codology.snapshot import DefinitionKey
@@ -373,9 +374,14 @@ class FieldMappedProvider:
         return QueryPage(rows=rows, count=page.count, next_cursor=page.next_cursor)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        if not is_issued_ref(ref):
+            return None
         mapping = self._maps.get(ref.definition.identity)
-        if mapping is None:
-            raise UnsupportedSecureQuery(f"no field mapping for {ref.definition.identity!r}.")
+        if mapping is None or mapping.definition_version != ref.definition.version:
+            raise UnsupportedSecureQuery(
+                "no scoped field mapping for "
+                f"{ref.definition.identity!r}@{ref.definition.version!r}."
+            )
         row = self._inner.resolve(ref, grant)
         return None if row is None else self._row(row, mapping)
 

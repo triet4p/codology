@@ -97,3 +97,13 @@
 **Reason:** Main withheld acceptance of the earlier review because a proof for one database could certify a different provider database, including one with identical DDL and no duplicates yet. The owner authorized one bounded follow-up cycle with unchanged criteria; this closes that gap without lowering the existing fail-closed contract or expanding into other backends.
 
 **Consequences:** Proof A can no longer certify provider B, and a mismapped or unidentifiable provider is refused even when no duplicate row exists. Two-database acceptance/security fixtures cover the constrained/unconstrained pair, identical DDL in separate files, wrong mapping, same-database reopen and aliases, and file replacement; focused and impacted-caller checks plus lint and type checks accompany the candidate. No PostgreSQL, wire, live host policy or cross-request snapshot claim is added.
+
+## [2026-11-29] Keep the ref surface in-process and bind issuance to row identity
+
+**Decision:** The consumer ref surface stays `row.as_ref() -> VersionedRef` passed to `resolve`/`invoke`. An issued ref carries an in-process fingerprint of its exact `DefinitionKey`, key, state revision and issuance tenant/scopes; a caller-built or retargeted ref loses issuance and fails closed. Resolve reads only the issuing row's tenant and scope even when the live grant is broader, and a field-mapped provider refuses non-issued or version-drifted refs before opening a read. Action optimistic guards and the action ledger are unchanged.
+
+**Alternatives considered:** A serialized wire ref with a stable format; treating `issue()` as a consumer capability; letting a broader grant capture any same-key row in any granted scope; trusting the seal's type alone; changing Action guards to accommodate ref resolution.
+
+**Reason:** D1 left the ref surface open and D2 requires authority to be rechecked live. A broader-scope lookup could capture a same-key row from another scope, and an unbound seal could be retargeted inside the process. Rechecking issuance and authority at resolve/invoke closes both without expanding the public surface or claiming a trust boundary the runtime does not provide.
+
+**Consequences:** Focused SQLite evidence covers renamed columns, identical keys across tenant and type, forged/tampered/unmapped/revoked refs and staleness at read and write, with an independent observer. No wire ref, cross-request snapshot, sandbox or PostgreSQL claim is added; link traversal and Function invocation remain with later tasks.

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -27,6 +29,26 @@ TraversalKind = Literal["navigable", "internal"]
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _DIRECTIONS = frozenset({"asc", "desc"})
 _TRAVERSALS = frozenset({"navigable", "internal"})
+
+_ISSUANCE_KEY = secrets.token_bytes(32)
+
+
+def _issuance_signature(
+    definition: DefinitionKey, key: str, instance_version: int, seal: Issuance
+) -> bytes:
+    """Bind a ref's identity and provenance so in-process tampering voids issuance."""
+    payload = json.dumps(
+        [
+            [definition.identity, definition.version],
+            key,
+            instance_version,
+            seal.tenant,
+            list(seal.scopes),
+        ],
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode()
+    return hmac.new(_ISSUANCE_KEY, payload, hashlib.sha256).digest()
 
 
 class Issuance:
@@ -197,6 +219,7 @@ class VersionedRef[T]:
     key: str
     instance_version: int
     _seal: object = field(repr=False, compare=False)
+    _signature: bytes = field(repr=False, compare=False, default=b"")
 
     def __post_init__(self) -> None:
         if not isinstance(self._seal, Issuance):
@@ -206,6 +229,9 @@ class VersionedRef[T]:
         _require_text(self.key, "VersionedRef.key")
         if type(self.instance_version) is not int:
             raise TypeError("VersionedRef.instance_version must be an integer.")
+        expected = _issuance_signature(self.definition, self.key, self.instance_version, self._seal)
+        if not hmac.compare_digest(self._signature, expected):
+            object.__setattr__(self, "_signature", b"")
 
     @classmethod
     def issue(
@@ -218,7 +244,8 @@ class VersionedRef[T]:
     ) -> VersionedRef[object]:
         """Issue a ref from a row; in-process only, carrying no authority by itself."""
         seal = provenance if isinstance(provenance, Issuance) else Issuance("", ())
-        return cls(definition, key, instance_version, seal)
+        signature = _issuance_signature(definition, key, instance_version, seal)
+        return cls(definition, key, instance_version, seal, signature)
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,7 +279,9 @@ class QueryRow[T]:
     def as_ref(self) -> VersionedRef[T]:
         return cast(
             VersionedRef[T],
-            VersionedRef(self.definition, self.key, self.instance_version, self._seal),
+            VersionedRef.issue(
+                self.definition, self.key, self.instance_version, provenance=self._seal
+            ),
         )
 
 
@@ -375,10 +404,16 @@ def authorize_read(principal: Principal, grant: ReadGrant, definition: Definitio
 
 
 def is_issued_ref(ref: object) -> bool:
-    """Whether a ref came from an authorized row rather than caller construction."""
-    return type(ref) is VersionedRef and isinstance(
-        getattr(cast(object, ref), "_seal", None), Issuance
-    )
+    """Whether a ref still carries the issuance bound to its identity and provenance."""
+    if type(ref) is not VersionedRef:
+        return False
+    typed = cast(VersionedRef[object], ref)
+    seal = getattr(typed, "_seal", None)
+    if not isinstance(seal, Issuance) or not seal.tenant or not seal.scopes:
+        return False
+    signature = getattr(typed, "_signature", b"")
+    expected = _issuance_signature(typed.definition, typed.key, typed.instance_version, seal)
+    return hmac.compare_digest(signature, expected)
 
 
 def _is_scalar(value: object) -> bool:

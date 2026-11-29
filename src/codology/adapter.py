@@ -843,15 +843,11 @@ class SQLiteProvider:
         return QueryPage(rows=rows, count=count, next_cursor=next_cursor)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
-        """Resolve a ref only under its issuance tenant/scope and the live grant."""
+        """Resolve a ref only under the tenant and scope of the row that issued it."""
         provenance = issued_provenance(ref)
-        if (
-            not is_issued_ref(ref)
-            or provenance is None
-            or provenance.tenant != grant.tenant
-            or not (set(provenance.scopes) & set(grant.scopes))
-            or ref.definition != grant.definition
-        ):
+        if not is_issued_ref(ref) or provenance is None or ref.definition != grant.definition:
+            return None
+        if provenance.tenant != grant.tenant or not set(provenance.scopes) <= set(grant.scopes):
             return None
         binding = self.resources.get(ref.definition.identity)
         if (
@@ -871,20 +867,20 @@ class SQLiteProvider:
         table = _identifier(binding.table, "table")
         selected = tuple(dict.fromkeys([key_column, version_column, *binding.columns]))
         read_columns = tuple(dict.fromkeys([*selected, tenant_column, scope_column]))
-        placeholders = ", ".join("?" for _ in grant.scopes)
+        placeholders = ", ".join("?" for _ in provenance.scopes)
         statement = (
             f"SELECT {', '.join(read_columns)} FROM {table} "
             f"WHERE {tenant_column} = ? AND {scope_column} IN ({placeholders}) "
             f"AND {key_column} = ?"
         )
-        parameters = (grant.tenant, *grant.scopes, ref.key)
+        parameters = (provenance.tenant, *provenance.scopes, ref.key)
         with closing(
             sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
         ) as conn:
             conn.execute("PRAGMA query_only = ON")
             duplicates = conn.execute(
                 f"SELECT COUNT(*) FROM {table} WHERE {tenant_column} = ? AND {key_column} = ?",
-                (grant.tenant, ref.key),
+                (provenance.tenant, ref.key),
             ).fetchone()
             assert duplicates is not None
             if int(duplicates[0]) != 1:
@@ -892,15 +888,18 @@ class SQLiteProvider:
             found = conn.execute(statement, parameters).fetchone()
         if found is None:
             return None
+        issued = issue_provenance(
+            str(found[read_columns.index(tenant_column)]),
+            (str(found[read_columns.index(scope_column)]),),
+        )
+        if issued.tenant != provenance.tenant or set(issued.scopes) != set(provenance.scopes):
+            return None
         return QueryRow.issue(
             ref.definition,
             str(found[read_columns.index(key_column)]),
             int(found[read_columns.index(version_column)]),
             {name: found[read_columns.index(name)] for name in selected},
-            provenance=issue_provenance(
-                str(found[read_columns.index(tenant_column)]),
-                (str(found[read_columns.index(scope_column)]),),
-            ),
+            provenance=issued,
         )
 
 
