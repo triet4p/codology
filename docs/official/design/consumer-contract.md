@@ -1,8 +1,5 @@
 # Consumer Contract
 
-Một traversal nhiều cạnh là một lệnh đọc qua `execute_link_route()`, không phải vòng `query()` ở caller. Consumer gửi plan có thứ tự chính xác; host cung cấp principal, grant và query policy riêng cho từng definition, cùng mọi giới hạn thực thi. Adapter thực thi toàn tuyến và trả tập target object duy nhất đã authorize, không trả path hay row nguồn/trung gian. SQLite dùng một statement snapshot; limit exhaustion, revoke, corruption hoặc cancel đều lỗi cả request, không trả tập partial/no-path thay thế.
-
-
 *Đặc tả bề mặt người gọi cho OaC: Web app, CLI/automation và AI agent/MCP đi qua **một** cửa engine để đọc và để ghi. Phạm vi: ba nấc của `ApprovePurchaseOrder` — `1.0.0` đồng bộ đơn module, `1.1.0` liên module nguyên tử, `2.0.0` chờ duyệt + effect. Mọi code là minh họa hợp đồng, chưa phải syntax cuối. Phần author thuộc [`developer-contract.md`](./developer-contract.md); quy tắc tiến hóa version và semantic diff thuộc [`evolution-and-cross-domain.md`](./evolution-and-cross-domain.md).*
 
 ## 1. Bề mặt thống nhất và ba thực thể
@@ -60,6 +57,9 @@ Thứ tự là hợp đồng, không phải tối ưu:
 4. Sort, paginate bằng `cursor`/`limit`, rồi mới `count` nếu `count_requested=True`.
 
 `count` luôn đếm trên tập đã lọc policy; không có `list_raw`, `count_unfiltered` hay đường duyệt link bỏ qua engine.
+
+Một traversal nhiều cạnh là một lệnh đọc qua `execute_link_route()`, không phải vòng `query()` ở caller. Consumer gửi plan có thứ tự chính xác; host cung cấp principal, grant và query policy riêng cho từng definition, cùng mọi giới hạn thực thi. Adapter thực thi toàn tuyến và trả tập target object duy nhất đã authorize, không trả path hay row nguồn/trung gian. SQLite dùng một statement snapshot; limit exhaustion, revoke, corruption hoặc cancel đều lỗi cả request, không trả tập partial/no-path thay thế.
+
 
 ### 2.2 Ba nhánh trả lời của query
 
