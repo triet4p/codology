@@ -733,6 +733,40 @@ ref = page.rows[0].as_ref()  # VersionedRef[PurchaseOrder]: identity, version, i
 
 Tập được hỗ trợ trong adapter đầu: so sánh `==`, `!=`, `>`, `>=`, `<`, `<=` trên cột đã map và `all_of` của các so sánh đó; giá trị là `str`, `int`, `None` hoặc `MinorMoney`. Không hỗ trợ traversal (kể cả cạnh `internal`), predicate tổng quát, arithmetic hay postfilter không biên: mọi ca đó trả `UnsupportedSecureQuery` mà không trả row hay count. Đây là pushdown trung thực trên SQLite; chưa có nhánh bounded evaluation phía engine, chưa phải bằng chứng cho provider khác.
 
+## Schema logical cho projection đọc
+
+`LogicalSchema` gắn một `DefinitionKey` đã pin với các field logic của declaration và tách **enforced** (`accepts`, `required`, `nullable`) khỏi metadata **descriptive** (`description`, `unit`, `sensitivity`). Một `ReadRequest` chọn field và nêu field dùng làm filter/sort; authority do host cung cấp cho từng lời gọi (`FieldGrant` hoặc đối tượng có `permits`). `project()`/`project_row()` trả `ReadProjection` chỉ chứa field đã chọn, đã validate và được phép; `describe_projection()`/`visible_fields()` là bề mặt inspect/diagnostics. `query_projection()` kiểm authority cho cả field của request lẫn field thực tế của `order`/`predicate` **trước** khi gọi provider; mỗi `ProjectedRow` chỉ mang `ref` (versioned ref do row phát hành) và projection đã đỏ hóa, không giữ `QueryRow.values` thô.
+
+```python
+from codology import (
+    DefinitionKey,
+    FieldGrant,
+    FieldSpec,
+    LogicalSchema,
+    ReadRequest,
+    project,
+)
+from examples.procurement_finance.procurement import PurchaseOrder
+
+definition = DefinitionKey("procurement.purchase_order", "1.0.0")
+schema = LogicalSchema(
+    definition,
+    PurchaseOrder,
+    {"status": FieldSpec(lambda value: type(value) is str)},
+)
+view = project(
+    schema,
+    {"status": "APPROVED"},
+    ReadRequest(("status",)),
+    FieldGrant(definition, frozenset({"status"})),
+)
+assert view.status == "APPROVED"
+```
+
+Field không được chọn thì vắng mặt; `NULL` trên field nullable là `None`; field bị cấm, field dùng làm filter/sort mà không có quyền, hoặc thiếu authority thì toàn request fail closed — không âm thầm bỏ field, không trả `NULL` hay default. Default đã khai chỉ là metadata và không bao giờ điền vào dữ liệu thiếu khi đọc. API này **không** tự kết nối host authority, không tạo đường đọc bỏ qua `query()`/grant và chưa thi hành policy field tại query gate; kiểu value do validator do caller cung cấp quyết định, chưa có codec/FX hay tập kiểu cố định.
+
+`query_projection()` là consumer công khai ủy quyền field rồi chạy `query()` và `project_row()` trên từng row, trả về `ref` thay vì row thô; `project_resolved()` là consumer trong handler nhận object đã resolve. [Consumer SQLite chạy được](examples/logical_projection/runtime.py) dùng cùng một schema ở cả hai đường, với `FieldGrant` chỉ là policy trong process. Xem [hợp đồng property](docs/official/design/property-metadata-model.md) §6.1, [test schema](tests/test_logical_schema.py) và [test consumer](tests/test_logical_schema_integration.py).
+
 ## Invoke đồng bộ và scoped UoW
 
 `invoke()` là cửa ghi duy nhất: nó lấy graph đã Link, plan đã bind từ đúng graph đó, ref do `query()` phát hành và các grant đọc hiện tại. Trước khi chạy handler, engine kiểm quyền invoke live của principal, từ chối declaration có `approval` mà synchronous invoke không thực hiện được, đối chiếu ref với kiểu tham số đã khai báo rồi resolve lại từng row qua cửa đọc theo tenant/scope. Effect đã khai báo và có outbox binding thì được phép enqueue; ref tự dựng, ref sai kiểu, ref ngoài scope hoặc ref cũ đều không tới được handler.
@@ -1456,6 +1490,7 @@ Bảng chỉ ghi hành vi có bằng chứng chạy lại; cột cuối là non-
 | Ranh giới commit và reconcile trên PostgreSQL | Đã kiểm chứng có phạm vi | `tests/test_postgres_commit_boundary.py` tiêm lỗi có kiểm soát trước COMMIT và sau COMMIT thật bị chặn xác nhận trên server 16.9 cô lập qua psycopg 3.3.9: `UNKNOWN` không có execution/write, handler không chạy lại, reconcile theo key gốc cần `execution.read`, snapshot repeatable-read thấy vắng dòng nhưng commit đã bền, observer độc lập đối chiếu hai đường; artifact `artifacts/sprint-8/workers/S8-T09-A1.md` | Chỉ hai biên lỗi được tiêm, không phải mọi lỗi driver, timeout, lock hay failover; không claim outbox, policy host hay support matrix |
 | Outbox giao dịch trên PostgreSQL | Đã kiểm chứng có phạm vi | `tests/test_postgres_outbox.py` chạy declaration/handler break-glass nguyên bản trên server 16.9 cô lập qua psycopg 3.3.9: intent `PENDING` có dedup unique, ledger và hai write cùng một transaction; observer riêng chỉ thấy sau commit; replay cùng key không enqueue lại; dedup conflict và lỗi ghi outbox rollback sạch; thiếu `OUTBOX`/sai enlistment bị từ chối trước state; artifact `artifacts/sprint-8/workers/S8-T10-A1.md` | Chỉ enqueue/dedup/rollback trên một schema/role riêng; không giao effect thật, không chạy relay, không claim exactly-once ngoài DB, approval persistence (T11) hay support matrix |
 | Fixture FIELD với cột vật lý đổi tên | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_field_binding_codec.py tests/test_conformance_harness.py` → 16 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T02-A1.md` | Chỉ SQLite file-backed với một field map cụ thể; không phải codec API tổng quát, không đổi shape `values`, không suy PostgreSQL |
+| Schema logical cho projection đọc | Đã kiểm chứng có phạm vi | `tests/test_logical_schema.py`, `tests/test_logical_schema_integration.py` và consumer [SQLite](examples/logical_projection/runtime.py): `query()` thật → `project_row()`, rồi `invoke()` handler đọc `ReadProjection` qua attribute/`describe()`; field bị deny ở projection/filter/order/count bị từ chối trước provider, page rỗng hợp lệ vẫn trả count đúng, `ProjectedRow` chỉ có `ref`; [hợp đồng property](docs/official/design/property-metadata-model.md) §6.1 | Chỉ in-process; `FieldGrant` là policy trong process, không phải host authority; chưa có policy field tại query gate, codec/FX hay materialize Object có kiểu (các task sau) |
 | Link binding và RI vật lý trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_link_ri.py` → 17 passed; pyright/ruff sạch; artifact `artifacts/sprint-8/workers/S8-T04-A1.md` | Chỉ SQLite file-backed; many-to-one và unique phía target của one-to-one do database enforce, không có traversal, association/resolver, inverse tự sinh hay cascade; chưa có PostgreSQL, chưa có public error code/redaction cho constraint |
 | Guarded write mang tenant/scope trên SQLite | Đã kiểm chứng có phạm vi | `uv run pytest -q tests/test_guarded_write_scope.py` → 11 passed; câu `UPDATE` và tham số thật quan sát qua seam của adapter; artifact `artifacts/sprint-8/workers/S8-T05-A1.md` | Chỉ SQLite file-backed một process; predicate quan sát trên statement adapter gửi, không chứng minh PostgreSQL hay mọi interleaving; không đổi public error/redaction của engine |
 | Kênh RPC local gắn phiền với OMP thật | Đã kiểm chứng có phạm vi | `tests/test_host_rpc.py` → 16 passed; `CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py` nhận `host_tool_call` do OMP phát trong một lượt model thật; artifact `artifacts/sprint-8/workers/OMP-H07-A1.md` | Frame tự tạo trong unit test không phải bằng chứng callback; không có cửa nghiệp vụ, policy/revocation hay T12 PASS; không claim OS isolation hay support matrix |
@@ -1477,6 +1512,7 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 - **Layout và công cụ:** source đặt trong `src/codology/`, đóng gói bằng Hatchling, quản lý bằng uv; kiểm thử bằng pytest; type-check bằng Pyright strict; lint/format bằng Ruff.
 - **Adapter và tiền chính xác:** SQLite file-backed, một session vật lý cho mọi write đã bind; `MinorMoney` lưu số nguyên đơn vị nhỏ với một currency, không float và không FX.
 - **Đọc an toàn:** mọi row/count/cursor đi qua một cửa đã authorize; adapter SQLite chỉ nhận predicate có pushdown tương đương đã kiểm chứng, từ chối traversal `internal` và mọi traversal chưa có conformance thay vì lọc ngầm sau khi đọc.
+- **Schema đọc fail-closed:** field không chọn thì vắng mặt, `NULL` chỉ hợp lệ trên field nullable, default không tự áp khi đọc, field bị cấm làm toàn request thất bại, authority hiện hành do host cung cấp cho mỗi request/page/resolve gồm cả filter/sort; inspect/diagnostics chỉ thấy field đã chọn và được phép.
 - **Invoke một handler:** quyền ghi được kiểm live ở cửa engine, ref chỉ có giá trị khi resolve lại dưới grant hiện tại; `ctx.require` tạo `REJECTED`, xung đột version/guard tạo `StalePlan`, lỗi cửa tạo `DENIED` mà không tạo execution. Commit là quyết định của engine sau revalidate, không phải của handler.
 - **Child action đã link:** `calls` và delegation grant được bind trước runtime; `ctx.call` chạy handler của đúng revision đã link với context thu hẹn theo `reads`/`writes` của child, dùng chung một UoW và một transaction. Child `REJECTED`/`DENIED` hủy toàn bộ execution; service identity và ref tự dựng không thay được requester.
 - **Sổ yêu cầu bền vững:** scope key là `tenant / requester / action identity` (ổn định qua rollout version); dấu vân tay intent do engine recompute từ dữ liệu đã canonicalize, không phải digest handler. Key, intent và kết quả `COMMITTED` được ghi trong cùng transaction với mọi business write; replay trả kết quả cũ, còn tra cứu cần quyền đọc execution record. Bản ghi `AWAITING_APPROVAL` chiếm cùng key, kèm manifest đã pin, material intent và required approval; replay trả đúng execution đó. Lần chờ đầu trả `deduplicated=False`, còn replay cùng key trả `True` để caller phân biệt yêu cầu mới và bản ghi đã có.

@@ -37,3 +37,13 @@
 **Alternatives considered:** Enforce `<domain>.<snake_name>` and require the identity prefix to match its module owner; infer ownership from the identity prefix; implicitly resolve `latest` rather than require an exact version.
 **Reason:** Compatibility was presented as the tradeoff for flexible identity strings. No further motivation was provided, so none is inferred.
 **Consequences:** T02 accepts any non-empty identity string, validates ownership/export through metadata, preserves exact version resolution and no fallback, and tests independence from class/file/table/column names. SemVer validation, multi-version serving, aliases, and other D1–D7 choices remain pending.
+
+## [2026-11-29] Fail-closed logical read schema with per-request field authority
+
+**Decision:** Use a pinned logical schema (`LogicalSchema`/`FieldSpec`) for read projection and handlers: `required`/`nullable`/value validator are enforced, a declared default is never applied when read data is missing, an unselected field is absent, `NULL` is a valid `None` only on a nullable field, and a forbidden requested field refuses the whole request. The host supplies current field authority for each request/page/resolve and it is not cached; field policy also covers filter and sort fields. Descriptive metadata (description, unit, sensitivity) never grants access or enforces a value.
+
+**Alternatives considered:** Silently dropping a denied field from the projection; returning `None` for a denied or missing required field; filling missing data from a declared default; granting fields from declaration `exports`/`reads`; choosing a supported type set inside the schema; reusing one authority across requests.
+
+**Reason:** Owner selected these semantics directly for S9-T03 through Main; no stable session URI is available and no further rationale was provided, so none is inferred. The existing read boundary already fails closed on unauthorized rows and cursors, so masking or dropping a denied field in a projection would create a second, weaker read path.
+
+**Consequences:** `project`/`checked_fields` refuse before exposing any value, and `describe_projection`/`visible_fields` disclose only currently permitted, selected fields. The schema leaves value types to caller-supplied validators, so no type set, codec, FX, write policy or host integration is claimed; full field policy at the query gate and live host authority stay in later tasks.

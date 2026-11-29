@@ -243,6 +243,21 @@ Các ca P1–P7, R1 là hợp đồng S9; **không** được ghi là đã chạ
 
 Các quyết định T1-D1/D3/D5, T3-D3/D6, T4, T8-D1–D7 vẫn thuộc task tương ứng; tài liệu này không thay thế.
 
+### 6.1 Quyết định owner đã duyệt cho lát cắt schema đọc (S9-T03)
+
+Owner phê duyệt trực tiếp trong brief S9-T03 do Main chuyển tiếp ngày 2026-11-29; không có session URI ổn định và không suy thêm lý do hay mở rộng phạm vi. Các mục này chỉ áp cho schema logical dùng ở read projection/handler; phần còn lại của bảng §6 vẫn là đề xuất.
+
+| ID | Quyết định đã duyệt | Phạm vi áp dụng | Không được suy ra |
+| --- | --- | --- | --- |
+| T9-D1a | `required`/`nullable`/validator là enforced; description/unit/sensitivity chỉ là descriptive, không cấp quyền và không thay enforcement. | `FieldSpec.accepts`, `required`, `nullable` so với `FieldSpec.descriptive`. | Không chốt tập kiểu được hỗ trợ; annotation hay descriptive không tự thành validator hoặc grant. |
+| T9-D2a | Field không được chọn thì vắng mặt; `NULL` trên field nullable là `None` hợp lệ; field bị từ chối thì fail closed; không áp default ngầm khi đọc dữ liệu thiếu. | `LogicalSchema`/`project` trong [schema](../../../src/codology/schema.py); default chỉ là metadata đã khai. | Missing không đồng nghĩa `None`, deny không đồng nghĩa `NULL`, và có default không đồng nghĩa có giá trị khi đọc. |
+| T9-D4a | Host cung cấp authority hiện hành cho mỗi request/page/resolve; thiếu authority thì fail closed; policy field áp cho cả projection lẫn filter/sort. | `FieldAuthority`/`FieldGrant` truyền vào từng lời gọi; `checked_fields` kiểm trước khi đọc value. | Không có tích hợp host thực tế trong lát cắt này; không suy quyền từ `exports`/`reads` và không cache grant. |
+| T9-D7a | Field bị cấm trong projection làm **toàn bộ request** thất bại, không âm thầm bỏ field hay trả `NULL`; inspect/diagnostics không liệt kê field ẩn hoặc bị denied. | `project` nâng `ProjectionRefused`; `describe_projection`, `visible_fields` và `ReadProjection.describe()` chỉ trả field đã chọn và được phép. | Không trả projection một phần, không lộ tên/kiểu/đơn vị của field bị chặn qua lỗi, `dir` hay `repr`. |
+
+Trên đường consumer công khai, `query_projection()` áp cùng authority cho mọi field của request lẫn các field thực tế của `order`/`predicate` **trước** khi `query()` chạm provider, nên field bị chặn không tạo ra page, count hay cursor — kể cả khi filter đó khớp rỗng. Kết quả chỉ gồm `ProjectedRow.ref` (ref phiên bản do `QueryRow` phát hành) và `ReadProjection` đã đỏ hóa; không đối tượng trả về giữ `QueryRow.values` thô. Đây vẫn là policy trong process, không phải policy field tại query gate của T07 hay live authority của T18.
+
+Những quyết định này **không** chọn tập kiểu, codec, FX, đơn vị mới, field-level writable, derived/freshness/provenance, capability refusal của T9-D8 hay phần còn lại của error envelope T9-D7; các mục đó giữ trạng thái đề xuất/trigger riêng.
+
 <a id="doi-chieu"></a>
 
 ## 7. Tự đối chiếu tiêu chí S7-T9
@@ -264,7 +279,7 @@ Các quyết định T1-D1/D3/D5, T3-D3/D6, T4, T8-D1–D7 vẫn thuộc task t�
 - Không property validation, field-level policy, metadata phân quyền, derived value, provenance hay capability refusal theo field được cài đặt hoặc chứng minh trong Sprint 7.
 - Các fixture §5 là đặc tả; M2, N2, W1, W5 và P1–P7, R1 là hợp đồng S9 chưa chạy. Lỗi driver có thể thoát ra; đây là gap đã ghi, không phải hành vi được chấp nhận.
 - Kiểu value của predicate và currency pinned của `MinorMoney` không phải property contract; `values` và `issue()` public là in-process convention, không phải sandbox hay authorization bypass đã chứng minh.
-- T9-D1–D8 là đề xuất, không phải approval. Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt được dùng để đánh fail task khác.
+- Phần lớn T9-D1–D8 vẫn là đề xuất; chỉ T9-D1a/D2a/D4a/D7a trong §6.1 được owner duyệt cho lát cắt schema đọc. Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt được dùng để đánh fail task khác.
 
 **Liên kết**
 
@@ -273,4 +288,5 @@ Các quyết định T1-D1/D3/D5, T3-D3/D6, T4, T8-D1–D7 vẫn thuộc task t�
 - [Meta-model §§19, 21](../05-ontology-meta-model.md#sec-19) · [Developer Contract §2.2](developer-contract.md) · [Consumer Contract §2](consumer-contract.md)
 - Source: [primitives](../../../src/codology/declarations/primitives.py) · [annotations](../../../src/codology/declarations/annotations.py) · [query](../../../src/codology/query.py) · [adapter](../../../src/codology/adapter.py) · [money](../../../src/codology/money.py)
 - Test: [declarations](../../../tests/test_declarations.py) · [query](../../../tests/test_query.py)
+- Lát cắt schema đọc đã có bằng chứng Local: [schema](../../../src/codology/schema.py) · [test](../../../tests/test_logical_schema.py) · [consumer query/handler trên SQLite](../../../tests/test_logical_schema_integration.py) và [runtime consumer](../../../examples/logical_projection/runtime.py); [quyết định gốc](../../../.agents/memory/decisions.md). Không thay thế policy field tại query gate (T07) hay live authority của host (T18).
 - Worker record: [S7-T9](../../../artifacts/sprint-7/s7-t9-worker.md)
