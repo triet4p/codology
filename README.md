@@ -988,6 +988,10 @@ Ví dụ in đường Load → Link → Snapshot rồi sáu lỗi tĩnh: `Duplic
 
 Không cần backend: handler chỉ là metadata và không được gọi. Declaration nấc 2 trong `runtime.py` không thuộc đường tĩnh này; nó được dùng bởi ví dụ thực thi `examples/atomic_approval/` và các test invoke/child. Hướng dẫn chạy, lỗi và non-claims chi tiết nằm ở [`examples/procurement_finance/README.md`](examples/procurement_finance/README.md).
 
+## Ví dụ author → consumer cho đọc có quản trị
+
+`examples/governed_read/` chạy một luồng tái lập từ khai báo/wiring thật tới typed read, traversal đa chặng (chuỗi Link chỉ định và tìm theo source/target), ref/resolve và gọi Function qua public API. Consumer không dùng SQL hay tự dựng grant; cùng một consumer chạy hai miền library/clinic và chạy lại sau khi host đổi mapping vật lý cùng giá trị nghiệp vụ. Chạy `uv run python -m examples.governed_read`; chi tiết author/host/consumer, inspect, giới hạn và non-claims ở [`examples/governed_read/README.md`](examples/governed_read/README.md). Đây chỉ là điểm vào ngắn; việc dời hướng dẫn developer chi tiết sang `docs/dev/` vẫn là S9-T22.
+
 ## Ví dụ miền cấp quyền hạ tầng
 
 `examples/break_glass_access/` là lát cắt đa miền: hai module sở hữu hai phần ghi (`access_control`, `security_audit`), một action cha gọi action con đã export, approval `any_of` theo `duration_minutes >= 60` hoặc `sensitivity == "CRITICAL"`, role `security_officer`, và effect payload có kiểu. Thời lượng là `int` phút ở runtime; effect chỉ ghi một thông báo local, không cấp quyền hay phát hành chứng chỉ thật.
@@ -1642,4 +1646,5 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 - [Framework Design v0.1](docs/official/design/framework-design-v0.1.md)
 - [Hướng dẫn author mở rộng](docs/author-extension-guide.md) — điểm vào cho developer không viết lõi, có CLI link ở §7.
 - [CLI consumer độc lập](examples/purchase_order_cli/README.md) — lệnh, envelope và non-claims.
+- [Author/host/consumer dùng hợp đồng đọc có quản trị](examples/governed_read/README.md) — luồng tái lập, discovery/ambiguity/no-path, inspect và limits.
 - [Bằng chứng bàn giao S6-T5](artifacts/sprint-6/tasks/S6-T5-A1.md) — lệnh, kết quả và môi trường tái lập.

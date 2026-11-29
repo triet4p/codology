@@ -1,0 +1,46 @@
+# Đọc có quản trị: từ khai báo đến consumer
+
+Ví dụ chạy được trên API công khai: author khai hai miền độc lập, host dựng authority/wiring thật, consumer chỉ gọi tool đã được host cho phép. Không SQL, không tự dựng principal hay grant ở phía consumer, không transport mới — consumer dùng chính cửa `HostToolCall`/`dispatch` đã có của host.
+
+## Tái lập
+
+Từ gốc repo:
+
+```bash
+uv run python -m examples.governed_read
+uv run pytest -q tests/test_governed_read_example.py
+```
+
+Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*`, in ba báo cáo: library mapping gốc, library mapping đổi vật lý, và clinic (miền thứ hai). `tests/test_governed_read_example.py` kiểm lại cùng luồng bằng `tmp_path`, kèm observer đọc state qua connection độc lập.
+
+## Ai làm gì
+
+| Vai trò | File | Trách nhiệm |
+| --- | --- | --- |
+| Author | `model.py` | `ObjectType` có `identity`/`version`, `Link` khai rõ cardinality/optionality/`navigable`, `Module.exports`, `Function` có `permission`, `reads` và handler chỉ đọc qua `ctx.query()/resolve()/traverse()` |
+| Host | `mapping.py`, `wiring.py` | DDL/FK/unique, `ResourceBinding`/`LinkBinding`, `prove_link_mapping`, authority store + session registry, grant đúng tuple, toolset và limits |
+| Consumer | `consumer.py` | `GovernedReadConsumer.read/resolve/call_function/inspect/run_flow`; chỉ nhận toolset đã bind session và `SessionGrantSet` do host trao |
+
+`model.py` có hai miền: `guide.library_*` (Member → Loan → Book, còn một tuyến Member → Reservation → Book) và `guide.clinic_*` (Sample → Aliquot → Finding). Cùng một lớp consumer chạy cả hai; không có tên PurchaseOrder hay Budget trong đường này.
+
+## Consumer dùng hợp đồng nào
+
+- **Chuỗi Link chỉ định:** `read(source, links=("loans", "book"))`. Engine kiểm từng cạnh theo thứ tự, policy từng node và capability tuyến; caller không tự JOIN hay đọc từng hop.
+- **Tìm theo loại nguồn/đích:** `read(source, target=target)`. Chỉ trả plan khi đúng một tuyến khai báo, bind, `navigable`, được grant và capability hỗ trợ.
+- **Nhập nhằng:** khi cấp thêm grant cho cạnh `reservations`, discovery bị từ chối với một thông điệp thống nhất; consumer báo `discovery: refused` rồi yêu cầu caller chỉ định chuỗi Link, và retry `("reservations", "book")` thành công. Lỗi không nêu số tuyến, tên cạnh, key hay đích bị ẩn.
+- **Không có tuyến:** `read(Reservation, target=Member)` trả cùng dạng từ chối, không kèm row/count/cursor; consumer ghi `no_path.result = "refused"` và dừng, không fallback sang đọc toàn tập.
+- **Ref/resolve và Function:** row trả `handle` opaque; `resolve(target, handle)` đọc lại quyền và field policy hiện hành; `call_function()` gọi Function đã publish bằng dependency read sống. Deny ở bất kỳ bước nào cũng là một thông điệp, không partial result.
+- **Inspect và giới hạn:** `inspect()` chỉ liệt kê tên tool, tham số được phép và biên cố định (`max_limit=50`, `max_links=16`, handle TTL, depth/rows của traversal và discovery). Không lộ SQL, grant, tenant hay mapping nội bộ.
+
+## Đổi mapping và đổi nghiệp vụ
+
+`mapping.py` giữ nguyên declarations, authority và consumer khi đổi layout:
+
+- gốc: `lib_members`, `lib_loans`/`lib_reservations` với FK `member_id`, `book_id`;
+- `remapped`: `member_record_v2`, `loan_record_v2`/`reservation_record_v2` với FK `owner_ref`, `title_ref`, seed label/rank khác.
+
+Cùng `run(host)` trả cùng key và cùng hành vi nhập nhằng/no-path, nhưng giá trị đọc và kết quả Function đổi theo dữ liệu mới (`manual` → `manual-v2`, `rank 1` → `4`, `9` → `21`). Consumer không sửa vì cột vật lý; façade consumer không biết tên bảng hay tên cột FK.
+
+## Giới hạn
+
+Chỉ SQLite file-backed với mapping đã prove; không PostgreSQL, không OMP turn hay tool mới, không sandbox Python, không snapshot xuyên request, không FK/inverse tự suy, không write/Action/approval/effect. Việc dời hướng dẫn developer chi tiết từ `README.md` sang `docs/dev/` vẫn thuộc S9-T22; ví dụ này chỉ thêm một điểm vào ngắn, không dời nội dung README.

@@ -130,6 +130,8 @@ Search đếm tuyến đơn giản, không đếm Object đích: hai path hội 
 
 `max_depth` là số hop tối đa; definition lặp, cycle và self-loop theo quy tắc simple-route của T11. `max_expansions` giới hạn số cạnh đi ra được xét, `max_work_units` giới hạn các lần kiểm edge/policy/capability, còn `timeout_seconds` và cancellation event giới hạn thời gian search. Caller phải cấp mọi giá trị. Nếu có nhánh hiển thị được tiếp tục vượt `max_depth`, hoặc expansion/work/time/cancel làm gián đoạn phần search còn lại, discovery trả lỗi limit/cancel tĩnh thay vì khẳng định tuyến duy nhất hay no-path; không bao giờ thực thi tuyến đầu tiên trước khi tìm xong. Chỉ search hoàn tất mới được kết luận không có tuyến.
 
+Ví dụ [`examples/governed_read/`](../../../examples/governed_read/README.md) cho thấy cách consumer dùng hợp đồng này qua toolset của host: `links=` đi thẳng vào `plan_link_route()`, `target=` đi vào `discover_link_route()`. Ở cửa host, nhập nhằng và no-path đều thành một refusal thống nhất, không kèm số tuyến hay định danh đích; consumer xử lý bằng cách yêu cầu caller chỉ định chuỗi Link rồi retry, hoặc dừng an toàn với no-path. Cấp/thu grant cạnh `reservations` làm discovery đổi từ unique sang nhập nhằng mà không đổi declaration, mapping hay consumer.
+
 
 
 Thứ tự R2 có thể đọc như một hợp đồng một chiều (chưa có implementation trong Sprint 7):

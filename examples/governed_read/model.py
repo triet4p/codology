@@ -1,0 +1,249 @@
+"""Author declarations for two independent governed-read domains.
+
+A domain descriptor carries only public definitions, so one consumer can serve
+several businesses without naming a purchase order, a budget or a table.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import cast
+
+from codology import (
+    DefinitionKey,
+    FunctionContext,
+    LinkedDeclarations,
+    ModuleDeclarations,
+    OrderBy,
+    link,
+    load,
+)
+from codology.declarations import Function, Link, Module, ObjectType
+
+SESSION = "sqlite:governed-read"
+
+MEMBER = DefinitionKey("guide.library_member", "1.0.0")
+LOAN = DefinitionKey("guide.library_loan", "1.0.0")
+RESERVATION = DefinitionKey("guide.library_reservation", "1.0.0")
+BOOK = DefinitionKey("guide.library_book", "1.0.0")
+SUMMARY = DefinitionKey("guide.library_summary", "1.0.0")
+SUMMARY_PERMISSION = "guide.library_summary.invoke"
+
+SAMPLE = DefinitionKey("guide.clinic_sample", "1.0.0")
+ALIQUOT = DefinitionKey("guide.clinic_aliquot", "1.0.0")
+FINDING = DefinitionKey("guide.clinic_finding", "1.0.0")
+
+
+class Member(ObjectType):
+    identity = MEMBER.identity
+    version = MEMBER.version
+    label: str
+    loans = Link["guide.library_loan", "many", "navigable", "optional"]
+    reservations = Link["guide.library_reservation", "many", "navigable", "optional"]
+
+
+class Loan(ObjectType):
+    identity = LOAN.identity
+    version = LOAN.version
+    label: str
+    book = Link["guide.library_book", "one", "navigable", "optional"]
+
+
+class Reservation(ObjectType):
+    identity = RESERVATION.identity
+    version = RESERVATION.version
+    label: str
+    book = Link["guide.library_book", "one", "navigable", "optional"]
+
+
+class Book(ObjectType):
+    identity = BOOK.identity
+    version = BOOK.version
+    label: str
+    rank: int
+
+
+class Sample(ObjectType):
+    identity = SAMPLE.identity
+    version = SAMPLE.version
+    label: str
+    aliquots = Link["guide.clinic_aliquot", "many", "navigable", "optional"]
+
+
+class Aliquot(ObjectType):
+    identity = ALIQUOT.identity
+    version = ALIQUOT.version
+    label: str
+    finding = Link["guide.clinic_finding", "one", "navigable", "optional"]
+
+
+class Finding(ObjectType):
+    identity = FINDING.identity
+    version = FINDING.version
+    label: str
+    rank: int
+
+
+class LibrarySummary(Function):
+    identity = SUMMARY.identity
+    version = SUMMARY.version
+    permission = SUMMARY_PERMISSION
+    reads = (Member, Loan, Reservation, Book)
+    result = int
+
+    def handler(self, ctx: FunctionContext) -> int:
+        page = ctx.query(Book, order=OrderBy("rank"))
+        first = ctx.resolve(page.rows[0].as_ref())
+        assert first is not None
+        route = ctx.traverse(source=MEMBER, links=("loans", "book"), target_type=Book)
+        return (
+            sum(cast(int, row.values["rank"]) for row in page.rows)
+            + cast(int, first.values["rank"])
+            + len(route.rows)
+        )
+
+
+class _MemberModule(Module):
+    identity = "guide.library_member_module"
+    version = "1.0.0"
+    exports = (Member,)
+
+
+class _LoanModule(Module):
+    identity = "guide.library_loan_module"
+    version = "1.0.0"
+    exports = (Loan,)
+
+
+class _ReservationModule(Module):
+    identity = "guide.library_reservation_module"
+    version = "1.0.0"
+    exports = (Reservation,)
+
+
+class _BookModule(Module):
+    identity = "guide.library_book_module"
+    version = "1.0.0"
+    exports = (Book,)
+
+
+class _SummaryModule(Module):
+    identity = "guide.library_summary_module"
+    version = "1.0.0"
+    exports = (LibrarySummary,)
+
+
+class _SampleModule(Module):
+    identity = "guide.clinic_sample_module"
+    version = "1.0.0"
+    exports = (Sample,)
+
+
+class _AliquotModule(Module):
+    identity = "guide.clinic_aliquot_module"
+    version = "1.0.0"
+    exports = (Aliquot,)
+
+
+class _FindingModule(Module):
+    identity = "guide.clinic_finding_module"
+    version = "1.0.0"
+    exports = (Finding,)
+
+
+@dataclass(frozen=True, slots=True)
+class DomainSpec:
+    """The public nouns and links one domain exposes to a consumer."""
+
+    name: str
+    declarations: LinkedDeclarations
+    definitions: tuple[DefinitionKey, ...]
+    source: DefinitionKey
+    middle: DefinitionKey
+    target: DefinitionKey
+    links: tuple[str, str]
+    alternate: tuple[str, str] | None
+    alternate_middle: DefinitionKey | None
+    no_path_source: DefinitionKey
+    no_path_target: DefinitionKey
+    projection: Mapping[str, tuple[str, ...]]
+    order: str
+    function: DefinitionKey | None = None
+    function_permission: str | None = None
+
+
+LIBRARY = DomainSpec(
+    name="library",
+    declarations=link(
+        load(
+            ModuleDeclarations(_MemberModule, (Member,)),
+            ModuleDeclarations(_LoanModule, (Loan,)),
+            ModuleDeclarations(_ReservationModule, (Reservation,)),
+            ModuleDeclarations(_BookModule, (Book,)),
+            ModuleDeclarations(_SummaryModule, (LibrarySummary,)),
+        )
+    ),
+    definitions=(MEMBER, LOAN, RESERVATION, BOOK),
+    source=MEMBER,
+    middle=LOAN,
+    target=BOOK,
+    links=("loans", "book"),
+    alternate=("reservations", "book"),
+    alternate_middle=RESERVATION,
+    no_path_source=RESERVATION,
+    no_path_target=MEMBER,
+    projection={
+        MEMBER.identity: ("label",),
+        LOAN.identity: ("label",),
+        RESERVATION.identity: ("label",),
+        BOOK.identity: ("label", "rank"),
+    },
+    order="rank",
+    function=SUMMARY,
+    function_permission=SUMMARY_PERMISSION,
+)
+
+CLINIC = DomainSpec(
+    name="clinic",
+    declarations=link(
+        load(
+            ModuleDeclarations(_SampleModule, (Sample,)),
+            ModuleDeclarations(_AliquotModule, (Aliquot,)),
+            ModuleDeclarations(_FindingModule, (Finding,)),
+        )
+    ),
+    definitions=(SAMPLE, ALIQUOT, FINDING),
+    source=SAMPLE,
+    middle=ALIQUOT,
+    target=FINDING,
+    links=("aliquots", "finding"),
+    alternate=None,
+    alternate_middle=None,
+    no_path_source=FINDING,
+    no_path_target=SAMPLE,
+    projection={
+        SAMPLE.identity: ("label",),
+        ALIQUOT.identity: ("label",),
+        FINDING.identity: ("label", "rank"),
+    },
+    order="rank",
+)
+
+DOMAINS: Mapping[str, DomainSpec] = {spec.name: spec for spec in (LIBRARY, CLINIC)}
+
+__all__ = [
+    "ALIQUOT",
+    "BOOK",
+    "CLINIC",
+    "DOMAINS",
+    "FINDING",
+    "LIBRARY",
+    "LOAN",
+    "MEMBER",
+    "RESERVATION",
+    "SAMPLE",
+    "SUMMARY",
+    "SUMMARY_PERMISSION",
+    "DomainSpec",
+]

@@ -99,7 +99,7 @@ class RemainingBudget(Function):
 - `Function` cũng khai `permission` riêng cho quyền gọi, tách khỏi read grant của object; snapshot publish giá trị này cùng `exported` để cửa gọi kiểm trước khi chạy handler.
 - `Function.reads` là **read set duy nhất** mà handler được đọc. `FunctionContext` chỉ mở `query()`, `resolve(ref)` và `traverse(source, links, target_type)` trên các definition trong read set đó; mỗi thao tác hỏi lại authority cho grant field và edge, nên thiếu grant, grant khác tenant, policy thu hồi hoặc authority không sẵn sàng đều dừng handler. Không có write, Action, approval, effect, ledger hay provider/connection port; `calls` vẫn không được cửa gọi read-only này hỗ trợ.
 - Handler là mã Python do host tin cậy, không phải sandbox: context chỉ loại bỏ framework surface, không hạn chế Python mà host đã nạp. Session đọc do cửa gọi mở/đóng và được đóng cả khi handler lỗi hoặc bị cancel.
-- Cả hai đều là definition có `identity` + `version`, chịu cùng luật export như Action.
+- Cách author khai các definition này cho một miền mới, kèm wiring host và consumer dùng chung semantics, nằm ở ví dụ chạy được [`examples/governed_read/`](../../../examples/governed_read/README.md): hai miền library/clinic dùng cùng quy ước `ObjectType`/`Link`/`Module.exports`/`Function`, handler chỉ đọc qua `FunctionContext`, không SQL hay grant trong consumer, và mapping vật lý có thể đổi mà không sửa author hay consumer.
 
 ### 2.4 Action: trường nào thuộc nấc nào
 
