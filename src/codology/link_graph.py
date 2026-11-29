@@ -41,7 +41,7 @@ class BoundResource:
 
 @dataclass(frozen=True, slots=True)
 class BoundLink:
-    """One explicit source-to-target Link and its source-side physical reference."""
+    """One explicit source-to-target Link and its mapped foreign-key endpoint."""
 
     source: DefinitionKey
     name: str
@@ -51,6 +51,7 @@ class BoundLink:
     visibility: LinkVisibility
     foreign_key: str
     unique_target: bool
+    foreign_key_side: Literal["source", "target"] = "source"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,11 +102,10 @@ def bind_link_graph(
 ) -> BoundLinkGraph:
     """Bind explicit Link declarations to exact resource and column mappings.
 
-    This is static validation only. It requires a declaration-level optionality,
-    a source-side FK mapping with a tenant and scope map at each endpoint, and
-    the exact exported cross-module target checked by Link. A scalar source FK
-    supports only ``cardinality='one'``; association/target-side mappings are
-    not inferred or accepted by this profile.
+    This is static validation only. Source-side FKs support ``one`` edges;
+    target-side FKs support ``many`` edges. Both require exact endpoint
+    versions, tenant/scope mappings and a declared Link. No inverse or FK is
+    inferred from the schema.
     """
     if not isinstance(cast(object, linked), LinkedDeclarations):
         raise TypeError("bind_link_graph() expects the LinkedDeclarations produced by link().")
@@ -165,17 +165,27 @@ def bind_link_graph(
                     f"but is declared {spec.traversal!r}."
                 )
             if spec.optionality is None:
+                raise LinkMappingDrift(f"link {link_binding.name!r} must declare optionality.")
+            if link_binding.foreign_key_side == "source":
+                if spec.cardinality != "one":
+                    raise LinkMappingDrift(
+                        f"link {link_binding.name!r} uses cardinality "
+                        f"{spec.cardinality!r}; a source-side foreign key only supports "
+                        "cardinality 'one'."
+                    )
+                if link_binding.foreign_key not in binding.columns:
+                    raise LinkMappingDrift(
+                        f"link {link_binding.name!r} maps an unmapped source foreign key."
+                    )
+            elif link_binding.foreign_key_side == "target":
+                if spec.cardinality != "many" or link_binding.unique_target:
+                    raise LinkMappingDrift(
+                        f"link {link_binding.name!r} target-side foreign keys require "
+                        "cardinality 'many' without unique_target."
+                    )
+            else:
                 raise LinkMappingDrift(
-                    f"link {link_binding.name!r} must declare optionality before it can be bound."
-                )
-            if spec.cardinality != "one":
-                raise LinkMappingDrift(
-                    f"link {link_binding.name!r} uses cardinality {spec.cardinality!r}; "
-                    "a source-side foreign key only supports cardinality 'one'."
-                )
-            if link_binding.foreign_key not in binding.columns:
-                raise LinkMappingDrift(
-                    f"link {link_binding.name!r} maps an unmapped foreign-key column."
+                    f"link {link_binding.name!r} has an unsupported foreign-key side."
                 )
 
             field_name = f"links.{link_binding.name}"
@@ -211,6 +221,14 @@ def bind_link_graph(
                 raise LinkMappingDrift(
                     f"link {link_binding.name!r} has no mapped destination resource."
                 )
+            target_binding = bindings_by_identity[link_binding.target.identity]
+            if (
+                link_binding.foreign_key_side == "target"
+                and link_binding.foreign_key not in target_binding.columns
+            ):
+                raise LinkMappingDrift(
+                    f"link {link_binding.name!r} maps an unmapped target foreign key."
+                )
             if source.owner != target.owner and not target.exported:
                 raise LinkMappingDrift(
                     f"cross-module link {link_binding.name!r} targets an unexported definition."
@@ -228,11 +246,12 @@ def bind_link_graph(
                     source=source_key,
                     name=link_binding.name,
                     target=link_binding.target,
-                    cardinality=cast(LinkCardinality, spec.cardinality),
+                    cardinality=spec.cardinality,
                     optionality=cast(LinkOptionality, spec.optionality),
                     visibility=cast(LinkVisibility, spec.traversal),
                     foreign_key=link_binding.foreign_key,
                     unique_target=link_binding.unique_target,
+                    foreign_key_side=link_binding.foreign_key_side,
                 )
             )
 

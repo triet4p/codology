@@ -448,27 +448,31 @@ def _check_foreign_key(
     edge: BoundLink,
     target: ResourceBinding,
 ) -> None:
-    tenant = source.tenant_column
-    target_tenant = target.tenant_column
-    if tenant is None or target_tenant is None:
+    if edge.foreign_key_side == "source":
+        referencing, referenced = source, target
+    else:
+        referencing, referenced = target, source
+    tenant = referencing.tenant_column
+    referenced_tenant = referenced.tenant_column
+    if tenant is None or referenced_tenant is None:
         raise _LinkMappingDrift(
             f"link {edge.name!r} needs tenant-scoped source and target mappings."
         )
-    expected = {tenant: target_tenant, edge.foreign_key: target.key_column}
-    if len(expected) != 2 or target_tenant == target.key_column:
+    expected = {tenant: referenced_tenant, edge.foreign_key: referenced.key_column}
+    if len(expected) != 2 or referenced_tenant == referenced.key_column:
         raise _LinkMappingDrift(
             f"link {edge.name!r} maps the tenant and reference columns ambiguously."
         )
-    for parent, from_columns, to_columns in _foreign_keys(connection, source.table):
+    for parent, from_columns, to_columns in _foreign_keys(connection, referencing.table):
         if (
-            parent == target.table
+            parent == referenced.table
             and len(from_columns) == 2
             and dict(zip(from_columns, to_columns, strict=True)) == expected
         ):
             return
     raise _LinkMappingDrift(
         f"link {edge.name!r} has no matching tenant-scoped foreign key from "
-        f"{source.table!r} to {target.table!r}."
+        f"{referencing.table!r} to {referenced.table!r}."
     )
 
 
@@ -477,6 +481,12 @@ def _check_unique(
     source: ResourceBinding,
     edge: BoundLink,
 ) -> None:
+    if edge.foreign_key_side == "target":
+        if edge.unique_target:
+            raise _LinkMappingDrift(
+                f"link {edge.name!r} target-side foreign keys do not support unique_target."
+            )
+        return
     tenant = source.tenant_column
     if tenant is None:
         raise _LinkMappingDrift(f"link {edge.name!r} needs a tenant-scoped source mapping.")
@@ -497,13 +507,12 @@ def validate_link_bindings(
     bindings: Sequence[ResourceBinding],
     database: Path,
 ) -> BoundLinkGraph:
-    """Bind the declared graph and fail unless SQLite DDL enforces each mapping.
+    """Preflight declared SQLite FK mappings without inferring edges or authority.
 
     The preflight checks exact definition versions, exports, directed Link
-    metadata, mapped columns, composite tenant keys, FK target keys,
-    cardinality-compatible source mappings and optionality nullability. It
-    reads schema metadata only: it grants no authority or traversal capability
-    and does not discover links from foreign keys.
+    metadata, mapped columns, composite tenant keys and FK target keys. Source
+    FKs support ``one`` and match optionality to nullability; target FKs support
+    ``many`` and leave minimum-cardinality enforcement to route execution.
     """
     graph = bind_link_graph(linked, bindings)
     bindings_by_definition = {
@@ -518,19 +527,22 @@ def validate_link_bindings(
             if source_columns is None:
                 source_columns = _check_resource_schema(connection, source)
                 schema_columns[edge.source] = source_columns
-            if edge.target not in schema_columns:
-                schema_columns[edge.target] = _check_resource_schema(connection, target)
-            reference_not_null = source_columns[edge.foreign_key]
-            if edge.optionality == "optional" and reference_not_null:
-                raise _LinkMappingDrift(
-                    f"link {edge.name!r} declares optionality 'optional' but its "
-                    "source foreign-key column is NOT NULL."
-                )
-            if edge.optionality == "required" and not reference_not_null:
-                raise _LinkMappingDrift(
-                    f"link {edge.name!r} declares optionality 'required' but its "
-                    "source foreign-key column is nullable."
-                )
+            target_columns = schema_columns.get(edge.target)
+            if target_columns is None:
+                target_columns = _check_resource_schema(connection, target)
+                schema_columns[edge.target] = target_columns
+            if edge.foreign_key_side == "source":
+                reference_not_null = source_columns[edge.foreign_key]
+                if edge.optionality == "optional" and reference_not_null:
+                    raise _LinkMappingDrift(
+                        f"link {edge.name!r} declares optionality 'optional' but its "
+                        "source foreign-key column is NOT NULL."
+                    )
+                if edge.optionality == "required" and not reference_not_null:
+                    raise _LinkMappingDrift(
+                        f"link {edge.name!r} declares optionality 'required' but its "
+                        "source foreign-key column is nullable."
+                    )
             _check_foreign_key(connection, source, edge, target)
             _check_unique(connection, source, edge)
     return graph

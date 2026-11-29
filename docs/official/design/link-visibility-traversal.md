@@ -1,6 +1,6 @@
 # Link Visibility — Module Exports, Navigable Traversal and Runtime Authority (C06)
 
-*Đề xuất cho S7-T15; chưa có bằng chứng runtime traversal thành công. S9-T10 bổ sung preflight graph/DDL cục bộ trên SQLite tại §2.2; S9-T11 bổ sung `plan_link_route()` cho chuỗi `BoundLink` có thứ tự do caller chọn, với kiểm tra identity/version chính xác, authority từng node/edge, capability toàn tuyến và giới hạn hop bắt buộc do caller cung cấp. Kết quả chỉ là plan tĩnh: không đọc provider, thực thi Link hay tự tìm tuyến; SQLite vẫn từ chối traversal và không có claim capability/conformance/runtime thành công. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và quyền thực tế; định nghĩa ca traversal `navigable` thành công mà S9 phải chứng minh trên adapter đã conformance; khóa thứ tự policy source/cạnh/đích trước row, count và cursor. Các nhãn Static/Local/Chưa chứng minh chỉ mô tả bằng chứng hiện có trong source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture S9 là đặc tả, không phải kết quả đã chạy. Không cài đặt traversal, không thêm provider capability, không đánh PASS cho runtime, production hay release.
+*C06 ban đầu là đề xuất cho S7-T15. S9-T10 bổ sung preflight graph/DDL SQLite; S9-T11 plan chuỗi caller chọn; S9-T12 execute một cạnh; S9-T13 chứng minh route multi-hop tường minh trên SQLite file-backed qua một câu JOIN. Generic `query(..., traverse=...)` vẫn từ chối; runtime mới không tìm tuyến, không page/count/cursor và không claim backend khác. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và authority; các nhãn Static/Local/Chưa chứng minh chỉ mô tả đúng bằng chứng, không đánh PASS cho production/release.*
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -108,6 +108,15 @@ Trước khi trả plan, authority của request phải cho phép nguồn, từn
 
 Với cạnh `one`, executor đếm toàn tập đích đã authorize và đọc tối đa hai row: null FK trên cạnh optional là absence (`present=False`), còn FK không null mà thiếu đích, hai đích trùng hoặc thiếu target bắt buộc là corruption. Hai kết quả này tách biệt; cả denial lẫn corruption đều không nêu key, tenant/scope hay giá trị canary của đích. Bằng chứng file-backed có observer độc lập và không làm đổi state hay Action. Đây là một cạnh, không phải tuyến `A → B → C`, discovery, inverse tự sinh hay capability/conformance của PostgreSQL; provider capability traversal vẫn chưa được duyệt.
 
+### S9 governed explicit-route execution
+
+`execute_link_route()` là một request consumer cho chuỗi `BoundLink` caller chọn. Engine kiểm lại authority của từng definition/edge, `ReadGrant` và `QueryPolicy` riêng cho mọi node; capability adapter `SQLiteLinkRouteAdapter` recheck route, mapping và `LinkMappingProof` gắn đúng file/DDL. Sau các gate, adapter thực thi nguyên route trong một `SELECT` với scope/tenant ở mỗi hop, không gọi public `query()` theo cạnh, không postfilter graph và không đọc bảng ngoài route. Một statement cho cùng SQLite snapshot giữa các hop.
+
+Mapping đọc hỗ trợ source-FK `one` và target-FK `many`, qua composite tenant FK đã preflight. Nhánh fan-out/fan-in chỉ trả tập target objects; các đường về cùng `(DefinitionKey, tenant, key)` được dedupe, không expose path. Optional thiếu cạnh bỏ nhánh; FK không-null bị dangling hoặc cạnh required thiếu đích gây lỗi corruption tĩnh và hủy toàn response.
+
+`LinkTraversalLimits` bắt buộc caller cấp depth, candidate expansions, target rows, work units, timeout và cancellation; không có numeric default. `max_expansions` giới hạn hàng route sau JOIN, `max_rows` giới hạn target identity duy nhất, `max_work_units` chặn theo progress callback mỗi 1.000 SQLite VM opcodes. Observer trusted nhận measurement sau cleanup; budget/time/cancel/corruption không trả partial result hay giả như no-path. Lặp definition/edge và chu trình vẫn bị T11 từ chối; route discovery thuộc task khác. `SQLiteProvider.fetch(traverse=...)` và PostgreSQL không được mở bởi claim này.
+
+
 Thứ tự R2 có thể đọc như một hợp đồng một chiều (chưa có implementation trong Sprint 7):
 
 ```text
@@ -191,8 +200,8 @@ Các quyết định T1-D*, T2/T4 (backend/support matrix), T3-D*, T9-D*, T10-D*
 
 **Non-claims cuối:**
 
-- Không có traversal `navigable` nào chạy được trong snapshot này; plan S9-T11 chỉ chuẩn hóa chuỗi caller chọn và không gọi provider hay thực thi một hop/đa hop.
-- Không có provider capability/conformance record, execution-bound policy đích hay redaction envelope chung cho traversal. Planner chỉ kiểm authority theo request và callback capability do caller cung cấp; `Capability` hiện vẫn chỉ có hai giá trị cho write.
+- Có bằng chứng Local cho route `navigable` explicit `A → B → C` trên SQLite file-backed qua `execute_link_route()`/`SQLiteLinkRouteAdapter`; generic `query(traverse=...)`, route discovery, page/count/cursor và PostgreSQL traversal vẫn chưa được chứng minh.
+- Không có generic `Capability` value hay cross-provider conformance registry; capability này chỉ được xác nhận bởi SQLite route adapter và proof storage/DDL-bound của request. QueryPolicy/read grants recheck tại mỗi route request; host authority/revoke qua OMP chưa được nối ở task này.
 - Không đánh PASS cho C05/C06, F01/F03/F08, runtime, production hay release; không tự duyệt `T15-D*`, không sửa status plan hay tài liệu đã bàn giao.
 
 **Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C06](../../product-readiness.md#ma-tran-core-ontology) · [Link relationship](link-relationship.md) · [ObjectRef](object-ref.md) · [Trust model](trust-model.md#42-query-và-metadata) · [Consumer contract §2](consumer-contract.md#2-query--objectreft--invoke) · [Developer contract §2.2](developer-contract.md#22-objecttype-value-link) · [Adapter contrast](adapter-contrast.md) · [Query](../../../src/codology/query.py) · [Adapter](../../../src/codology/adapter.py) · [Linking](../../../src/codology/linking.py) · [Route planner](../../../src/codology/link_plan.py) · [Worker record](../../../artifacts/sprint-7/s7-t15-worker.md)

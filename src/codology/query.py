@@ -201,11 +201,10 @@ class OrderBy:
 class LinkBinding:
     """Physical mapping claim for one declared link of a mapped resource.
 
-    ``target`` is the version-explicit destination definition and
-    ``foreign_key`` is the source-side column that carries the reference.
-    ``unique_target`` states that the mapping constrains the destination side so
-    at most one source can reference a target instance; a deployment without the
-    matching constraint must not claim it.
+    ``target`` is the version-explicit destination definition.
+    ``foreign_key_side`` names the endpoint table storing ``foreign_key``.
+    ``unique_target`` is a source-side constraint limiting each target to one
+    source; target-side mappings use ``many`` cardinality.
     """
 
     name: str
@@ -213,12 +212,15 @@ class LinkBinding:
     traversal: TraversalKind
     foreign_key: str
     unique_target: bool = False
+    foreign_key_side: Literal["source", "target"] = "source"
 
     def __post_init__(self) -> None:
         _require_text(self.name, "LinkBinding.name")
         _require_text(self.foreign_key, "LinkBinding.foreign_key")
         if self.traversal not in _TRAVERSALS:
             raise ValueError(f"unsupported traversal kind {self.traversal!r}.")
+        if self.foreign_key_side not in ("source", "target"):
+            raise ValueError("LinkBinding.foreign_key_side must be 'source' or 'target'.")
         if not isinstance(cast(object, self.unique_target), bool):
             raise TypeError("LinkBinding.unique_target must be a boolean.")
 

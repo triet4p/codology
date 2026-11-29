@@ -167,3 +167,14 @@
 **Reason:** The declared mapping and per-hop policy must survive into execution without a second, weaker read path. Reusing the governed query gate keeps target policy, tenant/scope partition and issued refs consistent with the rest of the read surface, while a storage-bound proof prevents a preflight for one file from certifying another. Absence and corruption must be distinguishable for correct consumer behavior without turning a refusal into a target oracle.
 
 **Consequences:** One hop is proven on file-backed SQLite with an independent state observer; multi-hop execution, route discovery and numeric expansion/row/time/cancel bounds stay with later tasks. `SQLiteProvider.fetch` still refuses generic traversal, no provider capability or conformance record is declared, and no PostgreSQL support is claimed.
+
+## [2026-11-29] Execute bounded multi-hop routes with explicit target-side FK mappings
+
+**Decision:** Keep source-FK mappings for `one` and add an explicit `LinkBinding.foreign_key_side="target"` mapping for `many`; execute a selected SQLite route as one policy-bound JOIN statement and return unique target objects keyed by exact definition, tenant and key.
+
+**Alternatives considered:** Keep only source-FK `one` routes (which cannot fan out from one source); add association tables (not needed for the relational case in this scope); loop the one-edge executor at the caller (which loses one-request semantics and a shared read snapshot); or enumerate the full graph and post-filter.
+
+**Reason:** The task requires real fan-out/fan-in, while T10's source-FK mapping structurally yields at most one target per source. An explicit target-side FK is the smallest declared relational mapping that represents `many` without guessing from DDL. One SQLite statement provides the same database snapshot to every hop; deduplication follows D4's proposed target-object set and keeps path information out of the result. Caller-supplied finite limits avoid inventing a profile default.
+
+**Consequences:** SQLite preflight proves the exact FK direction and tenant/key endpoints; route execution supports source-FK `one` and target-FK `many` only. Required minimum cardinality on target-FK `many` is checked for each visible source during read, not claimed as a write invariant. Routes remain explicit, acyclic, bounded and policy-checked; no association table, discovery, generic `query(traverse=...)`, pagination, PostgreSQL capability or cross-request snapshot is implied.
+

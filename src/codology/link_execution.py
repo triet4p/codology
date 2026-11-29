@@ -1,10 +1,11 @@
-"""Execute one governed Link edge against a proven, file-backed provider.
+"""Execute governed Link edges against proven, file-backed providers.
 
-A route plan is proof that a caller-selected edge sequence passed authority and
-capability checks. A mapping proof binds the declared graph to the exact file a
-provider reads. This module executes exactly one edge of such a plan; a later
-route executor composes these steps. It never discovers edges, synthesizes an
-inverse, or claims a capability beyond the file it actually reads.
+A route plan proves that a caller-selected edge sequence passed authority and
+capability checks. A mapping proof binds the declared graph to the exact file
+a provider reads. `execute_link_edge` still executes one edge; the SQLite route
+adapter uses the same proof to execute an entire route in one statement.
+Neither path discovers edges, synthesizes inverse links, or claims provider
+capability beyond its explicit mapping.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -143,6 +144,96 @@ class LinkMappingProof:
                 binding.mapping.tenant_column,
                 binding.mapping.key_column,
             ) != (resource.table, resource.tenant_column, resource.key_column):
+                return False
+        try:
+            return _digest(Path(self.storage.path), _tables(self.graph)) == self.ddl_digest
+        except (LinkExecutionRejected, OSError):
+            return False
+
+    def binds_route(self, provider: object, plan: LinkRoutePlan) -> bool:
+        """Verify every route mapping against this file, provider and current DDL."""
+        if (
+            not isinstance(cast(object, plan), LinkRoutePlan)
+            or not plan.edges
+            or plan.hops > plan.max_hops
+            or any(not self.proves(edge) for edge in plan.edges)
+        ):
+            return False
+        method = getattr(provider, "storage_binding", None)
+        mappings = getattr(provider, "resources", None)
+        if not callable(method) or not isinstance(mappings, Mapping):
+            return False
+        definitions = (plan.source, *(edge.target for edge in plan.edges))
+        resource_mappings = cast(Mapping[str, ResourceBinding], mappings)
+        for definition in definitions:
+            resource = self.graph.resources.get(definition)
+            binding = resource_mappings.get(definition.identity)
+            if (
+                resource is None
+                or not isinstance(binding, ResourceBinding)
+                or binding.version != definition.version
+                or (
+                    binding.table,
+                    binding.key_column,
+                    binding.tenant_column,
+                    binding.scope_column,
+                )
+                != (
+                    resource.table,
+                    resource.key_column,
+                    resource.tenant_column,
+                    resource.scope_column,
+                )
+            ):
+                return False
+            try:
+                storage = method(definition)
+            except Exception:
+                return False
+            if not isinstance(storage, StorageBinding) or (
+                storage.identity != self.storage
+                or (
+                    storage.mapping.table,
+                    storage.mapping.tenant_column,
+                    storage.mapping.key_column,
+                )
+                != (resource.table, resource.tenant_column, resource.key_column)
+            ):
+                return False
+        for edge in plan.edges:
+            source_binding = resource_mappings.get(edge.source.identity)
+            target_binding = resource_mappings.get(edge.target.identity)
+            if not isinstance(source_binding, ResourceBinding) or not isinstance(
+                target_binding, ResourceBinding
+            ):
+                return False
+            expected = (
+                edge.name,
+                edge.target,
+                edge.visibility,
+                edge.foreign_key,
+                edge.unique_target,
+                edge.foreign_key_side,
+            )
+            if not any(
+                (
+                    link.name,
+                    link.target,
+                    link.traversal,
+                    link.foreign_key,
+                    link.unique_target,
+                    link.foreign_key_side,
+                )
+                == expected
+                for link in source_binding.links
+            ):
+                return False
+            mapped_fk = (
+                source_binding.columns
+                if edge.foreign_key_side == "source"
+                else target_binding.columns
+            )
+            if edge.foreign_key not in mapped_fk:
                 return False
         try:
             return _digest(Path(self.storage.path), _tables(self.graph)) == self.ddl_digest
