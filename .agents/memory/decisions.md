@@ -198,3 +198,13 @@
 **Reason:** The criterion names `query → row → ref → resolve/invoke` at the read boundary, so the consumer path must reach the real Action entry point with a ref issued by the route page. Re-resolution under live authority keeps the ref free of grant power; DENIED before mutation and an independent state observer demonstrate no partial effect. Function invocation remains a separate, later gate and is not claimed here.
 
 **Consequences:** The fixture Action declares a write so `bind_action` produces a session plan and registers exactly one guarded mutation whose value equals the resolved label; a denial leaves source, middle, target, ledger and outbox state byte-identical. No SQL, discovery, PostgreSQL, generic provider capability or Function invoke claim is added.
+
+## [2026-11-29] Discover a unique authorized Link route within caller bounds
+
+**Decision:** `discover_link_route()` searches exact `DefinitionKey` endpoints over exported, bound, directed `navigable` edges and counts only simple paths permitted by request authority and the complete-route capability gate. It returns the existing `LinkRoutePlan` only for one path; zero and multiple paths use static `NoLinkRoute` and `AmbiguousLinkRoute` errors. Caller-supplied depth, expansion, work, time and cancellation bounds are mandatory; incomplete or unavailable search never claims uniqueness/no-path or executes a candidate.
+
+**Alternatives considered:** Choosing the first or shortest route; exposing/ranking all routes; reading/post-filtering the whole graph or its data; treating budget exhaustion as no-path; reusing execution limits with irrelevant row fields; or adding a provider discovery capability.
+
+**Reason:** D5 requires callers who know only endpoint types to use the ontology while retaining explicit choice when route semantics are ambiguous. T11 and T13–T14 already define the reusable plan and governed consumer boundary, so discovery should produce that plan without introducing a second executor. Filtering hidden/denied paths prevents graph leakage and false ambiguity; separate limits preserve truthful search outcomes.
+
+**Consequences:** Discovery performs no provider data read and exposes no path list; a unique plan still enters the existing executor/query, which reauthorizes every hop and capability. Cycles follow T11 simple-route semantics. No implicit ranking, shortest-path policy, generic graph query, provider capability or cross-backend support is added.

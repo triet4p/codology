@@ -53,6 +53,15 @@ from codology.ledger import (
     LedgerProvider,
     RequestScope,
 )
+from codology.link_discovery import (
+    AmbiguousLinkRoute,
+    LinkRouteDiscoveryCancelled,
+    LinkRouteDiscoveryLimitExceeded,
+    LinkRouteDiscoveryLimits,
+    LinkRouteDiscoveryUnavailable,
+    NoLinkRoute,
+    discover_link_route,
+)
 from codology.link_query import (
     LinkRoutePage,
     RouteValueCodec,
@@ -445,6 +454,13 @@ __all__ = [
     "link_route_aggregate",
     "query_link_route",
     "route_query_scope",
+    "AmbiguousLinkRoute",
+    "LinkRouteDiscoveryCancelled",
+    "LinkRouteDiscoveryLimitExceeded",
+    "LinkRouteDiscoveryLimits",
+    "LinkRouteDiscoveryUnavailable",
+    "NoLinkRoute",
+    "discover_link_route",
     "OrderBy",
     "Principal",
     "QueryPage",
