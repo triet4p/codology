@@ -102,6 +102,12 @@ Tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration
 
 Trước khi trả plan, authority của request phải cho phép nguồn, từng edge và mỗi definition đích/trung gian; sau đó một capability gate metadata-only phải cho phép toàn plan. Edge thiếu/bị ẩn, policy deny, authority unavailable và capability không hỗ trợ cùng dùng một thông báo tĩnh. Discontinuity, lặp edge/definition/chu trình và vượt giới hạn là lỗi input có thể sửa mà không nêu graph. `max_hops` bắt buộc do caller cung cấp và được ghi trong plan. Planner không đọc provider, không thực thi edge, không tìm tuyến, không cấp grant hay conformance proof; executor phải authorize và kiểm capability/conformance lại trước provider work. Expansion/rows/time/cancel vẫn thuộc biên thực thi, chưa được chứng minh ở bước plan.
 
+### S9 governed one-edge execution
+
+`execute_link_edge()` chạy đúng một cạnh của plan một hop. Nó yêu cầu `LinkMappingProof` đã preflight, gắn với đúng file và DDL mà provider mở, và từ chối nếu plan có nhiều hơn một cạnh. Trước khi đọc đích, executor kiểm lại authority nguồn/cạnh/đích và capability gate của request hiện hành; grant nguồn phải khớp row đã phát hành, còn grant đích không được mở rộng tenant hay scope của row nguồn. Chỉ sau đó nó dùng cửa `query()` đã authorize với predicate đúng cột khóa đích từ mapping đã khai. Mọi lỗi policy/provider được gom về một thông báo tĩnh, không kèm field, row hay count.
+
+Với cạnh `one`, executor đếm toàn tập đích đã authorize và đọc tối đa hai row: null FK trên cạnh optional là absence (`present=False`), còn FK không null mà thiếu đích, hai đích trùng hoặc thiếu target bắt buộc là corruption. Hai kết quả này tách biệt; cả denial lẫn corruption đều không nêu key, tenant/scope hay giá trị canary của đích. Bằng chứng file-backed có observer độc lập và không làm đổi state hay Action. Đây là một cạnh, không phải tuyến `A → B → C`, discovery, inverse tự sinh hay capability/conformance của PostgreSQL; provider capability traversal vẫn chưa được duyệt.
+
 Thứ tự R2 có thể đọc như một hợp đồng một chiều (chưa có implementation trong Sprint 7):
 
 ```text

@@ -142,6 +142,8 @@ Preflight là static conformance, không cấp authorization/capability và khô
 
 S9-T11 bổ sung `LinkRoutePlan`, một chuỗi có thứ tự gồm các cạnh đã bind và có version; plan giữ nguyên cardinality, optionality và mapping của từng `Link`. Caller phải cung cấp chính xác tuyến cùng giới hạn hop; planner từ chối gián đoạn identity/version, định nghĩa lặp/chu trình, hướng chưa bind hoặc `internal`, policy node/edge bị từ chối và capability gate không hỗ trợ toàn tuyến. Đây chỉ là plan tĩnh: không đọc row, chứng minh RI hay bổ sung traversal, discovery hoặc inverse tự sinh. Xem [`link_plan.py`](../../../src/codology/link_plan.py) và [`test_link_plan.py`](../../../tests/test_link_plan.py).
 
+S9 bổ sung `execute_link_edge()` cho đúng một cạnh đã plan và đã preflight: row đích thật được phát hành qua cửa query đã authorize, với RI-1 (đúng `DefinitionKey`), RI-2/RI-3 (`one` tối đa một, optional 0..1) và RI-4 (không `.fetchone()` bỏ đích thứ hai, không biến violation thành page rỗng hay count 0). FK null optional là absence; dangling, duplicate to-one và thiếu required là corruption có thông báo tách biệt nhưng không mang key hay giá trị đích. `unique_target` tiếp tục do DDL và preflight bảo đảm; executor không suy inverse, không cascade và không thực thi nhiều hop. Xem [`link_execution.py`](../../../src/codology/link_execution.py) và [`test_link_execution.py`](../../../tests/test_link_execution.py).
+
 ## 3. Đề xuất semantics cho C05
 
 <a id="proposed-semantics"></a>
