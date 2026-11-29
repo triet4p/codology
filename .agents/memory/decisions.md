@@ -147,3 +147,13 @@
 **Reason:** Authors own semantic requiredness while hosts own DDL; inferring from storage or defaulting old declarations would hide contract drift, but rejecting all old declarations at import would break static models unrelated to a backend. Failing closed only at binding preserves construction compatibility without claiming unsupported edges.
 
 **Consequences:** The versioned graph records only explicit directed declarations and mappings; SQLite conformance preflight proves nullable/`NOT NULL`, composite tenant keys, FK targets and uniqueness before treating a mapping as supported. No authority, traversal capability, FK discovery or inverse synthesis is added.
+
+## [2026-11-29] Plan only explicit, bounded, acyclic Link routes
+
+**Decision:** `plan_link_route()` accepts a caller-selected ordered sequence of exact `BoundLink` edges, rejects repeated definitions/edges and routes above a mandatory caller-supplied hop limit, and returns one immutable `LinkRoutePlan` only after request-scoped authority permits every node/edge and a metadata-only gate permits the complete route.
+
+**Alternatives considered:** Resolving bare names across the graph or discovering/ranking a path; allowing cycles/repeated definitions; choosing an implicit depth default; reusing query field policy without a separate edge check; adding a provider `Capability` value or conformance record before T15-D1 is decided.
+
+**Reason:** D4 requires the caller to select the business route and leaves route search out of this contract. Exact `DefinitionKey` continuity prevents an edge at one version from silently connecting to another. Cyclic/repeated route semantics and numeric profile bounds are not chosen; rejecting repeats and requiring the caller's hop cap keeps planning finite without inventing defaults. T15-D1 remains open, so a route-level capability gate is checked without claiming any provider declares or proves traversal support. Query field policy alone does not express a distinct edge grant.
+
+**Consequences:** A one-hop route and a longer explicit sequence use the same plan type and preserve the graph's required/optional edge metadata. Executors must enforce the saved hop bound, reauthorize under current request policy, and recheck capability/conformance before provider work. Expansion, row, time and cancellation enforcement, traversal, discovery and automatic inverse remain outside this plan.

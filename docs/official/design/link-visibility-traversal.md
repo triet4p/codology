@@ -1,6 +1,6 @@
 # Link Visibility — Module Exports, Navigable Traversal and Runtime Authority (C06)
 
-*Đề xuất cho S7-T15; chưa có bằng chứng runtime traversal thành công. S9-T10 bổ sung preflight graph/DDL cục bộ trên SQLite tại §2.2 nhưng không mở traversal hay thêm capability. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và quyền thực tế; định nghĩa ca traversal `navigable` thành công mà S9 phải chứng minh trên adapter đã conformance; khóa thứ tự policy source/cạnh/đích trước row, count và cursor. Các nhãn Static/Local/Chưa chứng minh chỉ mô tả bằng chứng hiện có trong source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture S9 là đặc tả, không phải kết quả đã chạy. Không cài đặt traversal, không thêm backend hay capability, không đánh PASS cho runtime, production hay release.
+*Đề xuất cho S7-T15; chưa có bằng chứng runtime traversal thành công. S9-T10 bổ sung preflight graph/DDL cục bộ trên SQLite tại §2.2; S9-T11 bổ sung `plan_link_route()` cho chuỗi `BoundLink` có thứ tự do caller chọn, với kiểm tra identity/version chính xác, authority từng node/edge, capability toàn tuyến và giới hạn hop bắt buộc do caller cung cấp. Kết quả chỉ là plan tĩnh: không đọc provider, thực thi Link hay tự tìm tuyến; SQLite vẫn từ chối traversal và không có claim capability/conformance/runtime thành công. Tài liệu tách `Module.exports`, cạnh `internal`/`navigable` và quyền thực tế; định nghĩa ca traversal `navigable` thành công mà S9 phải chứng minh trên adapter đã conformance; khóa thứ tự policy source/cạnh/đích trước row, count và cursor. Các nhãn Static/Local/Chưa chứng minh chỉ mô tả bằng chứng hiện có trong source, test và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology); mọi fixture S9 là đặc tả, không phải kết quả đã chạy. Không cài đặt traversal, không thêm provider capability, không đánh PASS cho runtime, production hay release.
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -69,14 +69,15 @@ Hệ quả trung thực: unexported cross-module bị chặn **trước runtime*
 | `cursor_scope` băm definition+grant nguồn, predicate, order và tên `traverse` | [query.py:380–398](../../../src/codology/query.py#L380-L398) | Chưa băm policy đích, phiên bản binding hay bằng chứng capability; grant đích đổi không làm cursor cũ vô hiệu |
 | `SQLiteProvider.fetch` từ chối binding sai version, link không map, `internal`, và **mọi** `navigable` vì thiếu pushdown đạt conformance | [adapter.py:676–697](../../../src/codology/adapter.py#L676-L697) | Đây là refusal đúng; không có nhánh trả row đích, nhưng message khác nhau theo lý do là kênh cần redaction đề xuất |
 | Khi không có `traverse`, adapter lọc tenant/scope của grant, pushdown predicate, rồi mới page/count phát cursor | [adapter.py:723–785](../../../src/codology/adapter.py#L723-L785) | Thứ tự đó đúng cho read thường; traversal phải áp cho **cả đích** trước khi dùng chung page/count/cursor |
+| `plan_link_route()` chuẩn hóa chuỗi edge caller chọn trên graph đã bind | [`link_plan.py`](../../../src/codology/link_plan.py), [`test_link_plan.py`](../../../tests/test_link_plan.py) | Kiểm tra route chính xác và authority source/edge/intermediate/target, rồi capability toàn tuyến trước khi trả plan; không đọc provider, discovery hay execution |
 
-[`Capability`](../../../src/codology/binding.py#L28-L32) hiện chỉ có `ATOMIC_TRANSACTION` và `OUTBOX`; `MissingCapability` được kiểm cho write ([binding.py](../../../src/codology/binding.py#L480-L483)). Không có capability traversal được khai báo hay gate — "thiếu capability" hôm nay biểu hiện là refusal pushdown ở adapter, không phải lỗi bind. Đây là đề xuất `T15-D1`, không được viết thành cơ chế đã có.
+[`Capability`](../../../src/codology/binding.py#L28-L32) hiện chỉ có `ATOMIC_TRANSACTION` và `OUTBOX`; `MissingCapability` được kiểm cho write ([binding.py:480–483](../../../src/codology/binding.py#L480-L483)). Chưa có provider traversal capability hay conformance record. `plan_link_route()` nhận callback kiểm khả năng toàn tuyến, nhưng callback này chưa gắn với provider và không chứng minh năng lực thực thi. Đây là đề xuất `T15-D1`, không được viết thành provider capability đã có.
 
 ### 2.3 Quyền thực tế và ranh giới với resolve
 
 `_authorize` kiểm `grant.principal == principal.identity`, `grant.tenant == principal.tenant`, `grant.definition == from_` và `grant.permission in principal.permissions` trước fetch ([query.py](../../../src/codology/query.py#L319-L329)); host dựng lại principal/grant cho mỗi request, engine không tự refresh hay tự thu hồi ([trust model §4.1](trust-model.md#41-ai-enforce-cái-gì)). [`VersionedRef`](../../../src/codology/query.py#L158-L184) mang seal nội tiến trình và không mang authority; `ctx.resolve` kiểm lại grant hiện hành ([engine.py](../../../src/codology/engine.py#L690-L707)). Đó là một ca C07 hợp lệ, nhưng resolve một handle **không** đi qua cạnh, không trả tập đích và không thay ca traversal S9.
 
-Tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration eligibility; static Link graph/preflight = declaration và DDL mapping, không phải authority/capability; `Principal`/`ReadGrant` = authority duy nhất được engine kiểm; adapter vẫn refusal traversal SQLite.
+Tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration eligibility; static Link graph/preflight = declaration và mapping; `plan_link_route()` kiểm tra authority theo request và capability toàn route nhưng không đọc hay thực thi; authority hiện có của query vẫn do `Principal`/`ReadGrant` và policy được truyền vào kiểm ở cửa query; adapter SQLite vẫn từ chối traversal.
 
 ## 3. Hợp đồng đề xuất cho C06
 
@@ -94,6 +95,12 @@ Tóm tắt: `exports` = Link-time identity visibility; `navigable` = declaration
 | C06-R8 | Mọi ca từ chối traversal trả cùng một envelope đã chốt: không row, field, count/cardinality, cursor, target identity hay thông báo "tồn tại ở tenant/scope khác"; mức/code cụ thể là `T15-D4` | Đề xuất; message hiện tại còn khác nhau giữa internal/navigable/không map |
 | C06-R9 | Thu hồi có hiệu lực ở request tiếp theo do host dựng principal/grant mới; cursor phát hành dưới grant cũ bị vô hiệu. Engine không tự phát hiện thay đổi ở nguồn policy | Đề xuất nối `T3-D1`; Local cho việc grant được đọc mỗi lần gọi |
 | C06-R10 | SQLite từ chối `internal` và `navigable` được giữ như hồi quy an toàn; ca này không bao giờ thay ca thành công S9 | Local ([test_query.py:336–371](../../../tests/test_query.py#L336-L371)); đề xuất duy trì |
+
+### S9 explicit-route planning
+
+`plan_link_route()` nhận `DefinitionKey` nguồn chính xác và chuỗi `BoundLink` có thứ tự do caller chọn; mỗi edge phải khớp source, name, target và version trong graph đã bind. Nó trả cùng một `LinkRoutePlan` cho một hoặc nhiều hop, giữ nguyên cardinality/optionality từng cạnh, không tổng hợp inverse và không tìm hay xếp hạng tuyến.
+
+Trước khi trả plan, authority của request phải cho phép nguồn, từng edge và mỗi definition đích/trung gian; sau đó một capability gate metadata-only phải cho phép toàn plan. Edge thiếu/bị ẩn, policy deny, authority unavailable và capability không hỗ trợ cùng dùng một thông báo tĩnh. Discontinuity, lặp edge/definition/chu trình và vượt giới hạn là lỗi input có thể sửa mà không nêu graph. `max_hops` bắt buộc do caller cung cấp và được ghi trong plan. Planner không đọc provider, không thực thi edge, không tìm tuyến, không cấp grant hay conformance proof; executor phải authorize và kiểm capability/conformance lại trước provider work. Expansion/rows/time/cancel vẫn thuộc biên thực thi, chưa được chứng minh ở bước plan.
 
 Thứ tự R2 có thể đọc như một hợp đồng một chiều (chưa có implementation trong Sprint 7):
 
@@ -169,6 +176,7 @@ Các quyết định T1-D*, T2/T4 (backend/support matrix), T3-D*, T9-D*, T10-D*
 | Tách `Module.exports`, `internal`/`navigable`, quyền thực tế | §1.1, §2.1–2.3, C06-R1/R3 | Static/Local cho hai lớp đầu; runtime authority là đề xuất |
 | Ca S9 traversal `navigable` thành công trên adapter đã chứng minh | F-C06-NAV-SUCCESS, §4.1 | **Đặc tả S9**, chưa chạy; SQLite không thay ca này |
 | Policy source/cạnh/đích trước result/count/cursor | C06-R2/R6/R7, §3 thứ tự, §4.3 | Đề xuất; hiện mới có nguồn + tên traverse trong scope |
+| Plan tuyến Link caller chọn | [`link_plan.py`](../../../src/codology/link_plan.py), [`test_link_plan.py`](../../../tests/test_link_plan.py) | Local static plan; không phải traversal, execution hay discovery |
 | `internal`, unexported cross-module | F-C06-INTERNAL, F-C06-UNEXPORTED, C06-R5 | Static/Local refusal; binding gap là đề xuất |
 | Sai tenant/scope, thu hồi quyền, thiếu capability | F-C06-SOURCE-DENIED/TENANT/SCOPE/REVOKED/NO-CAPABILITY | Local cho nguồn và refusal; đích/capability là đề xuất S9 |
 | Không rò row/cardinality/metadata/error | C06-R7/R8, F-C06-NO-LEAK, T15-D4 | Đề xuất; current envelope chưa cam kết redaction |
@@ -177,8 +185,8 @@ Các quyết định T1-D*, T2/T4 (backend/support matrix), T3-D*, T9-D*, T10-D*
 
 **Non-claims cuối:**
 
-- Không có traversal `navigable` nào chạy được trong snapshot này; mọi fixture S9 ở §4 là tiêu chí sẽ kiểm, không phải kết quả.
-- Không có capability traversal, policy đích, đối chiếu binding/declaration hay redaction envelope đã cam kết; `Capability` hiện chỉ có hai giá trị cho write.
+- Không có traversal `navigable` nào chạy được trong snapshot này; plan S9-T11 chỉ chuẩn hóa chuỗi caller chọn và không gọi provider hay thực thi một hop/đa hop.
+- Không có provider capability/conformance record, execution-bound policy đích hay redaction envelope chung cho traversal. Planner chỉ kiểm authority theo request và callback capability do caller cung cấp; `Capability` hiện vẫn chỉ có hai giá trị cho write.
 - Không đánh PASS cho C05/C06, F01/F03/F08, runtime, production hay release; không tự duyệt `T15-D*`, không sửa status plan hay tài liệu đã bàn giao.
 
-**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C06](../../product-readiness.md#ma-tran-core-ontology) · [Link relationship](link-relationship.md) · [ObjectRef](object-ref.md) · [Trust model](trust-model.md#42-query-và-metadata) · [Consumer contract §2](consumer-contract.md#2-query--objectreft--invoke) · [Developer contract §2.2](developer-contract.md#22-objecttype-value-link) · [Adapter contrast](adapter-contrast.md) · [Query](../../../src/codology/query.py) · [Adapter](../../../src/codology/adapter.py) · [Linking](../../../src/codology/linking.py) · [Worker record](../../../artifacts/sprint-7/s7-t15-worker.md)
+**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C06](../../product-readiness.md#ma-tran-core-ontology) · [Link relationship](link-relationship.md) · [ObjectRef](object-ref.md) · [Trust model](trust-model.md#42-query-và-metadata) · [Consumer contract §2](consumer-contract.md#2-query--objectreft--invoke) · [Developer contract §2.2](developer-contract.md#22-objecttype-value-link) · [Adapter contrast](adapter-contrast.md) · [Query](../../../src/codology/query.py) · [Adapter](../../../src/codology/adapter.py) · [Linking](../../../src/codology/linking.py) · [Route planner](../../../src/codology/link_plan.py) · [Worker record](../../../artifacts/sprint-7/s7-t15-worker.md)

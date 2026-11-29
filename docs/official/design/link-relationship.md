@@ -140,6 +140,8 @@ SQLite `validate_link_bindings()` thêm preflight DDL: kiểm các cột mapped,
 
 Preflight là static conformance, không cấp authorization/capability và không thực thi traversal. `SQLiteProvider` vẫn từ chối `internal`/`navigable`; PostgreSQL có bằng chứng S8 riêng về physical RI/atomic write nhưng không có graph-preflight claim. Chi tiết lệnh và kết quả nằm trong [artifact worker T10](../../../artifacts/sprint-9/workers/S9-T10-A2.md).
 
+S9-T11 bổ sung `LinkRoutePlan`, một chuỗi có thứ tự gồm các cạnh đã bind và có version; plan giữ nguyên cardinality, optionality và mapping của từng `Link`. Caller phải cung cấp chính xác tuyến cùng giới hạn hop; planner từ chối gián đoạn identity/version, định nghĩa lặp/chu trình, hướng chưa bind hoặc `internal`, policy node/edge bị từ chối và capability gate không hỗ trợ toàn tuyến. Đây chỉ là plan tĩnh: không đọc row, chứng minh RI hay bổ sung traversal, discovery hoặc inverse tự sinh. Xem [`link_plan.py`](../../../src/codology/link_plan.py) và [`test_link_plan.py`](../../../tests/test_link_plan.py).
+
 ## 3. Đề xuất semantics cho C05
 
 <a id="proposed-semantics"></a>
