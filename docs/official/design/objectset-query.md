@@ -279,4 +279,19 @@ Phần này ghi kết quả chạy thật của lát cắt S9-T08; không đổi
 
 Thứ tự `NULLS LAST` và keyset gồm nhóm `NULL` là quyết định kỹ thuật nội bộ của D3 cho lát cắt này; `T17-D1`–`T17-D7` vẫn do owner chốt. Không có bằng chứng PostgreSQL, traversal, Function, group-by hay federation từ phần này.
 
+## 8. Bằng chứng S9-T09 quan sát được (phạm vi SQLite)
+
+Lát cắt này chỉ mở `count` làm aggregate đã chọn theo D3 và gói quyết định T01; `sum`/`avg`/`min`/`max`/group-by vẫn là `T17-D4` deferred có trigger, không phải non-goal và không được tự suy từ page. `aggregate(operation="count")` đi qua cùng cửa `query()` với `count_requested=True`, nên thứ tự ủy quyền → filter/codec → count của provider giữ nguyên; kết quả là `int` trên toàn tập đã authorize, không phải số row của page hay `COUNT(*)` thô. Fixture: SQLite file-backed, field map đổi tên, codec pin (`bool`, `Decimal` scale 2, text nullable), policy snapshot trong process và connection quan sát độc lập. `tests/test_query_aggregate.py` → 7 passed.
+
+| Ca | Kết quả quan sát | Giới hạn |
+| --- | --- | --- |
+| Toàn tập, không phải page | `operation="count"` với predicate `status == PENDING` trả `3` dù page chỉ có 1 row; bỏ predicate trả `4` (chỉ tenant A/team1, row tenant B không vào); predicate rỗng trả `0`; kiểu kết quả là `int` exact | Một fixture SQLite; không so câu SQL hay thời gian |
+| Input có kiểu và NULL | `active == True`/`!= True` trả `2`/`2`; `note == None`/`!= None` trả `2`/`2` qua codec nullable; decimal range `[2.00, 3.00)` trả `2`; `>` trên `bool` bị từ chối trước provider | Không mở unit/FX hay kiểu aggregate mới |
+| Policy input/result | Thiếu operation `count` hoặc thiếu grant field của predicate → `ReadDenied` với cùng thông điệp tĩnh, provider không được gọi | Authority trong process, không phải live host policy |
+| Canary ẩn | Hai DB có cùng allowed rows nhưng canary ẩn khác nhau cho cùng count `3` và cùng denial tĩnh; không có canary, key hay value lộ ở kết quả/lỗi | Không chứng minh adapter-level column suppression |
+| Không hỗ trợ | `sum`, `avg`, `min`, `max`, `group_by`, sai case/kiểu/`None` đều `UnsupportedSecureQuery` với cùng một thông điệp, `provider.calls` không đổi; provider trả `bool`/`float`/`Decimal`/`str` làm count cũng bị từ chối | Không có float fallback, đổi đơn vị hay overflow path cho phép chưa chọn |
+| Caller | `query_projection()` với cùng predicate vẫn trả `count == 3` và từ chối field bị deny trước provider | Không có `ObjectSet` builder hay API aggregate khác ngoài `aggregate()` |
+
+Quyết định gating result dùng operation `count` (cùng tên đã dùng bởi `count_requested`), giữ `"aggregate"` là tên operation dự phòng của `T17-D4`. Không có bằng chứng PostgreSQL, traversal, Function, group-by, snapshot xuyên request hay federation từ phần này; không tự duyệt `T17-D*`.
+
 **Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C10](../../product-readiness.md#ma-tran-core-ontology) · [Consumer contract §2](consumer-contract.md#2-query--objectreft--invoke) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Link visibility](link-visibility-traversal.md) · [ObjectRef](object-ref.md) · [Interface](interface-polymorphism.md) · [Trust model §4.2](trust-model.md#42-query-và-metadata) · [Adapter contrast](adapter-contrast.md) · [Product scope](product-scope-profile.md) · [Meta-model §24](../05-ontology-meta-model.md#sec-24) · [§39](../07-governance-and-security-model.md#sec-39) · [Query](../../../src/codology/query.py) · [Adapter](../../../src/codology/adapter.py) · [Query tests](../../../tests/test_query.py) · Worker record: [S7-T17](../../../artifacts/sprint-7/s7-t17-worker.md)

@@ -37,6 +37,7 @@ _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _EQUALITY_OPS = frozenset({"==", "!="})
 _DIRECTIONS = frozenset({"asc", "desc"})
 _TRAVERSALS = frozenset({"navigable", "internal"})
+_AGGREGATE_OPERATIONS = frozenset({"count"})
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
 
 _ISSUANCE_KEY = secrets.token_bytes(32)
@@ -421,6 +422,45 @@ def query[T](
     return cast(QueryPage[T], page)
 
 
+def aggregate[T](
+    *,
+    provider: SecureQueryProvider,
+    principal: Principal,
+    grant: ReadGrant,
+    from_: DefinitionKey,
+    target: type[T],
+    order: OrderBy,
+    operation: str,
+    predicate: QueryPredicate | None = None,
+    policy: QueryPolicy | None = None,
+) -> int:
+    """Compute one supported aggregate over the whole authorized logical set.
+
+    ``count`` is the only aggregate selected by the profile. The result is the
+    filtered authorized count produced by the provider, never a page size, a
+    raw provider read, or an inference from returned rows. Every other
+    operation is refused before the provider is called.
+    """
+    if type(operation) is not str or operation not in _AGGREGATE_OPERATIONS:
+        raise UnsupportedSecureQuery("unsupported aggregate operation.")
+    page = query(
+        provider=provider,
+        principal=principal,
+        grant=grant,
+        from_=from_,
+        target=target,
+        order=order,
+        predicate=predicate,
+        limit=1,
+        count_requested=True,
+        policy=policy,
+    )
+    count = page.count
+    if type(count) is not int:
+        raise UnsupportedSecureQuery("the aggregate result is not usable.")
+    return count
+
+
 def _redact_page[T](page: QueryPage[T], policy: QueryPolicy) -> QueryPage[T]:
     """Drop fields the current policy does not allow from issued rows."""
     allowed = set(policy.visible_fields("projection")) | _SYSTEM_FIELDS
@@ -658,6 +698,7 @@ def _decode_cursor(cursor: str, scope: str) -> CursorPosition:
 
 __all__ = [
     "AllOf",
+    "aggregate",
     "Comparison",
     "CursorPosition",
     "InvalidCursor",

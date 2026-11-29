@@ -127,3 +127,13 @@
 **Reason:** Main chọn chi tiết kỹ thuật trong D1/D3 với profile đã chốt: codec và mapping là nguồn chân lý cho operand/order vật lý, còn policy và tập đã authorize phải bao phủ page lẫn count. Thêm API hoặc nhánh fallback tạo đường đọc yếu hơn và không có bằng chứng biên; dùng `NULLS LAST` với keyset có nhánh `NULL` giữ thứ tự xác định mà không cần snapshot xuyên request.
 
 **Consequences:** Có bằng chứng SQLite file-backed, field map đổi tên, observer độc lập và các caller `query_projection()`/`ObjectMaterializer` với cùng predicate có kiểu. Không có API `ObjectSet` builder, aggregate mới, federation, bounded snapshot, PostgreSQL support claim hay public wire format; thiếu codec/operator/type vẫn fail closed và state không đổi.
+
+## [2026-11-29] Open count as the selected aggregate at the public read gate
+
+**Decision:** `aggregate(operation="count")` is the public aggregate entry point. It reuses the governed `query()` path with `count_requested=True`, so the count is produced by the provider from the filtered authorized set over the whole logical set, never from the returned page or a raw read. The result is checked to be an exact `int`; policy checks both predicate input fields and the `count` result operation before any provider work. Every other operation name is refused with one static `UnsupportedSecureQuery` before provider work.
+
+**Alternatives considered:** Opening `sum`/`avg`/`min`/`max`/group-by with a pinned unit; adding a first-class `ObjectSet` or a separate provider `aggregate()` port; deriving an aggregate from a returned page; gating the result on the reserved `"aggregate"` operation instead of the existing `"count"` operation.
+
+**Reason:** The T01 D3 packet selected filtered count as the only mandatory aggregate for this profile and deferred sum/avg/min/max/group-by/federation until a use case and a pinned unit contract exist. D1 keeps the door open for a later sum only with exact type/unit/range and overflow refusal, never a float fallback. Reusing the existing governed query path avoids a second weaker read boundary and keeps every new aggregate under the same live policy.
+
+**Consequences:** Focused SQLite evidence covers whole-set count, empty and NULL sets, exact int type, canary isolation, input/result policy denial and safe refusal of unsupported operations, with a caller regression through `query_projection()`. No support matrix, PostgreSQL, unit conversion, sum/avg/min/max, group-by, federation, cross-request snapshot or public error-code version is claimed; `T17-D4` remains deferred.
