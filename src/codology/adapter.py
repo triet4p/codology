@@ -264,6 +264,11 @@ def _pushdown_predicate(
                 f"predicate on {predicate.field!r} with {predicate.op!r} has no verified pushdown."
             )
         column = _identifier(predicate.field, "predicate field")
+        if predicate.value is None:
+            if predicate.op not in ("==", "!="):
+                raise UnsupportedSecureQuery("NULL comparisons support equality only.")
+            operator = "IS NOT NULL" if predicate.op == "!=" else "IS NULL"
+            return f"{column} {operator}", ()
         return f"{column} {_COMPARE_SQL[predicate.op]} ?", (_encode(predicate.value, binding),)
     if type(predicate) is AllOf:
         clauses: list[str] = []
@@ -750,18 +755,8 @@ class SQLiteProvider:
         scope_column = _identifier(binding.scope_column, "scope column")
         order_column = _identifier(request.order.field, "order column")
         table = _identifier(binding.table, "table")
-        selected = tuple(
-            dict.fromkeys(
-                [
-                    key_column,
-                    version_column,
-                    *binding.columns,
-                    tenant_column,
-                    scope_column,
-                    order_column,
-                ]
-            )
-        )
+        columns = (key_column, version_column, *binding.columns, tenant_column, scope_column)
+        selected = tuple(dict.fromkeys((*columns, order_column)))
         readable = selected
 
         predicates = [f"{tenant_column} = ?"]
@@ -769,8 +764,7 @@ class SQLiteProvider:
         placeholders = ", ".join("?" for _ in request.grant.scopes)
         predicates.append(f"{scope_column} IN ({placeholders})")
         parameters.extend(request.grant.scopes)
-        if order_column != key_column:
-            predicates.append(f"{order_column} IS NOT NULL")
+
         if request.predicate is not None:
             clause, values = _pushdown_predicate(request.predicate, readable, binding)
             predicates.append(clause)
@@ -781,18 +775,20 @@ class SQLiteProvider:
         paged_where = filtered_where
         if request.after is not None:
             operator = ">" if request.order.direction == "asc" else "<"
-            paged_where = (
-                f"{filtered_where} AND "
-                f"({order_column} {operator} ? OR "
-                f"({order_column} = ? AND {key_column} > ?))"
-            )
-            parameters.extend(
-                [request.after.order_value, request.after.order_value, request.after.key]
-            )
+            after_value, after_key = request.after.order_value, request.after.key
+            if after_value is None:
+                paged_where = f"{filtered_where} AND ({order_column} IS NULL AND {key_column} > ?)"
+                parameters.append(after_key)
+            else:
+                paged_where = (
+                    f"{filtered_where} AND ({order_column} {operator} ? OR "
+                    f"({order_column} = ? AND {key_column} > ?) OR {order_column} IS NULL)"
+                )
+                parameters.extend([after_value, after_value, after_key])
         direction = "ASC" if request.order.direction == "asc" else "DESC"
         statement = (
             f"SELECT {', '.join(selected)} FROM {table} WHERE {paged_where} "
-            f"ORDER BY {order_column} {direction}, {key_column} ASC LIMIT ?"
+            f"ORDER BY {order_column} {direction} NULLS LAST, {key_column} ASC LIMIT ?"
         )
 
         count: int | None = None

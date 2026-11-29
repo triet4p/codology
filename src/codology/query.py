@@ -16,6 +16,8 @@ import json
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
@@ -32,6 +34,7 @@ Direction = Literal["asc", "desc"]
 TraversalKind = Literal["navigable", "internal"]
 
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
+_EQUALITY_OPS = frozenset({"==", "!="})
 _DIRECTIONS = frozenset({"asc", "desc"})
 _TRAVERSALS = frozenset({"navigable", "internal"})
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
@@ -155,8 +158,10 @@ class Comparison:
             raise UnsupportedSecureQuery(
                 f"comparison operator {self.op!r} has no verified pushdown."
             )
-        if not _is_scalar(self.value):
-            raise UnsupportedSecureQuery("comparison values must be str, int, None or MinorMoney.")
+        if not _is_operand(self.value):
+            raise UnsupportedSecureQuery(
+                "comparison operands must be a supported scalar or typed value."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,7 +309,7 @@ class QueryPage[T]:
 class CursorPosition:
     """The last row's order value and key, decoded from an opaque cursor."""
 
-    order_value: str | int
+    order_value: str | int | None
     key: str
 
 
@@ -383,9 +388,18 @@ def query[T](
             )
         except PermissionError as exc:
             raise ReadDenied(str(exc)) from None
+    if predicate is not None:
+        _validate_typed_predicate(predicate, provider, from_)
 
+    binding = _binding_fingerprint(provider, from_)
     scope = _cursor_scope(
-        from_, grant, predicate, order, traverse, policy.revision if policy is not None else None
+        from_,
+        grant,
+        predicate,
+        order,
+        traverse,
+        policy.revision if policy is not None else None,
+        binding,
     )
     after = _decode_cursor(cursor, scope) if cursor is not None else None
     request = QueryRequest(
@@ -419,8 +433,8 @@ def _redact_page[T](page: QueryPage[T], policy: QueryPolicy) -> QueryPage[T]:
 
 def issue_cursor(scope: str, order_value: object, key: str) -> str:
     """Create an opaque cursor bound to one authorized query context."""
-    if type(order_value) is not str and type(order_value) is not int:
-        raise UnsupportedSecureQuery("a cursor needs a str or int order value.")
+    if order_value is not None and type(order_value) not in (str, int):
+        raise UnsupportedSecureQuery("a cursor needs a str, int or null order value.")
     _require_text(key, "cursor key")
     payload = json.dumps(
         [scope, [order_value, key]], separators=(",", ":"), ensure_ascii=False
@@ -459,15 +473,114 @@ def is_issued_ref(ref: object) -> bool:
     return hmac.compare_digest(signature, expected)
 
 
-def _is_scalar(value: object) -> bool:
-    return value is None or (
-        isinstance(value, str | int | MinorMoney) and not isinstance(value, bool)
-    )
+class _FieldCodecView(Protocol):
+    logical_type: object
+    nullable: bool
+
+
+class _CodecView(Protocol):
+    def codec_for(self, name: str) -> _FieldCodecView: ...
+
+
+def _provider_codec(provider: object, definition: DefinitionKey) -> _CodecView | None:
+    method = getattr(provider, "codec_for", None)
+    if not callable(method):
+        return None
+    try:
+        codec = method(definition)
+    except Exception:
+        return None
+    return cast(_CodecView, codec) if getattr(codec, "definition", None) == definition else None
+
+
+def _binding_fingerprint(provider: object, definition: DefinitionKey) -> str | None:
+    method = getattr(provider, "query_binding_fingerprint", None)
+    if not callable(method):
+        return None
+    try:
+        fingerprint = method(definition)
+    except Exception:
+        raise UnsupportedSecureQuery("the query binding cannot be proven.") from None
+    if fingerprint is None:
+        return None
+    if not isinstance(fingerprint, str) or not fingerprint:
+        raise UnsupportedSecureQuery("the query binding cannot be proven.")
+    return fingerprint
+
+
+def _is_typed_value(value: object) -> bool:
+    return type(value) in (bool, Decimal, date, datetime, timedelta)
+
+
+def _is_operand(value: object) -> bool:
+    return value is None or type(value) in (str, int, MinorMoney) or _is_typed_value(value)
+
+
+def _comparisons(predicate: QueryPredicate) -> tuple[Comparison, ...]:
+    if type(predicate) is Comparison:
+        return (predicate,)
+    if type(predicate) is AllOf:
+        found: list[Comparison] = []
+        for part in predicate.parts:
+            found.extend(_comparisons(part))
+        return tuple(found)
+    return ()
+
+
+def _validate_typed_predicate(
+    predicate: QueryPredicate, provider: object, definition: DefinitionKey
+) -> None:
+    """Refuse typed operands without an exact codec, before any provider work."""
+    from codology.value_codec import LogicalType  # local import avoids a module cycle
+
+    codec: _CodecView | None = None
+    for comparison in _comparisons(predicate):
+        value = comparison.value
+        if value is not None and not _is_typed_value(value):
+            continue
+        if codec is None:
+            codec = _provider_codec(provider, definition)
+            if codec is None:
+                raise UnsupportedSecureQuery("a typed predicate needs an exact codec binding.")
+        try:
+            field = codec.codec_for(comparison.field)
+        except Exception:
+            raise UnsupportedSecureQuery("a typed predicate field has no pinned codec.") from None
+        logical_type = field.logical_type
+        if value is None:
+            if not field.nullable or comparison.op not in _EQUALITY_OPS:
+                raise UnsupportedSecureQuery("a NULL predicate needs nullable equality.")
+        elif logical_type is LogicalType.BOOLEAN:
+            if type(value) is not bool or comparison.op not in _EQUALITY_OPS:
+                raise UnsupportedSecureQuery("boolean predicates support equality only.")
+        elif logical_type is LogicalType.INTEGER:
+            if type(value) is not int:
+                raise UnsupportedSecureQuery("an integer predicate needs an exact integer.")
+        elif logical_type is LogicalType.TEXT:
+            if type(value) is not str:
+                raise UnsupportedSecureQuery("a text predicate needs an exact string.")
+        elif logical_type is LogicalType.DECIMAL:
+            if type(value) is not Decimal:
+                raise UnsupportedSecureQuery("a decimal predicate needs an exact decimal.")
+        elif logical_type is LogicalType.MONEY:
+            if type(value) is not MinorMoney:
+                raise UnsupportedSecureQuery("a money predicate needs an exact money value.")
+        elif logical_type is LogicalType.DATE:
+            if type(value) is not date:
+                raise UnsupportedSecureQuery("a date predicate needs an exact date.")
+        elif logical_type is LogicalType.INSTANT:
+            if type(value) is not datetime:
+                raise UnsupportedSecureQuery("an instant predicate needs an exact instant.")
+        elif logical_type is LogicalType.DURATION:
+            if type(value) is not timedelta:
+                raise UnsupportedSecureQuery("a duration predicate needs an exact duration.")
+        else:
+            raise UnsupportedSecureQuery("a typed predicate field has no supported codec.")
 
 
 def _validate_predicate(predicate: QueryPredicate) -> None:
     if type(predicate) is Comparison:
-        if predicate.op not in _COMPARE_OPS or not _is_scalar(predicate.value):
+        if predicate.op not in _COMPARE_OPS or not _is_operand(predicate.value):
             raise UnsupportedSecureQuery("predicate has no verified pushdown.")
         return
     if type(predicate) is AllOf:
@@ -480,8 +593,17 @@ def _validate_predicate(predicate: QueryPredicate) -> None:
 def _canonical(value: object) -> object:
     if isinstance(value, MinorMoney):
         return {"money": [value.currency, value.minor]}
-    if value is None or isinstance(value, str | int):
+    if value is None or type(value) in (str, int, bool):
         return value
+    if type(value) is Decimal:
+        return {"decimal": str(value)}
+    if type(value) is datetime:
+        return {"instant": value.isoformat()}
+    if type(value) is date:
+        return {"date": value.isoformat()}
+    if type(value) is timedelta:
+        microseconds = value.days * 86_400_000_000 + value.seconds * 1_000_000
+        return {"duration": microseconds + value.microseconds}
     raise UnsupportedSecureQuery("cursor context contains a non-canonical value.")
 
 
@@ -502,6 +624,7 @@ def _cursor_scope(
     order: OrderBy,
     traverse: str | None,
     policy_revision: str | None = None,
+    binding_fingerprint: str | None = None,
 ) -> str:
     payload = json.dumps(
         [
@@ -511,6 +634,7 @@ def _cursor_scope(
             [order.field, order.direction],
             traverse,
             policy_revision,
+            binding_fingerprint,
         ],
         separators=(",", ":"),
         ensure_ascii=False,
@@ -527,7 +651,7 @@ def _decode_cursor(cursor: str, scope: str) -> CursorPosition:
         raise InvalidCursor("cursor is malformed.") from exc
     if found_scope != scope or not isinstance(key, str):
         raise InvalidCursor("cursor does not belong to this authorized query.")
-    if type(order_value) is not str and type(order_value) is not int:
+    if order_value is not None and type(order_value) not in (str, int):
         raise InvalidCursor("cursor position is invalid.")
     return CursorPosition(order_value, key)
 

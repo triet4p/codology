@@ -117,3 +117,13 @@
 **Reason:** Main chọn thiết kế nội bộ có biên duy nhất tại cửa query public, theo D2/D3 và các quyết định T03/T06 đã ghi: quyền hết hạn phải được kiểm lại mỗi request, và page/count/cursor chỉ được tính từ tập đã authorize. Đưa policy vào grant hoặc provider tạo đường đọc thứ hai có policy yếu hơn; mở aggregate khi chưa có unit/contract đã chọn là vượt phạm vi.
 
 **Consequences:** SQLite file-backed và authority trong process có bằng chứng canary allowed/denied, revoke và authority unavailable fail closed. Adapter vẫn SELECT cột đã map nên đây không phải suppress cột ở SQL; không có live host policy, cross-request snapshot, wire hay PostgreSQL claim. Hành vi legacy `query()` không truyền policy giữ nguyên; consumer được quản trị dùng `query(policy=...)` hoặc `query_projection()`.
+
+## [2026-11-29] Tập query có kiểu, null order và keyset gắn binding
+
+**Decision:** Public `query()` tiếp nhận operand `bool`, `Decimal`, `date`, `datetime` và `timedelta` khi provider có codec pin đúng definition; codec mã hóa trước khi adapter pushdown, còn engine từ chối toán tử/kiểu không có bằng chứng trước mọi lần đọc. `bool` chỉ dùng equality/inequality; `NULL` chỉ equality trên field nullable. Adapter dùng `NULLS LAST` cho cả hai hướng, tie-break bằng canonical key và mở rộng position keyset để đi qua nhóm `NULL`. Cursor scope băm thêm fingerprint codec/field-map, cạnh revision policy, predicate và order. Count luôn lấy từ cùng `WHERE` đã authorize; giữa các request dùng live keyset, không hứa snapshot hay "không trùng/không sót".
+
+**Alternatives considered:** Thêm class `ObjectSet` first-class; hậu lọc trong Python khi provider không pushdown; để `NULL` rơi vào SQL `= NULL` hoặc lỡ sqlite mặc định; bỏ fingerprint binding vì identity/version là đủ; giữ cursor hiện tại làm snapshot ID; mở sum/avg/group-by trong cùng lát cắt.
+
+**Reason:** Main chọn chi tiết kỹ thuật trong D1/D3 với profile đã chốt: codec và mapping là nguồn chân lý cho operand/order vật lý, còn policy và tập đã authorize phải bao phủ page lẫn count. Thêm API hoặc nhánh fallback tạo đường đọc yếu hơn và không có bằng chứng biên; dùng `NULLS LAST` với keyset có nhánh `NULL` giữ thứ tự xác định mà không cần snapshot xuyên request.
+
+**Consequences:** Có bằng chứng SQLite file-backed, field map đổi tên, observer độc lập và các caller `query_projection()`/`ObjectMaterializer` với cùng predicate có kiểu. Không có API `ObjectSet` builder, aggregate mới, federation, bounded snapshot, PostgreSQL support claim hay public wire format; thiếu codec/operator/type vẫn fail closed và state không đổi.

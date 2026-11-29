@@ -10,6 +10,8 @@ validator is applied before encode and after decode.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
@@ -545,6 +547,15 @@ class ValueCodec:
 
     def encode_predicate(self, predicate: QueryPredicate) -> QueryPredicate:
         if type(predicate) is Comparison:
+            if predicate.value is None and predicate.op not in ("==", "!="):
+                raise UnsupportedSecureQuery("NULL comparisons support equality only.")
+            bound = self.fields.get(predicate.field)
+            if (
+                bound is not None
+                and bound.logical_type is LogicalType.BOOLEAN
+                and predicate.op not in ("==", "!=")
+            ):
+                raise UnsupportedSecureQuery("boolean comparisons support equality only.")
             if predicate.field in self.fields:
                 value = self.encode_value(predicate.field, predicate.value)
             elif predicate.field in self.passthrough:
@@ -666,11 +677,47 @@ class TypedProvider:
             return None
         return binding if type(binding) is StorageBinding else None
 
+    def codec_for(self, definition: DefinitionKey) -> ValueCodec | None:
+        codec = self._codecs.get(definition.identity) if type(definition) is DefinitionKey else None
+        return codec if codec is not None and codec.definition == definition else None
+
+    def query_binding_fingerprint(self, definition: DefinitionKey) -> str | None:
+        """Prove the codec and inner field map behind one logical query."""
+        codec = self.codec_for(definition)
+        if codec is None:
+            return None
+        inner = getattr(self._inner, "query_binding_fingerprint", None)
+        inner_scope = inner(definition) if callable(inner) else None
+        fields: list[list[object]] = []
+        for name, field in codec.fields.items():
+            spec = field.spec
+            pin: object = None
+            if isinstance(spec, DecimalSpec):
+                pin = ["decimal", spec.scale, spec.unit.value]
+            elif isinstance(spec, MoneySpec):
+                pin = ["money", spec.currency, spec.exponent]
+            fields.append(
+                [name, field.logical_type.value, pin, codec.columns[name], field.nullable]
+            )
+        payload = json.dumps(
+            [
+                [definition.identity, definition.version],
+                codec.revision,
+                codec.storage.value,
+                codec.table,
+                fields,
+                sorted(codec.passthrough),
+                inner_scope,
+            ],
+            separators=(",", ":"),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
     def _codec(self, definition: DefinitionKey) -> ValueCodec:
-        if type(definition) is not DefinitionKey:
-            raise UnsupportedSecureQuery("no exact typed codec binding for this request.")
-        codec = self._codecs.get(definition.identity)
-        if codec is None or codec.definition != definition:
+        codec = self.codec_for(definition)
+        if codec is None:
             raise UnsupportedSecureQuery("no exact typed codec binding for this request.")
         return codec
 

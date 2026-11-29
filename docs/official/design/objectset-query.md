@@ -264,4 +264,19 @@ Các quyết định T1-D*, T2/T4 (backend/support matrix), T3-D*, T9-D*, T10-D*
 - `UnsupportedSecureQuery`/`ReadDenied`/`InvalidCursor` hiện có là fail closed trên SQLite, không phải bằng chứng chạy được trên backend đối chứng; traversal SQLite từ chối vẫn là hồi quy an toàn.
 - Không đánh PASS cho C10, F01/F03/F08, runtime, production hay release; không tự duyệt `T17-D*`.
 
+## 7. Bằng chứng S9-T08 quan sát được (phạm vi SQLite)
+
+Phần này ghi kết quả chạy thật của lát cắt S9-T08; không đổi đề xuất `T17-D*`, không duyệt `ObjectSet` first-class và không mở rộng support matrix. Fixture gồm SQLite file-backed, field map đổi tên cột, codec pin (`bool`, `Decimal` scale 2, instant vi giây, calendar date), policy snapshot trong process và connection quan sát độc lập. `tests/test_query_pages.py` → 8 passed.
+
+| Ca | Kết quả quan sát | Giới hạn |
+| --- | --- | --- |
+| Expected set/order/count/page | Pending set theo `created_at` ascending là `PO-1`, `PO-3` (tie theo key), `PO-2` (`NULL` cuối); mỗi page `count == 3`; `next_cursor` không phát ở page cuối; predicate rỗng cho `count == 0` và không cursor | Một fixture SQLite; không so câu SQL hay thời gian |
+| Operand có kiểu | `bool` equality/inequality; `Decimal`, date và instant range (gồm trước epoch và biên 1 vi giây) đi qua codec rồi pushdown; `>` trên bool và date/instant sai kiểu bị từ chối trước provider; int thay bool và scale/precision sai bị codec từ chối tại biên, không page một phần | Không có float/coerce, FX hay aggregate mới |
+| Cursor scope | Đổi revision policy, predicate, order field/hướng hoặc codec/field-map làm cursor cũ `InvalidCursor`; adapter không được gọi | System field/caller không tự sửa scope |
+| Đổi dữ liệu giữa page | Chèn trước vị trí cursor không xuất hiện ở page sau; xóa row chưa trả thì row đó biến mất; count phản ánh filtered set mới (3 → 4) | Live keyset; không hứa snapshot xuyên request hay không trùng/không sót |
+| Không hỗ trợ | Không có codec đúng hoặc operator/type không pin thì từ chối trước provider; không đọc toàn bảng rồi lọc client | Không có nhánh bounded pre-authorized |
+| Caller | `query_projection()` và `ObjectMaterializer.query_objects()` chạy cùng predicate bool có kiểu; field bị deny từ chối trước provider | Authority trong process, không phải live host policy |
+
+Thứ tự `NULLS LAST` và keyset gồm nhóm `NULL` là quyết định kỹ thuật nội bộ của D3 cho lát cắt này; `T17-D1`–`T17-D7` vẫn do owner chốt. Không có bằng chứng PostgreSQL, traversal, Function, group-by hay federation từ phần này.
+
 **Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C10](../../product-readiness.md#ma-tran-core-ontology) · [Consumer contract §2](consumer-contract.md#2-query--objectreft--invoke) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Link visibility](link-visibility-traversal.md) · [ObjectRef](object-ref.md) · [Interface](interface-polymorphism.md) · [Trust model §4.2](trust-model.md#42-query-và-metadata) · [Adapter contrast](adapter-contrast.md) · [Product scope](product-scope-profile.md) · [Meta-model §24](../05-ontology-meta-model.md#sec-24) · [§39](../07-governance-and-security-model.md#sec-39) · [Query](../../../src/codology/query.py) · [Adapter](../../../src/codology/adapter.py) · [Query tests](../../../tests/test_query.py) · Worker record: [S7-T17](../../../artifacts/sprint-7/s7-t17-worker.md)

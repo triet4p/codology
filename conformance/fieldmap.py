@@ -9,6 +9,8 @@ its existing shape and stays keyed by declared names.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
@@ -298,6 +300,27 @@ class FieldMappedProvider:
             )
         except StorageIdentityError:
             return None
+
+    def query_binding_fingerprint(self, definition: DefinitionKey) -> str | None:
+        """Prove the declared field map behind one logical query."""
+        mapping = self._maps.get(definition.identity) if type(definition) is DefinitionKey else None
+        if mapping is None or mapping.definition_version != definition.version:
+            return None
+        payload = json.dumps(
+            [
+                [definition.identity, definition.version],
+                mapping.table,
+                sorted(mapping.fields.items()),
+                mapping.key_column,
+                mapping.version_column,
+                mapping.tenant_column,
+                mapping.scope_column,
+                sorted(mapping.nullable),
+            ],
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
 
     @staticmethod
     def _properties(mapping: FieldMap) -> tuple[str, ...]:
