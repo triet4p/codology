@@ -22,7 +22,9 @@ class PurchaseOrder(ObjectType):
     keyType = "PO"
 
     status: str
+    active: bool
     approved_amount: int
+    created_at: int
     budget = Link["finance.budget", "one", "navigable"]
 
 

@@ -190,6 +190,16 @@ from codology.snapshot import (
     snapshot,
 )
 from codology.uow import UnboundWriteAttempt, commit_guarded_writes
+from codology.value_codec import (
+    CODEC_REVISION,
+    CodecBindingError,
+    FieldCodec,
+    LogicalType,
+    StorageProfile,
+    TypedProvider,
+    TypedUnit,
+    ValueCodec,
+)
 from codology.waiting import (
     APPROVAL_TTL,
     AWAITING_STATUS,
@@ -271,6 +281,14 @@ __all__ = [
     "project",
     "project_row",
     "visible_fields",
+    "CODEC_REVISION",
+    "CodecBindingError",
+    "FieldCodec",
+    "LogicalType",
+    "StorageProfile",
+    "TypedProvider",
+    "TypedUnit",
+    "ValueCodec",
     "GuardedWrite",
     "HandlerMismatch",
     "EffectSessionMismatch",

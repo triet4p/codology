@@ -767,6 +767,34 @@ Field không được chọn thì vắng mặt; `NULL` trên field nullable là 
 
 `query_projection()` là consumer công khai ủy quyền field rồi chạy `query()` và `project_row()` trên từng row, trả về `ref` thay vì row thô; `project_resolved()` là consumer trong handler nhận object đã resolve. [Consumer SQLite chạy được](examples/logical_projection/runtime.py) dùng cùng một schema ở cả hai đường, với `FieldGrant` chỉ là policy trong process. Xem [hợp đồng property](docs/official/design/property-metadata-model.md) §6.1, [test schema](tests/test_logical_schema.py) và [test consumer](tests/test_logical_schema_integration.py).
 
+## Codec value typed trên provider đã cấu hình
+
+`ValueCodec` khóa một phiên bản definition, revision codec, kiểu Python chính xác của từng field, cột vật lý và storage profile do host khai báo; không suy kiểu từ annotation, tên cột, kiểu SQL hay dữ liệu. `TypedProvider` áp codec đó ở cửa đọc và guarded write của provider đã cấu hình, dùng lại validator từ `FieldSpec` **trước encode và sau decode**. Giá trị giữ nguyên kiểu native: `str` UTF-8 scalar (không NUL/surrogate lẻ), `int` trong `i64`, `bool` đúng `True`/`False` (SQLite lưu `0/1`), `None` chỉ trên field nullable, `False` khác `NULL` và field bị thiếu. Sai kiểu, vượt `i64`, dữ liệu vật lý hỏng, lệch revision/version/DDL đều fail closed với thông báo tĩnh, không lộ giá trị hay cột vật lý, không trả page/count/ref một phần và không để ghi dở. Không có wire value, lớp Value mới, FX hay chuyển đơn vị.
+
+```python
+from codology import DefinitionKey, FieldSpec, LogicalSchema, LogicalType, TypedProvider, ValueCodec
+
+definition = DefinitionKey("procurement.purchase_order", "1.0.0")
+schema = LogicalSchema(
+    definition,
+    PurchaseOrder,
+    {
+        "status": FieldSpec(lambda value: type(value) is str),
+        "active": FieldSpec(lambda value: type(value) is bool),
+    },
+)
+codec = ValueCodec.bind(
+    schema,
+    types={"status": LogicalType.TEXT, "active": LogicalType.BOOLEAN},
+    columns={"status": "po_status", "active": "po_active"},
+    table="po_doc",
+    passthrough=("id", "version", "tenant", "scope"),
+)
+provider = TypedProvider(configured_provider, (codec,), database=path)
+```
+
+`query()` và `GuardedWrite` đi qua provider này với consumer/handler không đổi; [test codec](tests/test_value_codec.py) chạy trên SQLite file-backed với hai field map đổi tên và observer độc lập. Đây là nền cho `Decimal`/`MinorMoney` và date/instant/duration ở các task tiếp theo, chưa phải support matrix hay public wire format. Xem [quyết định codec](docs/sprint-plans/sprint-9.md#d1-value-codec) và [hợp đồng Value](docs/official/design/value-model.md).
+
 ## Invoke đồng bộ và scoped UoW
 
 `invoke()` là cửa ghi duy nhất: nó lấy graph đã Link, plan đã bind từ đúng graph đó, ref do `query()` phát hành và các grant đọc hiện tại. Trước khi chạy handler, engine kiểm quyền invoke live của principal, từ chối declaration có `approval` mà synchronous invoke không thực hiện được, đối chiếu ref với kiểu tham số đã khai báo rồi resolve lại từng row qua cửa đọc theo tenant/scope. Effect đã khai báo và có outbox binding thì được phép enqueue; ref tự dựng, ref sai kiểu, ref ngoài scope hoặc ref cũ đều không tới được handler.
