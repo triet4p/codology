@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, final
+from typing import Literal, cast, final
 
 from codology.host_policy import (
     HostAuthorityDecision,
@@ -107,6 +107,14 @@ class PrincipalBoundary:
             raise TypeError("a live host policy authority is required.")
         self._policy: HostPolicyAuthority = policy
 
+    def check_declared(self, declared: Mapping[str, object]) -> None:
+        """Refuse caller-declared identity or authority before any decision."""
+        for key in declared:
+            if not isinstance(cast(object, key), str) or (
+                _NORMALIZE.sub("", key.lower()) in _FORBIDDEN
+            ):
+                raise BoundaryRefused("self_declared")
+
     def decide(
         self,
         ticket: HostSession,
@@ -118,9 +126,7 @@ class PrincipalBoundary:
         grants: SessionGrantSet,
     ) -> PrincipalDecision:
         """Return the mapped principal or refuse before any business call."""
-        for key in declared:
-            if _NORMALIZE.sub("", key.lower()) in _FORBIDDEN:
-                raise BoundaryRefused("self_declared")
+        self.check_declared(declared)
         try:
             authority = self._policy.authorize(ticket, child=child, channel=channel, target=target)
         except PolicyRefused as refused:

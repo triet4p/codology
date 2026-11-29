@@ -15,10 +15,13 @@ This is authority input for a business gate; it does not run a business gate.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import Literal, final
+from hashlib import sha256
+from typing import Literal, cast, final
 
 from codology.decision import ApprovalAuthority, RequiredApproval
+from codology.host_authority_records import PermissionGrant, RoleGrant
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused, SessionRegistry
 from codology.query import Principal, ReadGrant
 from codology.snapshot import DefinitionKey
@@ -110,6 +113,75 @@ class OperationTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class HostGrantSnapshot:
+    """One consistent live grant set for a request-scoped read decision.
+
+    The snapshot carries only facts the authority source returned for the
+    verified session. It grants nothing by itself; a read gate still has to
+    match an exact operation, definition, action and scope. Its fingerprint
+    changes when the live grant set changes, so a bound cursor can be
+    invalidated without deriving a grant from the cursor.
+    """
+
+    subject: str
+    tenant: str
+    membership_incarnation: int
+    roles: tuple[RoleGrant, ...]
+    permissions: tuple[PermissionGrant, ...]
+
+    def __post_init__(self) -> None:
+        _checked_text(self.subject, "subject")
+        _checked_text(self.tenant, "tenant")
+        if type(self.membership_incarnation) is not int or self.membership_incarnation < 1:
+            raise ValueError("membership_incarnation must be a positive integer.")
+        roles = tuple(self.roles)
+        permissions = tuple(self.permissions)
+        if any(type(role) is not RoleGrant for role in roles):
+            raise TypeError("roles must hold RoleGrant records.")
+        if any(type(permission) is not PermissionGrant for permission in permissions):
+            raise TypeError("permissions must hold PermissionGrant records.")
+        object.__setattr__(self, "roles", roles)
+        object.__setattr__(self, "permissions", permissions)
+
+    def permits(self, operation: str, definition: str, action: str, scope: str) -> bool:
+        """Whether this live snapshot holds one exact permission tuple."""
+        try:
+            checked = (
+                _checked_text(operation, "operation"),
+                _checked_text(definition, "definition"),
+                _checked_text(action, "action"),
+                _checked_text(scope, "scope"),
+            )
+        except ValueError:
+            return False
+        return any(
+            (grant.operation, grant.definition, grant.action, grant.scope) == checked
+            for grant in self.permissions
+        )
+
+    def fingerprint(self) -> str:
+        """Stable digest of the live subject, tenant, roles and grants."""
+        document = [
+            self.subject,
+            self.tenant,
+            self.membership_incarnation,
+            sorted((grant.role_code, grant.scope) for grant in self.roles),
+            sorted(
+                (grant.operation, grant.definition, grant.action, grant.scope)
+                for grant in self.permissions
+            ),
+        ]
+        return sha256(
+            json.dumps(
+                document,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                sort_keys=True,
+            ).encode()
+        ).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
 class HostAuthorityDecision:
     """Narrow authority produced for one successful operation check."""
 
@@ -145,6 +217,31 @@ class HostPolicyAuthority:
         except SessionRefused as refusal:
             raise PolicyRefused(refusal.reason) from None
         return self._decide(live, checked)
+
+    def snapshot(
+        self,
+        ticket: HostSession,
+        *,
+        child: object,
+        channel: object,
+    ) -> HostGrantSnapshot:
+        """Return one consistent live grant set for a request-scoped read gate."""
+        if not isinstance(cast(object, ticket), HostSession):
+            raise PolicyRefused("binding")
+        try:
+            live = self._sessions.authorize(ticket, child=child, channel=channel)
+        except SessionRefused as refusal:
+            raise PolicyRefused(refusal.reason) from None
+        try:
+            return HostGrantSnapshot(
+                live.subject,
+                live.tenant,
+                live.membership_incarnation,
+                live.roles,
+                live.permissions,
+            )
+        except (TypeError, ValueError):
+            raise PolicyRefused("denied") from None
 
     def approval_provider(
         self,
@@ -289,6 +386,7 @@ __all__ = [
     "SUPPORTED_OPERATIONS",
     "HostApprovalAuthorityProvider",
     "HostAuthorityDecision",
+    "HostGrantSnapshot",
     "HostPolicyAuthority",
     "OperationTarget",
     "PermissionClaim",
