@@ -72,12 +72,14 @@ def identifier_tuple(value: object, label: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True, slots=True)
 class PostgresAuxTable:
-    """A host-owned ledger, decision or outbox table checked by preflight.
+    """A host-owned ledger, decision, audit, outcome or outbox table.
 
     ``field_columns`` maps a logical ledger/outbox role to its physical column.
     A role with no explicit mapping uses its own name, so a host that keeps the
     conventional columns can omit the mapping. ``column()`` fails closed when a
-    required role has no physical column in this table.
+    required role has no physical column in this table. ``nullable_columns``
+    names optional record fields the host declares nullable; every other
+    declared column must be ``NOT NULL`` in the live catalog.
     """
 
     table: str
@@ -85,6 +87,7 @@ class PostgresAuxTable:
     columns: tuple[str, ...]
     unique_columns: Sequence[Sequence[str] | frozenset[str]] = ()
     field_columns: Mapping[str, str] = field(default_factory=dict[str, str])
+    nullable_columns: Sequence[str] = ()
 
     def __post_init__(self) -> None:
         identifier(self.table, "PostgresAuxTable.table")
@@ -110,6 +113,12 @@ class PostgresAuxTable:
                 )
             mapped[logical] = column
         object.__setattr__(self, "field_columns", MappingProxyType(mapped))
+        nullable = frozenset(identifier_tuple(self.nullable_columns, "nullable_columns"))
+        if not nullable <= set(columns):
+            raise InvalidPostgresRequest(
+                "a nullable auxiliary column must be declared in the same table."
+            )
+        object.__setattr__(self, "nullable_columns", nullable)
 
     def column(self, role: str) -> str:
         """Resolve one logical role to this table's physical column, fail closed."""
@@ -126,14 +135,22 @@ class PostgresAuxTable:
 
 @dataclass(frozen=True, slots=True)
 class PostgresAuxiliaries:
-    """Physical prerequisites for capabilities beyond a bare logical read."""
+    """Physical prerequisites for capabilities beyond a bare logical read.
+
+    ``decision``, ``audit`` and ``outcome`` are the durable approval records:
+    the accepted callback, the attempt audit and the resume outcome. They are
+    separate host tables so a callback never shares a transaction with the
+    business write it authorizes.
+    """
 
     ledger: PostgresAuxTable | None = None
     decision: PostgresAuxTable | None = None
+    audit: PostgresAuxTable | None = None
+    outcome: PostgresAuxTable | None = None
     outbox: PostgresAuxTable | None = None
 
     def __post_init__(self) -> None:
-        for name in ("ledger", "decision", "outbox"):
+        for name in ("ledger", "decision", "audit", "outcome", "outbox"):
             value = getattr(self, name)
             if value is not None and not isinstance(value, PostgresAuxTable):
                 raise InvalidPostgresRequest(f"{name} must be a PostgresAuxTable or None.")

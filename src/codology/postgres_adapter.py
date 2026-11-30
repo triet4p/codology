@@ -23,6 +23,7 @@ from codology.ports import (
     SessionMismatch,
     TransactionUnavailable,
 )
+from codology.postgres_approval import PostgresApprovalProvider
 from codology.postgres_binding import (
     CapabilityUnavailable,
     ConnectionLike,
@@ -187,6 +188,15 @@ class BoundPostgres:
         and refuses a plan that names a different one.
         """
         return PostgresProvider(self, session)
+
+    def approval_provider(self, session: str) -> PostgresApprovalProvider:
+        """Bind the durable approval, decision audit and resume ports.
+
+        The host must have selected the ``approval`` capability and declared
+        ledger, decision, audit and outcome tables. Callback decisions and
+        resume outcomes each open their own physical transaction.
+        """
+        return PostgresApprovalProvider(self, session)
 
 
 def bind_postgres(
@@ -530,6 +540,7 @@ class PostgresReadProvider:
 
 __all__ = [
     "BoundPostgres",
+    "PostgresApprovalProvider",
     "PostgresProvider",
     "PostgresReadProvider",
     "PostgresSession",

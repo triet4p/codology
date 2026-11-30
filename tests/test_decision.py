@@ -29,13 +29,20 @@ from codology import (
     snapshot,
 )
 from codology.adapter import ResourceBinding, SQLiteProvider
-from codology.decision import ApprovalAuthority, DecisionResult, approve, reject
+from codology.decision import (
+    ApprovalAuthority,
+    DecisionResult,
+    approve,
+    encode_principal,
+    reject,
+    stored_decision,
+)
 from codology.declarations import Action, Module, ObjectRef, ObjectType, all_of
 from codology.declarations.behavior import Approval, Param
 from codology.engine import ActionResult, HandlerCtx, invoke, reconcile
 from codology.linking import LinkedDeclarations
 from codology.ports import TransactionUnavailable
-from codology.waiting import AwaitingExecution, RequiredApproval
+from codology.waiting import AwaitingExecution, RequiredApproval, encode_approval
 
 _ORDER = "procurement.purchase_order"
 _BUDGET = "finance.budget"
@@ -645,3 +652,35 @@ def test_decision_survives_a_fresh_provider_and_connection(tmp_path: Path) -> No
     assert replay.decision.recorded_at == first.decision.recorded_at
     assert replay.decision.authority_revision == "policy-1"
     assert len(_rows(path, "approval_decisions")) == 1
+
+
+def test_stored_decision_accepts_an_empty_approve_reason() -> None:
+    approval = RequiredApproval(
+        "AP-1",
+        "finance_director",
+        "tenant-a",
+        ("team-1",),
+        Principal("alice", "tenant-a", frozenset({"purchase_order.approve"})),
+        "2026-12-01T00:00:00Z",
+        False,
+        "fingerprint",
+        "execution-1:AP-1",
+        "purchase_order.approve",
+    )
+    document = {
+        "callback_key": "execution-1:AP-1",
+        "execution_id": "execution-1",
+        "approval_id": "AP-1",
+        "decision": "APPROVE",
+        "intent_fingerprint": "fingerprint",
+        "reason": "",
+        "principal": encode_principal(Principal("carol", "tenant-a", frozenset())),
+        "approval": encode_approval(approval),
+        "authority_revision": "policy-1",
+        "recorded_at": "2026-11-30T00:00:00Z",
+    }
+
+    record = stored_decision(document)
+    assert record is not None and record.reason == ""
+    document["reason"] = None
+    assert stored_decision(document) is None

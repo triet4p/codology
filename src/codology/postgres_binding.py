@@ -384,7 +384,11 @@ def _catalog(
     snapshot: dict[str, dict[str, object]] = {}
     aux = request.auxiliaries
     tables = [resource.table for resource in request.resources]
-    tables.extend(item.table for item in (aux.ledger, aux.decision, aux.outbox) if item)
+    tables.extend(
+        item.table
+        for item in (aux.ledger, aux.decision, aux.audit, aux.outcome, aux.outbox)
+        if item
+    )
     for table in dict.fromkeys(tables):
         columns = _columns(connection, schema, table)
         if not columns:
@@ -509,7 +513,7 @@ def _check_aux(table: PostgresAuxTable, snapshot: Mapping[str, Mapping[str, obje
             columns,
             name,
             frozenset({"text", "character varying", "bigint"}),
-            nullable=False,
+            nullable=name in table.nullable_columns,
             error=MappingDrift,
         )
     _check_column(
@@ -542,8 +546,15 @@ def _check_capabilities(request: PostgresBindingRequest) -> None:
             raise CapabilityUnavailable(
                 "the outbox capability was selected without an outbox table."
             )
-    if PostgresCapability.APPROVAL in selected and (aux.ledger is None or aux.decision is None):
-        raise CapabilityUnavailable("approval needs both ledger and decision tables.")
+    if PostgresCapability.APPROVAL in selected:
+        if PostgresCapability.ATOMIC not in selected:
+            raise CapabilityUnavailable(
+                "approval needs the atomic capability for its ledger write and resume."
+            )
+        if aux.ledger is None or aux.decision is None or aux.audit is None or aux.outcome is None:
+            raise CapabilityUnavailable(
+                "approval needs durable ledger, decision, audit and outcome tables."
+            )
     if PostgresCapability.RELAY in selected and aux.outbox is None:
         raise CapabilityUnavailable("relay needs an outbox table with a dedup constraint.")
 
@@ -555,6 +566,7 @@ def _aux_payload(table: PostgresAuxTable | None) -> dict[str, object] | None:
         "table": table.table,
         "tenant_column": table.tenant_column,
         "columns": list(table.columns),
+        "nullable": sorted(table.nullable_columns),
         "unique": sorted(sorted(group) for group in table.unique_columns),
         "field_columns": dict(sorted(table.field_columns.items())),
     }
@@ -601,6 +613,8 @@ def _digest(request: PostgresBindingRequest, snapshot: Mapping[str, object], ver
         "auxiliaries": {
             "ledger": _aux_payload(request.auxiliaries.ledger),
             "decision": _aux_payload(request.auxiliaries.decision),
+            "audit": _aux_payload(request.auxiliaries.audit),
+            "outcome": _aux_payload(request.auxiliaries.outcome),
             "outbox": _aux_payload(request.auxiliaries.outbox),
         },
         "server_version": version,
@@ -670,7 +684,7 @@ def preflight(connection: _Connection, request: PostgresBindingRequest) -> Postg
             _check_link(request, resource, link, snapshot)
     _check_capabilities(request)
     aux = request.auxiliaries
-    for table in (aux.ledger, aux.decision, aux.outbox):
+    for table in (aux.ledger, aux.decision, aux.audit, aux.outcome, aux.outbox):
         if table is not None:
             _check_aux(table, snapshot)
     digest = _digest(request, snapshot, str(facts["server_version"]))

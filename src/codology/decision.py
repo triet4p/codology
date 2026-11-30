@@ -614,6 +614,9 @@ def stored_decision(document: object) -> DecisionRecord | None:
         decision = _text(items["decision"], "decision")
         if approval is None or principal is None or decision not in ("APPROVE", "REJECT"):
             return None
+        reason = items["reason"]
+        if not isinstance(reason, str):
+            return None
         revision = items["authority_revision"]
         if revision is not None and not isinstance(revision, str):
             return None
@@ -623,7 +626,7 @@ def stored_decision(document: object) -> DecisionRecord | None:
             _text(items["approval_id"], "approval_id"),
             decision,  # type: ignore[arg-type]
             _text(items["intent_fingerprint"], "intent_fingerprint"),
-            _text(items["reason"], "reason"),
+            reason,
             principal,
             approval,
             revision,
