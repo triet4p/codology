@@ -297,3 +297,13 @@
 **Reason:** The owner approved this for migration and rollback ownership. Data and infrastructure belong to the host, and an older revision may not be able to read rows or a codec written after it; silently reversing history would make pending pins and audit records meaningless.
 
 **Consequences:** Resolution checks only the host-declared mapping, schema and codec versions and fails closed on mismatch; it never performs DDL, data migration or rollback. Rollback changes serving default and routing, not stored pins, ledger, approval or outbox history. Unsafe reversal needs a stop or an owner-approved forward fix, with actual migration work left to later tasks.
+
+## [2026-11-30] Bind PostgreSQL capability selection to an explicit host entry point
+
+**Decision:** The candidate PostgreSQL product adapter accepts one explicit host declaration of connection, schema, mapping version, roles, selected capabilities and preflight prerequisites. It imports psycopg lazily, never reads environment or test configuration, never seeds or provisions, exposes no observer, and derives a secret-free catalog proof that later physical sessions must match. Session identity includes the backend PID so a plan cannot silently reuse a different connection. Capabilities not selected are refused, and a capability whose physical prerequisites are absent is refused at bind time.
+
+**Alternatives considered:** Reusing the conformance runner or its environment-driven fixture config as the product entry point; inferring mapping, tenant rules, cardinality or capability from DDL; making psycopg a mandatory runtime dependency; trusting a label or role name alone to identify a physical session; allowing an unselected capability to fall back to SQLite or partial execution.
+
+**Reason:** The conformance fixture is host-provisioned and observer-bearing, so it cannot be the host-facing product boundary. An inferred mapping would hide drift and weaken the fail-closed guarantees already proven for read and guarded write. Capability selection is an owner/host decision under D5, not something the adapter can assume from the presence of a table.
+
+**Consequences:** T14 can prove binding, preflight, refusal, logical key/ref stability across rename and one-session guarded write on real PostgreSQL. A physical rename changes only catalog digests; representation or identity changes still require migration evidence. This is a technical boundary decision, not owner approval of a support matrix or released adapter; Function, approval, relay, PostgreSQL migration and packaging remain separate tasks.

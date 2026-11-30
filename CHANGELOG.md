@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added an opt-in PostgreSQL product binding boundary: a host supplies the connection, schema, mapping and selected capabilities, and preflight checks the live catalog, tenant/key uniqueness, link RI and cardinality, codec pin and session before any row is read. Unselected capabilities are refused, physical renames keep the logical key and ref while changing the proof, and the driver stays optional for later packaging; no SQLite fallback or fixture mapping is used.
+
 - Added a durable form for exact revision pins: `RevisionPin.document()`, `encode_pin()` and `decode_pin()` store and read the revision, compatibility axes and root/child/effect digests beside a pending execution. Tampered, moving or malformed pins decode to no pin, so a host keeps the pending record and refuses instead of falling back to its default revision.
 
 - Added a developer rehearsal of two-way rollout and rollback with pending executions: a host stores the exact pin, resumes each waiting execution in the environment and handler closure that pin selects, rechecks live requester and approver authority, mints a new approval when material intent changes, and keeps replay, ledger, approval and outbox free of duplicates. Additive migration and default rollback do not rewrite `COMMITTED` history or downgrade the schema, and missing or tampered pins, components, bytes, closures, artifacts, channels and bindings stop before any handler or write.
