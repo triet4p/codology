@@ -1,6 +1,6 @@
 # Giải quyết revision đã pin từ artifact store
 
-[← Tài liệu developer](README.md) · [Build artifact](artifact-build.md) · [Kênh artifact](artifact-channel.md) · [Cài sạch](clean-install.md) · [Quyết định và giới hạn](evidence-and-limits.md)
+[← Tài liệu developer](README.md) · [Build artifact](artifact-build.md) · [Kênh artifact](artifact-channel.md) · [Cài sạch](clean-install.md) · [Consumer cũ qua version](consumer-compatibility.md) · [Quyết định và giới hạn](evidence-and-limits.md)
 
 `codology.revision_resolution` là bề mặt host để phân giải **một pin cụ thể** thành artifact đã xác minh trước khi handler chạy. Nó đọc bytes và closure từ artifact channel, không cần checkout của source đã pin. Resolution không sửa definition, không migrate dữ liệu và không thay pin đã lưu; rollback chỉ đổi đường phục vụ cho request mới.
 
