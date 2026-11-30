@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added an experimental author-facing semantic diff: `diff_revisions()` compares two validated declaration revisions and their verified bindings, lists declared dependents, and classifies observable differences as patch, minor, deployment, breaking or unknown with a separate security flag. It covers rename, additive, export removal, property/Link/key/codec/policy, discovery-ambiguity and digest-only cases without certifying compatibility; version warnings stay advisory because the approved boundary has no versioning or release gate.
+
 - Added an experimental embedded author test kit for pytest fixtures: domain authors can compose static validation, opt-in host preflight and typed query, Function and Action success/deny/rollback scenarios from public declarations and a real file-backed SQLite fixture. Each scenario reports its own status and reason; a deliberate wrong expectation fails only that named scenario, and missing or stand-in backends are never reported as runtime evidence.
 
 - Added an experimental embedded author inspection surface: `describe_authored_model()` reports the trusted author's full validated graph and diagnostics, while `inspect_model()` obtains a fresh live host grant snapshot and exposes only permitted definitions, fields/Value metadata, directed Links, dependencies and Function/Action metadata. Denied, private or unavailable items are omitted without names, edges, physical mapping, counts or existence; no handler runs and no caller-built grant is accepted.

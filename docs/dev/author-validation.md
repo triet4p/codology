@@ -1,6 +1,6 @@
 # Validate declaration và preflight host
 
-[← Khai báo](declarations.md) · [Bộ fixture test](author-test-kit.md) · [Chạy kiểm tra](testing.md) · [Profile và tương thích](profile-compatibility.md)
+[← Khai báo](declarations.md) · [Bộ fixture test](author-test-kit.md) · [Semantic diff](semantic-diff.md) · [Chạy kiểm tra](testing.md) · [Profile và tương thích](profile-compatibility.md)
 
 Bề mặt author là **API Python nhúng, experimental**: gọi trực tiếp trong process, chưa có CLI, transport, JSON/wire hay hợp đồng phiên bản dài hạn. `validate_modules()` là cửa tĩnh; `preflight_binding()` là cửa host **opt-in**, chỉ chạy khi host tự cung cấp backend scope. Thành công ở một cửa **không** là bằng chứng ở cửa kia, và cả hai không phải chứng nhận deploy.
 

@@ -80,4 +80,8 @@ uv run pytest -q tests/test_author_testkit.py tests/test_function_call.py tests/
 uv run pyright src/codology/author_testkit.py tests/test_author_testkit.py
 uv run ruff check src/codology/author_testkit.py src/codology/__init__.py tests/test_author_testkit.py docs/dev/author-test-kit.md
 uv run ruff format --check src/codology/author_testkit.py src/codology/__init__.py tests/test_author_testkit.py docs/dev/author-test-kit.md
+uv run pytest -q tests/test_author_diff.py
+uv run pyright src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/diff_domains
+uv run ruff check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py src/codology/__init__.py tests/test_author_diff.py tests/diff_domains docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py src/codology/__init__.py tests/test_author_diff.py tests/diff_domains docs/dev/semantic-diff.md
 ```
