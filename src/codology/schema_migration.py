@@ -1,10 +1,11 @@
 """Versioned SQLite schema/data migration with preflight and rollback point.
 
 The host owns DDL, data and restore decisions. This facade audits the live
-file, rehearses exact renames and additive columns on a shadow copy, then
-applies them to the real file in one transaction with verification inside it.
-A file-backed rollback point is kept before the first write; nothing here
-automatically downgrades a schema, erases history or rewrites committed work.
+file, rehearses exact renames, additive columns and declared same-unit scale
+moves on a shadow copy, then applies them to the real file in one transaction
+with verification inside it. A file-backed rollback point is kept before the
+first write; nothing here automatically downgrades a schema, erases history or
+rewrites committed work.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
-from typing import cast
 
 from codology.adapter import ResourceBinding
 from codology.authoring import (
@@ -24,6 +24,7 @@ from codology.authoring import (
     ValidationPhase,
     preflight_binding,
 )
+from codology.migration_plan import resource_plans
 from codology.migration_support import (
     AddColumn,
     DataDigest,
@@ -34,10 +35,11 @@ from codology.migration_support import (
     MigrationPreflight,
     MigrationRejected,
     MigrationReport,
-    ResourcePlan,
     SchemaMigration,
     apply_ddl,
+    apply_representation,
     audit_rows,
+    converted_rows,
     ddl_digest,
     diagnostic,
     digest_rows,
@@ -48,192 +50,10 @@ from codology.migration_support import (
     skipped_additions,
     write_marker,
 )
+from codology.representation import RepresentationChange
 from codology.value_codec import StorageProfile
 
 # --- Declaration ---------------------------------------------------------
-
-
-def _resource_plans(plan: SchemaMigration) -> tuple[ResourcePlan, ...]:
-    issues: list[MigrationDiagnostic] = []
-    before = {binding.identity: binding for binding in plan.before}
-    after = {binding.identity: binding for binding in plan.after}
-    if len(before) != len(plan.before) or len(after) != len(plan.after):
-        issues.append(
-            diagnostic(
-                MigrationPhase.DECLARE, "duplicate_identity", "a resource identity is mapped twice."
-            )
-        )
-        reject(issues)
-    if set(before) != set(after):
-        issues.append(
-            diagnostic(
-                MigrationPhase.DECLARE,
-                "identity_set_changed",
-                "before and after mappings must cover the same identities.",
-            )
-        )
-        reject(issues)
-    if plan.from_version == plan.to_version:
-        issues.append(
-            diagnostic(
-                MigrationPhase.DECLARE,
-                "version_unchanged",
-                "a migration must name two different schema versions.",
-            )
-        )
-
-    additions: dict[str, list[AddColumn]] = {}
-    for item in plan.additions:
-        additions.setdefault(item.identity, []).append(item)
-    for identity, items in additions.items():
-        if identity not in after:
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "unknown_resource",
-                    "an additive column names an unmapped resource.",
-                    identity=identity,
-                )
-            )
-            continue
-        names = [item.name for item in items]
-        if len(names) != len(set(names)):
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "duplicate_addition",
-                    "one column is added twice.",
-                    identity=identity,
-                )
-            )
-        for item in items:
-            if item.name not in after[identity].columns or item.name in before[identity].columns:
-                issues.append(
-                    diagnostic(
-                        MigrationPhase.DECLARE,
-                        "addition_mismatch",
-                        "an added column must be in the destination mapping "
-                        "and absent from the source mapping.",
-                        identity=identity,
-                        field=item.name,
-                    )
-                )
-
-    plans: list[ResourcePlan] = []
-    for identity, source in before.items():
-        target = after[identity]
-        own = additions.get(identity, ())
-        if source.version != target.version:
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "definition_version_changed",
-                    "a physical remap cannot change the definition version.",
-                    identity=identity,
-                )
-            )
-        if source.currency != target.currency:
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "codec_changed",
-                    "a migration cannot change the pinned money codec.",
-                    identity=identity,
-                )
-            )
-        if len(target.columns) != len(source.columns) + len(own):
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "field_set_changed",
-                    "only declared additive columns may change a field set.",
-                    identity=identity,
-                )
-            )
-        elif {item.name for item in own} != set(target.columns[len(source.columns) :]) or any(
-            item.name in target.columns[: len(source.columns)] for item in own
-        ):
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "addition_mismatch",
-                    "added columns must be the destination's trailing columns.",
-                    identity=identity,
-                )
-            )
-        role_pairs = (
-            (source.key_column, target.key_column),
-            (source.version_column, target.version_column),
-            (cast(str, source.tenant_column), cast(str, target.tenant_column)),
-            (cast(str, source.scope_column), cast(str, target.scope_column)),
-        )
-        if any(not left or not right for left, right in role_pairs):
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "role_mapping_missing",
-                    "tenant, scope, key and revision must be mapped on both sides.",
-                    identity=identity,
-                )
-            )
-        if len({pair[0] for pair in role_pairs}) != 4 or len({pair[1] for pair in role_pairs}) != 4:
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "role_ambiguous",
-                    "key, revision, tenant and scope must be distinct.",
-                    identity=identity,
-                )
-            )
-        if len(target.columns) - len(own) == len(source.columns):
-            base_target = target.columns[: len(target.columns) - len(own)]
-            field_pairs = tuple(zip(source.columns, base_target, strict=True))
-        else:
-            field_pairs = ()
-        link_pairs: tuple[tuple[str, str], ...] = ()
-        if {link.name for link in source.links} == {link.name for link in target.links}:
-            targets = {link.name: link for link in target.links}
-            if all(targets[link.name].target == link.target for link in source.links):
-                link_pairs = tuple(
-                    (link.foreign_key, targets[link.name].foreign_key) for link in source.links
-                )
-            else:
-                issues.append(
-                    diagnostic(
-                        MigrationPhase.DECLARE,
-                        "link_target_changed",
-                        "a link target cannot change in a remap.",
-                        identity=identity,
-                    )
-                )
-        else:
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "link_set_changed",
-                    "before and after mappings must carry the same links.",
-                    identity=identity,
-                )
-            )
-        pairs = tuple(dict.fromkeys((*role_pairs, *field_pairs, *link_pairs)))
-        olds = [old for old, _ in pairs]
-        news = [new for _, new in pairs]
-        if len(olds) != len(set(olds)) or len(news) != len(set(news)):
-            issues.append(
-                diagnostic(
-                    MigrationPhase.DECLARE,
-                    "rename_ambiguous",
-                    "one column may not be renamed from or to two names.",
-                    identity=identity,
-                )
-            )
-        plans.append(
-            ResourcePlan(
-                source, target, tuple((old, new) for old, new in pairs if old != new), tuple(own)
-            )
-        )
-    reject(issues)
-    return tuple(plans)
 
 
 # --- Live orchestration --------------------------------------------------
@@ -361,7 +181,7 @@ def preflight_migration(plan: SchemaMigration, host: MigrationHost) -> Migration
     source digest and the exact digest the live file must have after apply.
     """
     try:
-        resources = _resource_plans(plan)
+        resources = resource_plans(plan)
     except MigrationRejected as error:
         return MigrationPreflight(diagnostics=error.diagnostics)
     issues = list(_check_paths(host))
@@ -377,7 +197,11 @@ def preflight_migration(plan: SchemaMigration, host: MigrationHost) -> Migration
     )
     with closing(open_readonly(host.database)) as connection:
         issues.extend(_safe_audit(connection, plan.before))
-        source = digest_rows(logical_rows(connection, plan.before))
+        source_rows = logical_rows(connection, plan.before)
+    source = digest_rows(source_rows)
+    expected_rows, conversion_issues = converted_rows(source_rows, resources)
+    issues.extend(conversion_issues)
+    expected = None if conversion_issues else digest_rows(expected_rows)
     if host.expected_counts is not None and dict(source.counts) != host.expected_counts:
         issues.append(
             diagnostic(
@@ -407,17 +231,18 @@ def preflight_migration(plan: SchemaMigration, host: MigrationHost) -> Migration
             connection.execute("PRAGMA foreign_keys=OFF")
             connection.execute("BEGIN IMMEDIATE")
             apply_ddl(connection, resources)
+            apply_representation(connection, resources)
             write_marker(connection, plan.to_version, ddl_digest(connection))
             issues.extend(_safe_audit(connection, plan.after))
             rehearsed = digest_rows(
                 logical_rows(connection, plan.after, skipped_additions(resources))
             )
-            if rehearsed != source:
+            if expected is None or rehearsed != expected:
                 issues.append(
                     diagnostic(
                         MigrationPhase.VERIFY,
                         "record_changed",
-                        "the rehearsal changed a logical row, key or revision.",
+                        "the rehearsal changed a logical row, key, revision or target value.",
                     )
                 )
             connection.commit()
@@ -477,7 +302,7 @@ def apply_migration(
                 ),
             )
         )
-    resources = _resource_plans(plan)
+    resources = resource_plans(plan)
     state, digest, state_issues = _source_state(plan, host)
     adopted = state.status == "absent" and host.adopt_unmarked_source
     current = state.status == "current" and state.version == plan.from_version
@@ -525,7 +350,9 @@ def apply_migration(
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.execute("BEGIN IMMEDIATE")
         try:
-            steps = apply_ddl(connection, resources)
+            ddl_steps = apply_ddl(connection, resources)
+            conversion_steps = apply_representation(connection, resources)
+            steps = (*ddl_steps, *conversion_steps)
             write_marker(connection, plan.to_version, ddl_digest(connection))
             issues = _safe_audit(connection, plan.after)
             applied = digest_rows(
@@ -611,6 +438,7 @@ __all__ = [
     "MigrationPreflight",
     "MigrationRejected",
     "MigrationReport",
+    "RepresentationChange",
     "SchemaMigration",
     "apply_migration",
     "preflight_migration",

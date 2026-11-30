@@ -1,9 +1,10 @@
-"""Shared value types, SQLite observation and exact DDL steps for migrations.
+"""Shared value types, SQLite observation and exact DDL/data steps for migrations.
 
 Observation reads raw rows and DDL metadata through its own connection; it does
 not use the object engine or authority. DDL steps are explicit renames and
-additive columns only, and a version marker records the host-declared schema
-version beside a digest of the checked DDL.
+additive columns, data steps are declared exact same-unit scale moves, and a
+version marker records the host-declared schema version beside a digest of the
+checked DDL.
 """
 
 from __future__ import annotations
@@ -22,6 +23,11 @@ from typing import cast
 from codology.adapter import ResourceBinding
 from codology.authoring import AuthorValidation
 from codology.binding import Provider
+from codology.representation import (
+    ConversionRefused,
+    RepresentationChange,
+    convert_coefficient,
+)
 from codology.value_codec import StorageProfile
 
 _MARKER_TABLE = "codology_schema_version"
@@ -122,6 +128,7 @@ class SchemaMigration:
     before: tuple[ResourceBinding, ...]
     after: tuple[ResourceBinding, ...]
     additions: tuple[AddColumn, ...] = ()
+    changes: tuple[RepresentationChange, ...] = ()
 
     def __post_init__(self) -> None:
         _text(self.name, "SchemaMigration.name")
@@ -132,6 +139,7 @@ class SchemaMigration:
         object.__setattr__(self, "before", tuple(self.before))
         object.__setattr__(self, "after", tuple(self.after))
         object.__setattr__(self, "additions", tuple(self.additions))
+        object.__setattr__(self, "changes", tuple(self.changes))
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,12 +225,13 @@ class MigrationReport:
 
 @dataclass(frozen=True, slots=True)
 class ResourcePlan:
-    """The exact rename set and additions for one resource mapping."""
+    """The exact rename set, additions and scale moves for one resource mapping."""
 
     before: ResourceBinding
     after: ResourceBinding
     renames: tuple[tuple[str, str], ...]
     additions: tuple[AddColumn, ...]
+    conversions: tuple[RepresentationChange, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,6 +475,53 @@ def audit_rows(
     return tuple(issues)
 
 
+def _conversion_slots(
+    resource: ResourcePlan,
+) -> tuple[tuple[int, RepresentationChange], ...]:
+    base = resource.after.columns[: len(resource.before.columns)]
+    return tuple((4 + base.index(change.field), change) for change in resource.conversions)
+
+
+def converted_rows(
+    rows: Mapping[str, tuple[tuple[object, ...], ...]],
+    resources: Sequence[ResourcePlan],
+) -> tuple[dict[str, tuple[tuple[object, ...], ...]], tuple[MigrationDiagnostic, ...]]:
+    """Apply the declared scale moves in memory; report every exactness refusal.
+
+    The projection order matches ``logical_rows``: tenant, scope, key, revision,
+    then the declared fields. A refused coefficient leaves the expected digest
+    uncomputed so the caller stops before reviewing or applying the DDL.
+    """
+    mutable: dict[str, list[list[object]]] = {
+        identity: [list(row) for row in items] for identity, items in rows.items()
+    }
+    issues: list[MigrationDiagnostic] = []
+    for resource in resources:
+        target = mutable.get(resource.before.identity)
+        if target is None:
+            continue
+        for position, change in _conversion_slots(resource):
+            for row in target:
+                try:
+                    row[position] = convert_coefficient(row[position], change)
+                except ConversionRefused as error:
+                    issues.append(
+                        diagnostic(
+                            MigrationPhase.VERIFY,
+                            error.code,
+                            "a stored coefficient cannot be carried to the target scale; "
+                            "nothing is rounded or renumbered.",
+                            identity=resource.before.identity,
+                            field=change.field,
+                        )
+                    )
+                    break
+    converted = {
+        identity: tuple(tuple(row) for row in items) for identity, items in mutable.items()
+    }
+    return converted, tuple(issues)
+
+
 def skipped_additions(resources: Sequence[ResourcePlan]) -> dict[str, frozenset[str]]:
     return {
         resource.after.identity: frozenset(item.name for item in resource.additions)
@@ -550,6 +606,55 @@ def apply_ddl(connection: sqlite3.Connection, resources: Sequence[ResourcePlan])
     return tuple(steps)
 
 
+def apply_representation(
+    connection: sqlite3.Connection, resources: Sequence[ResourcePlan]
+) -> tuple[str, ...]:
+    """Move declared field coefficients in the already renamed target tables.
+
+    Each row is updated by its tenant and key, so keys, revisions, tenants,
+    scopes, links and other fields are untouched. A coefficient that cannot be
+    carried exactly refuses the whole migration inside the open transaction.
+    """
+    steps: list[str] = []
+    for resource in resources:
+        mapping = resource.after
+        table = _quote(mapping.table)
+        tenant = _quote(cast(str, mapping.tenant_column))
+        key = _quote(mapping.key_column)
+        for change in resource.conversions:
+            column = _quote(change.field)
+            rows = connection.execute(f"SELECT {tenant}, {key}, {column} FROM {table}").fetchall()
+            changed = 0
+            for tenant_value, key_value, stored in rows:
+                try:
+                    converted = convert_coefficient(stored, change)
+                except ConversionRefused as error:
+                    raise MigrationRejected(
+                        (
+                            diagnostic(
+                                MigrationPhase.VERIFY,
+                                error.code,
+                                "a live coefficient cannot be carried to the target scale; "
+                                "the whole migration is rolled back.",
+                                identity=mapping.identity,
+                                field=change.field,
+                            ),
+                        )
+                    ) from error
+                if converted == stored:
+                    continue
+                connection.execute(
+                    f"UPDATE {table} SET {column} = ? WHERE {tenant} = ? AND {key} = ?",
+                    (converted, tenant_value, key_value),
+                )
+                changed += 1
+            steps.append(
+                f"convert {change.field} scale {change.from_scale} -> {change.to_scale} "
+                f"on {mapping.table} ({changed} rows)"
+            )
+    return tuple(steps)
+
+
 def write_marker(connection: sqlite3.Connection, version: str, ddl_digest: str) -> None:
     now = datetime.now(UTC).isoformat(timespec="seconds")
     connection.execute(
@@ -579,7 +684,9 @@ __all__ = [
     "ResourcePlan",
     "SchemaMigration",
     "apply_ddl",
+    "apply_representation",
     "audit_rows",
+    "converted_rows",
     "ddl_digest",
     "digest_rows",
     "logical_rows",
