@@ -267,3 +267,13 @@
 **Reason:** The selected D1 profile uses embedded Python with SQLite and host-owned integration; there is no owner-approved public facade, transport, error-schema versioning or deprecation policy yet. Authors need diagnostics that stop at the phase which found the mistake, while mapping and capability facts belong to the host and can only be checked against the exact backend scope the host supplies.
 
 **Consequences:** Author surfaces stay inside Python in-process use and can change until a stable contract is approved; preflight is explicit and backend-scoped, so a green static check never implies deployability, authority, compatibility or a PostgreSQL product adapter. A later CLI, wire or stable-error decision needs a fresh owner choice rather than a reinterpretation of this API.
+
+## [2026-11-30] Build wheel, sdist and a separate ontology artifact with external provenance
+
+**Decision:** The distribution unit is a Python wheel and source distribution, plus a separately versioned ontology/handler archive; each is identified by its own version, byte digest, file list and dependency closure, held in provenance outside the payload. A workspace-local immutable test channel is the intended test distribution path, and the trusted digest is sourced separately from the payload.
+
+**Alternatives considered:** The D2 decision table listed package, ontology and adapter as candidate distribution units, a public package index versus a workspace-local immutable channel, and a digest carried with the payload versus one sourced separately from it. License/ownership and product signing were not decided.
+
+**Reason:** This is the owner's selection for the artifact track, conveyed through Main for this assignment; no further rationale was supplied and none is inferred here. The source decision table explicitly does not treat a digest travelling with its payload as authentication, which is why the digest and closure are held outside the artifact.
+
+**Consequences:** Artifact builds record version, digests, files and dependency closure for each unit; a wheel rebuilt from an sdist must be checked before use, and missing source, missing or mismatched dependencies, and version or digest mismatches stop an artifact. Publishing to a public index, Git push, release, license choice and product signing remain outside this decision and require separate owner authority.
