@@ -38,7 +38,7 @@ Preflight runs against the live catalog before any row is exposed and checks:
 
 - canonical `(tenant, key)` uniqueness is enforced and no stored tenant/key is null or duplicated;
 
-- declared foreign keys exist, carry the tenant column on both endpoints, and match declared optionality;
+- declared foreign keys exist, carry the tenant column on both endpoints, and match declared optionality. A source-side `one` may have a nullable non-tenant foreign-key column for an absent target; a target-side `many` FK is required because zero targets is a row-count fact, not a nullable column;
 
 - `one` cardinality is source-side, and a unique target has a matching constraint; `many` is target-side; a target-side `one` without a unique-target proof is refused;
 
@@ -54,12 +54,14 @@ Capabilities are selected explicitly per binding. Selecting fewer capabilities i
 
 | Capability | Preflight prerequisite | Product surface in this task |
 | --- | --- | --- |
-| `READ_REF` | Mapped resources with typed codec, tenant, key and revision | Governed provider `fetch`/`resolve`; issued in-process refs carry definition, key and instance revision |
-| `LINK` | At least one declared link with RI, cardinality and optionality proof | Binding gate only; hop execution and discovery remain later tasks |
-| `FUNCTION` | Mapped read resources | Binding gate only; pure Function invocation remains a later task |
+| `READ_REF` | Mapped resources with typed codec, tenant, key and revision | Public `query()`/`aggregate()` through the bound provider: typed predicate codec, current field policy, filtered count, keyset pages/cursors and issued refs that resolve only under a live grant |
+| `LINK` | At least one declared link with RI, cardinality and optionality proof | `BoundPostgres.link_routes(graph)` returns the same public route-executor contract as the file-backed adapter; explicit `links=` and discovered source→target routes run through that one executor with per-hop authority, bounded SELECT, distinct targets and redacted refusals |
+| `FUNCTION` | Mapped read resources plus a pinned Function contract | `HostFunctionToolset` calls a version-pinned exported Function through the same provider and route executor; live invoke and dependency grants are re-read per operation |
 | `ATOMIC` | Ledger table and a writable physical session | One guarded write unit on one session with commit/rollback |
-| `APPROVAL` | Ledger and decision tables | Binding gate only; persistence, callback authority and resume remain later tasks |
-| `RELAY` | Outbox table with dedup uniqueness | Binding gate only; delivery and effect status remain later tasks |
+| `APPROVAL` | Ledger and decision tables | Persistence, callback authority and resume remain later tasks |
+| `RELAY` | Outbox table with dedup uniqueness | Delivery and effect status remain later tasks |
+
+Only the declared source-side `one` and target-side `many` profile executes. A unique-target one-to-one claim needs the catalog uniqueness proof; an unproven or target-side unique-target edge is refused before a route runs, never inferred from the FK. Discovery uses only exported, navigable, declared directions, so a reverse edge, a second route or a no-path request is refused instead of choosing silently.
 
 A selected capability is not a compatibility or support commitment. Work not listed as a product surface in this task is deliberately unproven and must be demonstrated on the installed adapter before it is claimed.
 
@@ -69,6 +71,6 @@ The host owns physical renames. A new mapping version binds the renamed columns:
 
 ## 5. Evidence and limits
 
-The live rehearsal creates a synthetic schema and writer/reader/observer roles on an isolated local PostgreSQL cluster. The observer uses its own role and connection and compares durable state across positive and refusal cases. See [the worker record](../../artifacts/sprint-10/workers/S10-T14-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t14/evidence.json) for commands, environment facts, checks and non-claims.
+The live rehearsal creates a synthetic schema and writer/reader/observer roles on an isolated local PostgreSQL cluster. The observer uses its own role and connection and compares durable state across positive and refusal cases. See [the binding worker record](../../artifacts/sprint-10/workers/S10-T14-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t14/evidence.json) for binding, rename and guarded-write checks, and [the read worker record](../../artifacts/sprint-10/workers/S10-T15-A1.md) with [read evidence](../../artifacts/sprint-10/artifacts/t15/evidence.json) for typed reads, both traversal modes, Function, drift/refusal cases and SQLite parity.
 
-This boundary does **not** establish a support matrix, published adapter package, PostgreSQL migration across revisions, multi-worker behaviour, wire refs, cross-process isolation, or full read/Link/Function/approval/relay semantics. Those belong to the later tasks named in the sprint plan.
+This boundary does **not** establish a support matrix, published adapter package, PostgreSQL migration across revisions, multi-worker behaviour, wire refs, cross-process isolation, approval persistence, relay, ATOMIC workflow or host-installed-wheel claims. The executor imports no `conformance/` module and carries no observer or fixture configuration.

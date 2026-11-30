@@ -4,6 +4,8 @@
 
 ### Added
 
+- Extended the opt-in PostgreSQL product adapter with governed typed reads and Link/Function execution: public `query()` now uses the bound codec and live policy for typed predicates, filtered count, keyset pages and refs that re-resolve under current grants; explicit and discovered `A → B → C` routes share one bounded, read-only executor with per-hop authority and live catalog rechecks; one-to-one unique-target claims require a proven constraint or are refused. An independent PostgreSQL observer confirms no product writes, and SQLite parity runs the same public calls; no conformance module or fixture config is imported by the product.
+
 - Added an opt-in PostgreSQL product binding boundary: a host supplies the connection, schema, mapping and selected capabilities, and preflight checks the live catalog, tenant/key uniqueness, link RI and cardinality, codec pin and session before any row is read. Unselected capabilities are refused, physical renames keep the logical key and ref while changing the proof, and the driver stays optional for later packaging; no SQLite fallback or fixture mapping is used.
 
 - Added a durable form for exact revision pins: `RevisionPin.document()`, `encode_pin()` and `decode_pin()` store and read the revision, compatibility axes and root/child/effect digests beside a pending execution. Tampered, moving or malformed pins decode to no pin, so a host keeps the pending record and refuses instead of falling back to its default revision.

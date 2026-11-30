@@ -11,10 +11,14 @@ digests, not the ref or key a consumer sees.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
+from hashlib import sha256
 from typing import cast
 
 from codology.binding import SessionPlan
+from codology.link_graph import BoundLinkGraph
+from codology.link_traversal import LinkTraversalAdapter
 from codology.ports import (
     ApplyResult,
     GuardedWrite,
@@ -31,6 +35,7 @@ from codology.postgres_binding import (
     PostgresBindingError,
     PostgresBindingRequest,
     PostgresCapability,
+    PostgresLink,
     PostgresProof,
     PostgresResource,
     recheck,
@@ -54,6 +59,7 @@ from codology.query import (
     issued_provenance,
 )
 from codology.snapshot import DefinitionKey
+from codology.value_codec import ValueCodec
 
 _Connection = ConnectionLike
 _Cursor = CursorLike
@@ -110,6 +116,35 @@ class BoundPostgres:
     def proof(self) -> PostgresProof:
         """The secret-free catalog proof; no endpoint or credential is exposed."""
         return self._proof
+
+    @property
+    def request(self) -> PostgresBindingRequest:
+        """The exact host declaration this binding was proven against."""
+        return self._request
+
+    def declaration(self, source: DefinitionKey, name: str) -> PostgresLink:
+        """Find one host-declared directed link, never infer one from the catalog."""
+        resource = self.resource(source)
+        for link in resource.links:
+            if link.name == name:
+                return link
+        raise MappingDrift("no declared link carries this source and name.")
+
+    def recheck_read(self, session: PostgresSession) -> PostgresBindingError | None:
+        """Recheck a read session's role and live catalog before mapping rows."""
+        return recheck(
+            session.connection,
+            self._request,
+            self._proof,
+            role=session.role,
+            writable=False,
+        )
+
+    def link_routes(self, graph: BoundLinkGraph) -> LinkTraversalAdapter:
+        """Bind a versioned link graph to the product PostgreSQL route executor."""
+        from codology.postgres_link_routes import PostgresLinkRoutes
+
+        return PostgresLinkRoutes(self, graph)
 
     def require(self, capability: PostgresCapability) -> None:
         """Refuse an operation whose capability the host did not select."""
@@ -230,6 +265,36 @@ class PostgresReadProvider:
         self._bound = bound
         self._session = session
 
+    def codec_for(self, definition: DefinitionKey) -> ValueCodec | None:
+        """The exact pinned codec for a typed predicate, or no codec."""
+        for resource in self._bound.request.resources:
+            if resource.definition == definition:
+                return resource.codec
+        return None
+
+    def query_binding_fingerprint(self, definition: DefinitionKey) -> str | None:
+        """Bind an issued cursor to this exact mapping and catalog proof."""
+        digest = self._bound.proof.resources.get(f"{definition.identity}@{definition.version}")
+        if digest is None:
+            return None
+        payload = json.dumps(
+            [
+                digest,
+                self._bound.proof.catalog_digest,
+                self._bound.proof.schema,
+                self._bound.proof.mapping_version,
+            ],
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        return sha256(payload.encode()).hexdigest()
+
+    def _ensure_current(self) -> None:
+        """Refuse a mapped read after role, server or catalog drift."""
+        problem = self._bound.recheck_read(self._session)
+        if problem is not None:
+            raise problem
+
     def _physical(self, resource: PostgresResource, field: str) -> str:
         if field in resource.codec.columns:
             return resource.codec.columns[field]
@@ -258,6 +323,10 @@ class PostgresReadProvider:
                 return
             if type(item) is not Comparison:
                 raise UnsupportedSecureQuery("unsupported predicate type.")
+            encoded = resource.codec.encode_predicate(item)
+            if type(encoded) is not Comparison:
+                raise UnsupportedSecureQuery("unsupported predicate type.")
+            item = encoded
             column = self._physical(resource, item.field)
             if item.value is None:
                 operator = "IS NULL" if item.op == "==" else "IS NOT NULL"
@@ -277,6 +346,7 @@ class PostgresReadProvider:
         bound.require(PostgresCapability.READ_REF)
         if self._session.closed:
             raise TransactionUnavailable("the read session is closed.")
+        self._ensure_current()
         if request.traverse is not None:
             bound.require(PostgresCapability.LINK)
             raise UnsupportedSecureQuery("traversal is not proven by this binding.")
@@ -395,6 +465,7 @@ class PostgresReadProvider:
             return None
         if self._session.closed:
             raise TransactionUnavailable("the read session is closed.")
+        self._ensure_current()
         resource = self._bound.resource(ref.definition)
         table = _qualified(self._bound.proof.schema, resource.table)
         key = _quoted(resource.key_column)

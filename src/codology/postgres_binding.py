@@ -544,7 +544,8 @@ def _check_link(
             holder_columns,
             name,
             _TEXT_TYPES,
-            nullable=link.optional,
+            nullable=(link.optional if link.foreign_key_side == "source" else False)
+            and name != holder.tenant_column,
             error=RelationDrift,
         )
     for name in link.referenced_columns:
