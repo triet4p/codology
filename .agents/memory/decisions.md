@@ -277,3 +277,23 @@
 **Reason:** This is the owner's selection for the artifact track, conveyed through Main for this assignment; no further rationale was supplied and none is inferred here. The source decision table explicitly does not treat a digest travelling with its payload as authentication, which is why the digest and closure are held outside the artifact.
 
 **Consequences:** Artifact builds record version, digests, files and dependency closure for each unit; a wheel rebuilt from an sdist must be checked before use, and missing source, missing or mismatched dependencies, and version or digest mismatches stop an artifact. Publishing to a public index, Git push, release, license choice and product signing remain outside this decision and require separate owner authority.
+
+## [2026-11-30] Route pinned revisions to isolated environments with a new-request-only default
+
+**Decision:** Serve B1 and B2 from separate processes or environments with exact pin routing; change the default only for new requests and never resolve or resume by `latest`. No zero-downtime promise and no two wheels of one module loaded in one process are claimed.
+
+**Alternatives considered:** Loading both revisions in one process or one load set; using the newer default to resolve an older pending execution; promising an in-place switchover with no interruption.
+
+**Reason:** The owner approved this for the version-lifetime decision. It matches the existing boundary that one identity has one version per load set and that two wheels of the same module cannot coexist in one environment; using a moving reference for an old pin would silently change the logic and revision a pending execution is allowed to run.
+
+**Consequences:** A host selects the serving environment from the stored pin, and resolution verifies bytes before that environment's handler runs. The default only affects newly created requests; pending and replayed executions keep their exact revision. Multi-version in one process, zero-downtime rollout and cross-revision auto-retargeting stay unclaimed.
+
+## [2026-11-30] Keep host-owned data migration and make rollback default-only
+
+**Decision:** The host owns DDL and data; migration follows expand, backfill, verify and contract. A default rollback never silently downgrades schema, erases history or rewrites committed work; when reversal is unsafe, stop or use a forward fix and restore rather than an automatic reverse migration.
+
+**Alternatives considered:** A framework-managed reverse migration that drops schema or deletes new writes; treating a rollback as permission to re-run or overwrite committed records; coercing incompatible values or remapping keys to force a downgrade.
+
+**Reason:** The owner approved this for migration and rollback ownership. Data and infrastructure belong to the host, and an older revision may not be able to read rows or a codec written after it; silently reversing history would make pending pins and audit records meaningless.
+
+**Consequences:** Resolution checks only the host-declared mapping, schema and codec versions and fails closed on mismatch; it never performs DDL, data migration or rollback. Rollback changes serving default and routing, not stored pins, ledger, approval or outbox history. Unsafe reversal needs a stop or an owner-approved forward fix, with actual migration work left to later tasks.
