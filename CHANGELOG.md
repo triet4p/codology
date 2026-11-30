@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a versioned SQLite migration path for hosts: exact table/column/key/revision/tenant/scope/foreign-key remaps and additive nullable columns are audited, rehearsed on a shadow copy, applied in one verified transaction, and given a file-backed rollback point. Stale bindings and drifted schema versions are refused before any write; rollback never silently downgrades a schema or erases history.
+
 - Added an experimental host surface that resolves a pinned revision and its artifact closure from a trust-checked store before any handler runs, with distinct operator signals for missing components, wrong bytes, closure drift and incompatible mapping, schema or codec. A default revision applies only to new requests; pinned and replayed executions keep their exact revision and are served from separate installed environments without a `latest` fallback.
 
 - Added a workspace-local immutable artifact channel: authorized publishers can publish exact versions of provenance-checked artifacts and consumers can pull them only by an exact version and a separately sourced trust policy. Re-publishing a version with different bytes, unauthorized changes, tampered payloads and moving `latest` references are refused; retirement and retention prunes preserve pinned artifacts, and redacted receipts carry no credential.
