@@ -12,13 +12,27 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
+from codology.postgres_declaration import (
+    CapabilityUnavailable,
+    CodecDrift,
+    InvalidPostgresRequest,
+    MappingDrift,
+    PostgresAuxiliaries,
+    PostgresAuxTable,
+    PostgresBindingError,
+    RelationDrift,
+    SessionInvalid,
+    TenancyDrift,
+)
+from codology.postgres_declaration import identifier as _identifier
+from codology.postgres_declaration import identifier_tuple as _tuple
+from codology.postgres_declaration import nonempty_text as _text
 from codology.snapshot import DefinitionKey
 from codology.value_codec import LogicalType, StorageProfile, ValueCodec
 
@@ -44,7 +58,6 @@ class ConnectionLike(Protocol):
     def close(self) -> None: ...
 
 
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _Connection = ConnectionLike
 _I64_TYPES = frozenset({"bigint"})
 _TEXT_TYPES = frozenset({"text", "character varying"})
@@ -63,38 +76,6 @@ _LOGICAL_TYPES: dict[LogicalType, frozenset[str]] = {
 }
 
 
-class PostgresBindingError(ValueError):
-    """A host declaration or live backend cannot satisfy the requested scope."""
-
-
-class InvalidPostgresRequest(PostgresBindingError):
-    """The host request is not a well-formed, complete binding declaration."""
-
-
-class MappingDrift(PostgresBindingError):
-    """The observed catalog or rows no longer match the declared mapping."""
-
-
-class CodecDrift(PostgresBindingError):
-    """A host codec pin and the physical storage disagree."""
-
-
-class TenancyDrift(PostgresBindingError):
-    """Tenant or key uniqueness is absent, nullable or violated by stored rows."""
-
-
-class RelationDrift(PostgresBindingError):
-    """A declared link has no matching FK, optionality or cardinality proof."""
-
-
-class SessionInvalid(PostgresBindingError):
-    """A physical session is not the role, access or transaction the proof binds."""
-
-
-class CapabilityUnavailable(PostgresBindingError):
-    """The requested operation was not selected in this product binding."""
-
-
 class PostgresCapability(StrEnum):
     """Capabilities a host may explicitly select for one PostgreSQL binding."""
 
@@ -102,17 +83,12 @@ class PostgresCapability(StrEnum):
     LINK = "link"
     FUNCTION = "function"
     ATOMIC = "atomic"
+    OUTBOX = "outbox"
     APPROVAL = "approval"
     RELAY = "relay"
 
 
 _ALL_CAPABILITIES = frozenset(PostgresCapability)
-
-
-def _identifier(value: object, label: str) -> str:
-    if type(value) is not str or not _IDENTIFIER.fullmatch(value):
-        raise InvalidPostgresRequest(f"{label} must be a plain SQL identifier.")
-    return value
 
 
 def _quoted(value: str) -> str:
@@ -121,19 +97,6 @@ def _quoted(value: str) -> str:
 
 def _qualified(schema: str, table: str) -> str:
     return f"{_quoted(schema)}.{_quoted(table)}"
-
-
-def _text(value: object, label: str) -> str:
-    if type(value) is not str or not value.strip():
-        raise InvalidPostgresRequest(f"{label} must be a non-empty string.")
-    return value
-
-
-def _tuple(value: object, label: str) -> tuple[str, ...]:
-    if not isinstance(value, Sequence) or isinstance(value, str | bytes):
-        raise InvalidPostgresRequest(f"{label} must be a sequence of identifiers.")
-    items = cast(Sequence[object], value)
-    return tuple(_identifier(item, f"{label} entry") for item in items)
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,44 +176,6 @@ class PostgresResource:
     @property
     def table(self) -> str:
         return self.codec.table
-
-
-@dataclass(frozen=True, slots=True)
-class PostgresAuxTable:
-    """A host-owned ledger, decision or outbox table checked by preflight."""
-
-    table: str
-    tenant_column: str
-    columns: tuple[str, ...]
-    unique_columns: tuple[tuple[str, ...], ...] = ()
-
-    def __post_init__(self) -> None:
-        _identifier(self.table, "PostgresAuxTable.table")
-        _identifier(self.tenant_column, "PostgresAuxTable.tenant_column")
-        columns = _tuple(self.columns, "PostgresAuxTable.columns")
-        if not columns:
-            raise InvalidPostgresRequest("an auxiliary table needs at least one column.")
-        object.__setattr__(self, "columns", columns)
-        unique = tuple(
-            frozenset(_tuple(group, "PostgresAuxTable.unique_columns entry"))
-            for group in self.unique_columns
-        )
-        object.__setattr__(self, "unique_columns", unique)
-
-
-@dataclass(frozen=True, slots=True)
-class PostgresAuxiliaries:
-    """Physical prerequisites for capabilities beyond a bare logical read."""
-
-    ledger: PostgresAuxTable | None = None
-    decision: PostgresAuxTable | None = None
-    outbox: PostgresAuxTable | None = None
-
-    def __post_init__(self) -> None:
-        for name in ("ledger", "decision", "outbox"):
-            value = getattr(self, name)
-            if value is not None and not isinstance(value, PostgresAuxTable):
-                raise InvalidPostgresRequest(f"{name} must be a PostgresAuxTable or None.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -610,10 +535,29 @@ def _check_capabilities(request: PostgresBindingRequest) -> None:
         raise RelationDrift("the link capability was selected without a declared link mapping.")
     if PostgresCapability.ATOMIC in selected and aux.ledger is None:
         raise CapabilityUnavailable("the atomic capability was selected without a ledger table.")
+    if PostgresCapability.OUTBOX in selected:
+        if PostgresCapability.ATOMIC not in selected:
+            raise CapabilityUnavailable("outbox intents need the atomic capability.")
+        if aux.outbox is None:
+            raise CapabilityUnavailable(
+                "the outbox capability was selected without an outbox table."
+            )
     if PostgresCapability.APPROVAL in selected and (aux.ledger is None or aux.decision is None):
         raise CapabilityUnavailable("approval needs both ledger and decision tables.")
     if PostgresCapability.RELAY in selected and aux.outbox is None:
         raise CapabilityUnavailable("relay needs an outbox table with a dedup constraint.")
+
+
+def _aux_payload(table: PostgresAuxTable | None) -> dict[str, object] | None:
+    if table is None:
+        return None
+    return {
+        "table": table.table,
+        "tenant_column": table.tenant_column,
+        "columns": list(table.columns),
+        "unique": sorted(sorted(group) for group in table.unique_columns),
+        "field_columns": dict(sorted(table.field_columns.items())),
+    }
 
 
 def _digest(request: PostgresBindingRequest, snapshot: Mapping[str, object], version: str) -> str:
@@ -654,6 +598,11 @@ def _digest(request: PostgresBindingRequest, snapshot: Mapping[str, object], ver
             for resource in request.resources
         ],
         "catalog": snapshot,
+        "auxiliaries": {
+            "ledger": _aux_payload(request.auxiliaries.ledger),
+            "decision": _aux_payload(request.auxiliaries.decision),
+            "outbox": _aux_payload(request.auxiliaries.outbox),
+        },
         "server_version": version,
     }
     return hashlib.sha256(

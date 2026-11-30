@@ -42,7 +42,7 @@ Preflight runs against the live catalog before any row is exposed and checks:
 
 - `one` cardinality is source-side, and a unique target has a matching constraint; `many` is target-side; a target-side `one` without a unique-target proof is refused;
 
-- ledger, decision and outbox uniqueness prerequisites exist for the selected capabilities;
+- ledger, decision and outbox uniqueness prerequisites exist for the selected capabilities. `PostgresAuxTable.field_columns` maps a logical ledger/outbox role (`principal`, `request_key`, `dedup_id`, …) to its physical column; a role without an explicit mapping must use its own name. The ledger needs a unique `(tenant, principal, action, request_key)` proof and the outbox a unique `(tenant, dedup_id)` proof before a transaction writes them;
 
 - the session uses the declared role and server and is writable when the binding includes writes.
 
@@ -57,7 +57,8 @@ Capabilities are selected explicitly per binding. Selecting fewer capabilities i
 | `READ_REF` | Mapped resources with typed codec, tenant, key and revision | Public `query()`/`aggregate()` through the bound provider: typed predicate codec, current field policy, filtered count, keyset pages/cursors and issued refs that resolve only under a live grant |
 | `LINK` | At least one declared link with RI, cardinality and optionality proof | `BoundPostgres.link_routes(graph)` returns the same public route-executor contract as the file-backed adapter; explicit `links=` and discovered source→target routes run through that one executor with per-hop authority, bounded SELECT, distinct targets and redacted refusals |
 | `FUNCTION` | Mapped read resources plus a pinned Function contract | `HostFunctionToolset` calls a version-pinned exported Function through the same provider and route executor; live invoke and dependency grants are re-read per operation |
-| `ATOMIC` | Ledger table and a writable physical session | One guarded write unit on one session with commit/rollback |
+| `ATOMIC` | Ledger table and a writable physical session | `BoundPostgres.transaction_provider(session)` opens one guarded transaction per `begin`; the public `engine.invoke()` path writes guarded business rows and the scoped request ledger on that same physical session, replays a stored key without re-running a handler and reports an ambiguous commit as `UNKNOWN` |
+| `OUTBOX` | `ATOMIC` selected plus an outbox table with dedup uniqueness | The same transaction also writes one `PENDING` intent per declared effect; nothing is delivered or marked delivered, and a replay or dedup conflict does not enqueue a second row |
 | `APPROVAL` | Ledger and decision tables | Persistence, callback authority and resume remain later tasks |
 | `RELAY` | Outbox table with dedup uniqueness | Delivery and effect status remain later tasks |
 
@@ -65,12 +66,20 @@ Only the declared source-side `one` and target-side `many` profile executes. A u
 
 A selected capability is not a compatibility or support commitment. Work not listed as a product surface in this task is deliberately unproven and must be demonstrated on the installed adapter before it is claimed.
 
-## 4. Rename and logical identity
+## 4. Transaction workflow
+
+`bound.transaction_provider(session)` names the exact session label the host also enlists in its deployment plan. `engine.invoke()` then calls `provider.begin(plan)`, which refuses a plan for another provider or session, an unselected `ATOMIC`/`OUTBOX` capability, a missing ledger/outbox mapping or an unmapped write resource before any connection is opened.
+
+The host label identifies the deployment session, not a borrowed connection: the provider opens the one connection itself, while a directly opened session still refuses a plan that names another connection label. One `begin` opens one fresh physical writable connection and one server transaction. The guarded `UPDATE`, the scoped request ledger insert and every `PENDING` outbox intent execute on that same connection; `commit()` rechecks the session role, server and catalog, then commits once. Scoped ref resolution and committed ledger lookups use separate short-lived read sessions, so a handler cannot roll back the unit through the read port. A request key replays the stored execution without a second handler run or write; the same key with a different intent is `DENIED`; two concurrent claims commit at most one ledger row and roll the loser back.
+
+If the driver reports an error while committing, the adapter does not retry, open a second transaction or guess. It raises `CommitOutcomeUnknown`, the engine reports `UNKNOWN`, and the host reconciles the original scoped key through `reconcile()`; a commit that reached the server is visible to an independent observer even when its acknowledgement was lost, while a definite pre-commit failure leaves no row. A declared effect is only an outbox row in that transaction: the adapter has no delivery path, and no saga or per-step fallback exists.
+
+## 5. Rename and logical identity
 
 The host owns physical renames. A new mapping version binds the renamed columns: catalog and proof digests change, while the logical `(definition, key, tenant, instance revision)` and the decoded `Value` stay the same. An issued ref from the old mapping resolves through the new mapping because it carries logical identity, not a column name. A binding with the stale mapping is refused before a read; there is no silent remap, latest mapping, or fallback to SQLite or a fixture. Representation, codec, identity or tenant changes are not renames and need their own migration evidence.
 
-## 5. Evidence and limits
+## 6. Evidence and limits
 
-The live rehearsal creates a synthetic schema and writer/reader/observer roles on an isolated local PostgreSQL cluster. The observer uses its own role and connection and compares durable state across positive and refusal cases. See [the binding worker record](../../artifacts/sprint-10/workers/S10-T14-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t14/evidence.json) for binding, rename and guarded-write checks, and [the read worker record](../../artifacts/sprint-10/workers/S10-T15-A1.md) with [read evidence](../../artifacts/sprint-10/artifacts/t15/evidence.json) for typed reads, both traversal modes, Function, drift/refusal cases and SQLite parity.
+The live rehearsal creates a synthetic schema and writer/reader/observer roles on an isolated local PostgreSQL cluster. The observer uses its own role and connection and compares durable state across positive and refusal cases. See [the binding worker record](../../artifacts/sprint-10/workers/S10-T14-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t14/evidence.json) for binding, rename and guarded-write checks; [the read worker record](../../artifacts/sprint-10/workers/S10-T15-A1.md) with [read evidence](../../artifacts/sprint-10/artifacts/t15/evidence.json) for typed reads, both traversal modes, Function, drift/refusal cases and SQLite parity; and [the transaction worker record](../../artifacts/sprint-10/workers/S10-T16-A1.md) with [write evidence](../../artifacts/sprint-10/artifacts/t16/evidence.json) for one physical write+ledger+outbox transaction, replay, stale/concurrent claims, read-only and split-session refusal, lost-acknowledgement `UNKNOWN` and reconcile.
 
-This boundary does **not** establish a support matrix, published adapter package, PostgreSQL migration across revisions, multi-worker behaviour, wire refs, cross-process isolation, approval persistence, relay, ATOMIC workflow or host-installed-wheel claims. The executor imports no `conformance/` module and carries no observer or fixture configuration.
+This boundary does **not** establish a support matrix, published adapter package, PostgreSQL migration across revisions, multi-worker behaviour, wire refs, cross-process isolation, approval persistence, relay delivery or host-installed-wheel claims. The executor imports no `conformance/` module and carries no observer or fixture configuration.

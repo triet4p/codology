@@ -307,3 +307,13 @@
 **Reason:** The conformance fixture is host-provisioned and observer-bearing, so it cannot be the host-facing product boundary. An inferred mapping would hide drift and weaken the fail-closed guarantees already proven for read and guarded write. Capability selection is an owner/host decision under D5, not something the adapter can assume from the presence of a table.
 
 **Consequences:** T14 can prove binding, preflight, refusal, logical key/ref stability across rename and one-session guarded write on real PostgreSQL. A physical rename changes only catalog digests; representation or identity changes still require migration evidence. This is a technical boundary decision, not owner approval of a support matrix or released adapter; Function, approval, relay, PostgreSQL migration and packaging remain separate tasks.
+
+## [2026-11-30] Carry PG business write, ledger and outbox on one provider-owned transaction
+
+**Decision:** A host obtains a PostgreSQL product transaction provider from the bound adapter with the exact session label its deployment enlists. Every `begin` opens one fresh physical writable connection and one server transaction; guarded writes, the scoped request ledger record and pending outbox intents execute on that connection and commit once. Ledger/outbox logical roles map explicitly to host columns, commit ambiguity is reported as `CommitOutcomeUnknown` for engine `UNKNOWN` and host reconcile, and no delivery, saga or partial retry exists in the adapter.
+
+**Alternatives considered:** Letting a handler or caller supply the connection or ledger table; opening a second transaction for the ledger or outbox; treating a failed commit acknowledgement as a rollback; delivering effects inside the transaction; guessing commit success from a retry; reusing the conformance provider or its fixture configuration.
+
+**Reason:** A transaction is only shared when the same physical connection executes every part. A separate ledger/outbox session or a retry after an ambiguous commit would create duplicate or partial work. The host owns schema, roles and column names under D5, so the product maps those explicitly instead of assuming the SQLite table shape. Delivery is a separate concern and must not run before commit.
+
+**Consequences:** The product provider proves one physical session for the business write, ledger and outbox on real PostgreSQL; replay and concurrent claims commit at most one record, stale plans roll back, and a lost acknowledgement reconciles the committed key. Approval persistence, relay delivery, PostgreSQL migration, multi-worker behaviour and packaging remain separate tasks; this is not a support-matrix or release decision.

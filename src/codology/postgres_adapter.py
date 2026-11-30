@@ -20,10 +20,7 @@ from codology.binding import SessionPlan
 from codology.link_graph import BoundLinkGraph
 from codology.link_traversal import LinkTraversalAdapter
 from codology.ports import (
-    ApplyResult,
-    GuardedWrite,
     SessionMismatch,
-    StalePlan,
     TransactionUnavailable,
 )
 from codology.postgres_binding import (
@@ -42,6 +39,7 @@ from codology.postgres_binding import (
     session_facts,
 )
 from codology.postgres_binding import preflight as preflight_binding
+from codology.postgres_unit import PostgresProvider, PostgresUnit
 from codology.query import (
     AllOf,
     Comparison,
@@ -181,20 +179,14 @@ class BoundPostgres:
             raise
         return PostgresSession(self, connection, role, writable)
 
-    def recheck_session(self, session: PostgresSession) -> Exception | None:
-        """Check the writer session again before a transaction commits."""
-        problem = recheck(
-            session.connection,
-            self._request,
-            self._proof,
-            role=session.role,
-            writable=True,
-        )
-        if problem is not None:
-            return problem
-        if session_facts(session.connection)["read_only"] is True:
-            return SessionMismatch("the session became read-only before commit.")
-        return None
+    def transaction_provider(self, session: str) -> PostgresProvider:
+        """Bind the product write/ledger/outbox port to one host session label.
+
+        ``session`` is the exact session identity the host also enlists in its
+        deployment plan. Every unit then opens one physical writable session
+        and refuses a plan that names a different one.
+        """
+        return PostgresProvider(self, session)
 
 
 def bind_postgres(
@@ -243,14 +235,19 @@ class PostgresSession:
         self._bound.require(PostgresCapability.READ_REF)
         return PostgresReadProvider(self._bound, self)
 
-    def begin(self, plan: SessionPlan) -> PostgresUnit:
-        """Open one transaction only for a plan bound to this physical session."""
+    def begin(self, plan: SessionPlan, *, session_name: str | None = None) -> PostgresUnit:
+        """Open one transaction only for a plan bound to this physical session.
+
+        ``session_name`` is the host-declared session identity used by the
+        product provider; without it the plan must name this connection label.
+        """
         self._bound.require(PostgresCapability.ATOMIC)
         if self.closed or not self.writable:
             raise TransactionUnavailable("no writable physical session is open.")
-        if plan.provider != _PROVIDER or plan.session != self.label:
+        expected = self.label if session_name is None else session_name
+        if plan.provider != _PROVIDER or plan.session != expected:
             raise SessionMismatch("the plan does not name this physical session.")
-        return PostgresUnit(self)
+        return PostgresUnit(self._bound, self)
 
     def close(self) -> None:
         if not self.closed:
@@ -531,112 +528,9 @@ class PostgresReadProvider:
         return self._row(request, resource, raw)
 
 
-class PostgresUnit:
-    """One physical transaction carrying guarded writes on one session."""
-
-    def __init__(self, session: PostgresSession) -> None:
-        _cursor(session.connection, "BEGIN")
-        self._session = session
-        self._connection = session.connection
-        self.transaction = f"pg:{session.label}"
-        self._ended = False
-
-    def _ensure_open(self) -> None:
-        if self._ended or self._session.closed:
-            raise TransactionUnavailable("the transaction is no longer open.")
-
-    def apply(self, write: GuardedWrite) -> ApplyResult:
-        self._ensure_open()
-        resource = self._session.bound.resource_named(write.resource)
-        codec = resource.codec
-        if not write.tenant or not write.scopes:
-            raise MappingDrift("a guarded write must carry its authorized tenant and scopes.")
-        assignments: list[str] = []
-        parameters: list[object] = []
-        for change in write.changes:
-            column = self._physical(resource, change.column)
-            value = (
-                codec.encode_value(change.column, change.value)
-                if change.column in codec.fields
-                else _plain(change.value)
-            )
-            assignments.append(
-                f"{_quoted(column)} = {_quoted(column)} + %s"
-                if change.op == "add"
-                else f"{_quoted(column)} = %s"
-            )
-            parameters.append(value)
-        revision = _quoted(resource.revision_column)
-        assignments.append(f"{revision} = {revision} + 1")
-        predicates = [
-            f"{_quoted(resource.key_column)} = %s",
-            f"{revision} = %s",
-            f"{_quoted(resource.tenant_column)} = %s",
-            f"{_quoted(resource.scope_column)} IN ({', '.join('%s' for _ in write.scopes)})",
-        ]
-        parameters.extend([write.key, write.expected_version, write.tenant, *write.scopes])
-        for condition in write.conditions:
-            column = self._physical(resource, condition.column)
-            value = (
-                codec.encode_value(condition.column, condition.value)
-                if condition.column in codec.fields
-                else _plain(condition.value)
-            )
-            predicates.append(f"{_quoted(column)} {_COMPARE[condition.op]} %s")
-            parameters.append(value)
-        statement = (
-            f"UPDATE {_qualified(self._session.bound.proof.schema, resource.table)} "
-            f"SET {', '.join(assignments)} WHERE {' AND '.join(predicates)}"
-        )
-        cursor = _cursor(self._connection, statement, parameters)
-        if cursor.rowcount != 1:
-            raise StalePlan(
-                write.resource, write.key, write.expected_version, cursor.rowcount, self.transaction
-            )
-        return ApplyResult(write.resource, write.key, 1, self.transaction)
-
-    def _physical(self, resource: PostgresResource, field: str) -> str:
-        if field in resource.codec.columns:
-            return resource.codec.columns[field]
-        if field == "version":
-            return resource.revision_column
-        if field == "key":
-            return resource.key_column
-        if field == "tenant":
-            return resource.tenant_column
-        if field == "scope":
-            return resource.scope_column
-        if field in resource.codec.passthrough:
-            return field
-        raise MappingDrift("the write names a field with no proven physical mapping.")
-
-    def commit(self) -> None:
-        self._ensure_open()
-        problem = self._session.bound.recheck_session(self._session)
-        if problem is not None:
-            self.rollback()
-            raise problem
-        _cursor(self._connection, "COMMIT")
-        self._ended = True
-
-    def rollback(self) -> None:
-        if not self._ended:
-            _cursor(self._connection, "ROLLBACK")
-            self._ended = True
-
-    def close(self) -> None:
-        self.rollback()
-        self._session.close()
-
-
-def _plain(value: object) -> object:
-    if isinstance(value, bool) or not isinstance(value, str | int | None):
-        raise MappingDrift("a passthrough value must be text, an integer or None.")
-    return value
-
-
 __all__ = [
     "BoundPostgres",
+    "PostgresProvider",
     "PostgresReadProvider",
     "PostgresSession",
     "PostgresUnit",
