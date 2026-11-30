@@ -1,6 +1,6 @@
 # Giải quyết revision đã pin từ artifact store
 
-[← Tài liệu developer](README.md) · [Build artifact](artifact-build.md) · [Kênh artifact](artifact-channel.md) · [Cài sạch](clean-install.md) · [Consumer cũ qua version](consumer-compatibility.md) · [Quyết định và giới hạn](evidence-and-limits.md)
+[← Tài liệu developer](README.md) · [Build artifact](artifact-build.md) · [Kênh artifact](artifact-channel.md) · [Cài sạch](clean-install.md) · [Consumer cũ qua version](consumer-compatibility.md) · [Rollout khi còn pending](rollout-pending.md) · [Quyết định và giới hạn](evidence-and-limits.md)
 
 `codology.revision_resolution` là bề mặt host để phân giải **một pin cụ thể** thành artifact đã xác minh trước khi handler chạy. Nó đọc bytes và closure từ artifact channel, không cần checkout của source đã pin. Resolution không sửa definition, không migrate dữ liệu và không thay pin đã lưu; rollback chỉ đổi đường phục vụ cho request mới.
 
@@ -13,6 +13,10 @@
 - `resolve(policy, pin)` trả `ResolvedRevision` sau khi kiểm: digest bytes của wheel/ontology, sự hiện diện và digest của từng component root/child/effect/ontology, và ba trục compatibility. `run_resolved(policy, pin, handler)` gọi handler **chỉ sau** `resolve()` thành công.
 
 Một revision có đúng một component `root`. Mọi component trong pin phải có trong closure ontology đã pull với cùng tên, version và digest; component có trong bản lưu nhưng không có trong pin là closure mismatch. Không có nhánh tìm version gần nhất, không fallback sang revision khác khi pin thiếu.
+
+## Pin bền cho execution chờ
+
+`RevisionPin.document()`, `encode_pin()` và `decode_pin()` cho host một dạng lưu duy nhất cạnh pending: revision, ba trục compatibility và từng component root/child/effect kèm digest. `decode_pin()` trả `None` khi payload sai format, thiếu/thừa khóa, digest không hợp lệ hoặc revision là moving reference — host phải giữ record và báo refusal riêng, không được thay bằng default. Host cũng nên lưu digest của chính bytes pin và request key để phát hiện pin bị sửa hoặc gắn nhầm execution. Đường resume hai chiều, authority live, material reapproval và rollback không hạ schema được diễn tập trong [Rollout khi còn pending](rollout-pending.md).
 
 ## Tín hiệu vận hành
 
@@ -41,8 +45,8 @@ D4: host sở hữu DDL và dữ liệu; migration đi theo expand → backfill 
 - Bề mặt resolution nằm trong source workspace như tooling host; các wheel B1/B2 đã build ở mốc trước không chứa module này. Bằng chứng chạy handler từ env cài non-editable riêng cho từng revision, không dùng checkout làm runtime dependency.
 - Pin root/child/effect được xác nhận theo component trong closure ontology; fixture dùng module handler/behavior/primitives và package làm các component đó. Đây là phép gán role của fixture, không phải tuyên bố rằng đây là đồ thị Action nghiệp vụ.
 - Compatibility là khai báo của host, không chứng minh hành vi tương đương; artifact khớp không suy ra mapping, codec, dữ liệu, policy hay driver khớp. Không chạy full suite, không đo latency/coverage/SLO.
-- Không pin dependency Python/driver hay wire/ref ngoài process, không migrate schema, không replay/resume execution có pending trong phạm vi này.
+- Không pin dependency Python/driver hay wire/ref ngoài process. Resolution không tự migrate schema, replay hay resume; host dùng pin đã lưu và đường phục vụ đã kiểm trong [Rollout khi còn pending](rollout-pending.md).
 
 ## Bằng chứng
 
-Harness tái lập: `.venv/Scripts/python.exe artifacts/sprint-10/artifacts/resolution-evidence.py`; evidence tại `artifacts/sprint-10/artifacts/t09/evidence.json`. Kết quả worker: `artifacts/sprint-10/workers/S10-T09-A1.md`.
+Harness tái lập: `.venv/Scripts/python.exe artifacts/sprint-10/artifacts/resolution-evidence.py`; evidence tại `artifacts/sprint-10/artifacts/t09/evidence.json`. Kết quả worker: `artifacts/sprint-10/workers/S10-T09-A1.md`. Pin bền và rollout/rollback: `artifacts/sprint-10/artifacts/rollout-evidence.py`, `artifacts/sprint-10/artifacts/t13/evidence.json`, `artifacts/sprint-10/workers/S10-T13-A1.md`.

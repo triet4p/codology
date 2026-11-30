@@ -4,6 +4,10 @@
 
 ### Added
 
+- Added a durable form for exact revision pins: `RevisionPin.document()`, `encode_pin()` and `decode_pin()` store and read the revision, compatibility axes and root/child/effect digests beside a pending execution. Tampered, moving or malformed pins decode to no pin, so a host keeps the pending record and refuses instead of falling back to its default revision.
+
+- Added a developer rehearsal of two-way rollout and rollback with pending executions: a host stores the exact pin, resumes each waiting execution in the environment and handler closure that pin selects, rechecks live requester and approver authority, mints a new approval when material intent changes, and keeps replay, ledger, approval and outbox free of duplicates. Additive migration and default rollback do not rewrite `COMMITTED` history or downgrade the schema, and missing or tampered pins, components, bytes, closures, artifacts, channels and bindings stop before any handler or write.
+
 - Added a versioned SQLite migration path for hosts: exact table/column/key/revision/tenant/scope/foreign-key remaps and additive nullable columns are audited, rehearsed on a shadow copy, applied in one verified transaction, and given a file-backed rollback point. Stale bindings and drifted schema versions are refused before any write; rollback never silently downgrades a schema or erases history.
 
 - Added an explicit representation migration for hosts: a mapped numeric field can move between fixed-point scales with exact power-of-ten arithmetic in the same verified transaction and rollback point as its schema change. Inexact scale decreases, non-integer or out-of-range coefficients, unit changes and key/identity/cardinality/visibility changes are refused before any write instead of being rounded, renumbered or converted; after commit, only the target binding can read the new scale, and restoring the pre-migration backup drops post-migration rows.

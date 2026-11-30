@@ -47,6 +47,8 @@ from codology.revision_resolution import (
     RevisionRecord,
     UnknownRevision,
     WrongBytes,
+    decode_pin,
+    encode_pin,
     resolve,
     run_resolved,
 )
@@ -370,3 +372,35 @@ def _record(calls: list[str]) -> Callable[[ResolvedRevision], str]:
         return resolved.revision
 
     return handler
+
+
+def test_pin_round_trips_through_the_durable_form(fixture: _Fixture) -> None:
+    pin = fixture.catalog.pin_for("rev-a")
+
+    payload = encode_pin(pin)
+    decoded = decode_pin(payload)
+
+    assert json.loads(payload) == pin.document()
+    assert decoded == pin
+    assert decoded is not None
+    assert encode_pin(decoded) == payload
+
+
+def test_tampered_pin_forms_are_refused_without_defaulting(fixture: _Fixture) -> None:
+    valid = json.dumps(fixture.catalog.pin_for("rev-a").document())
+
+    def changed(mutate: Callable[[dict[str, object]], None]) -> str:
+        copy = json.loads(valid)
+        mutate(copy)
+        return json.dumps(copy)
+
+    extra = changed(lambda item: item.update({"default": "rev-b"}))
+    moving = changed(lambda item: item.update({"revision": "latest"}))
+    bad_digest = changed(
+        lambda item: item["logic"][0].update({"digest": "sha256:" + "0" * 63})  # type: ignore[index]
+    )
+    missing_axis = changed(lambda item: item["compatibility"].pop("codec"))  # type: ignore[union-attr]
+    wrong_format = changed(lambda item: item.update({"format": "codology.revision-pin/9"}))
+
+    for payload in ("not-json", "{}", extra, moving, bad_digest, missing_axis, wrong_format):
+        assert decode_pin(payload) is None

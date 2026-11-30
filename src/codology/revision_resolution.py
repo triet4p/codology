@@ -15,6 +15,7 @@ to an installed environment selected by the resolved revision.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -35,9 +36,12 @@ from codology.artifact_channel import (
 )
 
 RESOLUTION_FORMAT: Final = "codology.revision-resolution/1"
+PIN_FORMAT: Final = "codology.revision-pin/1"
 _DIGEST_PATTERN: Final = re.compile(r"sha256:[0-9a-f]{64}")
 _MOVING: Final = frozenset({"latest", "newest", "head", "current", "*", "any"})
 _ROLES: Final = frozenset({"root", "child", "effect", "ontology"})
+_PIN_KEYS: Final = frozenset({"format", "revision", "compatibility", "logic"})
+_COMPONENT_KEYS: Final = frozenset({"name", "version", "role", "digest"})
 
 
 class ResolutionRefusal(ValueError):
@@ -244,6 +248,27 @@ class RevisionPin:
         if not cast(bool, self.logic) or sum(item.role == "root" for item in self.logic) != 1:
             raise ValueError("a pin needs exactly one root logic component.")
 
+    def document(self) -> dict[str, object]:
+        """The exact durable form a host stores beside a pending execution."""
+        return {
+            "format": PIN_FORMAT,
+            "revision": self.revision,
+            "compatibility": {
+                "mapping": self.compatibility.mapping,
+                "schema": self.compatibility.schema,
+                "codec": self.compatibility.codec,
+            },
+            "logic": [
+                {
+                    "name": item.name,
+                    "version": item.version,
+                    "role": item.role,
+                    "digest": item.digest,
+                }
+                for item in self.logic
+            ],
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class RevisionCatalog:
@@ -283,6 +308,70 @@ class RevisionCatalog:
         if record is None:
             raise UnknownRevision(revision)
         return RevisionPin(record.revision, record.logic, record.compatibility)
+
+
+def encode_pin(pin: RevisionPin) -> str:
+    """Serialize one exact pin for durable storage beside a pending execution."""
+    if not isinstance(cast(object, pin), RevisionPin):
+        raise TypeError("encode_pin() expects a RevisionPin.")
+    return json.dumps(pin.document(), sort_keys=True, separators=(",", ":"))
+
+
+def decode_pin(payload: str) -> RevisionPin | None:
+    """Read a stored pin, or return ``None`` when it is not a valid exact pin.
+
+    A host must keep the stored row but report the refusal; returning ``None``
+    never means "use the default revision".
+    """
+    try:
+        parsed: object = json.loads(payload)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    document = cast(dict[str, object], parsed)
+    if frozenset(document) != _PIN_KEYS or document["format"] != PIN_FORMAT:
+        return None
+    revision = document["revision"]
+    compatibility = document["compatibility"]
+    logic_payload = document["logic"]
+    if not isinstance(revision, str) or not isinstance(compatibility, dict):
+        return None
+    axes_document = cast(dict[str, object], compatibility)
+    if frozenset(axes_document) != frozenset({"mapping", "schema", "codec"}):
+        return None
+    axes: list[str] = []
+    for axis in ("mapping", "schema", "codec"):
+        value = axes_document[axis]
+        if not isinstance(value, str):
+            return None
+        axes.append(value)
+    if not isinstance(logic_payload, list):
+        return None
+    logic: list[LogicComponent] = []
+    for raw in cast(list[object], logic_payload):
+        if not isinstance(raw, dict):
+            return None
+        item = cast(dict[str, object], raw)
+        if frozenset(item) != _COMPONENT_KEYS:
+            return None
+        name = item["name"]
+        version = item["version"]
+        role = item["role"]
+        digest = item["digest"]
+        if not all(isinstance(value, str) for value in (name, version, role, digest)):
+            return None
+        try:
+            component = LogicComponent(
+                *cast(tuple[str, str, str, str], (name, version, role, digest))
+            )
+        except (TypeError, ValueError):
+            return None
+        logic.append(component)
+    try:
+        return RevisionPin(revision, tuple(logic), Compatibility(*axes))
+    except (TypeError, ValueError):
+        return None
 
 
 class ArtifactSource(Protocol):
@@ -456,6 +545,7 @@ def run_resolved[T](
 
 
 __all__ = [
+    "PIN_FORMAT",
     "RESOLUTION_FORMAT",
     "ArtifactMissing",
     "ArtifactSource",
@@ -475,6 +565,8 @@ __all__ = [
     "RevisionRecord",
     "UnknownRevision",
     "WrongBytes",
+    "decode_pin",
+    "encode_pin",
     "resolve",
     "run_resolved",
 ]
