@@ -1,12 +1,12 @@
 """Codology's import root.
 
-The package ships an embedded author validation surface with authority-gated
-model inspection, the static declaration layer, Load, Link, an immutable snapshot
-view, deployment binding, core ports for physical transactions, and an
-authorized query boundary. Binding validates a deployment plan without calling a
-handler or opening a transaction; the commit boundary, exact money value and read
-policy live in the core. Adapter
-implementations are separate modules and are never imported here. Importing
+The package ships an embedded author validation surface with a reusable fixture
+kit and authority-gated model inspection, the static declaration layer, Load,
+Link, an immutable snapshot view, deployment binding, core ports for physical
+transactions, and an authorized query boundary. Binding validates a deployment
+plan without calling a handler or opening a transaction; the commit boundary,
+exact money value and read policy live in the core. Adapter implementations are
+separate modules and are never imported here. Importing
 ``codology`` must never require a database, credentials, or a backend SDK.
 """
 
@@ -22,6 +22,27 @@ from codology.author_inspection import (
     ValueView,
     describe_authored_model,
     inspect_model,
+)
+from codology.author_testkit import (
+    RUNTIME_SCENARIOS,
+    AuthorCase,
+    AuthorCheckError,
+    AuthorFixtureError,
+    AuthorFixtureSpec,
+    AuthorScenario,
+    AuthorTestFailure,
+    AuthorTestOutcome,
+    ScenarioName,
+    ScenarioResult,
+    ScenarioStatus,
+    check,
+    check_equal,
+    check_preflight,
+    check_raises,
+    check_validation,
+    fixture_runner,
+    run_author_fixture,
+    static_scenarios,
 )
 from codology.authoring import (
     AuthorValidation,
@@ -351,6 +372,25 @@ __all__ = [
     "ValidationPhase",
     "preflight_binding",
     "validate_modules",
+    "RUNTIME_SCENARIOS",
+    "AuthorCase",
+    "AuthorCheckError",
+    "AuthorFixtureError",
+    "AuthorFixtureSpec",
+    "AuthorScenario",
+    "AuthorTestFailure",
+    "AuthorTestOutcome",
+    "ScenarioName",
+    "ScenarioResult",
+    "ScenarioStatus",
+    "check",
+    "check_equal",
+    "check_preflight",
+    "check_raises",
+    "check_validation",
+    "fixture_runner",
+    "run_author_fixture",
+    "static_scenarios",
     "AllOfExpr",
     "AmbientServiceIdentity",
     "AmbiguousEnlistment",

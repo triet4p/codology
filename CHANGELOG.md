@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added an experimental embedded author test kit for pytest fixtures: domain authors can compose static validation, opt-in host preflight and typed query, Function and Action success/deny/rollback scenarios from public declarations and a real file-backed SQLite fixture. Each scenario reports its own status and reason; a deliberate wrong expectation fails only that named scenario, and missing or stand-in backends are never reported as runtime evidence.
+
 - Added an experimental embedded author inspection surface: `describe_authored_model()` reports the trusted author's full validated graph and diagnostics, while `inspect_model()` obtains a fresh live host grant snapshot and exposes only permitted definitions, fields/Value metadata, directed Links, dependencies and Function/Action metadata. Denied, private or unavailable items are omitted without names, edges, physical mapping, counts or existence; no handler runs and no caller-built grant is accepted.
 - Added an experimental embedded author validation entry point, `validate_modules()`, that runs one declared module set through Load, Link and Snapshot without a database or handler execution and reports duplicate identities, invalid fields, broken or unexported dependencies and handler mismatches with the phase that found them.
 - Added an opt-in host preflight, `preflight_binding()`, that checks a declared SQLite mapping, tenant/key constraints, tenant-scoped foreign keys and claimed capabilities against one host-provided file, rejects schema drift, and seals the checked graph to that file. Passing static validation or preflight is not a deploy, authority, compatibility or production-support claim.
