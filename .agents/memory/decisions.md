@@ -247,3 +247,13 @@
 **Reason:** Author, host and consumer must share one semantics so the profile is usable beyond the original business example. A uniform refusal preserves the D2 redaction contract while still allowing a caller-driven retry with an explicit route. Domain-agnostic descriptors and host-owned mapping prove the API is not tied to one domain or one set of columns.
 
 **Consequences:** The example is SQLite file-backed with a proven mapping; it adds no OMP tool, callback, sandbox claim, cross-request snapshot, generic FK/inverse discovery or write/Action behavior. Detailed developer-doc relocation from `README.md` to `docs/dev/` remains a separate later task.
+
+## [2026-11-30] One public consumer surface for governed reads across domains
+
+**Decision:** The published example puts domains behind a `DomainSpec` of exact definition keys, links and projections. One `GovernedReadConsumer` calls only the already-registered host tool surfaces: explicit `links=` or source/target `target=` reads, opaque handle resolve, pinned Function call and a public `inspect()` of allowlisted tools and hard limits. Ambiguous discovery and no-path both surface as the same redacted refusal; the consumer asks the caller for an explicit Link chain on the former and stops safely on the latter. The physical binding may rename tables and relationship columns and reseed business values without touching declarations, authority declarations or consumer code.
+
+**Alternatives considered:** A second transport or wire protocol for the example; giving the consumer SQL, provider objects or grant records; special-casing a PO/Budget domain in the consumer; exposing route counts, path lists or refusal reasons to let the consumer pick a route; requiring declaration changes for a physical remap.
+
+**Reason:** Author, host and consumer must share one semantics so the profile is usable beyond the original business example. A uniform refusal preserves the D2 redaction contract while still allowing a caller-driven retry with an explicit route. Domain-agnostic descriptors and host-owned mapping prove the API is not tied to one domain or one set of columns.
+
+**Consequences:** The example is SQLite file-backed with a proven mapping; it adds no OMP tool, callback, sandbox claim, cross-request snapshot, generic FK/inverse discovery or write/Action behavior. Detailed developer-doc relocation from `README.md` to `docs/dev/` remains a separate later task.

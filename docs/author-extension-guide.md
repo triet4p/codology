@@ -441,7 +441,7 @@ PY
 
 ## 11. Liên kết
 
-- [README](../README.md) — api, ví dụ và non-claims tổng hợp.
+- [README sản phẩm](../README.md) — giới thiệu ngắn và điều hướng; API, ví dụ, kiểm thử, vận hành và non-claims nằm ở [tài liệu developer](dev/README.md).
 - [Ví dụ Sprint 5 chạy được](../examples/conditional_approval/README.md) — mốc runtime cho mọi bước ở mục 5–7.
 - [Ví dụ nấc 2](../examples/atomic_approval/README.md) — regression đường đồng bộ.
 - [Ví dụ đa miền chạy được](../examples/break_glass_access/README.md) — Load/Link/Snapshot, binding một session và các nhánh runtime.

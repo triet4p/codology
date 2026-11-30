@@ -1,0 +1,69 @@
+# Chạy kiểm tra và đối chứng
+
+[← Tài liệu developer](README.md) · [README sản phẩm](../../README.md)
+
+Lệnh kiểm tra, conformance và cấu hình PostgreSQL thật từ README trước. Đọc cùng [bằng chứng và giới hạn](evidence-and-limits.md) để phân biệt kết quả đã kiểm với cam kết hỗ trợ.
+
+## Chạy kiểm tra
+
+```bash
+uv run python -c "import codology; print(codology.__version__)"
+uv run python -m examples.procurement_finance
+uv run python -m examples.break_glass_access
+uv run python -m examples.break_glass_access --runtime
+uv run python -m examples.atomic_approval
+uv run python -m examples.conditional_approval
+uv run python -m conformance
+uv run pytest
+uv run pyright
+uv run ruff check .
+uv run ruff format --check .
+```
+
+`uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
+
+Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller. Fixture canonical (`conformance/canonical.py`) đổi thêm tên cột key, seed cùng key ở tenant/type khác và có biến thể DDL không unique để kiểm từ chối trùng trước page/count/ref cùng provenance của ref.
+
+Ca đọc/resolve trên PostgreSQL dùng server cô lập do host cấp, driver `psycopg[binary]==3.3.9` đã pin trong dependency group `dev` và ba endpoint riêng cho writer, reader (read-only) và observer. Đặt `CODOLOGY_TEST_POSTGRES_DSN`, `CODOLOGY_TEST_POSTGRES_READ_DSN` và `CODOLOGY_TEST_POSTGRES_OBSERVER_DSN` trong môi trường host; `CODOLOGY_TEST_POSTGRES_SCHEMA` là tiền tố schema thử nghiệm (mặc định `codology_read_`). Giá trị DSN/secret chỉ tồn tại ở môi trường, không ghi vào repo hay artifact. Fixture `conformance/postgres.py` tạo DDL/seed FIELD trong một schema riêng cho từng ca, còn `conformance/secure_read.py` chạy cùng một câu gọi `query → row.as_ref() → resolve` trên SQLite FIELD và PostgreSQL rồi so sánh set/order/count/page và giá trị; `uv run python -m conformance.secure_read` in record môi trường không chứa secret. Fixture `conformance/postgres_unit.py` mở một connection/transaction vật lý cho `SessionPlan`, chạy guarded write xuyên module trên chính connection đó, lấy transaction id từ connection đang thực thi và đối soát state bằng observer riêng; `tests/test_postgres_unit.py` kiểm invoke không request key, rollback sau lỗi giữa chừng, writer cạnh tranh, business reject và refusal capability/session/read-only. `tests/test_postgres_ledger.py` kiểm sổ yêu cầu/replay trong cùng transaction và observer độc lập. `conformance/commit_fault.py` tiêm có kiểm soát một lỗi tại ranh giới commit (trước khi gửi COMMIT hoặc sau khi COMMIT bền mà mất xác nhận); `tests/test_postgres_commit_boundary.py` đối chiếu `UNKNOWN` không được công bố là rollback/success, không replay handler, reconcile theo key gốc với quyền đọc execution record, và observer độc lập thấy đúng đường commit bền hoặc không commit. `conformance/postgres_outbox.py` gắn declaration/handler break-glass nguyên bản vào schema PostgreSQL riêng có bảng outbox với dedup unique; `tests/test_postgres_outbox.py` kiểm intent PENDING, ledger và hai write commit trong một transaction, observer chỉ thấy sau commit, replay không enqueue lại, dedup conflict và lỗi ghi outbox rollback sạch, cùng refusal khi thiếu capability hay sai enlistment. Đây là ca lỗi tại biên, không phải failover; `conformance/postgres_approval.py` và `conformance/postgres_approval_ports.py` dùng nguyên declaration/handler của conditional approval trên schema PostgreSQL riêng: execution chờ duyệt chỉ ghi ledger rồi nhả connection, callback ghi decision/audit trong transaction riêng, và resume phân giải manifest đã ghim trên dữ liệu hiện tại rồi commit business write, ledger, outcome và outbox trong một transaction; `tests/test_postgres_approval.py` đối chiếu từng bước bằng observer và dùng authority host giả lập (role/permission/revocation) — chưa phải xác thực hay policy thật (T12/T13) và không mở retention, migration hay workflow platform. `python -m conformance` vẫn báo `INCOMPLETE` cho topology PostgreSQL vì runner chung chưa có đủ provider/outbox/host (T14), không ca nào được thay bằng provider giả.
+
+
+Hồi quy trọng điểm và kiểm phạm vi mới:
+
+```bash
+uv run pytest -q tests/test_atomic_approval_example.py tests/test_conditional_approval_example.py
+uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
+uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
+uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
+uv run pytest -q tests/test_host_authority.py
+uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py src/codology/host_authority_reads.py src/codology/host_authority_credentials.py tests/test_host_authority.py
+uv run pytest -q tests/test_host_login.py
+uv run pyright src/codology/host_login.py tests/test_host_login.py
+uv run pytest -q tests/test_host_bootstrap.py
+uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
+uv run pytest -q tests/test_host_recovery.py
+uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
+uv run pytest -q tests/test_host_grants.py
+uv run pyright src/codology/host_grants.py src/codology/host_console.py tests/test_host_grants.py
+uv run pytest -q tests/test_host_session.py
+uv run pyright src/codology/host_session.py tests/test_host_session.py
+uv run pytest -q tests/test_host_policy.py
+uv run pyright src/codology/host_policy.py tests/test_host_policy.py
+uv run pytest -q tests/test_host_launcher.py
+uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
+uv run pytest -q tests/test_host_rpc.py
+uv run pyright src/codology/host_rpc.py tests/test_host_rpc.py
+uv run pytest -q tests/test_host_operator.py
+uv run pyright src/codology/host_operator.py src/codology/host_console.py tests/test_host_operator.py
+uv run pytest -q tests/test_host_business.py
+uv run pyright src/codology/host_business.py tests/test_host_business.py
+CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
+CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py
+uv run pytest -q tests/test_host_policy_gates.py
+uv run pyright tests/test_host_policy_gates.py tests/test_host_policy_gates_live.py
+CODOLOGY_HOST_POLICY_GATES_LIVE=1 uv run pytest -q -s tests/test_host_policy_gates_live.py
+uv run pytest -q tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
+uv run pyright conformance/postgres.py conformance/postgres_unit.py conformance/commit_fault.py conformance/secure_read.py conformance/postgres_outbox.py conformance/postgres_approval.py conformance/postgres_approval_ports.py tests/test_postgres_secure_read.py tests/test_postgres_unit.py tests/test_postgres_ledger.py tests/test_postgres_commit_boundary.py tests/test_postgres_outbox.py tests/test_postgres_approval.py
+
+uv run pyright examples/break_glass_access examples/purchase_order_cli \
+  tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
+```

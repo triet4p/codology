@@ -1,0 +1,141 @@
+# Cấu trúc nguồn
+
+[← Tài liệu developer](README.md) · [README sản phẩm](../../README.md)
+
+Cây nguồn và vai trò từng module từ README trước.
+
+## Cấu trúc
+
+```text
+src/codology/
+  __init__.py
+  py.typed
+  loading.py        # Load: thu thập definition, kiểm tra identity và field
+  linking.py        # Link: resolve reference, export, kind và chữ ký handler
+  snapshot.py       # Snapshot: graph đã link bất biến, lookup identity/version
+  manifest.py       # Manifest ghim: digest artifact, resolve revision chính xác
+  waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
+  gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
+  decision.py       # Cửa quyết định: authority live, callback key, audit, terminal reject
+  resume.py        # Resume: recompute pinned, live checks, guarded finish, reapproval
+  outbox.py        # Effect intent: typed snapshot, stable dedup, bound session
+  relay.py         # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
+  relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
+  results.py        # Attempt/execution record, replay có quyền và reconcile
+  binding.py        # Deployment binding: capability, write set, enlistment plan
+  host_authority.py       # Kho authority host-local: mutation quản trị và audit
+  host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
+  host_authority_records.py # Record bất biến account/tenant/membership/grant
+  host_authority_reads.py # Đọc authority live nhất quán: account/membership/grant
+  host_authority_credentials.py # Reset/retire/recover credential trong transaction
+  host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
+  host_session.py         # Phiên in-memory: binding subject/tenant/child, hạn, authority live
+  host_policy.py          # Policy live theo operation: principal/read grant/approval authority hẹp
+  host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
+  host_grants.py         # Cấp/thu hồi role/permission qua console operator, audit giao dịch
+  host_fixture.py       # Fixture nghiệp vụ tổng hợp: tạo/seed SQLite mới, cô lập, không ghi đè
+  host_recovery.py        # Reset/disable/recover credential có audit, operator console
+  host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
+  host_recovery_records.py # Record/error của anchor, không chứa credential
+  host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
+  host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
+  host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
+  host_operator.py       # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
+  host_business.py      # Tool đọc nghiệp vụ: projection + handle/cursor opaque gắn phiên, policy live
+  host_invoke.py        # Tool invoke: claim gốc/con, ref từ handle đã lưu, guard tenant/scope
+  host_records.py       # Tool record: reconcile độc lập theo request key, execution.read
+  host_approval.py      # Callback approval: material intent, role/scope/tenant/deadline live
+  host_break_glass.py   # Request/resume break-glass: pending, manifest ghim, authority live
+
+  money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
+  ports.py          # Port lõi: guarded write, transaction, kết quả apply
+  uow.py            # Biên commit do engine/port sở hữu
+  query.py          # Đọc có policy: authorize, pushdown, cursor, count, typed ref
+  engine.py         # Invoke: authorize, scoped resolve, HandlerCtx, scoped UoW
+  guarded_sql.py    # Dựng predicate UPDATE: key/version/tenant/scope/business guard
+  write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
+  adapter.py        # Adapter SQLite: một session, một transaction vật lý
+  declarations/
+    __init__.py
+    annotations.py   # giữ annotation thô, resolve ở pha Link
+    behavior.py      # Action/Function/Effect và governance metadata
+    handler.py       # quy ước handler duy nhất
+    primitives.py    # Module/ObjectType/Value/Link/ObjectRef bất biến
+examples/procurement_finance/
+  common.py          # Money, Value cấu trúc dùng chung
+  finance.py         # Budget, ReserveBudget, Finance
+  procurement.py     # PurchaseOrder, effect, ApprovePurchaseOrder, Procurement
+  model.py           # ghép nhóm, load/link/snapshot
+  scenarios.py       # sáu ca lỗi tĩnh có thể chạy
+  __main__.py        # entry point của ví dụ tĩnh
+  runtime.py         # contract nấc 2 riêng cho child action, không approval/effect
+examples/break_glass_access/
+  access_control.py  # GrantRequest, effect payload, GrantAccess, AccessControl
+  security_audit.py  # AuditSession, RecordSession, SecurityAudit
+  model.py           # ghép hai module, load/link/snapshot
+  scenarios.py       # lỗi không export và handler probe
+  database.py        # schema SQLite, seed và helper đọc độc lập
+  wiring.py          # deployment một session, adapter, principal, grant, authority
+  consumer.py        # query -> ref -> invoke/approve/resume/relay, không policy hay SQL
+  __main__.py        # entry point tĩnh và chế độ --runtime trên DB thật
+examples/atomic_approval/
+  database.py        # schema SQLite và dữ liệu seed hai tenant
+  wiring.py          # graph, deployment plan, adapter, principal và read grant
+  consumer.py        # query -> row.as_ref() -> invoke, không chép luật nghiệp vụ
+  __main__.py        # entry point chạy consumer trên DB thật
+examples/conditional_approval/
+  declarations.py    # runtime nấc 3: approval, child, effect, revision set mới
+  database.py        # schema SQLite và seed, helper đọc độc lập
+  wiring.py          # deployment, adapter, principal và authority live
+  consumer.py        # query/refs/invoke/callback/resume/reconcile/relay, không policy hay SQL
+  __main__.py        # entry point chạy mọi kịch bản có assert
+examples/purchase_order_cli/
+  host.py            # host wiring: caller/resource do host cấp, không policy
+  envelopes.py       # ActionResult/DecisionResult/page/relay sang JSON + bước kế tiếp
+  __main__.py        # CLI query/invoke/approve/resume/reconcile/relay
+conformance/
+  backends.py       # probe điều kiện và factory provider thật, không stand-in
+  fixtures.py       # DDL/seed hai tenant, nhiều scope, key trùng hợp lệ
+  observer.py       # kết nối đọc độc lập, mở lại cho mỗi lần đọc
+  topology.py       # hai topology độc lập, chung expected outcome
+  runner.py         # chạy lát cắt duyệt đơn và approval/outbox, báo missing rõ
+  canonical.py      # DDL/seed canonical key, đổi tên cột key, biến thể trùng không unique
+  links.py          # binding/FK/unique của link, composite tenant, một-một fixture, observer
+  guarded_writes.py # DDL/seed cùng key+rev hai tenant, log câu UPDATE, observer, FIELD variant
+
+  __main__.py       # entry point: 0=tất cả đạt, 2=thiếu điều kiện, 1=ca lỗi
+tests/
+  test_annotations.py
+  test_behavior.py
+  test_binding.py
+  test_transaction.py # rollback, guard/version, rowcount, tranh chấp hai connection
+  test_declarations.py
+  test_handler.py
+  test_linking.py
+  test_loading.py
+  test_package.py
+  test_procurement_finance_integration.py
+  test_break_glass_access_example.py # Load/Link/Snapshot hai module miền giả lập
+  test_break_glass_access_runtime.py # host SQLite, waiting/deny/approve/resume/relay, split binding
+  test_atomic_approval_example.py # commit, denial, split binding, rollback, race, replay
+  test_conditional_approval_example.py # consumer nấc 3, đối chiếu DB độc lập
+  test_purchase_order_cli.py # CLI consumer thứ hai chạy subprocess, đối chiếu DB độc lập
+  test_snapshot.py
+  test_manifest.py   # pin/resolve revision chính xác, digest byte đã nạp, fail closed
+  test_waiting.py    # Ngưỡng chờ, replay, không lock/write, tenant và KEY_MISUSE
+  test_invoke.py     # DENIED/REJECTED/StalePlan, ref scope, ctx hẹp, commit/rollback
+  resume_support.py  # graph, schema, provider và hook dùng chung cho resume
+  test_resume_adapter.py # race, lost ack, commit bị ngắt, pin sai fail closed
+  test_outbox.py     # outbox cùng commit, preview/reject không row, dedup, payload fail closed
+  test_relay.py     # relay chỉ đọc committed, retry/permanent/lost ack, dedup receiver
+  test_child_action.py # child đã link, ủy quyền, scope, rollback, một transaction
+
+  test_canonical_key_ref.py # key trùng/cross-tenant, provenance ref, fail closed trước page/count
+  test_link_ri.py   # binding link, FK composite tenant, unique target, rollback, race uniqueness
+  test_guarded_write_scope.py # tenant/scope trong predicate, cùng key/rev khác tenant, scope đổi, unmapped
+
+
+  typing/
+    valid_api.py     # assert_type cho bề mặt công khai
+    invalid_api.py   # lỗi kiểu có chủ đích, mỗi ignore phải cần thiết
+```
