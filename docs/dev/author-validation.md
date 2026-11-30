@@ -72,6 +72,32 @@ Preflight mở file đã khai ở chế độ chỉ đọc DDL (`PRAGMA`), rồi
 
 Cùng một cửa chạy được cho hai miền độc lập: author chỉ thêm nhóm `ModuleDeclarations` mới, không sửa engine hay dùng internals. Xếp hai module có cùng `identity` sinh `duplicate_identity` ở `load`; bỏ một target khỏi nhóm sinh `unresolved_reference` ở `link`; bỏ target khỏi `exports` sinh `not_exported`; sửa tên tham số handler sinh `handler_mismatch`; đổi version trong `ResourceBinding` sinh `mapping_drift` ở `preflight`. Các fixture tương ứng nằm trong [`tests/test_authoring.py`](../../tests/test_authoring.py).
 
+## Inspect theo quyền
+
+`describe_authored_model(validation)` là góc nhìn **author tin cậy**: trả toàn bộ definition từ model đã validate, kèm `ValidationDiagnostic` của chính `validate_modules()`. Đây là dữ liệu author tự khai, **không** phải grant; host không được đưa góc nhìn này cho caller thay cho cửa có quyền.
+
+`inspect_model(validation, authority, policy, ticket, child=..., channel=...)` là góc nhìn caller. Host truyền `HostReadAuthority`, `HostPolicyAuthority`, `HostSession` và cặp child/channel đã binding. Hàm tự lấy một snapshot grant **live mới** qua `authority.snapshot(...)` trên mỗi lời gọi; caller không đưa `HostGrantSnapshot`, `HostReadSnapshot`, principal hay identity tự dựng. Mỗi mục chỉ hiện khi grant đúng theo mô hình hiện có: definition cần read grant (`Function` có thể hiện qua invoke grant), field cần grant field tương ứng, Link cần grant cạnh có hướng cùng target read, dependency chỉ hiện khi target đúng identity/version được phép.
+
+```python
+from codology import describe_authored_model, inspect_model, validate_modules
+
+result = validate_modules(*groups)
+if not result.ok:
+    print(describe_authored_model(result).diagnostics)
+else:
+    view = inspect_model(
+        result,
+        host_read_authority,
+        policy,
+        ticket,
+        child=child,
+        channel=channel,
+    )
+
+Kết quả là dataclass bất biến trong process: `owner`, `exported`, identity/version, field và metadata `Value`, hướng/cardinality/optionality/visibility của `Link`, dependency đã resolve, cùng params/result/reads/writes/calls/commit requirement của `Function`/`Action`. Không có serialization, CLI, wire format hay cam kết ổn định theo D1; không có trường `count`/`total`. Definition, field, cạnh, dependency bị từ chối, private hoặc không có sẵn bị **bỏ hoàn toàn**: không tên, không mapping bảng/cột/FK, không số lượng và không dấu hiện diện. Mọi lỗi authority, binding hoặc model đều là cùng một `InspectionRefused` với thông điệp cố định, nên caller không phân biệt được denied và unavailable. Grant bị thu hồi có hiệu quả ở lời gọi tiếp theo.
+
+Inspect không mở DB hay DDL, không đọc business row, không dùng `LinkMappingProof` làm grant và không gọi handler — kể cả handler của `Function`/`Action` được liệt kê.
+
 ## Giới hạn và non-claim
 
 - Validate tĩnh thành công **không** có nghĩa artifact đã publish, đã cài, schema/data đã migrate, grant live còn hiệu lực hay action có thể chạy: [`profile-compatibility.md`](profile-compatibility.md) giữ nhãn experimental cho bề mặt này.

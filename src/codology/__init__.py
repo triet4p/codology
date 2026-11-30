@@ -1,14 +1,28 @@
 """Codology's import root.
 
-The package ships an embedded author validation surface, the static declaration
-layer, Load, Link, an immutable snapshot view, deployment binding, core ports
-for physical transactions, and an authorized query boundary. Binding validates
-a deployment plan without calling a handler or opening a transaction; the
-commit boundary, exact money value and read policy live in the core. Adapter
+The package ships an embedded author validation surface with authority-gated
+model inspection, the static declaration layer, Load, Link, an immutable snapshot
+view, deployment binding, core ports for physical transactions, and an
+authorized query boundary. Binding validates a deployment plan without calling a
+handler or opening a transaction; the commit boundary, exact money value and read
+policy live in the core. Adapter
 implementations are separate modules and are never imported here. Importing
 ``codology`` must never require a database, credentials, or a backend SDK.
 """
 
+from codology.author_inspection import (
+    AuthoredInspection,
+    BehaviorView,
+    DefinitionView,
+    DependencyView,
+    FieldView,
+    InspectionRefused,
+    LinkView,
+    ModelInspection,
+    ValueView,
+    describe_authored_model,
+    inspect_model,
+)
 from codology.authoring import (
     AuthorValidation,
     AuthorValidationError,
@@ -318,6 +332,17 @@ from codology.waiting import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "AuthoredInspection",
+    "BehaviorView",
+    "DefinitionView",
+    "DependencyView",
+    "FieldView",
+    "InspectionRefused",
+    "LinkView",
+    "ModelInspection",
+    "ValueView",
+    "describe_authored_model",
+    "inspect_model",
     "AuthorValidation",
     "AuthorValidationError",
     "HostPreflight",

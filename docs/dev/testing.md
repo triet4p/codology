@@ -71,4 +71,8 @@ uv run pytest -q tests/test_authoring.py tests/test_loading.py tests/test_linkin
 uv run pyright src/codology/authoring.py tests/test_authoring.py
 uv run ruff check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
 uv run ruff format --check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
+uv run pytest -q tests/test_author_inspection.py tests/test_authoring.py tests/test_snapshot.py tests/test_linking.py tests/test_host_policy.py tests/test_host_function_policy.py tests/test_host_link_policy.py
+uv run pyright src/codology/author_inspection.py tests/test_author_inspection.py
+uv run ruff check src/codology/author_inspection.py src/codology/__init__.py tests/test_author_inspection.py
+uv run ruff format --check src/codology/author_inspection.py src/codology/__init__.py tests/test_author_inspection.py
 ```
