@@ -1,14 +1,24 @@
 """Codology's import root.
 
-The package ships the static declaration layer, Load, Link, an immutable
-snapshot view, deployment binding, core ports for physical transactions, and
-an authorized query boundary. Binding validates a deployment plan without
-calling a handler or opening a transaction; the commit boundary, exact money
-value and read policy live in the core. Adapter implementations are separate
-modules and are never imported here. Importing ``codology`` must never
-require a database, credentials, or a backend SDK.
+The package ships an embedded author validation surface, the static declaration
+layer, Load, Link, an immutable snapshot view, deployment binding, core ports
+for physical transactions, and an authorized query boundary. Binding validates
+a deployment plan without calling a handler or opening a transaction; the
+commit boundary, exact money value and read policy live in the core. Adapter
+implementations are separate modules and are never imported here. Importing
+``codology`` must never require a database, credentials, or a backend SDK.
 """
 
+from codology.authoring import (
+    AuthorValidation,
+    AuthorValidationError,
+    HostPreflight,
+    PreflightReport,
+    ValidationDiagnostic,
+    ValidationPhase,
+    preflight_binding,
+    validate_modules,
+)
 from codology.binding import (
     OUTBOX_RESOURCE,
     AmbientServiceIdentity,
@@ -308,6 +318,14 @@ from codology.waiting import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "AuthorValidation",
+    "AuthorValidationError",
+    "HostPreflight",
+    "PreflightReport",
+    "ValidationDiagnostic",
+    "ValidationPhase",
+    "preflight_binding",
+    "validate_modules",
     "AllOfExpr",
     "AmbientServiceIdentity",
     "AmbiguousEnlistment",

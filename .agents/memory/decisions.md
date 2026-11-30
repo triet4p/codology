@@ -257,3 +257,13 @@
 **Reason:** Author, host and consumer must share one semantics so the profile is usable beyond the original business example. A uniform refusal preserves the D2 redaction contract while still allowing a caller-driven retry with an explicit route. Domain-agnostic descriptors and host-owned mapping prove the API is not tied to one domain or one set of columns.
 
 **Consequences:** The example is SQLite file-backed with a proven mapping; it adds no OMP tool, callback, sandbox claim, cross-request snapshot, generic FK/inverse discovery or write/Action behavior. Detailed developer-doc relocation from `README.md` to `docs/dev/` remains a separate later task.
+
+## [2026-11-30] Keep author validation as an experimental embedded Python API separate from host preflight
+
+**Decision:** Author validation is exposed only as in-process Python calls, `validate_modules()` and an opt-in `preflight_binding()`, with phase-tagged diagnostics; static success carries no deploy-readiness, wire-contract or long-term stability commitment.
+
+**Alternatives considered:** A CLI/JSON wire contract with a published versioned error schema; one combined call that silently opens the host backend; treating static validation as deploy readiness or product support; inferring mapping, tenant rules and capability from DDL or foreign keys.
+
+**Reason:** The selected D1 profile uses embedded Python with SQLite and host-owned integration; there is no owner-approved public facade, transport, error-schema versioning or deprecation policy yet. Authors need diagnostics that stop at the phase which found the mistake, while mapping and capability facts belong to the host and can only be checked against the exact backend scope the host supplies.
+
+**Consequences:** Author surfaces stay inside Python in-process use and can change until a stable contract is approved; preflight is explicit and backend-scoped, so a green static check never implies deployability, authority, compatibility or a PostgreSQL product adapter. A later CLI, wire or stable-error decision needs a fresh owner choice rather than a reinterpretation of this API.

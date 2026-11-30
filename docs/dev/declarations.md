@@ -90,3 +90,5 @@ approval = Approval.conditional(
 ```
 
 `when` chỉ nhận predicate cấu trúc: so sánh `>`, `>=`, `<`, `<=`, `==`, `!=` và `all_of`/`any_of`/`not_` (hoặc `.and_`/`.or_`/`.not_`). Lambda, phép toán số học và method call bị từ chối ngay lúc khai báo, kèm tên biểu thức không được hỗ trợ. `>` và `>=` là hai toán tử khác nhau trong predicate. Khai báo không đánh giá predicate trên dữ liệu thật, không gọi handler và không giao effect.
+
+Bề mặt kiểm tra tĩnh và preflight host cho author nằm ở [validate declaration và preflight](author-validation.md): một lệnh tuần tự Load → Link → Snapshot không DB, diagnostics gắn pha, và preflight opt-in do host cung cấp backend scope.
