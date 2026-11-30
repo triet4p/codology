@@ -1,15 +1,28 @@
 """Codology's import root.
 
 The package ships an embedded author validation surface with a reusable fixture
-kit and authority-gated model inspection, the static declaration layer, Load,
-Link, an immutable snapshot view, deployment binding, core ports for physical
-transactions, and an authorized query boundary. Binding validates a deployment
-plan without calling a handler or opening a transaction; the commit boundary,
-exact money value and read policy live in the core. Adapter implementations are
-separate modules and are never imported here. Importing
-``codology`` must never require a database, credentials, or a backend SDK.
+kit, authority-gated model inspection and a bounded static semantic diff, the
+static declaration layer, Load, Link, an immutable snapshot view, deployment
+binding, core ports for physical transactions, and an authorized query
+boundary. Binding validates a deployment plan without calling a handler or
+opening a transaction; the commit boundary, exact money value and read policy
+live in the core. Adapter implementations are separate modules and are never
+imported here. Importing ``codology`` must never require a database,
+credentials, or a backend SDK.
 """
 
+from codology.author_diff import (
+    Change,
+    ChangeKind,
+    DependencyImpact,
+    DiffRefused,
+    Impact,
+    RevisionSide,
+    SemanticDiff,
+    VersionChange,
+    VersionWarning,
+    diff_revisions,
+)
 from codology.author_inspection import (
     AuthoredInspection,
     BehaviorView,
@@ -353,6 +366,16 @@ from codology.waiting import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "Change",
+    "ChangeKind",
+    "DependencyImpact",
+    "DiffRefused",
+    "Impact",
+    "RevisionSide",
+    "SemanticDiff",
+    "VersionChange",
+    "VersionWarning",
+    "diff_revisions",
     "AuthoredInspection",
     "BehaviorView",
     "DefinitionView",
