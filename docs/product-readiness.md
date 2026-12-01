@@ -34,6 +34,28 @@ Phạm vi đối chiếu: nền tảng OaC → thiết kế → bàn giao Sprint
 
 Ma trận phủ 12 tiêu chí PoC **dự kiến** ở [§85](official/17-evaluation-and-success-criteria.md#sec-85): shared semantic model (F02/F13), shared Action (F05/F13), authorization (F08), business validation/rollback (F05), audit (F09), introspection (F02), capability/refusal và substitution (F10), evolution (F12), tooling (F01/F11), AI consumption (F13). Không chấm `12/12`: các kết quả mới giới hạn như trên, và bảng PoC không phải định nghĩa release sản phẩm.
 
+## Sprint 10 cross-acceptance
+
+**T20 reviewed evidence:** the installed `codology 0.1.0` candidate passed 260/260 focused checks; independent review is PASS and the exact-snapshot checkpoint is recorded. This establishes bounded behavior for the synthetic fixtures and environments below, not general compatibility, release readiness or support.
+
+| Acceptance | T20 result | Remaining gap, owner and trigger |
+| --- | --- | --- |
+| **A1 · Author tools** | Pass, 42 checks: installed candidate validate/preflight/test-kit/permission-gated inspect, including a second domain and negative cases. | Not a general Python analyzer or stable author API; owner compatibility (D1), review before any wider public contract or CLI. |
+| **A2 · Compatibility** | Pass, 59 checks: unchanged B1/B2 consumer on SQLite primary/remapped data, with exact pins; query/count/cursor/traversal/resolve/Function/Action and refusal cases. | PostgreSQL B1/B2 wheel pair not evaluated; owner PostgreSQL profile (D5), evaluate before claiming artifact-pair compatibility there. Wire refs and support matrix remain unestablished (D1/D6; S12/S13). |
+| **A3 · Artifacts** | Pass, 12 checks: candidate and B1/B2 wheels match channel records and digest pulls; publish receipts/retention checks pass. | Current channel pull for sdist/ontology is **partial**; those pulls used retained T07 copies because the current channel blob directories are empty. Owner distribution/provenance (D2); use a channel-backed pull before claiming those current-channel paths. |
+| **A4 · Upgrade/rollback with pending** | Pass, 108 checks: B1→B2→B1 exact pins on durable SQLite for both primary and remapped layouts; independent state observation, live re-auth and fail-closed cases. | Does not prove PostgreSQL B1/B2 artifact pair, zero downtime, reverse migration or general recovery. Host owns DDL/data/rollback (D4); S11 recovery/multi-process trigger. |
+| **A5 · Installed PostgreSQL adapter** | Pass on the candidate: 44 read/Link/Function and 184 approval/atomic/migration checks against PostgreSQL 16.9/psycopg 3.3.9 with synthetic roles/schema and independent observer; separate 12 wrapper checks in the T20 matrix. | Synthetic single-host rehearsal only; no production/support, multi-worker, relay delivery or cross-backend transaction claim. Owner profile/support (D5/D6); S11 PG-P7 operations, S13 release decision. |
+
+Sources: [T20 worker evidence](../artifacts/sprint-10/workers/S10-T20-A1.md), [review PASS](../artifacts/sprint-10/reviews/S10-T20-C1-R1.md), [checkpoint](../artifacts/sprint-10/checkpoints/S10-T20-C1.md), and [T01 profile/decision trace](../artifacts/sprint-10/workers/S10-T01-A1.md). Candidate evidence does not replace still-open owner choices: a bounded owner-approved candidate choice is not approval of broader policy.
+
+### F/C claim crosswalk
+
+The sprint's [A→F trace](sprint-plans/sprint-10.md#core-trace) maps A1→F01/F02/F08/F11; A2→F02–F05/F08/F12/F13; A3→F02/F12/F14; A4→F05–F07/F09/F12/F14; A5→F03–F10/F14. The T20 results above qualify these F claims: artifact readiness is bounded by wheel evidence and partial sdist/ontology pulls; PostgreSQL product evidence is a candidate-installed local rehearsal, not support; relay/delivery, production and release remain unestablished.
+
+Specifically, T20 now supplies non-edited consumer evidence for B1/B2 on SQLite and installed-candidate PostgreSQL adapter checks (F03/F10/F12); these are not semantic-diff completeness or a PostgreSQL B1/B2 artifact-pair result. T20 also closes only the local clean-install candidate evidence for wheel artifacts (F14), not public release, sdist/ontology channel completeness, support or production readiness. The release owner (D6) revisits that broader profile at S13; D2 owns distribution/provenance gaps.
+
+For **C01–C12**, use the [S10 core trace](sprint-plans/sprint-10.md#core-trace) as the evidence-to-gap index: it names the T20-covered profile checks and preserves each next owner, trigger and required evidence. C09 Interface remains deferred (not a non-goal): the domain-owner trigger is two real types with a shared-contract consumer, then test conforming/nonconforming types, per-type authorization and compatibility. A T20 pass on a different capability does not close that gap.
+
 <a id="ma-tran-core-ontology"></a>
 
 ### Ma trận core ontology
@@ -84,6 +106,8 @@ Không thu hẹp mục tiêu Objects/Links/Actions xuống danh sách demo đã 
 | F/C deferred | Aggregate/federation mở rộng, generic query | Chỉ count được chọn; `sum` bị từ chối an toàn. Owner: owner query. Trigger: workload/use case + authority/capability/cost proof. | Per-source authority/capability/cost proof; semantic comparison. |
 
 Không đổi tiêu chí S9, trạng thái release hay scope support từ bước docs này. PostgreSQL trong T20 là đối chứng conformance, không phải adapter sản phẩm hoặc support matrix.
+
+Ma trận [profile, tương thích và quyết định owner](dev/profile-compatibility.md) đối chiếu bề mặt public/internal/experimental theo trục version, môi trường và capability, kèm ví dụ tương thích/không tương thích và nguồn hoặc blocker cho D1–D7. Đây là bản đồ claim, không đổi tiêu chí S9/S10, không công bố support matrix và không biến đối chứng PostgreSQL thành adapter sản phẩm.
 
 ## Phương pháp nghiệm thu và tuyên bố hỗ trợ
 

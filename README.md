@@ -18,4 +18,4 @@ Codology đang phát triển: kết quả chạy được giới hạn ở profi
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).
 - [Đối chiếu mức sẵn sàng](docs/product-readiness.md) — trạng thái từng mục tiêu, phần đã kiểm/chưa kiểm và quyết định hoãn.
-- [Roadmap](docs/PLAN.md) · [Kế hoạch Sprint 9](docs/sprint-plans/sprint-9.md).
+- [Roadmap](docs/PLAN.md) · [Kế hoạch Sprint 10](docs/sprint-plans/sprint-10.md) · [Kế hoạch Sprint 9](docs/sprint-plans/sprint-9.md).
