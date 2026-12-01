@@ -1,6 +1,6 @@
 # Migration SQLite có version, preflight và điểm phục hồi
 
-[← Tài liệu developer](README.md) · [Validate và preflight](author-validation.md) · [Giải quyết revision đã pin](revision-resolution.md) · [Diff ngữ nghĩa](semantic-diff.md) · [Quyết định và giới hạn](evidence-and-limits.md)
+[← Tài liệu developer](README.md) · [Validate và preflight](author-validation.md) · [Giải quyết revision đã pin](revision-resolution.md) · [Diff ngữ nghĩa](semantic-diff.md) · [Quyết định và giới hạn](evidence-and-limits.md) · [Schema Evolution](../official/design/schema-evolution.md) · [Developer Contract](../official/design/developer-contract.md)
 
 `codology.schema_migration` là đường tích hợp cho **host sở hữu DDL và dữ liệu**. Nó không tự ý đổi schema đang phục vụ, không xóa ledger/outbox và không hạ cấp khi rollback. Framework cung cấp preflight, diễn tập trên bản sao, một giao dịch có verify và một tệp backup làm điểm phục hồi; host quyết định restore hay forward-fix.
 

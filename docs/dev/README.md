@@ -22,6 +22,13 @@
 
 - [Host authority và vận hành](host-operations.md) — authority/local host, login/bootstrap/grant/fixture/recovery, phiên, policy, launcher/RPC và entry point operator.
 - [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md) — ma trận đã kiểm chứng, quyết định đã chốt, non-claim và đối chiếu T20/T21.
+- [Profile, tương thích và quyết định owner](profile-compatibility.md) — bảng public/internal/experimental theo version, môi trường và capability, ví dụ tương thích/không tương thích cùng blocker D1–D7.
+
+## Nâng cấp và rollback
+
+- **Author:** [validate và preflight](author-validation.md) → [build artifact](artifact-build.md) → [semantic diff](semantic-diff.md); theo [Developer Contract](../official/design/developer-contract.md) và [Schema Evolution](../official/design/schema-evolution.md).
+- **Host:** [artifact channel](artifact-channel.md) → [resolve revision đã pin](revision-resolution.md) → [migration schema](schema-migration.md)/[representation](representation-migration.md) → [rollout/rollback khi còn pending](rollout-pending.md); theo [Schema Evolution](../official/design/schema-evolution.md) và [quality & compatibility policy](../official/design/quality-compatibility-policy.md).
+- **Consumer:** [hợp đồng tương thích consumer](consumer-compatibility.md) và [Consumer Contract](../official/design/consumer-contract.md); pinned revision thắng default, re-query lấy ref mới, không tự downgrade hay retarget ref/cursor.
 
 ## Tài liệu
 

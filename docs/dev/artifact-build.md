@@ -1,6 +1,6 @@
 # Build artifact có provenance
 
-[← Tài liệu developer](README.md) · [Profile và quyết định owner](profile-compatibility.md) · [Sổ quyết định](../../.agents/memory/decisions.md)
+[← Tài liệu developer](README.md) · [Profile và quyết định owner](profile-compatibility.md) · [Developer Contract](../official/design/developer-contract.md) · [Schema Evolution](../official/design/schema-evolution.md) · [Sổ quyết định](../../.agents/memory/decisions.md)
 
 `codology.artifact_build` dựng và kiểm artifact **tại chỗ** từ một revision nguồn đã ghim. Đây là bề mặt build/verify, không phải kênh publish, không ký và không tuyên bố hỗ trợ sản phẩm. Quyết định phân phối D2 được ghi trong [sổ quyết định](../../.agents/memory/decisions.md#2026-11-30-build-wheel-sdist-and-a-separate-ontology-artifact-with-external-provenance); phần còn lại của D2 (kênh thử, license, signing, quyền publish) vẫn là quyết định riêng.
 

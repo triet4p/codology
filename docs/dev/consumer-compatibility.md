@@ -1,6 +1,6 @@
 # Consumer cũ, ref và cursor qua version
 
-[← Tài liệu developer](README.md) · [Giải quyết revision đã pin](revision-resolution.md) · [Migration schema](schema-migration.md) · [Migration representation](representation-migration.md) · [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md)
+[← Tài liệu developer](README.md) · [Giải quyết revision đã pin](revision-resolution.md) · [Migration schema](schema-migration.md) · [Migration representation](representation-migration.md) · [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md) · [Consumer Contract](../official/design/consumer-contract.md) · [Schema Evolution](../official/design/schema-evolution.md)
 
 Trang này công bố **profile thử** cho một consumer không sửa khi host đổi artifact, dữ liệu vật lý hoặc binding. Đây là kết quả diễn tập trong workspace, không phải support matrix phát hành, không phải cam kết cho PostgreSQL sản phẩm hay wire format ngoài process.
 

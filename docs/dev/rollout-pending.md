@@ -1,6 +1,6 @@
 # Rollout và rollback khi còn execution chờ
 
-[← Tài liệu developer](README.md) · [Resolution pin](revision-resolution.md) · [Consumer qua version](consumer-compatibility.md) · [Migration schema](schema-migration.md) · [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md)
+[← Developer documents](README.md) · [Resolution pin](revision-resolution.md) · [Consumer qua version](consumer-compatibility.md) · [Migration schema](schema-migration.md) · [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md) · [Consumer Contract](../official/design/consumer-contract.md) · [Schema Evolution](../official/design/schema-evolution.md)
 
 Trang này mô tả **diễn tập** hai chiều B1 → B2 → B1 khi vẫn còn execution `AWAITING_APPROVAL`. Đây là bằng chứng trong workspace, không phải support matrix phát hành, không phải cam kết PostgreSQL, wire format hay zero downtime.
 
