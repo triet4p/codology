@@ -62,7 +62,7 @@ Snapshot độc lập class/file/table/column Python; đổi tên class hay cộ
 
 `preflight_binding()` chỉ chạy sau khi `result.ok`. Host phải tự khai:
 
-- `StorageProfile` và `database`: phạm vi backend cụ thể. Hiện chỉ hỗ trợ file SQLite local; backend khác trả `unsupported_backend`, không tự thay bằng SQLite hay mock.
+- `StorageProfile` và `database`: phạm vi của helper này. `preflight_binding()` hiện hỗ trợ tệp SQLite local; backend khác trả `unsupported_backend`. Entry point PostgreSQL product-candidate riêng là `bind_postgres()` — xem [hướng dẫn adapter](postgres-product-adapter.md); đây là mapping do host khai và evidence candidate riêng, không phải phần mở rộng hay fallback của helper SQLite này.
 - `ResourceBinding` cho từng definition version: bảng, cột, `key_column`, `version_column`, `tenant_column`, `scope_column` và các `LinkBinding` có optionality tường minh. Binding sai identity/version, sai export, sai hướng/cardinality bị từ chối trước khi đọc DDL.
 - `Provider` với capability host tự khai. Action có `commitRequirement = ATOMIC` cần `Capability.ATOMIC_TRANSACTION`; Action có `effects` cần `Capability.OUTBOX`. Preflight không cấp quyền hay suy capability từ FK/DDL.
 
@@ -101,6 +101,6 @@ Inspect không mở DB hay DDL, không đọc business row, không dùng `LinkMa
 ## Giới hạn và non-claim
 
 - Validate tĩnh thành công **không** có nghĩa artifact đã publish, đã cài, schema/data đã migrate, grant live còn hiệu lực hay action có thể chạy: [`profile-compatibility.md`](profile-compatibility.md) giữ nhãn experimental cho bề mặt này.
-- Preflight xanh **không** chứng minh compatibility, deploy readiness, PostgreSQL product adapter, atomic commit, authority, phân tích Python tổng quát hay consumer ngoài process.
+- Preflight xanh không chứng minh tương thích, deploy readiness, product profile PostgreSQL đã được owner duyệt, atomic commit, authority, phân tích Python tổng quát hay consumer ngoài process.
 - Không có CLI, wire format, stable API commitment hay entry point registry mới; đây là import Python trong process do host dựng.
 - Không đọc/ghi business row, không gọi handler, không tự seed/provision, không lưu secret trong kết quả.

@@ -63,7 +63,7 @@ Observer của host phải mở **kết nối read-only riêng**, đọc raw row
 - Một marker cho **toàn tệp**: hai tiến trình không được migrate cùng một tệp đồng thời; migration kế tiếp phải lấy `from_version` bằng version hiện hoạt động. Không hứa zero downtime hay hai schema versions đọc đồng thời trong một tệp.
 - `MigrationHost` dùng đường dẫn tương đối trong workspace; không có đường dẫn máy cố định. Marker chỉ lưu version do host khai và digest DDL; nó không pin package, definition, policy, driver hay dữ liệu và không thay thế resolution của artifact.
 - Preflight đọc DDL và audit row nhưng không chạy handler, không đọc authority/policy live, không chứng minh consumer cũ tương thích và không thay full conformance. Không đo latency/throughput/coverage hay đưa support matrix vào đây.
-- Additive cột có `DEFAULT` SQL cho row cũ; `NULL` khác với default và khác với field bị denied — writer/reader vẫn phải đi qua codec/host policy đã pin. Không tự coi annotation optional là tương thích nếu lời gọi cũ bị từ chối.
+- Trang này chỉ mô tả helper migration SQLite. Một rehearsal migration PostgreSQL riêng nằm trong [T19](../../artifacts/sprint-10/workers/S10-T19-A1.md) và [bằng chứng adapter PostgreSQL](postgres-product-adapter.md#7-evidence-and-limits); chúng không chứng minh API migration tổng quát, D5 profile do owner chọn, rollback production hay cam kết hỗ trợ.
 
 ## Bằng chứng
 
