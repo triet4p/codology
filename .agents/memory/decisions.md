@@ -317,3 +317,10 @@
 **Reason:** A transaction is only shared when the same physical connection executes every part. A separate ledger/outbox session or a retry after an ambiguous commit would create duplicate or partial work. The host owns schema, roles and column names under D5, so the product maps those explicitly instead of assuming the SQLite table shape. Delivery is a separate concern and must not run before commit.
 
 **Consequences:** The product provider proves one physical session for the business write, ledger and outbox on real PostgreSQL; replay and concurrent claims commit at most one record, stale plans roll back, and a lost acknowledgement reconciles the committed key. Approval persistence, relay delivery, PostgreSQL migration, multi-worker behaviour and packaging remain separate tasks; this is not a support-matrix or release decision.
+
+## [2026-12-01] Evaluate an embedded PostgreSQL profile experimentally
+
+**Decision:** Select an experimental embedded PostgreSQL profile for evaluation in the checked environment, with the host managing connection, schema, role and secret, covering read/ref, both Link traversal modes, Function, ATOMIC with ledger/outbox, and approval/resume.
+**Alternatives considered:** Leave A5 unproven with no selected PostgreSQL product profile, or select this bounded experimental profile; the owner selected the latter. No production, relay or support-matrix authorization was selected.
+**Reason:** The owner explicitly chose this profile in the current session after the prior turn left D5 as an unresolved authorization blocker; no further rationale was supplied, so none is inferred. Provenance: `history://Main#230-231` (user turn 10, 2026-12-01).
+**Consequences:** D5 authorization is recorded for this bounded experimental profile, and existing T14–T20 evidence can be assessed against the chosen scope. Host ownership remains explicit; results are limited to the checked environment. The decision does not establish production support, relay delivery, a support matrix, PostgreSQL B1/B2 wheel-pair compatibility, or complete sdist/ontology channel pulls; remaining evidence gaps still govern A5 and sprint sign-off.
