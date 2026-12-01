@@ -49,11 +49,11 @@ Quy trình kiểm dùng hai bản nguồn đã ghim (B1/B2), mỗi bản ghi rõ
 3. `rebuild_wheel_from_sdist(sdist, out, revision=..., expected_version=..., closure=...)` → giải nén sdist, build wheel, kiểm version và provenance; so sánh digest với wheel gốc để ghi nhận khác/giống, không dùng làm cam kết bit-for-bit.
 4. `check_wheel_importable(wheel, env_dir, module="codology", expected_version=..., lock_path=..., extras=...)` → cài vào env sạch bằng uv với `--require-hashes`, import từ cwd ngoài cây nguồn, in đường dẫn import để đối chiếu.
 
-Bằng chứng chạy thật của bản này nằm ở [worker artifact](../../artifacts/sprint-10/workers/S10-T06-A1.md), gồm digest B1/B2, closure, kết quả rebuild/import và các ca từ chối.
+Bằng chứng chạy thật của bản này nằm ở [worker artifact](../../artifacts/sprint-10/workers/S10-T06-A1.md), gồm digest B1/B2, closure, kết quả rebuild/import và các ca từ chối. [Artifact-gap A1](../../artifacts/sprint-10/workers/S10-artifact-gap-A1.md) sau đó publish sdist/ontology T06 và cặp B1/B2 có adapter vào một channel workspace-local hiện tại, pull cả 10 artifact từ blob bằng digest giữ ngoài payload, và rebuild hai sdist thành wheel trùng digest.
 
 ## Giới hạn
 
-- Chỉ build và verify local; không publish công khai, không push/release, không ký, không chọn license hay thay đổi support matrix. Kênh thử bất biến và pull theo version/digest là phạm vi tiếp theo, không phải kết quả ở đây.
+- Chỉ build và verify local; không publish công khai, không push/release, không ký, không chọn license hay thay đổi support matrix. Kênh thử bất biến và pull theo version/digest hiện được ghi ở [artifact-gap A1](../../artifacts/sprint-10/workers/S10-artifact-gap-A1.md), vẫn chỉ trong workspace và không phải kết quả release.
 - Closure liệt kê pin và digest từ lock; việc resolver/installer tải đúng bytes và kiểm hash là trách nhiệm của bước cài đã khóa. Không suy ra support matrix từ danh sách pin này.
 - Môi trường quan sát được ghi trong worker artifact (CPython, uv, OS/arch); không suy ra hỗ trợ ổn định cho Python/OS/driver khác.
 - Không đọc `examples/`, `conformance/` hay checkout làm runtime dependency; artifact wheel chỉ chứa package đã khai trong cấu hình build.
