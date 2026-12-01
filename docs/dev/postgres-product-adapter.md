@@ -28,6 +28,32 @@ bound = bind_postgres(request)
 
 A binding is immutable. `bound.proof` is a secret-free description of the mapping, capabilities and catalog digest; it never carries a connection string or credential.
 
+### 1.1 Installed package and host configuration
+
+The adapter is an opt-in extra, not a base dependency:
+
+```text
+uv pip install --python <sqlite-env> 'codology[host]'
+uv pip install --python <pg-env> 'codology[host,postgres]'
+```
+
+The base wheel declares no unconditional requirements; the SQLite host profile
+uses the `host` extra for its own dependency, while the `postgres` extra pins
+`psycopg[binary]==3.3.9`. Installing only `codology` does not make either host
+profile importable, and no runtime requirement points at `conformance/`,
+`examples/` or test fixtures. The conformance runner supplies fixtures and an
+independent observer only; it is not a dependency of the wheel.
+
+The host takes the connection strings, schema, mapping version and role names
+from its own secret/config store and passes them explicitly to `PostgresHost`
+(`dsn`, optional `read_dsn`, `schema`, `mapping_version`, `writer_role`,
+`reader_role`). The adapter reads no environment variable and supplies no
+default endpoint, role or schema. A base-only installation cannot bind
+PostgreSQL; there is no SQLite or fixture fallback. The installed artifact
+metadata, dependency closure and inventory are recorded in the
+[installed-artifact evidence](../../artifacts/sprint-10/artifacts/t18/evidence.json);
+that record is not a support matrix or a published-package claim.
+
 ## 2. Host-declared mapping
 
 Each `PostgresResource` pins one exact `(identity, version)` definition to one physical table through a `ValueCodec` with `StorageProfile.POSTGRESQL`, plus explicit tenant, scope, key and revision columns. Codec fields, concrete Python types, scale/unit/currency/epoch pins and physical column names are all host-bound; nothing is inferred from annotations, names or row data. A link declares its exact target version, cardinality, optionality, foreign-key side, the paired physical key columns and whether a unique target is claimed. Ledger, decision and outbox tables are declared separately as capability prerequisites.

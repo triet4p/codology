@@ -10,6 +10,15 @@ Trang này mô tả đường cài **non-editable** từ artifact đã pull qua 
 - Một checkout cô lập của revision đã kiểm và một môi trường **sibling** nằm ngoài checkout đó, cả hai đều trong workspace. Các lệnh cài/smoke chạy với `cwd` ngoài checkout và `PYTHONPATH` rỗng.
 - Lock file đã ghim closure của extra được chọn. Profile hiện tại cần `argon2-cffi` qua extra `host` để `import codology`; cài base không có extra này sẽ không import được. Không có dependency runtime từ `dev`, `conformance/` hay `examples/`.
 
+For the PostgreSQL product boundary, install the same wheel with the `host` and
+`postgres` extras (`codology[host,postgres]`) in a second clean environment;
+the SQLite-only host profile (`codology[host]`) needs no `psycopg`. The
+`conformance/` tree stays a runner
+fixture and is never a runtime requirement of the wheel. Endpoint, schema and
+role values are explicit `PostgresHost` constructor inputs drawn from the
+host's own config/secret store, never baked into the package or read from the
+environment.
+
 ## Các bước
 
 1. **Pull theo pin.** Dùng `codology.artifact_channel.pull()` với `ArtifactRef` có version cụ thể, `ChannelPolicy` trỏ kênh trong workspace và `TrustPolicy` dựng từ evidence build + digest đáng tin ở ngoài kênh. Mọi thao tác với `latest`, digest sai, closure sai, provenance sai hoặc artifact bị đổi bị từ chối; `list_versions()` chỉ để khám phá, không resolve execution.
