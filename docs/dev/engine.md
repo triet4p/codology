@@ -594,6 +594,8 @@ replay = invoke(..., request_key="tenant-A:alice:approve:PO-1:001")
 assert replay.execution is not None and replay.execution.deduplicated is True
 ```
 
-Sau khi mất phản hồi, `reconcile(provider, principal, action, request_key)` đọc bản ghi bằng quyền `EXECUTION_READ_PERMISSION` trên một connection mới. Không có bản ghi đáng tin thì trả `UNKNOWN`, không suy `FAILED` và không gọi lại handler. Replay qua `invoke` vẫn kiểm quyền invoke live của requester; quyền đọc chỉ đủ để tra cứu. Khác tenant/principal/action không dùng chung kết quả.
+Sau khi mất phản hồi, `reconcile(provider, principal, action, request_key)` đọc bản ghi bằng quyền `EXECUTION_READ_PERMISSION` trên một connection mới. Bản ghi hợp lệ trả execution; thiếu, hỏng hoặc provider không truy cập được đều trả `UNKNOWN`, không suy ra commit/rollback và không gọi lại handler. Replay qua `invoke` vẫn kiểm quyền invoke live của requester; quyền đọc chỉ đủ để tra cứu. Khác tenant/principal/action không dùng chung kết quả.
+
+Khi `invoke` trả `UNKNOWN` với `reason == "NOT_COMMITTED"`, provider xác nhận chưa thử COMMIT nên caller có thể retry tường minh bằng đúng `request_key` gốc. `UNKNOWN` khác vẫn mơ hồ: hãy reconcile bằng key/id gốc trước khi quyết định, tuyệt đối không tạo key mới để né kết quả chưa rõ.
 
 `tests/test_request_ledger.py` kiểm một transaction cho ledger và hai write, rollback sạch, replay sau mất phản hồi không chạy handler lần hai, race cùng key, intent lệch, tách biệt scope và quyền đọc/ghi của bản ghi.

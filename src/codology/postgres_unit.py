@@ -536,8 +536,9 @@ class PostgresProvider:
             raise CapabilityUnavailable("this binding has no request ledger table.")
         columns = ledger_columns(table)
         statement = _ledger_select(_qualified(self._bound.proof.schema, table.table), columns)
-        session = self._bound.open_session(writable=False)
+        session: _Session | None = None
         try:
+            session = self._bound.open_session(writable=False)
             found = _one(
                 _execute(
                     session.connection,
@@ -548,10 +549,14 @@ class PostgresProvider:
         except Exception as exc:
             raise TransactionUnavailable("the ledger lookup failed.") from exc
         finally:
-            session.close()
+            if session is not None:
+                session.close()
         if found is None:
             return None
-        return _stored_entry(scope, request_key, found)
+        try:
+            return _stored_entry(scope, request_key, found)
+        except ValueError:
+            return None
 
     def begin(self, plan: SessionPlan) -> PostgresUnit:
         """Open exactly one physical transaction for the plan this host declared."""

@@ -164,7 +164,8 @@ def next_step(
     """Name the public call that resolves a non-final outcome.
 
     A waiting execution points at ``approve`` with the engine-issued values; a
-    recorded decision points at ``resume``; an unconfirmed commit points at
+    recorded decision points at ``resume``. A proven pre-commit failure permits
+    retry only with the original request key; an unconfirmed commit points at
     ``reconcile`` with the original key or execution id, never a new key.
     """
     attempt = result.attempt
@@ -187,6 +188,19 @@ def next_step(
             }
         return None
     if attempt.code == "UNKNOWN":
+        if attempt.reason == "NOT_COMMITTED":
+            original_key = attempt.request_key
+            if original_key is None:
+                return None
+            return {
+                "command": "retry",
+                "request_key": original_key,
+                "note": (
+                    "the provider confirmed no commit was attempted; retry only with the "
+                    "original request key."
+                ),
+            }
+        original_key = attempt.request_key or request_key
         document: dict[str, object] = {
             "command": "reconcile",
             "note": (
@@ -197,8 +211,8 @@ def next_step(
         target = execution_id or (result.execution.execution_id if result.execution else None)
         if target is not None:
             document["execution_id"] = target
-        if request_key is not None:
-            document["request_key"] = request_key
+        if original_key is not None:
+            document["request_key"] = original_key
         return document
     if attempt.code == "COMMITTED":
         return {

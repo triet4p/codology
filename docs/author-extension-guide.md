@@ -353,11 +353,12 @@ Diễn giải kết quả:
 | Trường | Nghĩa |
 | --- | --- |
 | `result.attempt.code` | `COMMITTED`, `AWAITING_APPROVAL`, `DENIED`, `REJECTED`, `StalePlan`, `UNKNOWN` |
-| `result.attempt.reason` | `KEY_MISUSE`, `REAPPROVAL_REQUIRED`…; `DENIED` là kết quả attempt, không tạo execution |
+| `result.attempt.reason` | `KEY_MISUSE`, `REAPPROVAL_REQUIRED`, `NOT_COMMITTED`…; `DENIED` is an attempt result and creates no execution |
 | `result.execution.execution_id` | execution có thật; replay cùng `request_key` **và cùng intent** trả cùng ID, `deduplicated=True`; nếu ref/intent đổi thì `DENIED`/`KEY_MISUSE`, dùng `reconcile` để tra cứu |
 | `result.execution.required_approval` | `callback_key` + `intent_fingerprint` để approve; **không tự sinh** |
 | `result.execution.committed` / `.children` / `.pinned_manifest` | bằng chứng đã commit, child đã chạy, revision đã ghim |
-| `result.attempt.code == "UNKNOWN"` | commit không xác nhận; phải `reconcile`/`reconcile_execution` bằng key/id cũ, không tạo key mới |
+| `UNKNOWN` + `reason == "NOT_COMMITTED"` | Adapter xác nhận chưa thử COMMIT; unit này không commit. Chỉ retry tường minh với `request_key` gốc. |
+| `UNKNOWN` khác | Kết quả commit chưa xác nhận; đối soát bằng key/id gốc trước khi retry, không suy ra rollback hoặc tạo key mới. |
 
 `approve` chỉ ghi decision + audit và trả attempt `APPROVED` kèm `DecisionResult.decision`; nó **không** ghi business/outbox. `reject` hợp lệ là terminal `REJECTED`, không ghi nghiệp vụ. `resume` chạy lại handler trên logic đã ghim, dữ liệu hiện tại; nếu material intent đổi hoặc approval hết hạn/bị thu hồi thì trả `AWAITING_APPROVAL` kèm key/fingerprint mới. Relay `deliver_committed` chỉ lấy outbox đã commit; replay cùng dedup ID không gửi lại nghiệp vụ. `reconcile` cần `execution.read`, `read_effect_status` cần `effect.read` (`EXECUTION_READ_PERMISSION`, `EFFECT_READ_PERMISSION` ở `codology.ledger`/`codology.relay`).
 
@@ -391,7 +392,7 @@ Bảng [§3.7 của cross-domain design](official/design/evolution-and-cross-dom
 | `SessionMismatch`, `UnknownResource`, `InvalidColumn` | Runtime adapter | Provider mở session khác plan, resource chưa map, cột không tồn tại; sửa wiring/schema |
 | `DENIED` / `KEY_MISUSE` | Invoke/callback | Thiếu permission live, grant tenant/scope, key/fingerprint lệch; không đổi execution đang chờ |
 | `StalePlan` | Invoke/resume | Version/guard đã đổi; đọc lại và recompute, không ghi đè |
-| `UNKNOWN` | Invoke/resume | Commit không xác nhận; đối soát bằng `reconcile`/`reconcile_execution` trước khi retry |
+| `UNKNOWN` | Invoke/resume | `NOT_COMMITTED` chỉ khi adapter xác nhận chưa thử COMMIT; trường hợp khác phải đối soát bằng key/id gốc, không đổi key. |
 
 Lệnh kiểm trọng điểm (chạy từ gốc repo; các lệnh bên dưới phải exit 0, riêng Pyright toàn repo xem ghi chú sau khối lệnh):
 

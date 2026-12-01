@@ -8,6 +8,7 @@ transaction and makes no business decision.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
@@ -22,7 +23,12 @@ from codology.ledger import (
     StoredResult,
     decode_result,
 )
-from codology.ports import ApplyResult, Assignment, SetOp
+from codology.ports import (
+    ApplyResult,
+    Assignment,
+    SetOp,
+    TransactionUnavailable,
+)
 from codology.query import Principal
 from codology.snapshot import DefinitionKey
 from codology.waiting import MaterialIntent, RequiredApproval, decode_awaiting
@@ -217,7 +223,10 @@ def reconcile(
         return outcome("DENIED", "read authority for execution records is required.")
     if not request_key.strip():
         return outcome("UNKNOWN", UNKNOWN_DETAIL)
-    stored = provider.lookup(request_scope(principal, action), request_key)
+    try:
+        stored = provider.lookup(request_scope(principal, action), request_key)
+    except (TransactionUnavailable, sqlite3.Error, ValueError):
+        return outcome("UNKNOWN", UNKNOWN_DETAIL)
     if stored is None:
         return outcome("UNKNOWN", UNKNOWN_DETAIL)
     replayed = replay(stored)

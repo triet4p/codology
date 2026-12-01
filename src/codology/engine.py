@@ -110,8 +110,29 @@ from codology.write_scope import scoped_write
 
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."
-_UNAVAILABLE_DETAIL = "the bound transaction did not complete; no commit was confirmed."
 _SEAL = object()
+
+def _transaction_failure(
+    error: TransactionUnavailable | CommitOutcomeUnknown,
+    *,
+    request_key: str | None,
+    intent_fingerprint: str | None,
+) -> ActionResult:
+    if isinstance(error, TransactionUnavailable):
+        return _outcome(
+            "UNKNOWN",
+            "the provider did not attempt a commit; no changes from this unit were committed.",
+            reason="NOT_COMMITTED",
+            request_key=request_key,
+            intent_fingerprint=intent_fingerprint,
+        )
+    return _outcome(
+        "UNKNOWN",
+        "the commit outcome was not confirmed; reconcile before retrying.",
+        request_key=request_key,
+        intent_fingerprint=intent_fingerprint,
+    )
+
 
 
 class BusinessRejected(ValueError):
@@ -602,10 +623,10 @@ def invoke(
         return _outcome(
             "StalePlan", _STALE_DETAIL, request_key=request_key, intent_fingerprint=fingerprint
         )
-    except (TransactionUnavailable, CommitOutcomeUnknown):
+    except (TransactionUnavailable, CommitOutcomeUnknown) as error:
         discard_unit(unit)
-        return _outcome(
-            "UNKNOWN", _UNAVAILABLE_DETAIL, request_key=request_key, intent_fingerprint=fingerprint
+        return _transaction_failure(
+            error, request_key=request_key, intent_fingerprint=fingerprint
         )
 
     return ActionResult(

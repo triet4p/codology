@@ -125,6 +125,8 @@
 
 ### Changed
 
+- Distinguished a definite pre-commit failure from an ambiguous commit: the CLI suggests retry only when the provider confirms no commit was attempted, and then only with the original request key. Reconciliation returns `UNKNOWN` when the provider is unavailable or the stored result is invalid.
+
 - Published and verified the trial compatibility profile for an unchanged consumer: the same pinned consumer runs on the B1 and B2 installed artifacts against both the baseline and the versioned remapped data schema, with identical typed query, count, cursor continuation, explicit and discovered traversal, ref resolve, Function result, Action result and redacted refusals. A host serving another definition revision, a cursor issued under another mapping, a stale ref, a ref from another tenant or type, and revoked authority are refused instead of being retargeted; a shared non-money validator bound to two fields redacts invalid stored and input values.
 
 ### Fixed

@@ -303,6 +303,7 @@ def test_lost_acknowledgement_is_unknown_and_reconciles_to_durable_commit(
 
     assert rig.fault.fired == ["after_commit"]
     assert result.attempt.code == "UNKNOWN"
+    assert result.attempt.reason is None
     assert result.execution is None
     assert result.writes == ()
     assert handler_calls["root"] == 1
@@ -333,6 +334,7 @@ def test_pre_commit_fault_is_a_definite_no_commit(
 
     assert rig.fault.fired == ["before_commit"]
     assert result.attempt.code == "UNKNOWN"
+    assert result.attempt.reason == "NOT_COMMITTED"
     assert result.execution is None
     assert handler_calls["root"] == 1
     assert _state(rig.observer) == before

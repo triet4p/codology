@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from collections.abc import Mapping
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,10 @@ from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.engine import ActionResult, HandlerCtx, ScopedEngineProvider, invoke, reconcile
 from codology.linking import LinkedDeclarations
 from codology.money import MinorMoney
+from codology.ports import TransactionUnavailable
+from codology.results import AttemptOutcome
 from examples.procurement_finance import runtime
+from examples.purchase_order_cli.envelopes import next_step
 
 _ORDER = "procurement.purchase_order"
 _BUDGET = "finance.budget"
@@ -245,6 +249,20 @@ class _FailingProvider:
 
     def begin(self, plan: Any) -> _FailingUnit:
         return _FailingUnit(self._inner.begin(plan))
+
+
+
+class _PreCommitUnavailableUnit(_FailingUnit):
+    """Apply all writes, then fail definitively before commit."""
+    def apply(self, write: Any) -> Any:
+        return self._inner.apply(write)
+    def commit(self) -> None:
+        raise TransactionUnavailable("the transaction could not reach commit.")
+
+
+class _PreCommitUnavailableProvider(_FailingProvider):
+    def begin(self, plan: Any) -> _PreCommitUnavailableUnit:
+        return _PreCommitUnavailableUnit(self._inner.begin(plan))
 
 
 def _database(tmp_path: Path) -> Path:
@@ -672,3 +690,95 @@ def test_denied_attempt_never_enters_the_execution_record(tmp_path: Path) -> Non
     assert denied.execution is None
     assert _ledger(path) == ()
     assert _state(path)[0] == ("PENDING_APPROVAL", None, 1)
+
+
+def test_precommit_unknown_guides_only_same_key_retry(
+    tmp_path: Path, counts: _HandlerCounts
+) -> None:
+    path = _database(tmp_path)
+    request_key = "req-safe-retry"
+    before = _state(path)
+    failed = _invoke(
+        path,
+        request_key=request_key,
+        provider=_PreCommitUnavailableProvider(_provider(path)),
+    )
+
+    assert failed.attempt.code == "UNKNOWN"
+    assert failed.attempt.reason == "NOT_COMMITTED"
+    assert failed.attempt.request_key == request_key
+    assert failed.execution is None and failed.writes == ()
+    assert _state(path) == before
+    assert _ledger(path) == ()
+    advice = next_step(failed, request_key=request_key)
+    assert advice == {
+        "command": "retry",
+        "request_key": request_key,
+        "note": (
+            "the provider confirmed no commit was attempted; retry only with the "
+            "original request key."
+        ),
+    }
+
+    substituted_advice = next_step(failed, request_key="req-substitute")
+    assert substituted_advice is not None
+    assert substituted_advice["request_key"] == request_key
+
+    ambiguous = ActionResult(
+        AttemptOutcome("UNKNOWN", "the commit result was not confirmed.", request_key)
+    )
+    ambiguous_advice = next_step(ambiguous, request_key="req-substitute")
+    assert ambiguous_advice is not None
+    assert ambiguous_advice["command"] == "reconcile"
+    assert ambiguous_advice["request_key"] == request_key
+    assert "do not mint a new request key" in str(ambiguous_advice["note"])
+
+    retried = _invoke(path, request_key=request_key)
+    assert retried.attempt.code == "COMMITTED"
+    assert retried.attempt.request_key == request_key
+    assert len(_ledger(path)) == 1
+    assert counts.root == 2 and counts.child == 2
+
+
+def test_reconcile_corrupt_and_unavailable_providers_stay_unknown(
+    tmp_path: Path, counts: _HandlerCounts
+) -> None:
+    path = _database(tmp_path)
+    request_key = "req-corrupt-result"
+    committed = _invoke(path, request_key=request_key)
+    assert committed.attempt.code == "COMMITTED"
+    before_state = _state(path)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute(
+            "UPDATE request_ledger SET payload = ? WHERE request_key = ?",
+            ("not-a-valid-result:secret-canary", request_key),
+        )
+        connection.commit()
+        corrupt_payload = connection.execute(
+            "SELECT payload FROM request_ledger WHERE request_key = ?", (request_key,)
+        ).fetchone()[0]
+
+    corrupt = reconcile(
+        provider=_provider(path),
+        principal=_reader(),
+        action=_ROOT_KEY,
+        request_key=request_key,
+    )
+    assert corrupt.attempt.code == "UNKNOWN"
+    assert corrupt.execution is None and corrupt.writes == ()
+    assert "secret-canary" not in str(corrupt.attempt.detail)
+
+    unavailable = reconcile(
+        provider=_provider(tmp_path / "unavailable" / "ledger.sqlite3"),
+        principal=_reader(),
+        action=_ROOT_KEY,
+        request_key=request_key,
+    )
+    assert unavailable.attempt.code == "UNKNOWN"
+    assert unavailable.execution is None and unavailable.writes == ()
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute(
+            "SELECT payload FROM request_ledger WHERE request_key = ?", (request_key,)
+        ).fetchone()[0] == corrupt_payload
+    assert _state(path) == before_state
+    assert counts.root == 1 and counts.child == 1

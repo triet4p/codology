@@ -12,6 +12,8 @@ Codology (Ontology as Code) là framework Python để định nghĩa thực th�
 
 Luật nghiệp vụ thường bị nhân bản giữa API, UI, script và AI consumer; kiểu/khái niệm lệch giữa định nghĩa và lưu trữ; quyền và ngữ nghĩa giao dịch rải rác ở tầng gọi. Codology giữ một nguồn định nghĩa đã khai báo, kiểm tra trước khi chạy và dùng chung hợp đồng cho đọc, traverse, Function và ghi.
 
+Sau lỗi ở biên commit, `UNKNOWN` không có nghĩa là rollback: chỉ record đáng tin mới cho execution; chỉ `NOT_COMMITTED` do provider xác nhận chưa thử COMMIT mới cho phép retry tường minh bằng đúng `request_key` gốc.
+
 Codology đang phát triển: kết quả chạy được giới hạn ở profile Python/SQLite đã kiểm và phần đối chứng PostgreSQL trong conformance; đó **không phải** cam kết hỗ trợ sản phẩm hay phát hành. Xem [bằng chứng và giới hạn](docs/dev/evidence-and-limits.md) trước khi dùng làm tiêu chí.
 
 **Đi tiếp**
