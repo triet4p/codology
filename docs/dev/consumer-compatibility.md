@@ -61,6 +61,7 @@ Dữ liệu lưu sai (`rate` hoặc `ceiling` âm) bị `FieldValueRejected` v�
 ```
 
 Harness dùng DB SQLite file-backed thật, áp dụng migration có version trên một bản sao, rồi chạy **cùng** consumer bytes trong `.tmp/resolution/env-b1` và `env-b2` (hoặc cài lại wheel đã xác minh digest vào `.tmp/consumer-compat/env-*` nếu env resolution không còn). Observer độc lập mở kết nối read-only để đối chiếu row/tenant/revision trước và sau mỗi lần chạy. Evidence: `artifacts/sprint-10/artifacts/t12/evidence.json`.
+Harness dùng DB SQLite file-backed thật, áp dụng migration có version trên một bản sao, rồi chạy **cùng** consumer bytes trong `.tmp/resolution/env-b1` và `env-b2` (hoặc cài lại wheel đã xác minh digest vào `.tmp/consumer-compat/env-*` nếu env resolution không còn). Observer độc lập mở kết nối read-only để đối chiếu row/tenant/revision trước và sau mỗi lần chạy.  Evidence: `artifacts/sprint-10/artifacts/t12/evidence.json`. Cross-acceptance T20 chạy lại cùng consumer bytes trên SQLite primary/remapped và PostgreSQL (`examples.governed_read`) và cùng declaration/handler/consumer approval trên SQLite và PostgreSQL; xem [T20 evidence](../../artifacts/sprint-10/artifacts/t20/evidence.json). Đây vẫn là bằng chứng acceptance hữu hạn, không phải support matrix.
 
 ## 6. Giới hạn
 
