@@ -577,4 +577,4 @@ def test_worker_package_origin_matches_test_process(rig: Rig) -> None:
         "worker_package_origin",
         worker_origin=str(environment["origin"]),
         test_origin=str(Path(codology.__file__).resolve()),
-    )
+    )
