@@ -1,0 +1,252 @@
+from __future__ import annotations
+
+import ast
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+
+_PACKAGE = "codology"
+_SCOPE = {
+    "ledger",
+    "results",
+    "decision",
+    "waiting",
+    "outbox",
+    "relay",
+    "engine",
+    "resume",
+    "postgres_relay",
+    "postgres_redrive",
+    "postgres_containment",
+}
+
+
+def _provider(target: str) -> bool:
+    module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
+    return module == "adapter" or module.startswith(("postgres_", "sqlite_"))
+
+
+def _host_or_fixture(target: str) -> bool:
+    module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
+    return module.startswith("host_") or target.split(".", maxsplit=1)[0] in {
+        "examples",
+        "conformance",
+    }
+
+
+def _forbidden_rule(source: str, target: str) -> str | None:
+    module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
+    if source in {"ledger", "results", "decision", "waiting"}:
+        if module in {"engine", "resume"}:
+            return "contracts must not depend upward on runtime coordinators"
+        if module in {"relay", "relay_adapter"}:
+            return "contracts must not depend on effect delivery"
+        if _provider(target):
+            return "contracts must not depend on concrete providers"
+        if _host_or_fixture(target):
+            return "contracts must not depend on host/example/conformance wiring"
+    elif source == "outbox":
+        if module in {"relay", "relay_adapter"}:
+            return "outbox intent must not depend on relay delivery"
+        if _provider(target):
+            return "outbox intent must not depend on concrete providers"
+        if _host_or_fixture(target):
+            return "outbox intent must not depend on host/example/conformance wiring"
+    elif source == "relay":
+        if module in {"outbox", "engine", "resume", "decision"}:
+            return "relay delivery must not depend on intent producers or runtime coordinators"
+        if module == "relay_adapter" or _provider(target):
+            return "relay protocol must not depend on concrete storage providers"
+        if _host_or_fixture(target):
+            return "relay delivery must not depend on host/example/conformance wiring"
+    elif source in {"engine", "resume", "decision"}:
+        if module == "relay_adapter":
+            return "runtime coordinators must not depend on relay storage"
+        if _provider(target):
+            return "runtime coordinators must not depend on concrete providers"
+        if _host_or_fixture(target):
+            return "runtime coordinators must not depend on host/example/conformance wiring"
+    elif source in {"postgres_relay", "postgres_redrive", "postgres_containment"}:
+        if module in {"outbox", "engine", "resume", "decision", "relay_adapter"}:
+            return "PostgreSQL effect providers must not depend on intent producers, runtime coordinators, or SQLite relay storage"
+        if _host_or_fixture(target):
+            return "PostgreSQL effect providers must not depend on host/example/conformance wiring"
+        if _provider(target):
+            if source in {"postgres_redrive", "postgres_containment"} and module == "postgres_relay":
+                return None
+            return "PostgreSQL effect providers must not depend on other concrete providers"
+    return None
+
+
+def _relative_base(source: str, level: int, module: str | None) -> str:
+    package_parts = [_PACKAGE, *source.split(".")[:-1]]
+    keep = len(package_parts) - level + 1
+    base_parts = package_parts[:keep]
+    if module:
+        base_parts.extend(module.split("."))
+    return ".".join(base_parts)
+
+
+def _import_targets(source: str, node: ast.Import | ast.ImportFrom) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if node.level:
+        base = _relative_base(source, node.level, node.module)
+    else:
+        base = node.module or ""
+    if not node.module:
+        return [f"{base}.{alias.name}".strip(".") for alias in node.names]
+    if base == _PACKAGE:
+        return [f"{base}.{alias.name}" for alias in node.names]
+    return [base]
+
+
+def _dynamic_imports(tree: ast.Module) -> list[ast.Call]:
+    importlib_names = {"importlib"}
+    import_module_names = {"import_module"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or "importlib")
+        elif isinstance(node, ast.ImportFrom) and node.module == "importlib":
+            for alias in node.names:
+                if alias.name == "import_module":
+                    import_module_names.add(alias.asname or alias.name)
+
+    calls = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        function = node.func
+        if isinstance(function, ast.Name) and function.id == "__import__":
+            calls.append(node)
+        elif isinstance(function, ast.Name) and function.id in import_module_names:
+            calls.append(node)
+        elif (
+            isinstance(function, ast.Attribute)
+            and function.attr == "import_module"
+            and isinstance(function.value, ast.Name)
+            and function.value.id in importlib_names
+        ):
+            calls.append(node)
+    return calls
+
+
+def _violations(sources: Mapping[str, str]) -> list[str]:
+    violations: list[str] = []
+    for source, text in sorted(sources.items()):
+        tree = ast.parse(text, filename=f"{_PACKAGE}/{source}.py")
+        dynamic_calls = _dynamic_imports(tree)
+        for node in dynamic_calls:
+            violations.append(
+                f"{_PACKAGE}.{source} -> <dynamic import> [dynamic imports are forbidden]"
+            )
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            for target in _import_targets(source, node):
+                rule = _forbidden_rule(source, target)
+                if rule:
+                    violations.append(
+                        f"{_PACKAGE}.{source} -> {target} [{rule}]"
+                    )
+    return violations
+
+
+def _repository_sources() -> dict[str, str]:
+    package = Path(__file__).resolve().parents[1] / "src" / _PACKAGE
+    return {
+        module: (package / f"{module}.py").read_text(encoding="utf-8")
+        for module in sorted(_SCOPE)
+    }
+
+
+def test_selected_recovery_and_effect_imports_follow_boundaries() -> None:
+    violations = _violations(_repository_sources())
+    assert not violations, "Import boundary violations:\n" + "\n".join(violations)
+
+
+def test_allowed_nested_dependency_edge_passes() -> None:
+    assert _violations(
+        {"engine": "def invoke():\n    from codology.outbox import EffectIntent\n"}
+    ) == []
+    assert _violations(
+        {"relay_adapter": "from codology.relay import RelayStore\n"}
+    ) == []
+
+
+def test_postgres_effect_provider_composition_edges_are_allowed() -> None:
+    assert _violations(
+        {"postgres_relay": "from codology.relay import RelayStore\n"}
+    ) == []
+    assert _violations(
+        {"postgres_redrive": "from codology.postgres_relay import _connect\n"}
+    ) == []
+    assert _violations(
+        {"postgres_containment": "from codology.postgres_relay import _connect\n"}
+    ) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [
+        ("postgres_relay", "engine"),
+        ("postgres_redrive", "host_console"),
+        ("postgres_containment", "postgres_unit"),
+    ],
+)
+def test_postgres_effect_providers_reject_forbidden_edges(
+    source: str, target: str
+) -> None:
+    violations = _violations({source: f"from codology import {target}\n"})
+    assert len(violations) == 1
+    assert violations[0].startswith(f"codology.{source} -> codology.{target} [")
+
+def test_forbidden_nested_edge_fails_with_source_target_and_rule() -> None:
+    violations = _violations(
+        {"outbox": "def register():\n    from codology import relay\n"}
+    )
+    assert violations == [
+        "codology.outbox -> codology.relay [outbox intent must not depend on relay delivery]"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def load():\n    __import__('codology.relay')\n",
+        "import importlib as loader\ndef load():\n    loader.import_module('codology.relay')\n",
+        "from importlib import import_module as load_module\n"
+        "def load():\n    load_module('codology.relay')\n",
+    ],
+)
+def test_dynamic_import_mechanisms_are_rejected(source: str) -> None:
+    violations = _violations({"outbox": source})
+    assert len(violations) == 1
+    assert violations[0].startswith(
+        "codology.outbox -> <dynamic import> [dynamic imports are forbidden]"
+    )
+
+
+def test_documented_public_import_paths_remain_available() -> None:
+    from codology import LocalReceiver, RelayStore, deliver_committed, read_effect_status
+    from codology.engine import invoke, reconcile as engine_reconcile
+    from codology.results import reconcile
+    from codology.resume import reconcile_execution, resume
+
+    assert all(
+        callable(symbol)
+        for symbol in (
+            LocalReceiver,
+            RelayStore,
+            deliver_committed,
+            read_effect_status,
+            invoke,
+            engine_reconcile,
+            reconcile,
+            reconcile_execution,
+            resume,
+        )
+    )

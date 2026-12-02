@@ -9,8 +9,8 @@
 ## Bắt đầu
 
 - [Cài đặt và môi trường](setup.md) — Python/uv, `uv sync`, môi trường tách biệt để tái lập.
-- [Chạy kiểm tra và đối chứng](testing.md) — lệnh chạy ví dụ, pytest, Pyright/Ruff, conformance và biến môi trường PostgreSQL.
-- [Ví dụ chạy được](examples.md) — `query → ref → invoke`, consumer nấc 3, CLI, Procurement/Finance, author → consumer, break-glass.
+- [Chạy kiểm tra và đối chứng](testing.md) — lệnh ví dụ, pytest, Pyright/Ruff, [check ranh giới import](testing.md#kiểm-tra-ranh-giới-import), conformance và PostgreSQL.
+- [Cấu trúc nguồn](source-layout.md) — cây mã nguồn, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 
 ## Hiểu hệ thống
 
@@ -21,6 +21,7 @@
 ## Vận hành và bằng chứng
 
 - [Host authority và vận hành](host-operations.md) — authority/local host, login/bootstrap/grant/fixture/recovery, phiên, policy, launcher/RPC và entry point operator.
+- [Runbook phục hồi và điều phối an toàn](recovery-runbook.md) — dừng, backup/restore, pending/UNKNOWN, rollback/redrive, quyền và điều kiện pilot trên lab cô lập.
 - [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md) — ma trận đã kiểm chứng, quyết định đã chốt, non-claim và đối chiếu T20/T21.
 - [Profile, tương thích và quyết định owner](profile-compatibility.md) — bảng public/internal/experimental theo version, môi trường và capability, ví dụ tương thích/không tương thích cùng blocker D1–D7.
 

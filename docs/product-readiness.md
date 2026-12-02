@@ -81,6 +81,22 @@ Căn cứ: [bản gốc §§20–21](research/init.md#L1777-L1955), [§§67–71
 
 Không thu hẹp mục tiêu Objects/Links/Actions xuống danh sách demo đã chạy. Capability hoãn hoặc ngoài profile phải có lý do và tiêu chí xem lại; không biến một khoảng trống thành non-goal hay loại traversal đã nêu khỏi mục tiêu mà không có quyết định owner. Ngược lại, triển khai một API chuyên biệt hay dùng native types vẫn có thể thỏa semantics mà không thêm primitive.
 
+## Sprint 11 current evidence and capability verdict
+
+The current S11 trace is [C01–C12 with owners, triggers, and required evidence](sprint-plans/sprint-11.md#core-trace); use it instead of the older S9/S10 per-core rows below when describing the current open work. T19's connected PostgreSQL candidate run is a bounded local evaluation, not a support verdict: the connected chain exercised installed-candidate approval/atomic/ledger/outbox state, read-only reconcile, restore, redrive, and receiver receipt replay on PostgreSQL 16.9 with synthetic data. It does not establish product-native telemetry, relay delivery support in the adapter, a support matrix, production, or pilot readiness.
+
+| Capability / backend | Verdict | Evidence boundary |
+| --- | --- | --- |
+| PostgreSQL product candidate: selected read/write/approval and persisted effect-intent path | Evaluated | T19 connected candidate snapshot and review; one synthetic host, isolated PostgreSQL, single process per stage. Not general backend support. |
+| PostgreSQL native telemetry for this execution | Not evaluated | Observer-derived counters only; `product_emitted_event=false`. |
+| PostgreSQL adapter relay delivery | Not evaluated | T19's lab relay/receiver stages do not establish an adapter product delivery surface. No exactly-once claim. |
+| Other backends / production support matrix | Not evaluated | No cross-backend or production support verdict follows from this run. |
+| Unsupported capability claims | None added from T19 | Use `unsupported` only where a scoped refusal was observed; absence of evidence is `not evaluated`, not refusal or non-goal. |
+
+T19's current evidence is `artifacts/sprint-11/artifacts/connected_e3f2e190942e/evidence.json` (SHA-256 `50a4865b…`), report `artifacts/sprint-11/workers/S11-T19-A2.md`, review PASS `artifacts/sprint-11/reviews/S11-T19-C1-R2.md`, and checkpoint record `artifacts/sprint-11/checkpoints/S11-T19-C1.md`. These files are under ignored `artifacts/` and are not tracked/published durable links; their current local availability is not a repository-retention guarantee. The checkpoint explicitly records that no commit was created and no ignored file was force-added. The report also states historical overwritten evidence hashes are not authenticated (`historical_original_hashes_claimed=false`); this snapshot does not repair historical evidence drift.
+
+S10 remains bounded candidate evidence: its PostgreSQL profile is experimental, not product support or release readiness; T19 adds a connected recovery chain but does not erase S10's backend, compatibility, release, or support caveats. S11 C01–C12 owners/triggers/evidence remain open as listed in the current sprint trace; a T19 PASS does not close those rows.
+
 ## Truy vết Sprint 9 và quyết định hoãn
 
 **A1–A5 (Sprint 9)** — trạng thái theo [artifact S9-T20-A1](../artifacts/sprint-9/workers/S9-T20-A1.md) và [S9-T01-A1](../artifacts/sprint-9/workers/S9-T01-A1.md); chỉ claim trên profile đã chạy, không phải release/support matrix.

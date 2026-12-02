@@ -22,6 +22,7 @@ src/codology/
   relay.py         # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
   relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
   postgres_relay.py # Claim/lease thử nghiệm cho outbox PostgreSQL đã commit, fencing, poison
+  postgres_redrive.py # Redrive có host authorization và kiểm receipt (thử nghiệm)
   postgres_containment.py # Quarantine/reconcile effect sau restore và dry-run retention (thử nghiệm)
   results.py        # Attempt/execution record, replay có quyền và reconcile
   binding.py        # Deployment binding: capability, write set, enlistment plan
@@ -141,3 +142,19 @@ tests/
     valid_api.py     # assert_type cho bề mặt công khai
     invalid_api.py   # lỗi kiểu có chủ đích, mỗi ignore phải cần thiết
 ```
+
+## Ranh giới recovery và effect
+
+`src/codology/` là package runtime. Đặt hợp đồng và record dùng chung tại các module sở hữu chúng (`ledger`, `waiting`, `results`, `decision`, `outbox`); bộ điều phối invoke ở `engine` và resume ở `resume`; giao thức relay ở `relay`; provider cụ thể ở `adapter`, `sqlite_*` hoặc `postgres_*`. Host composition (`host_*`), ví dụ (`examples/`) và harness đối chứng (`conformance/`) nằm ngoài các hợp đồng runtime. Thay đổi mã mới nên ở module chịu trách nhiệm trực tiếp; không chuyển logic sang ví dụ/harness hoặc provider chỉ để né một cạnh cấm.
+
+Check dependency hiện hành áp dụng cho mười một module: `ledger`, `results`, `decision`, `waiting`, `outbox`, `relay`, `engine`, `resume`, `postgres_relay`, `postgres_redrive`, `postgres_containment`. Nó cấm:
+
+- Các hợp đồng `ledger`, `results`, `decision`, `waiting` phụ thuộc ngược vào `engine`/`resume`, `relay`/`relay_adapter`, provider cụ thể (`adapter`, `postgres_*`, `sqlite_*`) hoặc wiring `host_*`, `examples`, `conformance`.
+- `outbox` phụ thuộc vào `relay`/`relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
+- `relay` phụ thuộc vào `outbox`, `engine`, `resume`, `decision`, `relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
+- `engine`, `resume`, `decision` phụ thuộc vào `relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
+- `postgres_relay`, `postgres_redrive`, `postgres_containment` phụ thuộc vào `outbox`, `engine`, `resume`, `decision`, `relay_adapter` hoặc wiring host/example/conformance. Các module PostgreSQL này không phụ thuộc provider cụ thể khác; ngoại lệ cạnh cùng backend được nêu dưới đây.
+
+Đây là các cấm cụ thể theo module, không phải allowlist toàn package hay yêu cầu đồ thị import không có chu kỳ. `engine → outbox`, `relay_adapter → relay`, `postgres_relay → relay` và các cạnh cùng backend `postgres_redrive → postgres_relay`, `postgres_containment → postgres_relay` được phép và có test. `postgres_relay` cũng được phép dùng codec `ledger`; SCC `ledger/query/schema/value_codec` hiện hữu không nằm trong tập nguồn được quét. Mọi cạnh ngoài tập/module và quy tắc trên không được check này cưỡng chế. Không có ngoại lệ package-wide. Hai composition private cùng backend đang được giữ ngoài phạm vi check là `resume_adapter → adapter` và `postgres_approval → postgres_unit`; chúng không phải API công khai hay giấy phép cho cạnh mới.
+
+Đường import public được xác định bởi [ma trận tương thích](profile-compatibility.md#profile-matrix), không suy ra từ việc module nằm trong package hoặc tên xuất hiện trong `__all__`. Test biên xác nhận một số import hiện hành: các tên relay local ở `codology` root, `codology.engine.invoke`/`reconcile`, `codology.results.reconcile`, và `codology.resume.resume`/`reconcile_execution`. Đây không phải cam kết cho helper/private path khác; dùng hợp đồng và profile đã công bố để phân loại. Không mô tả implementation nội bộ như API được hỗ trợ.
