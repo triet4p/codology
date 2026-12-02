@@ -191,6 +191,7 @@ class PostgresRelayStore:
         ledger_table: str = "request_ledger",
         claim_table: str = "relay_claim",
         attempt_table: str = "relay_attempt",
+        containment_table: str = "relay_containment",
     ) -> None:
         if not dsn.strip():
             raise ValueError("dsn must be a non-empty connection string.")
@@ -200,6 +201,9 @@ class PostgresRelayStore:
         self.ledger = _qualified(self.schema, _identifier(ledger_table, "ledger_table"))
         self.claim_table = _qualified(self.schema, _identifier(claim_table, "claim_table"))
         self.attempt_table = _qualified(self.schema, _identifier(attempt_table, "attempt_table"))
+        self._containment = _qualified(
+            self.schema, _identifier(containment_table, "containment_table")
+        )
         self._candidates = (
             f"SELECT o.id, o.dedup_id, o.payload, o.status FROM {self.outbox} o "
             "WHERE o.status IN ('PENDING', 'PENDING_RETRY') AND o.id > %s "
@@ -207,6 +211,9 @@ class PostgresRelayStore:
             f"SELECT 1 FROM {self.claim_table} active "
             "WHERE active.dedup_id = o.dedup_id "
             "AND active.expires_at IS NOT NULL AND active.expires_at > now()"
+            ") AND NOT EXISTS ("
+            f"SELECT 1 FROM {self._containment} contained "
+            "WHERE contained.dedup_id = o.dedup_id AND contained.state = 'QUARANTINED'"
             ") AND CASE WHEN pg_input_is_valid(o.payload::text, 'jsonb') "
             "THEN (o.payload::jsonb ->> 'execution_id') IN ("
             f"SELECT committed.execution_id FROM {self.ledger} committed "
@@ -400,13 +407,21 @@ def create_relay_schema(
     schema: str,
     claim_table: str = "relay_claim",
     attempt_table: str = "relay_attempt",
+    containment_table: str = "relay_containment",
+    event_table: str = "relay_containment_event",
 ) -> None:
-    """Install the host-owned claim and attempt tables in an existing schema."""
+    """Install the host-owned claim, attempt and containment tables in a schema."""
     qualified_claim = _qualified(
         _identifier(schema, "schema"), _identifier(claim_table, "claim_table")
     )
     qualified_attempt = _qualified(
         _identifier(schema, "schema"), _identifier(attempt_table, "attempt_table")
+    )
+    qualified_containment = _qualified(
+        _identifier(schema, "schema"), _identifier(containment_table, "containment_table")
+    )
+    qualified_event = _qualified(
+        _identifier(schema, "schema"), _identifier(event_table, "event_table")
     )
     connection = _connect(dsn, f"{APPLICATION_PREFIX}bootstrap")
     try:
@@ -425,6 +440,32 @@ def create_relay_schema(
             "status TEXT NOT NULL, "
             "attempts INTEGER NOT NULL, "
             "detail TEXT)"
+        )
+        connection.execute(
+            f"CREATE TABLE IF NOT EXISTS {qualified_containment} ("
+            "dedup_id TEXT PRIMARY KEY, "
+            "tenant TEXT NOT NULL, "
+            "outbox_id TEXT NOT NULL, "
+            "state TEXT NOT NULL, "
+            "restore_point TEXT NOT NULL, "
+            "reason TEXT NOT NULL, "
+            "duplicate_risk BOOLEAN NOT NULL, "
+            "escalation TEXT, "
+            "notification_id TEXT, "
+            "updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+        )
+        connection.execute(
+            f"CREATE TABLE IF NOT EXISTS {qualified_event} ("
+            "event_id BIGSERIAL PRIMARY KEY, "
+            "dedup_id TEXT NOT NULL, "
+            "tenant TEXT NOT NULL, "
+            "restore_point TEXT NOT NULL, "
+            "event TEXT NOT NULL, "
+            "reason TEXT NOT NULL, "
+            "duplicate_risk BOOLEAN NOT NULL, "
+            "escalation TEXT, "
+            "notification_id TEXT, "
+            "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
         )
         connection.commit()
     except BaseException:

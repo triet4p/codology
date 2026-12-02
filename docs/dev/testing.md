@@ -59,6 +59,16 @@ uv run --no-sync python artifacts/sprint-11/artifacts/postgres_redrive_lab.py
 
 Evidence chỉ áp dụng cho wheel, PostgreSQL và receiver loopback trong run; authorization và receipt verification là ranh giới do host cung cấp, không phải production support claim.
 
+### Lab containment sau rewind effect (thử nghiệm)
+
+Lab cài candidate wheel non-editable, dựng PostgreSQL 16.9 cô lập, backup trước khi receiver commit effect, giao thật qua relay cùng receiver loopback, rồi restore backup cũ sang database scratch mới. Nó kiểm relay bị đóng bởi quarantine, receipt còn thì reconcile đúng dedup ID và lần gửi lại chỉ nhận receipt `replayed`, còn receipt mất hoặc retention mismatch thì giữ quarantine, ghi duplicate risk/escalation và không gửi. Dry-run retention đọc cùng state đã restore và giữ outbox chưa xử lý, relay hold, redrive window và receiver dedup còn cần bởi backup. Chạy:
+
+```bash
+uv run --no-sync python artifacts/sprint-11/artifacts/postgres_containment_lab.py
+```
+
+Evidence chỉ áp dụng cho wheel, PostgreSQL, backup/restore và receiver loopback trong run; không phải production restore, exactly-once hay external delivery claim.
+
 ### Các kiểm tra khác
 
 Hồi quy trọng điểm và kiểm phạm vi mới:

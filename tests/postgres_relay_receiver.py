@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import time
@@ -47,6 +48,41 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
                     self._reply(200, {"decision": "DELIVERED"})
                 else:
                     self._reply(200, {"decision": "UNTRUSTED"})
+                return
+            if self.path.startswith("/evidence?"):
+                from urllib.parse import parse_qs, urlparse
+
+                query = parse_qs(urlparse(self.path).query)
+                dedup_id = query.get("dedup_id", [""])[0]
+                try:
+                    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+                        prior = connection.execute(
+                            "SELECT intent, notification_id FROM receipts WHERE dedup_id = ?",
+                            (dedup_id,),
+                        ).fetchone()
+                except sqlite3.Error:
+                    self._reply(503, {"error": "receipt store is unreadable"})
+                    return
+                if prior is None:
+                    self._reply(200, {"found": False, "dedup_id": dedup_id})
+                    return
+                try:
+                    document = json.loads(prior[0])["intent"]
+                    canonical = json.dumps(
+                        document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                    )
+                except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                    self._reply(503, {"error": "stored receipt intent is unreadable"})
+                    return
+                self._reply(
+                    200,
+                    {
+                        "found": True,
+                        "dedup_id": dedup_id,
+                        "notification_id": prior[1],
+                        "intent_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+                    },
+                )
                 return
             self.send_error(404)
 

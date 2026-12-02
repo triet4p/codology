@@ -22,6 +22,7 @@ src/codology/
   relay.py         # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
   relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
   postgres_relay.py # Claim/lease thử nghiệm cho outbox PostgreSQL đã commit, fencing, poison
+  postgres_containment.py # Quarantine/reconcile effect sau restore và dry-run retention (thử nghiệm)
   results.py        # Attempt/execution record, replay có quyền và reconcile
   binding.py        # Deployment binding: capability, write set, enlistment plan
   host_authority.py       # Kho authority host-local: mutation quản trị và audit
