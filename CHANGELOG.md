@@ -134,6 +134,7 @@
 ### Fixed
 
 - Fixed the README claiming that cross-module export checks are not implemented: Link already rejects unexported references, and the identity contract is now documented explicitly as a flexible non-empty string whose owner comes from module metadata, with exact `(identity, version)` lookup and no `latest` fallback. Local fixtures cover non-grammar identities, host and source-file renames, physical table remapping, duplicate identities, unexported cross-module definitions and two published versions.
+- Fixed the experimental PostgreSQL relay treating an ACK for another dedup ID as success: it now records the outcome as retryable, and the receiver lab verifies durable deduplication, replay, and refusal of a changed intent.
 - Fixed SQLite write sessions silently ignoring declared foreign keys: the bound write connection now enables foreign-key enforcement, so a dangling or cross-tenant reference and a uniqueness violation raise a stable `ConstraintViolation` instead of committing bad state. The engine commit boundary rolls the whole unit back, and no ledger or outbox row is written.
 - Fixed the first `AWAITING_APPROVAL` result from `invoke()` reporting `deduplicated=True`; a newly created approval request now reports `False`, while a replay of the same request key still reports `True`.
 - Fixed `invoke()` leaving the request-key transaction open when it returned a stored replay result; the unit is now rolled back and closed, so a later writer is not blocked by a leaked `BEGIN IMMEDIATE`.

@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import subprocess
 import sys
 import time
@@ -97,7 +98,7 @@ def _schema_ddl(schema: str) -> str:
     )
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
     dsn = _required(DSN_ENV)
     observer_dsn = _required(OBSERVER_DSN_ENV)
@@ -578,3 +579,279 @@ def test_worker_package_origin_matches_test_process(rig: Rig) -> None:
         worker_origin=str(environment["origin"]),
         test_origin=str(Path(codology.__file__).resolve()),
     )
+
+
+def _start_receiver(
+    rig: Rig, name: str, mode: str
+) -> tuple[subprocess.Popen[bytes], Path, Path, Path, int]:
+    root = rig.work / f"receiver-{name}"
+    root.mkdir()
+    database = root / "receiver.sqlite"
+    ready = root / "ready.json"
+    events = root / "events"
+    release = root / "release"
+    stderr = (root / "stderr.log").open("wb")
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            str(Path(__file__).with_name("postgres_relay_receiver.py")),
+            "--database",
+            str(database),
+            "--ready",
+            str(ready),
+            "--events",
+            str(events),
+            "--release",
+            str(release),
+            "--mode",
+            mode,
+        ],
+        cwd=rig.work,
+        env=dict(os.environ),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=stderr,
+    )
+    stderr.close()
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not ready.exists():
+        if process.poll() is not None:
+            break
+        time.sleep(0.01)
+    assert ready.exists(), f"receiver did not start; stderr={stderr.name}"
+    port = int(json.loads(ready.read_text(encoding="utf-8"))["port"])
+    return process, database, events, release, port
+
+
+def _stop_receiver(process: subprocess.Popen[bytes]) -> None:
+    process.terminate()
+    process.wait(timeout=10)
+
+
+def _receiver_counts(database: Path, dedup_id: str) -> tuple[int, int]:
+    with sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True) as connection:
+        effects = int(
+            connection.execute("SELECT count(*) FROM effects WHERE dedup_id = ?", (dedup_id,)).fetchone()[0]
+        )
+        receipts = int(
+            connection.execute("SELECT count(*) FROM receipts WHERE dedup_id = ?", (dedup_id,)).fetchone()[0]
+        )
+    return effects, receipts
+
+
+def _delivery_event(worker: Worker) -> dict[str, Any]:
+    return _wait_event(worker, "delivered", timeout=30)
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    (
+        ("transient_before_commit", "PENDING_RETRY"),
+        ("permanent_reject", "FAILED"),
+    ),
+)
+def test_external_receiver_rejections_preserve_business_state(
+    rig: Rig, mode: str, expected: str
+) -> None:
+    tag = secrets.token_hex(4)
+    execution = f"exec-{mode}-{tag}"
+    dedup_id = _seed(rig, execution)
+    before = _observer(
+        rig,
+        f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+        (execution,),
+    )
+    receiver, database, _, _, port = _start_receiver(rig, tag, mode)
+    try:
+        worker = _spawn(rig, "deliver_http", f"receiver-{mode}-{tag}", f"relay-{tag}", port, 1)
+        event = _delivery_event(worker)
+        _finish(worker)
+        delivered = cast(list[dict[str, Any]], event["deliveries"])
+        assert len(delivered) == 1 and delivered[0]["status"] == expected
+        assert delivered[0]["recorded"] is True
+        assert event["action_handler_calls"] == 0
+        assert _receiver_counts(database, dedup_id) == (0, 0)
+        after = _observer(
+            rig,
+            f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+            (execution,),
+        )
+        assert after == before
+        assert _pairs(
+            _observer(
+                rig,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        ) == {dedup_id: expected}
+    finally:
+        _stop_receiver(receiver)
+    _record(
+        f"external_receiver_{mode}",
+        outbox=expected,
+        receiver_effects=0,
+        receiver_receipts=0,
+        business_ledger="unchanged",
+        action_handler_calls=0,
+    )
+
+
+def test_external_receiver_lost_ack_deduplicates_after_sender_restart(rig: Rig) -> None:
+    tag = secrets.token_hex(4)
+    execution = f"exec-lost-ack-{tag}"
+    dedup_id = _seed(rig, execution)
+    ledger_before = _observer(
+        rig,
+        f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+        (execution,),
+    )
+    receiver, database, events, release, port = _start_receiver(rig, tag, "commit_then_hold")
+    try:
+        sender = _spawn(rig, "deliver_http", f"lost-ack-{tag}", f"relay-{tag}", port, 1)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not events.exists():
+            if sender.process.poll() is not None:
+                break
+            time.sleep(0.01)
+        assert events.exists(), _diagnostics(sender)
+        assert events.read_text(encoding="utf-8").strip() == "receiver_committed"
+        assert _receiver_counts(database, dedup_id) == (1, 1)
+        assert _kill(sender) != 0
+        release.write_text("release\n", encoding="utf-8")
+        with psycopg.connect(rig.dsn) as connection:
+            _execute(
+                connection,
+                f'UPDATE "{rig.schema}".relay_claim SET expires_at = now() WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+            connection.commit()
+        restarted = _spawn(rig, "deliver_http", f"restart-lost-ack-{tag}", f"relay-{tag}", port, 1)
+        event = _delivery_event(restarted)
+        _finish(restarted)
+        delivery = cast(list[dict[str, Any]], event["deliveries"])[0]
+        assert delivery["status"] == "DELIVERED"
+        assert delivery["replayed"] is True
+        assert delivery["recorded"] is True
+        assert event["action_handler_calls"] == 0
+        ledger_after = _observer(
+            rig,
+            f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+            (execution,),
+        )
+        assert ledger_after == ledger_before
+        assert _receiver_counts(database, dedup_id) == (1, 1)
+        assert _pairs(
+            _observer(
+                rig,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        ) == {dedup_id: "DELIVERED"}
+        _record(
+            "external_receiver_lost_ack_restart",
+            stable_dedup_id=dedup_id,
+            receiver_effects=1,
+            receiver_receipts=1,
+            retry_ack="replayed",
+            outbox="DELIVERED",
+            action_handler_calls=0,
+        )
+    finally:
+        release.write_text("release\n", encoding="utf-8")
+        _stop_receiver(receiver)
+
+
+def test_external_receiver_wrong_ack_is_unresolved_then_mismatch_is_refused(rig: Rig) -> None:
+    tag = secrets.token_hex(4)
+    execution = f"exec-wrong-ack-{tag}"
+    dedup_id = _seed(rig, execution)
+    ledger_before = _observer(
+        rig,
+        f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+        (execution,),
+    )
+    receiver, database, _, _, port = _start_receiver(rig, tag, "wrong_ack_after_commit")
+    try:
+        first = _spawn(rig, "deliver_http", f"wrong-ack-{tag}", f"relay-{tag}", port, 1)
+        event = _delivery_event(first)
+        _finish(first)
+        first_delivery = cast(list[dict[str, Any]], event["deliveries"])[0]
+        assert first_delivery["status"] == "PENDING_RETRY"
+        assert first_delivery["recorded"] is True
+        assert event["action_handler_calls"] == 0
+        assert _receiver_counts(database, dedup_id) == (1, 1)
+        assert _pairs(
+            _observer(
+                rig,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        ) == {dedup_id: "PENDING_RETRY"}
+        with psycopg.connect(rig.dsn) as connection:
+            _execute(
+                connection,
+                f'UPDATE "{rig.schema}".relay_claim SET expires_at = now() WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+            connection.commit()
+        retry = _spawn(rig, "deliver_http", f"retry-wrong-ack-{tag}", f"relay-{tag}", port, 1)
+        retry_event = _delivery_event(retry)
+        _finish(retry)
+        retry_delivery = cast(list[dict[str, Any]], retry_event["deliveries"])[0]
+        assert retry_delivery["status"] == "DELIVERED" and retry_delivery["replayed"] is True
+        assert _receiver_counts(database, dedup_id) == (1, 1)
+        assert retry_event["action_handler_calls"] == 0
+
+        with psycopg.connect(rig.dsn) as connection:
+            row = _execute(
+                connection,
+                f'SELECT payload FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            ).fetchone()
+            assert row is not None
+            document = json.loads(str(row[0]))
+            document["payload"]["message"] = "different intent"
+            _execute(
+                connection,
+                f"UPDATE \"{rig.schema}\".outbox SET payload = %s, status = 'PENDING' WHERE dedup_id = %s",
+                (serialize(document), dedup_id),
+            )
+            connection.commit()
+        with psycopg.connect(rig.dsn) as connection:
+            connection.execute(
+                f'UPDATE "{rig.schema}".relay_claim SET expires_at = now() WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+            connection.commit()
+        mismatch = _spawn(rig, "deliver_http", f"payload-mismatch-{tag}", f"relay-{tag}", port, 1)
+        mismatch_event = _delivery_event(mismatch)
+        _finish(mismatch)
+        mismatch_delivery = cast(list[dict[str, Any]], mismatch_event["deliveries"])[0]
+        assert mismatch_delivery["status"] == "FAILED"
+        assert mismatch_event["action_handler_calls"] == 0
+        assert "mismatch" in str(mismatch_delivery["detail"])
+        assert _receiver_counts(database, dedup_id) == (1, 1)
+        assert _pairs(
+            _observer(
+                rig,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        ) == {dedup_id: "FAILED"}
+        ledger_after = _observer(
+            rig,
+            f'SELECT status, payload FROM "{rig.schema}".request_ledger WHERE execution_id = %s',
+            (execution,),
+        )
+        assert ledger_after == ledger_before
+        _record(
+            "external_receiver_wrong_ack_and_payload_mismatch",
+            wrong_ack_effects=1,
+            unresolved_outbox="PENDING_RETRY",
+            replay_outbox="DELIVERED",
+            mismatched_intent="FAILED",
+            receiver_effects=1,
+            receiver_receipts=1,
+        )
+    finally:
+        _stop_receiver(receiver)

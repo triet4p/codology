@@ -215,6 +215,8 @@ Giao thành công chuyển row sang `DELIVERED`. Lỗi tạm thời chuyển san
 
 `codology.postgres_relay` là đường lab **experimental**, không được export ở package root và không phải store được hỗ trợ production. Host tự cấp DSN, schema, role và DDL claim/attempt; `claim()` ghi một lease cùng fence token trên một transaction ngắn rồi đóng connection trước khi receiver chạy, còn `record_attempt()` chỉ chấp nhận đúng generation đó. Claim hết hạn có thể được worker khác reclaim với attempt tăng; kết quả từ generation cũ bị từ chối nên không ghi đè attempt mới. Candidate chỉ chọn row outbox còn deliverable mà execution tương ứng đã `COMMITTED`; row độc hại không được gửi, được ghi `FAILED` và không che kết quả của row hợp lệ trong cùng batch. Đường này dựa vào PostgreSQL 16 để kiểm document bằng `pg_input_is_valid`; không mở transaction nghiệp vụ, không gọi handler, không gửi tới đích ngoài và không thay đổi invariant đọc/state của relay SQLite.
 
+Với đường experimental này, ACK mang `dedup_id` khác không được coi là giao thành công: relay giữ intent ở `PENDING_RETRY` để đối soát/retry bằng cùng ID. Receiver riêng của lab ghi effect và receipt trong cùng transaction, trả receipt cũ cho đúng intent lặp lại, và từ chối cùng ID nhưng payload khác. Đây chỉ là bằng chứng trên receiver loopback của lab, không phải cam kết hỗ trợ broker hay hệ thống ngoài.
+
 
 ## Deployment binding: kiểm tra plan cho `ATOMIC` và outbox
 

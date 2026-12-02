@@ -465,6 +465,10 @@ def deliver_claimed(
             replayed = receipt.replayed
             status: DeliveryStatus = "DELIVERED"
             detail: str | None = receipt.notification_id
+        except InvalidOutboxMessage as exc:
+            # A mismatched receipt leaves receiver outcome ambiguous.
+            status = "PENDING_RETRY"
+            detail = str(exc) or "the receiver acknowledged a different dedup ID."
         except TransientDelivery as exc:
             status = "PENDING_RETRY"
             detail = str(exc) or "the receiver could not confirm delivery."

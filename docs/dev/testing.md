@@ -38,6 +38,19 @@ uv run --no-sync python artifacts/sprint-11/artifacts/postgres_relay_lab.py
 
 Đây là bằng chứng lab cần PostgreSQL 16, không phải check mặc định của repo và không cấp claim relay, delivery hay support production.
 
+
+### Lab relay PostgreSQL với receiver bền độc lập (thử nghiệm)
+
+Lab này dùng relay PostgreSQL đã cài non-editable và receiver loopback trong process riêng, với SQLite store tách khỏi database nghiệp vụ. Các barrier xác định ca từ chối trước commit, mất ACK sau commit/restart, ACK sai sau commit và payload mismatch; observer đọc receipt/effect độc lập. Chạy:
+
+```bash
+uv run --no-sync python artifacts/sprint-11/artifacts/postgres_relay_receiver_lab.py
+```
+
+Kết quả chỉ áp dụng cho candidate và receiver lab đã ghi trong evidence; không chứng minh delivery guarantee hay production support cho hệ thống ngoài.
+
+### Các kiểm tra khác
+
 Hồi quy trọng điểm và kiểm phạm vi mới:
 
 ```bash

@@ -14,12 +14,19 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from types import FrameType
 from typing import Literal
 
 import psycopg
 
 from codology.postgres_relay import Claim, PostgresRelayStore, deliver_claimed
-from codology.relay import DeliveryStatus, OutboxMessage, Receipt
+from codology.relay import (
+    DeliveryStatus,
+    OutboxMessage,
+    PermanentDelivery,
+    Receipt,
+    TransientDelivery,
+)
 
 Role = Literal[
     "hold",
@@ -28,8 +35,8 @@ Role = Literal[
     "stale",
     "send_block",
     "deliver_batch",
+    "deliver_http",
 ]
-
 
 class WorkerFailure(RuntimeError):
     """The worker did not reach the state its scenario requires."""
@@ -92,6 +99,49 @@ class RecordingReceiver:
         return Receipt(message.dedup_id, f"notice:{message.dedup_id}", replayed)
 
 
+class HttpReceiver:
+    """Send one relay intent to the independent durable receiver process."""
+
+    def __init__(self, host: str, port: int) -> None:
+        self._host = host
+        self._port = port
+
+    def receive(self, message: OutboxMessage) -> Receipt:
+        import http.client
+
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=15)
+        try:
+            body = json.dumps(
+                {
+                    "dedup_id": message.dedup_id,
+                    "intent": dict(message.document),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            connection.request(
+                "POST",
+                "/receive",
+                body=body,
+                headers={"Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            payload = json.loads(response.read())
+            if response.status == 503:
+                raise TransientDelivery(str(payload.get("error", "receiver unavailable")))
+            if response.status in (409, 422):
+                raise PermanentDelivery(str(payload.get("error", "receiver rejected intent")))
+            if response.status != 200:
+                raise TransientDelivery(f"receiver returned HTTP {response.status}")
+            return Receipt(
+                str(payload["dedup_id"]),
+                str(payload["notification_id"]),
+                bool(payload["replayed"]),
+            )
+        finally:
+            connection.close()
+
+
 class BlockingReceiver:
     """Signals the parent before returning, so the parent can inspect sessions."""
 
@@ -111,6 +161,47 @@ class BlockingReceiver:
         _wait_for(self._release, timeout=self._timeout)
         self._write("send_released", dedup_id=message.dedup_id)
         return Receipt(message.dedup_id, f"notice:{message.dedup_id}", False)
+
+
+def _run_deliver_http(write: Callable[..., None], store: PostgresRelayStore, args: list[str]) -> None:
+    owner, port, limit = args[0], int(args[1]), int(args[2])
+    action_handler_calls = 0
+
+    def count_invocations(frame: FrameType, event: str, arg: object) -> None:
+        nonlocal action_handler_calls
+        if (
+            event == "call"
+            and frame.f_globals.get("__name__") == "codology.engine"
+            and frame.f_code.co_name == "invoke"
+        ):
+            action_handler_calls += 1
+
+    sys.setprofile(count_invocations)
+    try:
+        deliveries = deliver_claimed(
+            store,
+            HttpReceiver("127.0.0.1", port),
+            owner=owner,
+            limit=limit,
+            lease_seconds=60.0,
+        )
+    finally:
+        sys.setprofile(None)
+    write(
+        "delivered",
+        deliveries=[
+            {
+                "id": item.id,
+                "dedup_id": item.dedup_id,
+                "status": item.status,
+                "recorded": item.recorded,
+                "replayed": item.replayed,
+                "detail": item.detail,
+            }
+            for item in deliveries
+        ],
+        action_handler_calls=action_handler_calls,
+    )
 
 
 def _environment(write: Callable[..., None]) -> None:
@@ -231,6 +322,7 @@ _RUNNERS = {
     "stale": _run_stale,
     "send_block": _run_send_block,
     "deliver_batch": _run_deliver_batch,
+    "deliver_http": _run_deliver_http,
 }
 
 
