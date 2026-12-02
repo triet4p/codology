@@ -49,6 +49,16 @@ uv run --no-sync python artifacts/sprint-11/artifacts/postgres_relay_receiver_la
 
 Kết quả chỉ áp dụng cho candidate và receiver lab đã ghi trong evidence; không chứng minh delivery guarantee hay production support cho hệ thống ngoài.
 
+### Lab PostgreSQL effect redrive (thử nghiệm)
+
+Lab cài candidate wheel non-editable, dựng PostgreSQL 16 cô lập và receiver loopback có receipt bền riêng. Nó kiểm preview không ghi, authorize/audit actor-lý do, từ chối sai role/tenant, receipt unresolved/untrusted, effect đã giao hoặc worker đang giữ; hai sender OS process qua barrier cạnh tranh claim, observer độc lập so snapshot business/ledger/approval, kiểm counter handler và lần giao lỗi tiếp theo vẫn giữ execution `COMMITTED`. Chạy:
+
+```bash
+uv run --no-sync python artifacts/sprint-11/artifacts/postgres_redrive_lab.py
+```
+
+Evidence chỉ áp dụng cho wheel, PostgreSQL và receiver loopback trong run; authorization và receipt verification là ranh giới do host cung cấp, không phải production support claim.
+
 ### Các kiểm tra khác
 
 Hồi quy trọng điểm và kiểm phạm vi mới:

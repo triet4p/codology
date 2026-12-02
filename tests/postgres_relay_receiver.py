@@ -23,6 +23,33 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
         def log_message(self, format: str, *args: object) -> None:
             return
 
+        def do_GET(self) -> None:
+            if self.path.startswith("/receipt?"):
+                from urllib.parse import parse_qs, urlparse
+
+                query = parse_qs(urlparse(self.path).query)
+                dedup_id = query.get("dedup_id", [""])[0]
+                expected = query.get("intent", [""])[0]
+                if mode == "unresolved":
+                    self._reply(200, {"decision": "UNRESOLVED"})
+                    return
+                try:
+                    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+                        prior = connection.execute(
+                            "SELECT intent FROM receipts WHERE dedup_id = ?", (dedup_id,)
+                        ).fetchone()
+                except sqlite3.Error:
+                    self._reply(503, {"decision": "UNTRUSTED"})
+                    return
+                if prior is None:
+                    self._reply(200, {"decision": "SAFE_TO_RETRY"})
+                elif prior[0] == expected:
+                    self._reply(200, {"decision": "DELIVERED"})
+                else:
+                    self._reply(200, {"decision": "UNTRUSTED"})
+                return
+            self.send_error(404)
+
         def do_POST(self) -> None:
             if self.path != "/receive":
                 self.send_error(404)
@@ -101,7 +128,7 @@ def main() -> int:
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--events", type=Path, required=True)
     parser.add_argument("--release", type=Path, required=True)
-    parser.add_argument("--mode", choices=("normal", "transient_before_commit", "permanent_reject", "commit_then_hold", "wrong_ack_after_commit"), required=True)
+    parser.add_argument("--mode", choices=("normal", "transient_before_commit", "permanent_reject", "commit_then_hold", "wrong_ack_after_commit", "unresolved"), required=True)
     args = parser.parse_args()
     serve(args.database, args.ready, args.events, args.release, args.mode)
     return 0

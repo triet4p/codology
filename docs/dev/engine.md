@@ -217,6 +217,8 @@ Giao thành công chuyển row sang `DELIVERED`. Lỗi tạm thời chuyển san
 
 Với đường experimental này, ACK mang `dedup_id` khác không được coi là giao thành công: relay giữ intent ở `PENDING_RETRY` để đối soát/retry bằng cùng ID. Receiver riêng của lab ghi effect và receipt trong cùng transaction, trả receipt cũ cho đúng intent lặp lại, và từ chối cùng ID nhưng payload khác. Đây chỉ là bằng chứng trên receiver loopback của lab, không phải cam kết hỗ trợ broker hay hệ thống ngoài.
 
+`codology.postgres_redrive` adds a host-run experimental redrive control. `PostgresRedrive.preview()` checks the live `effect.redrive` grant, tenant, committed ledger state, terminal `FAILED` effect, active worker lease and trusted receiver receipt without changing state. `authorize()` repeats the authorization and stored-intent checks, records actor/reason/request ID and requeues the existing outbox row atomically; it never creates a new intent or invokes business code. The host must provide a live `RedriveAuthorizer` and a trusted receiver-side `ReceiptVerifier`; an unresolved/untrusted receipt, already delivered effect, wrong tenant/role or active worker lease is refused. The evidence is limited to the isolated PostgreSQL/loopback receiver lab and makes no production or external delivery claim.
+
 
 ## Deployment binding: kiểm tra plan cho `ATOMIC` và outbox
 

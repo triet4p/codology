@@ -165,6 +165,11 @@ class BlockingReceiver:
 
 def _run_deliver_http(write: Callable[..., None], store: PostgresRelayStore, args: list[str]) -> None:
     owner, port, limit = args[0], int(args[1]), int(args[2])
+    if len(args) > 3:
+        barrier = Path(args[3])
+        write("ready_to_send")
+        _wait_for(barrier, timeout=30.0)
+
     action_handler_calls = 0
 
     def count_invocations(frame: FrameType, event: str, arg: object) -> None:
