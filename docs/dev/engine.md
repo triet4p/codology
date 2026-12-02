@@ -211,6 +211,11 @@ states = read_effect_status(store, reader, execution_id)  # reader có 'effect.r
 Giao thành công chuyển row sang `DELIVERED`. Lỗi tạm thời chuyển sang `PENDING_RETRY` và được retry cùng dedup ID; lỗi vĩnh viễn chuyển sang `FAILED` và relay không retry nữa. Nếu receiver đã ghi bền rồi mới mất ack, lần retry trả receipt `replayed=True` mà không thêm notification. Trong mọi nhánh, execution vẫn `COMMITTED`: đơn, ngân sách, ledger và outcome resume không đổi. Việc đọc trạng thái effect đi qua cửa riêng `read_effect_status()` với permission `effect.read` và scope tenant; không dùng quyền đọc execution để giao effect và không đọc execution để sửa effect.
 
 
+### Relay PostgreSQL thử nghiệm, do host chạy
+
+`codology.postgres_relay` là đường lab **experimental**, không được export ở package root và không phải store được hỗ trợ production. Host tự cấp DSN, schema, role và DDL claim/attempt; `claim()` ghi một lease cùng fence token trên một transaction ngắn rồi đóng connection trước khi receiver chạy, còn `record_attempt()` chỉ chấp nhận đúng generation đó. Claim hết hạn có thể được worker khác reclaim với attempt tăng; kết quả từ generation cũ bị từ chối nên không ghi đè attempt mới. Candidate chỉ chọn row outbox còn deliverable mà execution tương ứng đã `COMMITTED`; row độc hại không được gửi, được ghi `FAILED` và không che kết quả của row hợp lệ trong cùng batch. Đường này dựa vào PostgreSQL 16 để kiểm document bằng `pg_input_is_valid`; không mở transaction nghiệp vụ, không gọi handler, không gửi tới đích ngoài và không thay đổi invariant đọc/state của relay SQLite.
+
+
 ## Deployment binding: kiểm tra plan cho `ATOMIC` và outbox
 
 

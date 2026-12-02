@@ -27,6 +27,17 @@ Bộ chạy `conformance` dùng hai topology độc lập, chung một expected 
 Ca đọc/resolve trên PostgreSQL dùng server cô lập do host cấp, driver `psycopg[binary]==3.3.9` đã pin trong dependency group `dev` và ba endpoint riêng cho writer, reader (read-only) và observer. Đặt `CODOLOGY_TEST_POSTGRES_DSN`, `CODOLOGY_TEST_POSTGRES_READ_DSN` và `CODOLOGY_TEST_POSTGRES_OBSERVER_DSN` trong môi trường host; `CODOLOGY_TEST_POSTGRES_SCHEMA` là tiền tố schema thử nghiệm (mặc định `codology_read_`). Giá trị DSN/secret chỉ tồn tại ở môi trường, không ghi vào repo hay artifact. Fixture `conformance/postgres.py` tạo DDL/seed FIELD trong một schema riêng cho từng ca, còn `conformance/secure_read.py` chạy cùng một câu gọi `query → row.as_ref() → resolve` trên SQLite FIELD và PostgreSQL rồi so sánh set/order/count/page và giá trị; `uv run python -m conformance.secure_read` in record môi trường không chứa secret. Fixture `conformance/postgres_unit.py` mở một connection/transaction vật lý cho `SessionPlan`, chạy guarded write xuyên module trên chính connection đó, lấy transaction id từ connection đang thực thi và đối soát state bằng observer riêng; `tests/test_postgres_unit.py` kiểm invoke không request key, rollback sau lỗi giữa chừng, writer cạnh tranh, business reject và refusal capability/session/read-only. `tests/test_postgres_ledger.py` kiểm sổ yêu cầu/replay trong cùng transaction và observer độc lập. `conformance/commit_fault.py` tiêm có kiểm soát một lỗi tại ranh giới commit (trước khi gửi COMMIT hoặc sau khi COMMIT bền mà mất xác nhận); `tests/test_postgres_commit_boundary.py` đối chiếu `UNKNOWN` không được công bố là rollback/success, không replay handler, reconcile theo key gốc với quyền đọc execution record, và observer độc lập thấy đúng đường commit bền hoặc không commit. `conformance/postgres_outbox.py` gắn declaration/handler break-glass nguyên bản vào schema PostgreSQL riêng có bảng outbox với dedup unique; `tests/test_postgres_outbox.py` kiểm intent PENDING, ledger và hai write commit trong một transaction, observer chỉ thấy sau commit, replay không enqueue lại, dedup conflict và lỗi ghi outbox rollback sạch, cùng refusal khi thiếu capability hay sai enlistment. Đây là ca lỗi tại biên, không phải failover; `conformance/postgres_approval.py` và `conformance/postgres_approval_ports.py` dùng nguyên declaration/handler của conditional approval trên schema PostgreSQL riêng: execution chờ duyệt chỉ ghi ledger rồi nhả connection, callback ghi decision/audit trong transaction riêng, và resume phân giải manifest đã ghim trên dữ liệu hiện tại rồi commit business write, ledger, outcome và outbox trong một transaction; `tests/test_postgres_approval.py` đối chiếu từng bước bằng observer và dùng authority host giả lập (role/permission/revocation) — chưa phải xác thực hay policy thật (T12/T13) và không mở retention, migration hay workflow platform. `python -m conformance` vẫn báo `INCOMPLETE` cho topology PostgreSQL vì runner chung chưa có đủ provider/outbox/host (T14), không ca nào được thay bằng provider giả.
 
 
+
+### Lab relay claim PostgreSQL (thử nghiệm)
+
+Lab dựng cluster PostgreSQL 16 cục bộ với credential tự sinh, cài wheel candidate non-editable và kiểm claim/lease, kill/reclaim cùng fencing trên process thật:
+
+```bash
+uv run --no-sync python artifacts/sprint-11/artifacts/postgres_relay_lab.py
+```
+
+Đây là bằng chứng lab cần PostgreSQL 16, không phải check mặc định của repo và không cấp claim relay, delivery hay support production.
+
 Hồi quy trọng điểm và kiểm phạm vi mới:
 
 ```bash
