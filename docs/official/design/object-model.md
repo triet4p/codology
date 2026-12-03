@@ -352,6 +352,7 @@ Key logic, field authority và bằng chứng ràng buộc `UNIQUE` toàn phần
 
 Các mục dưới là **đề xuất chờ owner**, không được tự coi là đã duyệt và không dùng để đánh fail task khác.
 
+
 | ID | Quyết định | Lựa chọn hiện tại / đề xuất | Vì sao cần trước S9 | Không được suy ra |
 | --- | --- | --- | --- | --- |
 | T8-D1 | State mode mặc định cho P0: live, bounded snapshot hay materialized | Đề xuất live + bounded working set trong một execution; materialized là deferred | Quyết định shape handle, freshness và test isolation | Handle bền/cache đã có |
@@ -363,6 +364,22 @@ Các mục dưới là **đề xuất chờ owner**, không được tự coi l�
 | T8-D7 | Property value validation thuộc C01 hay C02 | Đề xuất C01 chỉ chốt boundary/handle; validation typed thuộc C02/T9 | Tránh C01 giả định schema runtime | Mọi value đã validate |
 
 Các quyết định T1-D1/D3/D5 và T3-D3/D6 vẫn thuộc task tương ứng; tài liệu này không thay thế.
+
+### 8.1 S12 lifecycle and field contract (proposal; D12-02 pending)
+
+This section carries the S12-T04 instance/property lifecycle contract into the existing C01 design rather than creating a competing Object model. The complete source trace, owner choices, A1–A5 handoff and fixture matrices are in the [T04 evidence record](../../../artifacts/sprint-12/tasks/S12-T04.md). This proposal does not approve D12-02 or claim runtime evidence.
+
+| Concern | Contract recommendation | Boundary / non-claim |
+| --- | --- | --- |
+| Create and transition | Host/data owner provisions the key and storage; domain state transitions use governed Actions with declared write set, permission, business guard and expected revision. | Consumers do not receive raw-row CRUD. Initial creation/default application is explicit; no generic creation API is implied. |
+| Retire and delete | Retirement is a distinct revisioned lifecycle transition and is excluded from ordinary active reads. Physical delete is explicit, host-owned and subject to retention and Link rules. | No implicit cascade, key reuse, retention period or archive-read exception is approved; T05/T06 and D12-02 own these choices. |
+| Request state and consistency | Each read/resolve uses current supplied authority and provider state; returned Object/projection is an immutable bounded working set at its issuance revision. | No refresh, persistent object cache or cross-page/count/resolve snapshot is promised. |
+| Revision and history | A successful guarded mutation increments the instance revision once with the business write. Stale expected revision refuses and leaves no partial write. | Revision detects stale state; it is neither definition version nor temporal history. Ledger/audit records do not imply historical-state reconstruction. |
+| Field values | Required, nullable, absent, denied and default remain distinct: nullable `NULL` is `None`; unselected is absent; denied requested field refuses the whole read; defaults are never synthesized on read. | Existing approved T9-D1a/D2a semantics cover the read-projection slice only. Create-time defaulting must be explicit and observable. |
+| Metadata | Validators, requiredness, nullability and applicable host authority are enforced at their declared gates; description/unit/sensitivity remain descriptive unless an explicit policy consumes them. | An annotation or descriptive label grants neither access nor field writeability. Resource-level Action `writes` is not field-level authorization. |
+| Derived values | No derived writable field is selected. A read-only derived value may be a request-scoped Function over currently authorized inputs. | Any future persisted derived value needs a named source/owner, compute phase, dependency revision/freshness and stale-source refusal; `instance_version` is not freshness. |
+
+Owner choices remain open for creation and retirement ownership, physical deletion/retention, key reuse, initial state/transition guards, link delete behavior, create defaults beyond the approved read slice, field write authority, derived source/freshness, and any temporal history. These are recommendations and dependencies, not approvals; the complete allow/refuse cases and independent-observer oracles are in the T04 evidence record.
 
 ## 9. Tự đối chiếu tiêu chí S7-T8
 
