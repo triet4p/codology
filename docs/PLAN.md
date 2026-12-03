@@ -57,7 +57,7 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 <a id="milestones-tiep-theo"></a>
 
-**[Sprint 12 — Chốt ngữ nghĩa core và đường triển khai sản phẩm](sprint-plans/sprint-12.md): đang thực hiện; quyết định owner và deep review còn mở.** Sprint này thực hiện M1, bàn giao hợp đồng cần cho M2–M3; không đánh PASS runtime. Nhãn S12/S13 trong tài liệu lịch sử không chỉ phạm vi sprint hiện tại: phần tích hợp chuyển sang **M4**, pilot sang **M5**, release sang **M6**. Không đặt số sprint cố định; các gói runtime được lập sprint theo hợp đồng và phụ thuộc đã chốt.
+**[Sprint 12 — Chốt ngữ nghĩa core và đường triển khai sản phẩm](sprint-plans/sprint-12.md): đang thực hiện; deep review PASS, quyết định owner còn mở.** Sprint này thực hiện M1, bàn giao hợp đồng cần cho M2–M3; không đánh PASS runtime. Nhãn S12/S13 trong tài liệu lịch sử không chỉ phạm vi sprint hiện tại: phần tích hợp chuyển sang **M4**, pilot sang **M5**, release sang **M6**. Không đặt số sprint cố định; các gói runtime được lập sprint theo hợp đồng và phụ thuộc đã chốt.
 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
