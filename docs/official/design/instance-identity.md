@@ -56,25 +56,25 @@ Ba câu đọc bắt buộc:
 
 | Bề mặt | Dữ liệu mang theo | Hành vi hiện trạng | Không phải |
 | --- | --- | --- | --- |
-| `VersionedRef` | `DefinitionKey`, `key: str`, `instance_version: int`, seal | `issue` kiểm kiểu key/revision và token nội tiến trình; tự dựng bằng constructor bị `ValueError` ([query.py:158–184](../../../src/codology/query.py#L158-L184)) | Chữ ký, quyền, hay bằng chứng row đã đọc |
-| `QueryRow` / `as_ref` | Cùng bộ ba, cộng `values` read-only | Chỉ adapter phát hành; `as_ref` chép definition/key/revision sang ref ([query.py:187–216](../../../src/codology/query.py#L187-L216)) | Object bền hay typed property đã validate |
+| `VersionedRef` | `DefinitionKey`, `key: str`, `instance_version: int`, seal | `issue` kiểm kiểu key/revision và token nội tiến trình; tự dựng bằng constructor bị `ValueError` ([query.py:229–299](../../../src/codology/query.py#L229-L299)) | Chữ ký, quyền, hay bằng chứng row đã đọc |
+| `QueryRow` / `as_ref` | Cùng bộ ba, cộng `values` read-only | Chỉ adapter phát hành; `as_ref` chép definition/key/revision sang ref ([query.py:229–299](../../../src/codology/query.py#L229-L299)) | Object bền hay typed property đã validate |
 | `ResolvedObject` | `definition`, `key`, `version`, `values` | Engine phát hành sau resolve có grant; `ref` tái tạo cùng bộ ba ([engine.py:147–176](../../../src/codology/engine.py#L147-L176)) | Instance của class declaration, có method nghiệp vụ |
 | `ResourceBinding` | `identity`, `version`, `table`, `key_column="id"`, `version_column="version"`, `tenant_column`, `scope_column`, `columns` | Provider tra resource theo identity, kiểm `binding.version == request.definition.version`; **tên cột vừa là field logic vừa là identifier SQL** cho `columns` ([adapter.py:176–217](../../../src/codology/adapter.py#L176-L217)) | Schema public hay contract key toàn cục |
-| `fetch` | Tenant + scope + predicate trước page/count | Đọc `key_column`/`version_column`, trả `QueryRow` với `str(key)`/`int(version)`; cursor order+key ([adapter.py:676–785](../../../src/codology/adapter.py#L676-L785)) | Bằng chứng key là duy nhất hay có dạng cố định |
-| `resolve` | `ref` + `ReadGrant` | Từ chối ref không issued hoặc sai `DefinitionKey`; SQL lọc `tenant = ?`, `scope IN (...)`, `key = ?`; `.fetchone()` ([adapter.py:787–827](../../../src/codology/adapter.py#L787-L827)) | Kiểm `instance_version` ở SQL; revision do engine so sau |
+| `fetch` | Tenant + scope + predicate trước page/count | Đọc `key_column`/`version_column`, trả `QueryRow` với `str(key)`/`int(version)`; cursor order+key; dò trùng theo tenant trước page/count ([adapter.py:725–839](../../../src/codology/adapter.py#L725-L839)) | Bằng chứng key là duy nhất trên mọi tenant/backend hay có dạng cố định |
+| `resolve` | `ref` + `ReadGrant` | Kiểm issued ref/`DefinitionKey`, tenant+key phải đếm đúng một trước scoped fetch ([adapter.py:841–899](../../../src/codology/adapter.py#L841-L899)) | Kiểm `instance_version` trong SQL; revision do engine so sau |
 | `apply` / `GuardedWrite` | `resource=identity`, `key`, `expected_version`, changes, guards | `UPDATE ... WHERE key = ? AND version = ? AND <guards>`, tăng version thêm 1, `rowcount != 1` → `StalePlan` ([adapter.py:289–341](../../../src/codology/adapter.py#L289-L341)) | Điều kiện tenant/scope trong câu write; khóa tự sinh |
 | Ledger/execution | `RequestScope`, `request_key`, `intent_fingerprint` | `serialize` gắn ref dạng `[definition, key, instance_version]` ([ledger.py:116](../../../src/codology/ledger.py#L116)) | Business canonical key; đây là khóa replay của execution |
 
-Kết luận hiện trạng: hệ thống có **một key dạng chuỗi do adapter đọc và engine chuyển tiếp**, có revision nguyên để optimistic concurrency, nhưng **chưa có hợp đồng C04** về ai cấp key, phạm vi duy nhất, tái dùng hay phát hiện trùng. Phạm vi duy nhất hiện là tính chất của schema vật lý và câu lọc của provider, không phải bề mặt framework cam kết.
+Kết luận hiện trạng: hệ thống có **một key dạng chuỗi do adapter đọc và engine chuyển tiếp** và revision nguyên cho optimistic concurrency. SQLite hiện từ chối duplicate key theo tenant ở `fetch` và `resolve`, nhưng chưa có hợp đồng C04 xuyên backend về canonical key issuance, uniqueness schema, phạm vi, không tái dùng hay migration; các guard hiện có không tự tạo cam kết product-wide.
 
 ### 2.3 Câu trả lời hiện trạng cho năm câu hỏi C04
 
 | Câu hỏi | Đi quan sát được hôm nay | Hệ quả trung thực |
 | --- | --- | --- |
-| Same key, khác tenant? | Fixture seed `PO-1` ở tenant A và `PO-9` ở tenant B; DDL dùng `id TEXT PRIMARY KEY` nên **không thể** seed cùng `id` ở hai tenant ([database.py:17–33](../../../examples/atomic_approval/database.py#L17-L33)). `fetch`/`resolve` vẫn lọc tenant/scope ([adapter.py:787–827](../../../src/codology/adapter.py#L787-L827)) | Hành vi mong muốn (tách tenant) có bằng chứng lọc, nhưng ca *cùng key* chưa có schema để chạy; không được suy đã hỗ trợ |
-| Same key, khác type? | Provider key resource theo identity; hai `ResourceBinding` tới hai bảng khác nhau; resolve so `ref.definition != grant.definition` → `None` ([adapter.py:787–801](../../../src/codology/adapter.py#L787-L801)) | Khác definition identity là hai instance khác nhau theo cấu trúc hiện tại; chưa có ca chạy với cùng giá trị key |
+| Same key, khác tenant? | Fixture seed `PO-1` ở tenant A và `PO-9` ở tenant B; DDL dùng `id TEXT PRIMARY KEY` nên **không thể** seed cùng `id` ở hai tenant ([database.py:17–33](../../../examples/atomic_approval/database.py#L17-L33)). `fetch`/`resolve` lọc tenant/scope ([adapter.py:725–839](../../../src/codology/adapter.py#L725-L839), [adapter.py:841–899](../../../src/codology/adapter.py#L841-L899)) | Hành vi lọc có bằng chứng local, nhưng ca *cùng key* chưa có schema để chạy; không được suy đã hỗ trợ |
+| Same key, khác type? | Provider key resource theo identity; hai `ResourceBinding` tới hai bảng khác nhau; resolve so `ref.definition != grant.definition` → `None` ([adapter.py:841–899](../../../src/codology/adapter.py#L841-L899)) | Khác definition identity là hai instance khác nhau theo cấu trúc hiện tại; chưa có ca chạy với cùng giá trị key |
 | Key thiếu trong scope? | `resolve` trả `None`, engine ném `InvokeDenied` "outside the current tenant or scope" ([engine.py:690–707](../../../src/codology/engine.py#L690-L707)) | Fail closed có sẵn; thông điệp gộp cả "không có" và "ngoài scope" nên không tạo oracle tồn tại |
-| Key trùng trong scope? | `fetch` dùng `.fetchall()`, `resolve` dùng `.fetchone()`; `apply` chỉ guard `rowcount == 1`; unique do DDL chứ không do framework ([adapter.py:766–827](../../../src/codology/adapter.py#L766-L827)) | **Gap:** nếu schema không chặn, `fetch` có thể trả hai row và `resolve` lặng lẽ chọn row đầu; không có mã lỗi trùng chuyên biệt |
+| Key trùng trong tenant/resource? | `fetch` chủ động dò `GROUP BY key HAVING COUNT(*) > 1` theo tenant trước count/page và ném `DuplicateKey`; `resolve` đếm theo tenant+key và trả `None` nếu số row khác 1 ([adapter.py:799–806](../../../src/codology/adapter.py#L799-L806), [adapter.py:877–884](../../../src/codology/adapter.py#L877-L884)) | **Local fail-closed đã có** cho SQLite; chưa chứng minh DDL unique, cùng key qua hai tenant/type, hay backend khác. `DuplicateKey` là nội bộ; public error mapping thuộc profile/API. |
 | Đổi physical key mapping? | `key_column`, `version_column`, `table` nằm riêng trong `ResourceBinding`; ref mang key logic, không mang tên cột ([adapter.py:176–189](../../../src/codology/adapter.py#L176-L189)) | Đổi tên cột/key_column có cơ chế; đổi *giá trị* key làm ref cũ không resolve và chưa có alias/migration |
 
 ### 2.4 Instance revision — revision của state, không phải version của contract
@@ -96,7 +96,7 @@ Bốn loại version phải đứng riêng, kế thừa [T10 §3.2](definition-i
 | --- | --- | --- |
 | Author | Khai `ObjectType` có `identity`, `version`, tùy chọn `keyType`；không tự sinh key trong handler | `keyType` rỗng hoặc sai kiểu → `DeclarationError` lúc tạo class; không có kiểm grammar key |
 | Host / data owner | Seed giá trị key, cấp tenant/scope trong DB và `Principal`/`ReadGrant`; cấu hình `ResourceBinding` | Host cấp grant sai hoặc seed trùng là rủi ro do host enforce ([trust model §4.1](trust-model.md#41-ai-enforce-cái-gì)) |
-| Adapter | Đọc key/revision từ `key_column`/`version_column`; lọc tenant/scope trước trả row; guard `key + version` khi ghi | Thiếu mapping → `UnsupportedSecureQuery`/`UnknownResource`; sai version → `StalePlan`; hiện chưa chặn trùng key |
+| Adapter | Đọc key/revision từ `key_column`/`version_column`; lọc tenant/scope trước trả row; guard `key + version` khi ghi | Thiếu mapping → `UnsupportedSecureQuery`/`UnknownResource`; sai version → `StalePlan`. SQLite fail closed bằng guard ứng dụng: `fetch` dò duplicate theo tenant và ném `DuplicateKey` trước count/page; `resolve` chỉ trả row khi `COUNT(*)` theo tenant+key bằng 1, nếu không trả `None` ([adapter.py:799–806](../../../src/codology/adapter.py#L799-L806), [adapter.py:877–884](../../../src/codology/adapter.py#L877-L884)); guarded write có `rowcount != 1` → `StalePlan` ([adapter.py:351–358](../../../src/codology/adapter.py#L351-L358)). Đây không phải bằng chứng uniqueness ở schema: ví dụ SQLite dùng `id TEXT PRIMARY KEY`, ràng buộc key mạnh hơn phạm vi tenant trong mỗi bảng và không cho seed cùng id ở hai tenant ([database.py:17–33](../../../examples/atomic_approval/database.py#L17-L33)); schema uniqueness theo `(logical type, tenant, key)`, policy DDL và public error mapping vẫn cần chốt ở `T11-D7`, không suy rộng qua backend |
 | Consumer | Chỉ nhận key qua `row.as_ref()` trong một query đã authorize; gọi `ctx.resolve(ref)` trong read set đã khai | Dict do caller dựng bị `DENIED` trước handler; ref sai definition/tenant/scope/stale → `InvokeDenied`, không trả object ([test_invoke.py:348–448](../../../tests/test_invoke.py#L348-L448)) |
 
 `ctx` không phải sandbox và seal của ref không phải chữ ký; kẻ gọi có thể tự gọi `VersionedRef.issue`, nhưng điều đó không vượt qua grant, read set hay guard ([trust model §4.4](trust-model.md#44-handler-adapter-và-ctx-không-phải-sandbox)). Vì vậy mọi quy tắc §3 được enforce ở **cửa query/invoke và provider**, không tin key do caller tự khai.
@@ -210,10 +210,10 @@ Không được thay ca này bằng "trả page rỗng", "dựng ref tay rồi r
 | Biến thể | Kết quả mong đợi | Trạng thái |
 | --- | --- | --- |
 | (a) Có unique constraint | INSERT thứ hai bị chặn ở seed; fixture ghi mã lỗi và dừng trước invoke | **Chưa chứng minh** trên S8; attribute của schema, không phải framework |
-| (b) Không có constraint | `fetch` phải từ chối trước khi phát page/ref thay vì trả cả hai row; `resolve` không được `.fetchone()` lặng lẽ chọn một row | **Gap hiện trạng** ([adapter.py:766–785](../../../src/codology/adapter.py#L766-L785), [adapter.py:818–827](../../../src/codology/adapter.py#L818-L827)); hợp đồng `T11-D7` |
-| Guarded write khi trùng | `rowcount != 1` → `StalePlan`; rollback sạch, không ghi đè và không ledger/outbox mới | **Local** cho `rowcount` guard; ca trùng S8 |
+| (b) Không có constraint | `fetch` phải từ chối trước count/page/ref khi phát hiện trùng; `resolve` không trả row/ref nếu không đúng một row. | **Local trên SQLite:** `fetch` ném `DuplicateKey` trước count/page (`adapter.py:799–806`); `resolve` kiểm `COUNT(*)` tenant+key và trả `None` khi khác một (`adapter.py:877–884`). Fixture/backend conformance chưa chạy trong task này; `T11-D7` còn chốt error identifier/schema policy, không còn là khoảng trống fail-closed của SQLite. |
+| Guarded write khi trùng | `rowcount != 1` → `StalePlan`; rollback sạch, không ghi đè và không ledger/outbox mới | **Static/local seam** (`adapter.py:351–358`); ca fixture trùng cụ thể chưa chạy ở T05 |
 
-Đây là ca bác bỏ bắt buộc; không được tính là thành công chỉ vì một row được chọn. Mã lỗi cụ thể (`UnsupportedSecureQuery` mở rộng hay mã mới) là `T11-D7`, nhưng **hành vi fail closed là bắt buộc**.
+Đây là ca bác bỏ bắt buộc; không được tính là thành công chỉ vì một row được chọn. SQLite hiện đã có fail-closed check ở fetch/resolve, nhưng DDL unique constraint và mã lỗi public cụ thể vẫn cần chốt/kiểm theo profile (`T11-D7`); không suy rộng sang backend khác.
 
 ### 4.6 F-C04-MAPPING — đổi physical key mapping mà key logic sống
 
@@ -228,6 +228,68 @@ Không được thay ca này bằng "trả page rỗng", "dựng ref tay rồi r
 
 Chỉ đổi tên cột key/version/tenant/scope và bảng là phần được phép của fixture chung T2; đổi tên cột trong `columns` (field logic) vẫn là giới hạn đã biết của `ResourceBinding`, thuộc T18 — không ngụ ý đã hỗ trợ ở đây.
 
+## S12-T05 — Identity across host and layout changes (C04)
+
+This section is the current M1 contract candidate for S12-T05. It refines the earlier S7 proposal below; where wording differs, use this section for the S12 candidate. It is a design target, **not** owner approval or new runtime evidence.
+
+### Identity and ownership contract (A1–A2)
+
+Three identities remain separate:
+
+| Concern | Definition / source of truth | Change meaning |
+| --- | --- | --- |
+| Logical definition | Author declares explicit logical type identity and definition version. The owning module is explicit metadata; its `exports` declares cross-module availability. Class name, import path, table and column are not identity or owner. | Host class/file/table rename or physical remap does not rename the logical type. Changing logical type identity is a breaking definition migration; no implicit alias or fallback. |
+| Instance | Host/data owner issues one canonical opaque key for the instance, under the selected logical type and tenant. Author `keyType` is descriptive only; framework/adapter does not mint or normalize the key. | Key is stable for that instance lifecycle and is not a storage row number or business revision. |
+| State revision | Provider-managed integer revision belongs to the instance state and is carried alongside the key in a ref. | A successful guarded mutation increments revision; changing definition version or physical mapping does not. Stale revisions refuse, never retarget. |
+
+The logical type component is the definition's logical identity (not its version). The candidate uniqueness/lookup scope is exactly `(logical type, tenant, canonical key)`. Scope is an authorization/filtering constraint, **not a second namespace** and not part of instance identity. Therefore identical key strings are valid under different logical types or tenants; they collide only for the same type and tenant. Definition version is not added to uniqueness: a contract version does not create a new instance namespace. A ref still pins its exact definition version and state revision.
+
+The author owns the definition declaration and explicit module ownership/export metadata. The host/data owner owns tenant assignment, canonical key issuance, storage mapping, uniqueness enforcement, and physical migration/restore. The adapter maps logical type/key/revision/tenant/scope to physical storage and must reject ambiguous or incompatible mappings; it cannot infer the logical type from a class/table name. Consumers receive refs through authorized reads; a key is not authority. Exact public error names/envelope depend on D12-01, but the public behavior below is required.
+
+### Case table and negative invariants (A2–A4)
+
+Every case is designed for the same `query → row → ref → resolve` boundary and, where applicable, a guarded write. `Observer` is an independent storage read plus relevant ledger/outbox check. “Target” means the exact logical type, tenant, key, definition version, and revision expected by the operation.
+
+| Case / setup | Expected public outcome | Observer and negative invariant | Status / next lane |
+| --- | --- | --- | --- |
+| Host class/module/file rename; update class-based export entry as needed, preserve logical identity/version and data | Same logical definition lookup and same scoped instance resolve. If a declaration uses a class-name forward reference, it must be updated; otherwise Link refuses. | No duplicate instance, key rewrite, revision bump, permission increase, or target change. | Static/Local evidence exists for parts of identity/ref plumbing; this full scenario is a design oracle, not newly run. M2 author/link + M3 SQLite. |
+| Physical table/key/revision/tenant/scope column remap with same logical definition, key values and data | Query/ref in the new binding resolves the same target; ref carries no physical names. | No key/revision rewrite solely for remap; no fallback to old binding; no cross-target read/write. | Mapping separation is static; rename/remap conformance is not newly run here. M2.2/M3 selected layout, then separately selected provider lane. |
+| Same key in different logical types, same tenant | Both exact types resolve their own row through their own definition-bound mapping. A ref for type A presented to a type B operation is refused. | Neither query nor write returns/modifies the other type's row; independent revisions. | Current resource/ref structure supports separation, but same-value two-type scenario is not evidenced as run. M3 two-type fixture. |
+| Same key in different tenants, same logical type | Each tenant sees only its own row; using tenant A's ref/grant in tenant B context is a non-revealing refusal. | No cross-tenant row/count/cursor/error oracle; neither row changes on refusal. | Tenant filtering exists locally; same-key schema fixture is not evidenced as run. M3 schema + observer. |
+| Two rows with same `(logical type, tenant, key)`; include schema-enforced and deliberately unconstrained setup | Schema-enforced insert is rejected. If duplicates are discovered in an unconstrained store, query/resolve refuses; never choose first row or issue a ref. | No partial page/count/ref, no write, no ledger/outbox success. | **SQLite Local:** `fetch` raises `DuplicateKey` before count/page; `resolve` returns `None` unless tenant+key count is exactly one (`adapter.py:799–806`, `877–884`). This is bounded implementation evidence, not a newly run T05 scenario or cross-backend conformance. `T11-D7` still owns public error mapping and schema policy. |
+| Delete an instance, then attempt to issue its key to a new instance within same `(type, tenant)` | Candidate rule is no reuse; reject reissue using a durable tombstone/registry or equivalent host-owned check. A ref to deleted target refuses. | No stale ref resolves to the replacement; deletion/rejection cannot mutate a replacement or advance its revision. | No tombstone/registry or reuse enforcement evidenced. Whether delete/reuse policy is approved remains D12-02; owner must choose before product claim. |
+| Migrate definition or storage; old ref carries old exact type/version/key/revision | Migration runs as an explicit host-owned operation with an exact source and destination mapping. Ref resolves only if its exact target remains valid under the selected compatibility rule; otherwise refuse and require a fresh authorized query/ref. No identity/key alias is inferred. | Wrong/missing source, duplicate destination, incompatible mapping or partial migration leaves no retargeted ref and no partial committed state; verify old/new rows and execution records independently. | Existing revision/artifact-resolution evidence is bounded and not proof of this product-level migration. T13/M3 must specify compatibility and cutover. |
+| Restore backup into a host/environment; then use pre-restore ref or ref aimed at another tenant/type | Restore must validate exact logical type, tenant, key uniqueness and mapping before serving. A stale/wrong-target ref is refused; client re-queries for a newly issued ref. | Restore cannot map a missing/duplicate target to “first match”, widen tenant/scope, rewind state silently, or write to another type. No partial live target after failed restore. | Restore is a planned case, not current C04 implementation evidence; M3 runner/observer and T13 compatibility contract. |
+| Wrong target, missing target or stale revision at resolve/write | Refusal is non-revealing for absent/out-of-scope/wrong-type target; stale expected revision refuses. | No handler/write on failed resolution, no revision advance, no partial business row/ledger/outbox; never retry against another target. | Existing local ref/grant/revision seams exist, but the combined cases are not newly run. M3 focused negative lane. |
+
+**Key invariants:** exact equality for canonical key (no casefold/normalization); unique key within exactly `(logical type, tenant)`; version and scope do not create additional key spaces; no key reuse within that scope after deletion under the candidate rule; mapping changes alone preserve logical identity and key; revision changes only on successful state mutation; exact target failure is refusal, not row selection, retargeting, empty-success masking, or partial commit.
+
+### Trace to S12 acceptance and implementation handoff (A1, A3, A5)
+
+| Acceptance | T05 contribution and boundary |
+| --- | --- |
+| A1 — trace/profile | C03/C04 and F01/F03/F10/F12 stay in the product trace. Definition ownership/export, host-issued instance identity, and adapter mapping have separate owners and seams. This narrows none of the original operational business-layer goals. |
+| A2 — contract | Author declares logical type/version and module export; host issues key and tenant; adapter binds logical target and enforces uniqueness/read/write guards; consumer resolves exact ref under current grant. Error identifiers and support profile remain D12-01 decisions. |
+| A3 — shared contract/two domains | Concrete types in a shared contract remain distinct logical types even when key values coincide. Same runtime/contract must handle both without type-specific consumer branching; per-type and per-tenant grants remain enforced. T05 does not decide T11 membership/composition. |
+| A4 — fail closed/compatibility | Collision, stale/wrong type/tenant, duplicate, missing, incompatible migration/restore all refuse without state mutation or target substitution. Distinguish exact observed existing local behavior from these target cases; none of the proposed composite cases earns runtime PASS. |
+| A5 — M2/M3 handoff | M2.1 authors and exports explicit definitions; M2.2 maps `(identity, version)` to storage and queries/refs exact `(type, tenant, key, revision)`; M3 runs same-key cross-type/tenant, duplicate, remap, delete/recreate, migrate/restore, stale/wrong-target cases with independent observer. Use synthetic SQLite first and only separately selected provider lanes; stop when key/delete policy or profile is unapproved. |
+
+The broader product goal remains a governed, reusable business layer for applications, people, automation and AI on host infrastructure—not a key registry, CRUD surface, database replacement, or claim that design documents implement runtime semantics.
+
+### Owner choices and existing evidence boundary
+
+The recommendation is canonical keys issued by the host/upstream and not reused within `(logical type, tenant)` after deletion; scope stays authorization, and mapping is host-owned. These are **candidate semantics**, not owner approval. D12-02 must settle create/delete/key-reuse policy and any tombstone/registry obligation. D12-01 must settle public API/errors and target profile; D12-06/T13 owns compatibility/restore behavior. Composite/global keys, multi-source entity matching and runtime upstream resolution remain unselected extensions with the triggers recorded in §3.4, not removed product goals or substitutes for the base contract.
+
+Existing source/tests establish only bounded facts described in §§2.1–2.4: declarations carry logical identity/version, refs carry definition/key/revision, current provider filters tenant/scope and guards revisions, and SQLite has duplicate-key refusal seams in `fetch`/`resolve`. They do **not** establish canonical key issuance, uniqueness conformance across tenants/types or other backends, nonreuse, rename/remap conformance, or migration/restore semantics. No runtime behavior is changed or newly claimed by this S12 design.
+
+### Focused document checks
+
+- Cross-reference S12-T05 and A1–A5 in `docs/sprint-plans/sprint-12.md` and record the corresponding trace above; the sprint table's `[~]` status remains Main-owned.
+- Reconcile the proposed triple with the legacy S7 text: definition version stays outside uniqueness; scope is an authorization filter, not a second namespace; duplicate rejection exists in the current SQLite adapter, while cross-backend conformance/error mapping and nonreuse remain unproven/target design.
+- Verify relevant links to definition identity, mapping, sprint plan and source files against the existing file paths; check table rows cover rename/remap, type/tenant collisions, delete/recreate, migrate/restore and stale/wrong target.
+- No automated runtime/test/build was run: documentation-only contract work; no new executable behavior or test assertion is warranted.
+
+**Related references:** [Sprint 12 T05/A1–A5](../../sprint-plans/sprint-12.md#atomic-tasks) · [Definition identity](definition-identity.md) · [Logical-to-physical mapping](logical-physical-mapping.md) · [ObjectRef](object-ref.md) · [T05 task evidence](../../../artifacts/sprint-12/tasks/S12-T05.md)
 ## 5. Bảng quy tắc C04
 
 <a id="rules"></a>
@@ -242,7 +304,7 @@ Chỉ đổi tên cột key/version/tenant/scope và bảng là phần được 
 | C04-R6 | Key do host/upstream cấp; adapter map sang cột vật lý | Seed/host config | Giữ; cấm caller tự khai key làm authority | Host/upstream + adapter | S8 |
 | C04-R7 | Ref mang key + revision, không cấp quyền; resolve kiểm grant hiện hành | Enforced | Giữ; wire shape do T12 | Engine/query | S9 |
 | C04-R8 | Instance revision tăng khi ghi, không đổi theo definition version/mapping | Enforced | Giữ; stale → `StalePlan`, không ghi đè | Adapter/engine | S8 |
-| C04-R9 | Key trùng trong scope phải fail closed, không chọn row đầu | **Chưa có** | Thêm kiểm/provider contract (`T11-D7`) | Adapter | S8 |
+| C04-R9 | Key trùng trong scope phải fail closed, không chọn row đầu | **SQLite Local:** `fetch` raises `DuplicateKey`; `resolve` returns `None` unless tenant+key count is one | Keep fail-closed; confirm DDL uniqueness and map stable public error per profile (`T11-D7`) | Adapter | S8/M3 |
 | C04-R10 | Không tái dùng key trong `(identity, tenant)` sau xoá; đổi giá trị key cần migration | Chưa có | Cần tombstone/registry nếu owner chọn (`T11-D8`) | Host/migration | S10 |
 
 ## 6. Quyết định owner cần chốt
@@ -259,7 +321,7 @@ Chỉ đổi tên cột key/version/tenant/scope và bảng là phần được 
 | T11-D4 | Composite/global key | P0 không; trigger ở §3.4 | Có natural key nhiều trường hoặc upstream canonical ID dùng chung cho nhiều tenant | Ghép chuỗi trong handler là đủ |
 | T11-D5 | Multi-source identity và upstream resolution | P0 không merge; developer/upstream resolve trước khi seed | Nhiều source cùng một thực thể; cần freshness/revocation lúc runtime | Framework tự entity matching hay gọi upstream từ `ctx` |
 | T11-D6 | Encoding key logic ↔ cột vật lý và đổi tên cột | `str(value)` tất định; đổi tên cột key/version/tenant/scope được, field column remap do T18 | Fixture F-C04-MAPPING/S8 | Đổi giá trị key là rename host |
-| T11-D7 | Điểm phát hiện trùng key và mã lỗi | Schema unique + provider fail closed trước page/ref; `rowcount == 1` khi ghi | Gap `.fetchone()` hiện tại | Chọn một row là "xử lý" trùng |
+| T11-D7 | Điểm phát hiện trùng key và mã lỗi | SQLite đã fail-closed trước page/ref; schema unique + provider fail closed vẫn là target chung | Public error identifier/envelope, schema policy và cross-backend conformance | Chọn một row là "xử lý" trùng |
 | T11-D8 | Tái dùng/đổi giá trị key, tombstone và pending ref | P0 không tái dùng; đổi giá trị là migration có hợp đồng | Cần xử lý execution/ref đang pending ở S10 | Alias ngầm hay ref cũ tự follow |
 | T11-D9 | Chính sách stale cho ref sau migration definition version | Ref gắn definition version; migrate sang ref mới do query phát hành | S10 compat consumer cũ | `allow_version_change` nội bộ là public license |
 
@@ -287,7 +349,7 @@ Các quyết định T1-D*, T2, T3-D*, T4-D*, T8-D*, T9-D*, T10-D* vẫn do task
 **Non-claims**
 
 - Không có canonical key grammar, unique constraint đa tenant, duplicate detection, composite/global key, upstream resolver, alias hay tombstone nào được cài đặt/chứng minh trong Sprint 7.
-- Các fixture §4 là đặc tả; bằng chứng Local chỉ là source/test đã có. F-C04-TENANT cần DDL mới; F-C04-DUPLICATE (b) là gap hiện trạng; F-C04-MAPPING chưa chạy ở hai deployment.
+- Các fixture §4 là đặc tả; bằng chứng Local chỉ là source/test đã có. F-C04-TENANT cần DDL mới; F-C04-DUPLICATE (b) có fail-closed guard trong SQLite nhưng fixture cụ thể và backend conformance chưa chạy; F-C04-MAPPING chưa chạy ở hai deployment.
 - SQLite từ chối traversal `navigable` vẫn là hồi quy an toàn, không thay ca `query → row → ref → resolve/invoke` và không dùng để suy cardinality ([adapter-contrast §4](adapter-contrast.md#4-capability-overlap-với-sqlite)).
 - Không đổi profile P0, không thêm capability, không xoá mục tiêu F/C, không sửa status plan, không commit/push/checkpoint; không đánh PASS cho C04, F01/F03/F10, runtime, production hay release.
 - Không dùng ngưỡng số hay lựa chọn công nghệ chưa duyệt để đánh fail; mọi `T11-D*` là đề xuất.
