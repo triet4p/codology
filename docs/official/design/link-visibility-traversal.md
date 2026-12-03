@@ -147,7 +147,7 @@ principal/grant nguồn → cạnh đã link + export + binding khớp → capab
 
 <a id="fixtures"></a>
 
-Thiết lập chung (đề xuất S8/S9): dùng nguyên declaration/handler E1 của [link relationship §3.2](link-relationship.md#selected-edges) và [adapter contrast §5](adapter-contrast.md#5-fixture-chung--nguyên-declaration-và-handler-khác-mapping-vật-lý); cùng snapshot/version, cùng `Principal`/`ReadGrant` do host dựng, seed source `PO-1` tenant A/team1 và target `B-1` cùng tenant/scope; quan sát state bằng connection độc lập. Hai lần chạy tách biệt: baseline SQLite và adapter đã qua conformance S8 (PostgreSQL chỉ là đề xuất T2). Mỗi deployment phát handle/row của chính nó; không serialize seal hay ref giữa hai process ([object ref §2.4](object-ref.md#24-in-process-hay-wire-trạng-thái-đề-xuất)).
+Thiết lập chung (đề xuất S8/S9): dùng nguyên declaration/handler E1 của [link relationship §3.2](link-relationship.md#selected-edges) và [adapter contrast §5](adapter-contrast.md#5-fixture-chung--nguyên-declaration-và-handler-khác-mapping-vật-lý); cùng snapshot/version, cùng `Principal`/`ReadGrant` do host dựng, seed source `PO-1` tenant A/team1 và target `B-1` cùng tenant/scope; quan sát state bằng connection độc lập. Hai lần chạy tách biệt: baseline SQLite và adapter đã qua conformance S8 (PostgreSQL chỉ là đề xuất T2). Mỗi deployment phát handle/row của chính nó; không serialize seal hay ref giữa hai process ([object ref §2.4](object-ref.md#24-in-process-handle-and-durable-host-identity)).
 
 ### 4.1 F-C06-NAV-SUCCESS — traversal `navigable` thành công trên adapter đã chứng minh
 
