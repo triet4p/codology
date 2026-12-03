@@ -81,7 +81,7 @@ Ref cũ sau write trở stale đúng theo revision đã phát hành; engine **kh
 
 `VersionedRef` remains an in-process engine value: `_ISSUE_TOKEN` and its HMAC seal are process-local and are never serialized as a durable identity. D12-05 now requires a separate host-resolvable identity for long-lived workflows after process restart and an authorized host transition. That requirement does **not** make `VersionedRef` portable and does not select a public token, API, transport, or wire schema.
 
-The conservative candidate in §6 uses an immutable record in a host-owned durable resolver namespace and transfers only an opaque locator through a host-selected authenticated boundary. An authorized resolver looks up the record in that configured namespace, validates its integrity/audience and exact pins, then obtains a fresh local `VersionedRef` only from an authorized row. A host may use an authorized shared registry or an explicit, authenticated host-owned migration; arbitrary caller-supplied claims are never imported as authority. This is a design recommendation, not an implemented registry or universal format.
+The conservative candidate in §7 uses an immutable record in a host-owned durable resolver namespace and transfers only an opaque locator through a host-selected authenticated boundary. An authorized resolver looks up the record in that configured namespace, validates its integrity/audience and exact pins, then obtains a fresh local `VersionedRef` only from an authorized row. A host may use an authorized shared registry or an explicit, authenticated host-owned migration; arbitrary caller-supplied claims are never imported as authority. This is a design recommendation, not an implemented registry or universal format.
 
 The record/exchange version, if used by a selected host profile, is distinct from OMP framing, definition version, instance revision, artifact digest and Value codec revision. Unsupported or malformed records fail closed before provider resolution or handler execution. No candidate version such as `contract_version: 1` is approved for a public contract. Existing ledger ref encoding is internal and is not evidence of a durable resolver or external codec.
 
@@ -187,7 +187,7 @@ Không thay ca này bằng "trả page rỗng cho người không có grant", "t
 <a id="wire-cases"></a>
 <a id="durable-reopen-cases"></a>
 
-The durable record and restart/authorized-host vectors are specified in §6.2–§6.6. These are future conformance/loopback cases, not a selected universal wire format or tests run in this document.
+The durable record and restart/authorized-host vectors are specified in §7.2–§7.6. These are future conformance/loopback cases, not a selected universal wire format or tests run in this document.
 
 | Case | Required result | Independent oracle / lane |
 | --- | --- | --- |
@@ -220,14 +220,14 @@ Other decisions remain with their owners: D12-01 owns the stable product API/pro
 | --- | --- | --- |
 | Declared target | §2.1, F-C07-TYPE: `ObjectRef[T]`, `_validate_target`, Link export/annotation | Static/Local; S9 lặp |
 | Typed runtime handle carries key and distinct version axes | §2.2–2.3: `VersionedRef`/`ResolvedObject`, key, `DefinitionKey.version`, `instance_version` | Static/Local; generic `T` is not runtime identity |
-| Durable lifetime and session-handle boundary | §2.4, §6; D12-05 | Durable host resolution is owner-approved; portable `VersionedRef` and universal token are not |
+| Durable lifetime and session-handle boundary | §2.4, §7; D12-05 | Durable host resolution is owner-approved; portable `VersionedRef` and universal token are not |
 | Live auth, no authority from reference | §2.5, F-C07-AUTH-LOST/NO-GRANT, C07-R5 | Local seam; host identity/authority integration is a separate proof |
 | `row → ref → resolve/invoke` success | F-C07-RESOLVE | Local; backend and authorized-host lanes remain future evidence |
-| Wrong type/scope/tenant, stale, forged, lost authority | F-C07-TYPE/SCOPE/TENANT/STALE/FORGED/AUTH-LOST; §6.5 | Local plus specified fail-closed vectors; not all vectors have run |
-| Durable persist/transfer/reopen and refusal | F-C07-DURABLE (§4.7), §6.5–6.6 | Design vectors only; no durable runtime support claim |
+| Wrong type/scope/tenant, stale, forged, lost authority | F-C07-TYPE/SCOPE/TENANT/STALE/FORGED/AUTH-LOST; §7.5 | Local plus specified fail-closed vectors; not all vectors have run |
+| Durable persist/transfer/reopen and refusal | F-C07-DURABLE (§4.7), §7.5–7.6 | Design vectors only; no durable runtime support claim |
 <a id="s12-t09"></a>
 
-## 6. S12-T09 — Durable identity and session-bound references
+## 7. S12-T09 — Durable identity and session-bound references
 
 *D12-05 approves durable exact identity/resolve across process restart and an authorized host while keeping OMP handles short-lived. This section specifies a conservative design candidate, not a public API, universal wire format, runtime implementation, production support, or additional owner decision.*
 
@@ -235,7 +235,7 @@ The recommended profile is a host-owned durable resolver namespace containing im
 
 The locator is neither an issued `VersionedRef`, permission, bearer credential, Action key, nor an OMP handle. Trust in it comes from the host-controlled record store and configured issuer/audience relation, not from its secrecy or from a digest carried beside untrusted bytes. If a selected profile cannot authenticate the record, issuer and recipient host, it refuses. The algorithm, enrollment mechanism, stable public API and transport remain open.
 
-### 6.1 Evidence comparison (A1)
+### 7.1 Evidence comparison (A1)
 
 | Boundary | What exists in the inspected snapshot | Lifetime, audience and trust | Recommended use / evidence limit |
 | --- | --- | --- | --- |
@@ -244,7 +244,7 @@ The locator is neither an issued `VersionedRef`, permission, bearer credential, 
 | OMP host integration | Operator-pinned child on stdio, negotiated protocol v2, observed tool allowlist, call correlation and per-callback session authorization; DSN is not passed. | Child/channel are session-local and run under the parent OS account; not an OS sandbox or general host-to-host trust system. | Real M4 child seam only. OMP protocol version is distinct from business envelope and durable-record versions. Source: [`host_launcher.py`](../../../src/codology/host_launcher.py#L1-L20), [`host_rpc.py`](../../../src/codology/host_rpc.py#L355-L427). |
 | Durable record/resolver | No durable resolver record/API or cross-host trust binding is present in the inspected implementation. | Owner-approved outcome, but this store/locator mechanism is only a design recommendation. | M2/M3 must prove persistence, transfer and exact reopen; no current runtime evidence or support claim. |
 
-### 6.2 Durable record and exact binding (A1–A2)
+### 7.2 Durable record and exact binding (A1–A2)
 
 The following is a **logical record contract**, not a finalized database schema or public payload. A host may choose storage layout, but must preserve these semantics:
 
@@ -274,7 +274,7 @@ The host obtains target, tenant, scope and revision from its own authorized row/
 
 For cross-host integrity, a configured shared resolver store may return the authenticated record to enrolled hosts; an explicit store-to-store migration must use the host's separately selected integrity/trust mechanism, whose trust root is not inside the transferred payload. A plain digest next to attacker-controlled bytes is insufficient. The required integrity semantics are specified, but no MAC/signature algorithm, key rotation scheme, certificate, enrollment flow or revocation database is selected. Unavailable, expired, revoked or ambiguous host trust fails closed.
 
-### 6.3 Persist → transfer → resolve/invoke
+### 7.3 Persist → transfer → resolve/invoke
 
 1. **Issue from an authorized read.** The trusted host authenticates the user/service, establishes tenant and any applicable scope, reads current policy, and runs a governed query against a host-registered exact definition. Only a row returned by that gate may seed a durable record. No child or consumer can mint one from raw key/revision bytes.
 2. **Persist before exposure.** The host stores the immutable record, lineage and any pending Function/Action pin in its durable namespace. Commit must be confirmed before returning the locator. A crash before commit yields no published locator; an ambiguous commit requires host reconciliation, not reissue under a new ID.
@@ -287,7 +287,7 @@ For cross-host integrity, a configured shared resolver store may return the auth
 
 **Revision and replay:** Identity is stable while state changes. A state-dependent Action retains its issued revision and returns `STALE` rather than silently changing intent; an explicitly current-state read is a new authorized read of the same exact key/definition, not a definition-version fallback. Reusing a locator for an authorized read is allowed and is not an operation nonce. OMP callback IDs deduplicate only within their channel. Action idempotency is independent: same scoped `request_key` plus same canonical intent replays/reconciles; changed intent is `KEY_MISUSE`; after `UNKNOWN`, reconcile before another attempt.
 
-### 6.4 Record/exchange versions, errors and typed Values (A2)
+### 7.4 Record/exchange versions, errors and typed Values (A2)
 
 Keep these axes separate: stored-record version; selected transfer-envelope/API version; OMP protocol version; `DefinitionKey.version`; `instance_version`; exact artifact/manifest and dependency digests; and the Value codec revision. None substitutes for another. A host-selected boundary must version its own record and transfer semantics, reject missing/unknown/incompatible versions and malformed required fields before lookup, and never reinterpret an old OMP handle or ledger tuple as a durable identity. A breaking record change needs an explicit host-owned migration; preserve old pending records and pins or refuse before execution. No version number, public schema, compatibility window or fixed retention period is approved.
 
@@ -297,7 +297,7 @@ Candidate failure classes are also not a stable API: malformed/tampered/unauthor
 
 Restore and migration are host-owned. Restore only from a trusted backup, validate record integrity, namespace/issuer continuity, tombstones/revocations, operation pins and data mapping before reopening the resolver. Reconcile rollback-prone trust/revocation state against its authoritative source; quarantine a backup when lineage or revocation freshness cannot be established. Record-schema or store migration must preserve locator, exact target, scope semantics, observed revision, lineage and operation/artifact pins; verify source and destination independently and commit atomically. Do not rename/reuse keys, promote a newer definition, rewrite a revision, downgrade schema/audit or silently regenerate a locator. Missing, duplicate, corrupt or untrusted mappings refuse. D12-02/D12-06/T13 retain ownership of purge, retention and migration policy; no duration is set here.
 
-### 6.5 Required decision vectors and independent oracles (A3–A4)
+### 7.5 Required decision vectors and independent oracles (A3–A4)
 
 All rows below are future M2/M3 conformance or M4 loopback specifications, **not tests run here**. Use two independently authored domains—Procurement/Finance (`PurchaseOrder`, `ExpenseRequest`, and a concrete `Budget` target where needed) and Library (`BookReservation`, `InterlibraryLoan`)—with separate definitions, host configuration, grants, mappings and fixtures but the same generic resolver. Seed duplicate key text across different concrete types and tenants where the selected schema permits it. The consumer must not branch on domain/type to resolve a record.
 
@@ -317,7 +317,7 @@ All rows below are future M2/M3 conformance or M4 loopback specifications, **not
 
 For every refusal, compare the public response across equivalent hidden/missing/wrong-scope targets and record the internal cause only in protected test audit. An independent read-only observer checks rows, revision, Action execution/ledger and outbox; a handler counter proves pre-handler refusals. Do not use the host's own response as the only state oracle, or count a static schema/metadata check as the consumer-behavior proof.
 
-### 6.6 Reproducible implementation lanes (A5)
+### 7.6 Reproducible implementation lanes (A5)
 
 | Lane | Reproducible scenario | Required evidence / stop condition |
 | --- | --- | --- |
@@ -327,23 +327,23 @@ For every refusal, compare the public response across equivalent hidden/missing/
 
 The harness is synthetic and host-owned; it does not request user setup, real credentials, production data or a production DSN. Teardown only the run's scratch resources. A missing prerequisite is `blocked`/`not evaluated`, never a green substitute.
 
-### 6.7 A1–A5 contribution, owner boundaries and evidence status
+### 7.7 A1–A5 contribution, owner boundaries and evidence status
 
 | Acceptance | T09 contract and next proof |
 | --- | --- |
 | A1 — Trace/profile | Separates declared `ObjectRef[T]`, in-process `VersionedRef`, durable host record/locator, OMP session handle and OMP transport. Compares their issuer, identity, trust, audience and lifetime without implying a universal wire or runtime support. |
 | A2 — Contract | Defines logical record fields, host-only issuance/persistence, authorized transfer/resolution, exact target/scope/versions/lineage, integrity/audience, Function/Action gates, lifecycle, restore, refusal classes and version axes; all API/encoding details remain candidates. |
 | A3 — Shared contract/two domains | One type-generic record/resolver is exercised with separate Procurement/Finance and Library declarations, mappings, grants and fixtures; per-member concrete types/ref/Actions remain exact. |
-| A4 — Fail closed/compatibility | §6.5 covers wrong host/audience/type/tenant/scope/version, tamper, stale/revoked, deletion/recreation, missing pin, restore/migration, OMP replay, Action retry and no-partial state. B1→B2→B1 uses T13's exact trusted artifact pins, never a moving default. |
-| A5 — Runnable handoff | §6.6 binds M2 process-separated SQLite, M3 clean installed B1/B2 and two-domain fixtures, independent oracles and stop conditions; M4 owns the real selected OMP child boundary. Nothing here is represented as run evidence. |
+| A4 — Fail closed/compatibility | §7.5 covers wrong host/audience/type/tenant/scope/version, tamper, stale/revoked, deletion/recreation, missing pin, restore/migration, OMP replay, Action retry and no-partial state. B1→B2→B1 uses T13's exact trusted artifact pins, never a moving default. |
+| A5 — Runnable handoff | §7.6 binds M2 process-separated SQLite, M3 clean installed B1/B2 and two-domain fixtures, independent oracles and stop conditions; M4 owns the real selected OMP child boundary. Nothing here is represented as run evidence. |
 
 **Remaining owner decisions:** D12-05 approves the durable exact-resolution outcome and the separate ephemeral OMP-handle lifetime. It does not approve a database schema, public/import API, token or record encoding, transport, crypto algorithm, host enrollment/rotation mechanism, fixed retention, stable error schema, universal Value codec, support matrix or production use. D12-01 owns stable API/profile; D12-03 owns concrete IAM/freshness/redaction; D12-06/T13 owns compatibility and retention; T11/D12-04 owns shared type semantics. SQLite is first profile, not a product ceiling; PostgreSQL is optional, not mandatory.
 
-**Evidence status:** Source comparisons are static descriptions of the cited implementation and prior A1 inspection. The R1 PASS applies only to the old session-only candidate; it remains historical and is not evidence for this durable revision. All §6.5–§6.6 vectors are designed, not run. No runtime, restart, cross-host, external-consumer, production or release proof is claimed.
+**Evidence status:** Source comparisons are static descriptions of the cited implementation and prior A1 inspection. The R1 PASS applies only to the old session-only candidate; it remains historical and is not evidence for this durable revision. All §7.5–§7.6 vectors are designed, not run. No runtime, restart, cross-host, external-consumer, production or release proof is claimed.
 
 See [S12-T09-A2 evidence](../../../artifacts/sprint-12/tasks/S12-T09-A2.md), [Sprint 12 task and owner decision](../../sprint-plans/sprint-12.md#atomic-tasks), [A1–A5](../../sprint-plans/sprint-12.md#nghiem-thu-sprint-12--m1), [owner decision log](../../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts), and [M2–M3 implementation guide](../../dev/m2-m3-implementation-guide.md).
 
-## 7. Tự đối chiếu, non-claims và liên kết
+## 8. Tự đối chiếu, non-claims và liên kết
 
 
 **Non-claims**
