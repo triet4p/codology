@@ -56,9 +56,9 @@ Hệ quả quan trọng: chữ `T` trong `ObjectRef[T]`/`VersionedRef[T]` là g�
 
 | Bề mặt | Dữ liệu mang | Hành vi hiện trạng | Không phải |
 | --- | --- | --- | --- |
-| [`VersionedRef`](../../../src/codology/query.py#L158-L184) | `definition: DefinitionKey`, `key: str`, `instance_version: int`, `_seal` | Frozen/slots; chỉ `issue()` tạo được handle; constructor có seal sai → `ValueError`; key phải text, revision phải `int` | Chữ ký, grant hay bằng chứng row tồn tại |
-| [`QueryRow.as_ref`](../../../src/codology/query.py#L187-L216) | Cùng bộ ba cộng `values` read-only | Chỉ row do adapter phát hành trong query đã authorize mới tạo ref; `as_ref` chép nguyên bộ ba | Raw row API cho handler |
-| [`is_issued_ref`](../../../src/codology/query.py#L337-L341) | Kiểu chính xác `VersionedRef` + identity của `_ISSUE_TOKEN` | Tự dựng bằng constructor hoặc subclass bị từ chối; token nằm trong process | MAC/ký số/định danh ổn định qua process |
+| [`VersionedRef`](../../../src/codology/query.py#L228-L263) | `definition: DefinitionKey`, `key`, `instance_version`, `Issuance` provenance and `_signature` | Frozen/slots; `issue()` binds definition/key/revision and tenant/scope provenance with an HMAC under a process-random key. A non-`Issuance` seal is rejected; a mismatched signature is not accepted by `is_issued_ref`. | A portable credential, authorization grant, or proof that the row still exists |
+| [`QueryRow.as_ref`](../../../src/codology/query.py#L265-L299) | Exact definition/key/revision plus values and issuance provenance | The supported engine path copies the authorized row's tuple and provenance into a ref. Python-callable issuance helpers are inside the trusted host process, not a boundary for untrusted code. | Raw row API for a handler or authorization by itself |
+| [`is_issued_ref`](../../../src/codology/query.py#L505-L515) | Exact `VersionedRef` type, non-empty `Issuance` tenant/scopes, and constant-time HMAC comparison | Detects tampered ref fields within the issuing process; engine still performs live authorization and scoped resolution. | A cross-process signature, authenticity of arbitrary sender bytes, or protection from malicious same-process code |
 | [`ResolvedObject`](../../../src/codology/engine.py#L146-L168) | `definition`, `key`, `version`, `values` + seal engine | Engine phát hành sau resolve có grant; `ref` property tái phát `VersionedRef` cùng revision | Instance của class declaration; handle mang authority |
 | [`_arguments`](../../../src/codology/engine.py#L610-L645) / [`ctx.resolve`](../../../src/codology/engine.py#L330-L339) | Tham số `ObjectRef[T]` và ref đưa vào | Tên tham số phải khớp, ref phải issued, `definition` phải đúng target, rồi resolve có grant | Tin key/version do caller tự khai |
 | [`_resolve_scoped`](../../../src/codology/engine.py#L690-L707) | Ref + principal + grants hiện có | Kiểm grant, `authorize_read`, tenant/scope/key ở provider; row thiếu → `InvokeDenied`; revision lệch → stale | Tra cứu theo key trần hay bản sao Object cũ |
@@ -169,7 +169,7 @@ Mọi ca dùng chung declaration/handler của ví dụ Procurement/Finance và 
 | F-C07-NO-GRANT | Ref đúng target nhưng invoke không có grant cho definition đó → `DENIED`, không row | **Local**: [engine.py:698–701](../../../src/codology/engine.py#L698-L701) |
 | F-C07-MISSING | Ref issued cho key đã xoá/chưa seed → cùng `DENIED` như ref ngoài scope; không page/count xác nhận tồn tại | **Local** cho `row is None`; anti-oracle là đề xuất `T12-D3` |
 
-`_ISSUE_TOKEN` nằm trong cùng process và không phải chữ ký: mã Python có thể gọi `VersionedRef.issue`, nhưng vẫn phải qua grant, read set, tenant/scope và guard. Không được dùng ca tự dựng để tuyên bố "seal chặn mã độc"; xem [trust model §4.4](trust-model.md#44-handler-adapter-và-ctx-không-phải-sandbox).
+The ref's HMAC uses a process-random key and binds its definition/key/revision to `Issuance` tenant/scope provenance; it detects field tampering within that process, but is not a portable or independently verifiable credential. `VersionedRef.issue` and `issue_provenance` are callable by Python host code, so this is not a sandbox or a defense against malicious code in the trusted process. Every resolve still needs the live grant, read set, tenant/scope and current revision; the external host boundary must never feed child-supplied raw bytes to these helpers. See [trust model §4.4](trust-model.md#44-handler-adapter-và-ctx-không-phải-sandbox).
 
 ### 4.6 F-C07-ERROR — lỗi không lộ tồn tại
 
@@ -228,7 +228,128 @@ Các quyết định T1-D*, T3-D1/D6, T4-D5, T10-D*, T11-D1–D9 vẫn do task t
 | Sai type/scope/tenant, stale, tự dựng, mất quyền | F-C07-TYPE/SCOPE/TENANT/STALE/FORGED/AUTH-LOST, C07-R2/R3/R8 | Local + đặc tả S8; không giả đã chạy hết |
 | Lỗi không lộ tồn tại | §2.5, F-C07-ERROR, `T12-D3` | Mã có sẵn; redaction là đề xuất chưa duyệt |
 | Round-trip/reject nếu công bố wire | F-C07-WIRE (§4.7) | Đề xuất có điều kiện; không codec public hiện nay |
-| Tách runtime thật / đề xuất / owner choice | §1.1, §2.2, §5, non-claims dưới đây | Tuân thủ |
+<a id="s12-t09"></a>
+
+## 6. S12-T09 — Process boundary and session-bound references
+
+*This section is a design recommendation for S12-T09 and D12-05, not owner approval, a public API decision, or new runtime evidence. It preserves the embedded-engine product goal and the real external-consumer need; it does not make `VersionedRef` portable.*
+
+The recommended boundary is a trusted host application that embeds Codology, authenticates the user, owns authority and storage, and launches its selected OMP child through the host-controlled stdio integration. Keep `VersionedRef` in-process. For a selected external-process consumer, transfer a random opaque host handle that names host-held state for the current authenticated session; on every resolve or Action call, the host maps that handle back to the exact issued ref and rechecks live authority. Reconnect, host restart, or loss of the exact pin requires a fresh authenticated query, not restoration from client bytes or a lookup of “latest”.
+
+This is a proposed **host-owned integration**, not a general Codology wire API, remote engine, or transport-independent object reference. The consumer goal F13 remains: a real app, automation, or AI consumer can use the same governed read/Function/Action path through a selected host. It does not require every consumer to run in-process or require Codology to operate a central service.
+
+### 6.1 Evidence comparison (A1)
+
+| Boundary | What exists in the inspected snapshot | Lifetime, audience, and trust | Recommended use / evidence limit |
+| --- | --- | --- | --- |
+| Issued `VersionedRef` | `QueryRow.as_ref()` issues a frozen in-process ref holding exact `DefinitionKey`, canonical key, and state revision; its HMAC is bound to process-local `Issuance` tenant/scope provenance. `ObjectRef[T]` supplies a declared target, not a serialized handle. | No portable wire form. It is not a grant. Resolve/invoke still checks the linked target, read set, current grants, tenant/scope, and revision. A write can make the ref stale. Python issuance helpers run only inside the trusted host process; `ctx` is not a sandbox. | Keep as the engine-facing value inside the embedded host. Do not pass its object, signature, seal, or a reconstructed dictionary across the process boundary. Source: [`VersionedRef`](../../../src/codology/query.py#L228-L263), [`QueryRow.as_ref`](../../../src/codology/query.py#L265-L299), [`is_issued_ref`](../../../src/codology/query.py#L505-L515). |
+| `HostLinkReadToolset` handle | The host mints a random `hlref_…` token and keeps a process-local record with the row, `HostSession` object, child, channel, subject, tenant, definition identity, and issue time. The row retains its exact definition version, key, and revision. Resolve takes a fresh authority snapshot, resolves the stored ref, compares definition/key/revision, and reapplies the field policy. | Bound to one in-memory ticket, child, channel, subject, and tenant; default handle TTL is 600 seconds and the bounded store can evict old handles. Closing the toolset clears handles. It is a map lookup, not a MAC or signature; a restart loses it. `HostSession` itself is an empty, non-serializable in-memory ticket; its registry uses 15-minute idle and 8-hour absolute timeouts. | This is the closest existing pattern for the proposed consumer handle, but it is currently a read/resolve tool, not an Action invocation contract or public wire format. Its current JSON reply exposes `definition`, `key`, and `revision` and is a bare JSON string without a business envelope version; `_reply` refuses values not JSON-serializable, so it is not a typed Value codec. The proposed consumer contract must not accept those fields as a way to mint authority. Source: [`host_link_read.py`](../../../src/codology/host_link_read.py#L187-L215), [handle issue/resolve](../../../src/codology/host_link_read.py#L507-L605), [JSON reply](../../../src/codology/host_link_read.py#L695-L700), [`HostSession`](../../../src/codology/host_session.py#L58-L77). |
+| OMP host integration | `host_launcher` starts an operator-pinned OMP child on pipes, verifies its observed tools, and does not pass a DSN. `HostRpcChannel` negotiates OMP protocol v2, registers an allowlist, checks call correlation, and asks the session registry for fresh grants before each callback. | The channel and child are session-local; a repeated callback ID is refused and a call is answered at most once within that channel. The child still runs under the same OS account as its parent: this is not an OS sandbox or a security boundary against same-account code. | Use this as the realistic M4 integration seam. Keep OMP transport version distinct from a host-tool business-envelope version; neither version is a definition version, instance revision, artifact digest, or Value codec revision. The source does not establish a public business-tool schema or durable operation replay. Source: [`host_launcher.py`](../../../src/codology/host_launcher.py#L1-L20), [`HostRpcChannel`](../../../src/codology/host_rpc.py#L1-L20), [v2 negotiation and re-authorization](../../../src/codology/host_rpc.py#L355-L427). |
+
+### 6.2 Recommended D12-05 choice and exact binding
+
+**Recommendation, awaiting the Consumer/Security owner:** retain in-process `VersionedRef`; for an external OMP consumer, use only a host-issued, in-memory, session-bound opaque handle and require reconnect/re-authentication/re-query after the handle or session is lost. Do not issue a portable or restart-durable ref in this profile. The owner still needs to decide whether this lifetime is sufficient for the selected consumer. A genuine need to survive host restart would require a separately reviewed, versioned, integrity-protected token and revocation/key-lifecycle contract; it is not an implicit fallback.
+
+The host-held handle record MUST pin these distinct values:
+
+| Value | Binding rule |
+| --- | --- |
+| Target type and definition | Exact `DefinitionKey(identity, definition_version)` registered by the host. Compare it to the exact `ObjectRef[T]` target linked into the Action or Function. Never resolve by class name, table name, identity alone, or `latest`. |
+| Tenant and audience | Tenant comes from the verified host session, never a child argument. Bind the token to the same `HostSession` object, child, channel, authenticated subject, and tenant. Scope is checked from the fresh grant; it is not an extra identity namespace. |
+| Instance | Exact host-issued canonical `key` and `instance_version` from the authorized query row. The current handle record can retain the row/ref; any explicit record must preserve the same tuple. Same key under a different type or tenant is not the same target. |
+| Expiry and process | Issue time and bounded TTL, plus live membership in the current process's handle table. Expire on TTL, eviction, close/logout, session expiry/revocation, child/channel replacement, or process restart, whichever occurs first. |
+| Action pin | The Action/dependency manifest and artifact digest are separate from the object ref. The host selects and validates the exact Action pin; a handle does not pin or authorize executable code. |
+| Authority | No grant, principal, permission, secret, or provider connection is carried in the handle. The host reconstructs a `VersionedRef` only from its own authorized row record and performs live checks before use. |
+
+The application may return the selected projection and the opaque handle to the child. It should not expose tenant, hidden fields, or an unrestricted raw key/revision merely to make the handle work. If a display or audit view needs target metadata, it is output data, not a token-construction API. Do not parse token claims or accept caller-supplied bytes describing a ref.
+
+The random lookup token provides integrity by virtue of host-held state and the active audience binding; it is not a cryptographic assertion or stateless signature. `VersionedRef` does contain an HMAC-SHA256 signature under a process-random key, bound to the definition/key/revision and `Issuance` tenant/scope provenance. That signature is process-local, not a portable credential or a grant; Python issuance helpers remain callable by trusted host code. If an implementation later selects stateless or cross-restart tokens, the owner must select an actual authenticated format, key rotation/retention, expiry, audience, revocation, and replay behavior; until then, refuse rather than inventing that format.
+
+### 6.3 Read → transfer → resolve/invoke
+
+1. **Authenticate and bind.** The trusted host verifies login and active tenant membership, opens a `HostSession`, launches the pinned OMP child, and binds one host-tool channel. Do not give the child a principal selector, tenant authority, grant, DSN, secret, or direct provider port.
+2. **Read through the host.** An allowlisted query tool resolves a host-registered target and route, reads a fresh authority/policy snapshot, and runs the governed query. The caller can select only declared targets/routes and bounded query inputs. The host applies tenant, edge, field, and row policy before returning a projection.
+3. **Issue and transfer.** For each returned row, the host creates the opaque handle and stores its exact target definition/version, tenant, key, revision, session/audience, and expiry. The OMP child receives a versioned result envelope containing the authorized projection and the handle string. It may return that handle only as an argument to the corresponding host tool; it cannot turn visible key/version fields into an issued ref.
+4. **Resolve or invoke.** The host callback validates the envelope and tool schema, authorizes the same live session again, looks up the handle in that session's store, and checks the exact registered `DefinitionKey`, tenant/audience, and stored key/revision. A read resolve calls the provider with the stored issued ref and rechecks row/revision plus field policy. An Action tool validates its exact Action version and parameters, converts an ObjectRef argument only from the stored host record, then calls the existing governed `engine.invoke()` path; the engine rechecks Action permission and the declared read set before handler work. No consumer-side SQL or direct engine/provider bypass.
+5. **Return a safe outcome.** Return only a versioned business result/error envelope through the OMP tool reply. Refusal does not return a partial page, row, target-existence hint, write, ledger transition, or outbox intent. `AWAITING_APPROVAL` and `UNKNOWN` remain Action outcomes, not transport errors to “fix” by issuing a new action key.
+
+The current `HostLinkReadToolset` proves a source-level read/resolve seam only. It does not implement or prove the proposed Action tool, the versioned business envelope, typed wire Values, or an external consumer integration.
+
+### 6.4 Envelope, errors, and typed Values (A2)
+
+Use two separate versions: the OMP pipe protocol is transport framing; the business tool has its own explicit contract version. For a first loopback contract vector, recommend a v1-shaped envelope such as:
+
+```json
+{"contract_version":1,"ok":true,"data":{"values":{"status":{"type":"string","value":"PENDING"}},"ref":{"kind":"object_ref","handle":"<opaque host handle>"}}}
+{"contract_version":1,"ok":false,"error":{"code":"REFUSED","message":"request refused"}}
+```
+
+The number `1` is a **candidate version for the proposed envelope**, not an approved public version or a change to OMP protocol v2. Reject missing, unknown, or incompatible contract versions before resolving a handle or calling a handler; never guess, coerce, or fallback. A public stable envelope/error code and redaction guarantee remain owner decisions, coordinated with D12-01/D12-03/D12-06.
+
+Recommended safe error mapping:
+
+| Condition | Consumer-visible outcome | State oracle |
+| --- | --- | --- |
+| Malformed envelope, bad field/tag, invalid token bytes, tampering, wrong type, wrong tenant/scope, cross-session replay, missing or revoked authority | One non-identifying `REFUSED`; internal reason may be recorded only in protected host audit. | No row/count/cursor, handler call, execution transition, business write, ledger change, or outbox intent. Do not reveal which target/key/tenant exists. |
+| Unsupported envelope version | `UNSUPPORTED_VERSION` without echoing payload details. | Refuse before lookup/handler; no state change. |
+| Exact authorized target exists, but its current state revision differs from the issued ref | `STALE`; disclose this only after current authorization allows the caller to resolve that exact target. | No automatic refresh or write. Consumer re-queries and recomputes intent. If authority is absent, return `REFUSED` instead. |
+| Authority/provider unavailable or exact definition/Action pin missing | Generic `UNAVAILABLE` or `REFUSED`, per the host's selected policy; never report a fallback target. | Fail closed before handler; no partial mutation. Re-authenticate/requery or reconcile as appropriate. |
+| Action result | Preserve the governed Action outcome (`COMMITTED`, `AWAITING_APPROVAL`, `DENIED`, `REJECTED`, `StalePlan`, `UNKNOWN`) in the result contract; do not conflate it with envelope parsing/transport failure. | `UNKNOWN` is caller uncertainty, not proof of rollback or execution failure. Reconcile by the same key. |
+
+`ValueCodec` revision 1 is a storage/host binding, not a value-wire codec. It supports exact `str`, `int` (not `bool`), `bool`, pinned `Decimal`, pinned `MinorMoney`, `date`, aware instant, `timedelta`, and nullable `None`; it does not create a runtime nominal `Value` class or encode a public wire payload. Use an explicit wire tag plus canonical JSON-safe representation, selected per field contract. Suggested vectors:
+
+| Logical type | Suggested envelope value | Required validation |
+| --- | --- | --- |
+| `str`, `bool` | JSON string or boolean, with declared type tag | Exact type; valid Unicode scalar text; never accept a numeric boolean alias. |
+| `int` | `{"type":"int64","value":"1250"}` | Canonical base-10 integer string in signed-64 range; avoids JSON/JavaScript precision loss; reject `bool`. |
+| `Decimal` | `{"type":"decimal","value":"12.50","scale":2,"unit":"percent_point"}` | Finite canonical decimal text, exact pinned scale and unit; no JSON float, rounding, rescaling, or implicit unit conversion. |
+| `MinorMoney` | `{"type":"minor_money","minor":"1250","currency":"USD","exponent":2}` | Exact minor-unit integer and pinned currency/exponent; reject mismatch; no implicit FX. |
+| `date` | `{"type":"date","value":"2026-12-03"}` | Gregorian calendar date, not an instant. |
+| Aware `datetime` | `{"type":"instant","value":"2026-12-03T12:34:56.123456Z"}` | Exact microsecond instant normalized to UTC; reject naive or unsupported named-zone input. |
+| `timedelta` | `{"type":"duration_us","value":"-1"}` | Signed decimal microseconds within range; do not parse as a wall-clock time. |
+| Nullable field | Explicit `null` only when the pinned field contract is nullable | Do not conflate null, absent, false, or denied. |
+
+Do not encode nominal `Value` instances, arbitrary Python objects, `bytes`, or `float` until an owner-selected identity/version and exact runtime codec exist. Physical SQL coefficients/columns, `ValueCodec`'s internal revision, definition version, state revision, envelope version, OMP protocol version, and Action artifact digest are distinct and never substitute for one another. Source baseline: [Value contract §2/§7](value-model.md#2-pinned-logical-and-physical-matrix).
+
+### 6.5 Required decision vectors (A4) and observables
+
+Each vector is a **future conformance/loopback specification**, not a test run in this task. Use synthetic rows with the same key under different definitions and tenants, a pinned host registry, an independent read-only state observer, and the real host/child boundary selected for M4. Record public envelope and audit reason separately.
+
+| Vector | Setup / stimulus | Required result | Independent oracle / lane |
+| --- | --- | --- | --- |
+| Positive read → transfer → resolve | Query a permitted row under session S1; transfer the returned handle through the registered OMP tool; resolve it with the same child/channel and live grant. | Projection and exact target resolve; the host state retains `DefinitionKey` version, tenant, canonical key, and original revision. | Values equal the authorized query row; no direct provider call from child. Loopback M4 with a real pinned child. |
+| Positive typed Action | Pass the handle as a parameter declared `ObjectRef[T]` to a selected, exact Action pin; host maps only stored state to the issued ref and obtains a fresh Action/read grant. | Existing `engine.invoke()` outcome; handler runs only after exact type and live policy checks. | Observe the Action's expected writes and one ledger/outbox outcome on its enlisted session. Do not treat the design record as runtime proof. |
+| Wrong type / same key | Use a handle issued for `PurchaseOrder` where the Action expects `Budget`, with the same key text. | `REFUSED` before handler; do not retarget by key. | Handler count and business/ledger/outbox state unchanged. |
+| Wrong definition or envelope version | Alter definition version in a presented envelope, submit an unknown `contract_version`, or ask for an unavailable definition pin. | Reject before lookup/handler; no `latest` fallback and no reinterpretation as an instance revision or codec version. | No state change; exact pin and refusal are visible to protected test observer only. |
+| Wrong scope or tenant | Reuse the handle under a grant for another scope or tenant; seed the same key in both tenants where the selected fixture supports it. | Generic `REFUSED`; no key-existence oracle or row/count/cursor leak. | Other tenant/scope row and all mutation state unchanged. |
+| Malformed or tampered | Truncate/change one token byte; add unknown fields; supply wrong tagged Value, overflow, fractional loss, corrupt time, or a raw dict containing identity/key/revision. | `REFUSED` / `UNSUPPORTED_VERSION` as applicable, before handle lookup or internal ref issuance. | No handler, resolve, write, ledger, or outbox effect. |
+| Stale revision | Read revision r, update the row through a separate authorized path to r+1, then resolve/invoke the original handle. | `STALE` only when the caller still has authority to know the exact target changed; otherwise `REFUSED`. Never refresh the stored handle silently. | No write or new Action execution; fresh query returns r+1. |
+| Revoked or expired | Revoke permission/membership or field access after query; also test idle/absolute session expiry and handle TTL expiry. | Next callback refuses before returning data or starting handler; user must reauthenticate, then query again. | No stale grant cache, partial result, write, ledger transition, or outbox intent. |
+| Cross-session replay | Copy an S1 handle into a different subject, tenant, session ticket, child, or channel, including a new session for the same subject. | Generic `REFUSED`; no rebinding to the new audience. | No data or state change in either session. |
+| Lost handle / host restart / upgrade | Close/logout, restart the host, evict/expire a handle, replace the child/channel, or lose the exact definition/Action pin during upgrade. | Refuse the old handle. Reauthenticate and query again. If a pending Action's exact pin is missing, refuse/resume only through its exact pinned workflow; never switch to `latest`. | No new handle from old bytes, no unintended Action execution. Check upgrade compatibility in the separately assigned T13/D12-06 lane. |
+| No raw-byte minting | Present plausible serialized claims `(identity, definition_version, tenant, key, revision)` or an old ref's signature without a handle issued by this live host store. | Reject. The external boundary must never pass child-supplied bytes to `VersionedRef.issue` or `issue_provenance`; it looks up only a live host-owned query record. Those helpers are callable inside trusted Python, which is not a sandbox. | No provider lookup by caller key; no handler or state change. |
+| Action retry after lost response | Simulate commit followed by lost tool response; repeat the same Action with the same tenant/principal/action-scoped `request_key` and identical intent. Then reuse that key with a different intent. | Same key + same intent replays/reconciles the saved Action outcome; different intent is `KEY_MISUSE`. After `UNKNOWN`, reconcile first and do not create a new key. | Exactly one business execution/ledger transition/outbox intent; no claim of exactly-once transport. |
+
+An opaque ref may be reused in the same live session for another read; it is not a one-shot operation nonce and does not itself deduplicate a mutation. OMP callback correlation IDs prevent duplicate answers within a channel only. Action idempotency is the durable operation rule: the host scopes a stable `request_key` to tenant/principal/Action/target and canonical intent, reauthorizes each attempt, and reconciles the same key after uncertainty. Neither the ref nor its replay can grant permission.
+
+### 6.6 A1–A5 handoff, limits, and owner decision
+
+| Acceptance | T09 contribution and next proof |
+| --- | --- |
+| A1 — Trace/profile | Distinguishes in-process `VersionedRef`, the existing read-only session handle, internal OMP JSONL RPC, and a proposed host-tool business envelope. Full product consumer coverage stays in scope; a transport-independent public ref is not required by this recommendation. |
+| A2 — Contract | Specifies target/type/version, tenant/audience, key/revision, exact pin, phase checks, error/redaction, envelope version, typed values, and positive/refusal oracles. |
+| A3 — Shared contract/two domains | The bridge is generic over host-registered exact definitions and reuses governed operations; it must not branch business logic by concrete type. Multi-type membership, per-member policy and second-domain runtime proof remain with T11/D12-04 and M2–M4; T09 does not declare them approved. |
+| A4 — Fail closed/compatibility | The vectors cover wrong type/version/scope, malformed/tampered data, stale/revoked authority, cross-session replay, lost pins, raw-byte minting, and no-partial-Action state. The B1→B2→B1 artifact/consumer matrix remains with T13/D12-06. |
+| A5 — Runnable handoff | M2 implements the host-owned exact-target lookup, envelope/Value codecs, read/resolve and Action bridge seams. M3 runs the chosen embedded SQLite candidate with synthetic authority, independent state observer and wrong-type/refusal cases; repeat PostgreSQL only for an explicitly selected D5 candidate capability. M4 launches the real selected OMP child, verifies its pinned version and exact tool allowlist, then exercises query→handle transfer→resolve/Action through stdio. No mock or transcript substitutes for the cross-process lane. |
+
+The M4 fixture needs only synthetic identities/data and short-lived lab secrets owned by the host; do not request real user credentials, a production DSN, or user-run setup. Stop before handler execution if OMP negotiation/tool inventory, session authority, exact definition/Action pin, codec, or provider capability is missing. Do not fall back to a mock or backend. Capture child protocol observations, public envelope, protected audit reason, and independent observer state separately. No runtime, external-consumer, production, or release proof is claimed here.
+
+**Owner decision still required:** D12-05 must choose whether the recommended session-only lifetime and reconnect/requery meet the selected consumer, approve the host integration and its audience/integrity/version/error policy, and decide the typed Value wire set. D12-01 selects product/profile/API support; D12-03 owns authority and redaction; D12-06/T13 owns upgrade/retention compatibility. Until those owners decide, this is a concrete candidate for review, not an approved contract. A real requirement for restart-surviving handles is a new decision and security design, not permission to silently make this token durable.
+
+**Evidence labels:** source descriptions above are static inspection of the cited implementation; prior tests linked by C07/C08 are scoped historical evidence, not rerun here. The proposed vectors are not runtime PASS. See [S12-T09 evidence](../../../artifacts/sprint-12/tasks/S12-T09.md), [Sprint 12 task and owner decision](../../sprint-plans/sprint-12.md#atomic-tasks), and [A1–A5](../../sprint-plans/sprint-12.md#nghiem-thu-sprint-12--m1).
+
+## 7. Tự đối chiếu, non-claims và liên kết
+
 
 **Non-claims**
 
