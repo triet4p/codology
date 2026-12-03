@@ -66,6 +66,6 @@ Harness dùng DB SQLite file-backed thật, áp dụng migration có version tr�
 
 - Đây là bằng chứng Local (một host SQLite, in-process) trên artifact B1/B2 đã cài; không phải conformance PostgreSQL, không phải support matrix, không đo latency/throughput/coverage.
 - Definition/Function/Action fixture nằm trong test-support và consumer app, không phải miền sản phẩm; role of fixture không tuyên bố đồ thị Action nghiệp vụ.
-- Không có wire format cho ref/value/cursor; ref chỉ sống trong process. Re-query là đường lấy ref mới, không có API biến ref cũ thành definition mới.
+- No wire format exists for `VersionedRef`/value/cursor; the `VersionedRef` remains in-process. This does not eliminate the separate requirement for a long-lived workflow to store a durable exact identity and resolve it through its host after restart. Re-query obtains a fresh state ref; no API upgrades an old ref to a new definition. See [ObjectRef §6](../official/design/object-ref.md#s12-t09).
 - Migration chỉ chứng minh remap lossless + additive nullable; breaking representation, key/identity/cardinality/visibility và rollback với pending thuộc các bước/ghi chú riêng.
 - Không publish, ký, license hay mở kênh công khai; trust digest lấy ngoài payload như [kênh artifact](artifact-channel.md).

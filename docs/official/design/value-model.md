@@ -67,6 +67,11 @@ The following are existing test oracles, not claims that this document change ra
 | Same logical values through SQLite and PostgreSQL, despite different columns/storage declarations | Same decoded values, references, pages, Function result, and aggregate `count`; aggregate `sum` remains unsupported | **Test:** [`test_value_matrix_portability.py`](../../../tests/test_value_matrix_portability.py#L87-L175). This is evidence for the tested matrix, not a general support claim for every PostgreSQL deployment. |
 
 `DecimalSpec` distinguishes `unitless` from `percent_point`; the fixture's `rate` is explicitly percent points. `MoneySpec` pins ISO-shaped uppercase currency text and exponent. These pins prohibit accidental equality/compare/write across mismatched spec or unit; no FX, quote source, conversion, or implicit rescaling is provided.
+### 4.1 Owner-approved comparison boundary
+
+When a workload uses comparison, filtering or ordering over unit-bearing or money values, the comparator must respect the exact pinned unit/currency (and applicable scale/exponent); mismatched values refuse before provider work. No implicit FX, unit conversion or rescaling is allowed. A conversion requires a separately versioned, trusted source and explicit compatibility/audit rules.
+
+This selects comparison semantics only when such an operation is used. It does not select a universal set of business units, an aggregate API, or a new codec/API version, and does not claim runtime support beyond the existing exact codec evidence. See the [owner decision](../../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts).
 
 ## 5. Declaration reuse, ownership, and version boundary
 
@@ -101,7 +106,7 @@ Keep the axes separate: definition identity/version, internal codec revision, ph
 | Topic | Current boundary; what remains open |
 | --- | --- |
 | Product profile and public API/version support | The typed codec source is not by itself a release support matrix; profile and package/API decisions remain with the product/host owner. |
-| Workload unit and aggregation | `unitless`, `percent_point`, currency, date, instant, and duration are implemented pins, not a decision that every business workload needs them. No general aggregate arithmetic is inferred; `sum` is refused in the tested query contract. |
+| Workload unit and aggregation | The owner-selected rule is comparison against the same exact pinned unit/currency when that operation is used; mismatches refuse. Actual field units are workload-specific, not universal. No general aggregate arithmetic is inferred; `sum` is refused in the tested query contract. |
 | Nominal Value runtime reuse | No automatic owner/export/codec registry or runtime nominal value object. Choose only with an explicit owner and versioned mapping as above. |
 | FX or general unit conversion | Not supported or implied. A future choice needs source/target units, trusted conversion data/version, audit and exact observable rules. |
 | Public wire encoding / cross-process compatibility | Not provided by `ValueCodec` revision 1; requires a separately versioned and governed wire contract. |

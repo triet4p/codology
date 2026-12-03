@@ -365,21 +365,21 @@ Các mục dưới là **đề xuất chờ owner**, không được tự coi l�
 
 Các quyết định T1-D1/D3/D5 và T3-D3/D6 vẫn thuộc task tương ứng; tài liệu này không thay thế.
 
-### 8.1 S12 lifecycle and field contract (proposal; D12-02 pending)
+### 8.1 S12 owner-approved lifecycle and field contract
 
-This section carries the S12-T04 instance/property lifecycle contract into the existing C01 design rather than creating a competing Object model. The complete source trace, owner choices, A1–A5 handoff and fixture matrices are in the [T04 evidence record](../../../artifacts/sprint-12/tasks/S12-T04.md). This proposal does not approve D12-02 or claim runtime evidence.
+This section carries the S12-T04 instance/property lifecycle contract into the existing C01 design rather than creating a competing Object model. The owner-approved design semantics are recorded in the [decision log](../../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts); the [T04 evidence record](../../../artifacts/sprint-12/tasks/S12-T04.md) remains the source trace and fixture oracle. Approval selects semantics, not runtime implementation or support.
 
-| Concern | Contract recommendation | Boundary / non-claim |
+| Concern | Owner-approved design semantics | Boundary / non-claim |
 | --- | --- | --- |
-| Create and transition | Host/data owner provisions the key and storage; domain state transitions use governed Actions with declared write set, permission, business guard and expected revision. | Consumers do not receive raw-row CRUD. Initial creation/default application is explicit; no generic creation API is implied. |
-| Retire and delete | Retirement is a distinct revisioned lifecycle transition and is excluded from ordinary active reads. Physical delete is explicit, host-owned and subject to retention and Link rules. | No implicit cascade, key reuse, retention period or archive-read exception is approved; T05/T06 and D12-02 own these choices. |
+| Create and transition | The host/data owner provisions a stable key; domain state transitions use governed Actions with declared writes, permission, business guard and expected revision. | Consumers do not receive raw-row CRUD. Initial creation/default application is explicit; no generic creation API is implied. |
+| Retire and purge | Retirement is a distinct revisioned lifecycle transition and is excluded from ordinary active reads. Physical purge is explicit and host-owned; it never cascades implicitly. A key is not reused after retirement, even if the row is purged. | The host must preserve the no-reuse invariant. No tombstone implementation, purge API, retention duration or archive-read rule is established. Link-dependent deletion behavior must be explicit. |
 | Request state and consistency | Each read/resolve uses current supplied authority and provider state; returned Object/projection is an immutable bounded working set at its issuance revision. | No refresh, persistent object cache or cross-page/count/resolve snapshot is promised. |
 | Revision and history | A successful guarded mutation increments the instance revision once with the business write. Stale expected revision refuses and leaves no partial write. | Revision detects stale state; it is neither definition version nor temporal history. Ledger/audit records do not imply historical-state reconstruction. |
 | Field values | Required, nullable, absent, denied and default remain distinct: nullable `NULL` is `None`; unselected is absent; denied requested field refuses the whole read; defaults are never synthesized on read. | Existing approved T9-D1a/D2a semantics cover the read-projection slice only. Create-time defaulting must be explicit and observable. |
 | Metadata | Validators, requiredness, nullability and applicable host authority are enforced at their declared gates; description/unit/sensitivity remain descriptive unless an explicit policy consumes them. | An annotation or descriptive label grants neither access nor field writeability. Resource-level Action `writes` is not field-level authorization. |
-| Derived values | No derived writable field is selected. A read-only derived value may be a request-scoped Function over currently authorized inputs. | Any future persisted derived value needs a named source/owner, compute phase, dependency revision/freshness and stale-source refusal; `instance_version` is not freshness. |
+| Derived values | A writable persisted derived value requires a named source/owner, compute phase, dependency revision/freshness and stale-source refusal enforced at the applicable write/read gate. | `instance_version` is not freshness. No derived-value API, metadata shape, computation or runtime enforcement is claimed. |
 
-Owner choices remain open for creation and retirement ownership, physical deletion/retention, key reuse, initial state/transition guards, link delete behavior, create defaults beyond the approved read slice, field write authority, derived source/freshness, and any temporal history. These are recommendations and dependencies, not approvals; the complete allow/refuse cases and independent-observer oracles are in the T04 evidence record.
+The host owns key issuance and non-reuse, retirement/purge and their relationship to host data. Per-domain creation rules, exact metadata/API forms, field-level write authority and any temporal history remain open. No fixed retention or purge window is selected; the complete allow/refuse cases and observer oracles remain in the T04 evidence record.
 
 ## 9. Tự đối chiếu tiêu chí S7-T8
 

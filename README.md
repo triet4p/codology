@@ -14,7 +14,7 @@ Luật nghiệp vụ thường bị nhân bản giữa API, UI, script và AI co
 
 Sau lỗi ở biên commit, `UNKNOWN` không có nghĩa là rollback: chỉ record đáng tin mới cho execution; chỉ `NOT_COMMITTED` do provider xác nhận chưa thử COMMIT mới cho phép retry tường minh bằng đúng `request_key` gốc.
 
-Codology đang phát triển: kết quả chạy được giới hạn ở profile Python/SQLite đã kiểm và phần đối chứng PostgreSQL trong conformance; đó **không phải** cam kết hỗ trợ sản phẩm hay phát hành. Xem [bằng chứng và giới hạn](docs/dev/evidence-and-limits.md) trước khi dùng làm tiêu chí.
+Codology đang phát triển. Profile thiết kế ban đầu là Python nhúng + SQLite, với hợp đồng provider được thiết kế để có thể hỗ trợ backend khác; PostgreSQL là lane đánh giá tùy chọn, không bắt buộc cho profile đầu. Kết quả chạy hiện có chỉ giới hạn ở profile Python/SQLite đã kiểm và các lane PostgreSQL được ghi nhận; chúng **không** phải cam kết hỗ trợ sản phẩm hay phát hành. Các semantics mới được owner duyệt vẫn là thiết kế, chưa phải runtime behavior. Xem [bằng chứng và giới hạn](docs/dev/evidence-and-limits.md) trước khi dùng làm tiêu chí.
 
 **Đi tiếp**
 

@@ -42,7 +42,7 @@ Mọi API lấy artifact đều nhận `ArtifactRef` với version cụ thể. `
 
 ## Retirement và retention
 
-`retire()` chuyển một version sang `retired`: version đó biến khỏi `list_versions()` nhưng **vẫn pull được theo pin chính xác**. `retain()` ghi bảo vệ cho một version. `prune()` chỉ xóa các bản đã retired, không được retain và không nằm trong tập `pinned` do caller đưa vào; blob chỉ bị unlink khi không còn row index nào tham chiếu digest đó. Không có default, `latest` hay suy diễn pin từ execution. Vì vậy retirement/retention không làm mất artifact đang được consumer pin.
+`retire()` moves a version to `retired`: it disappears from `list_versions()` but remains pullable by exact pin. `retain()` protects one version. `prune()` removes only retired versions not retained and not present in the caller-supplied `pinned` set; blobs are unlinked only when no index row references their digest. For a pending workflow, the host must keep the exact trusted artifact and dependency closure available, either by retaining it or including every required pin in the prune protection set. The channel does not discover pending workflows automatically. No fixed retention duration is selected; retire/purge remains explicit and must not remove a live pending dependency.
 
 ## Receipt
 

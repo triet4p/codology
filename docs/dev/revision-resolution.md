@@ -45,7 +45,7 @@ D4: host sở hữu DDL và dữ liệu; migration đi theo expand → backfill 
 - Bề mặt resolution nằm trong source workspace như tooling host; các wheel B1/B2 đã build ở mốc trước không chứa module này. Bằng chứng chạy handler từ env cài non-editable riêng cho từng revision, không dùng checkout làm runtime dependency.
 - Pin root/child/effect được xác nhận theo component trong closure ontology; fixture dùng module handler/behavior/primitives và package làm các component đó. Đây là phép gán role của fixture, không phải tuyên bố rằng đây là đồ thị Action nghiệp vụ.
 - Compatibility là khai báo của host, không chứng minh hành vi tương đương; artifact khớp không suy ra mapping, codec, dữ liệu, policy hay driver khớp. Không chạy full suite, không đo latency/coverage/SLO.
-- Không pin dependency Python/driver hay wire/ref ngoài process. Resolution không tự migrate schema, replay hay resume; host dùng pin đã lưu và đường phục vụ đã kiểm trong [Rollout khi còn pending](rollout-pending.md).
+- The current `RevisionPin` fixture does not pin a Python/driver dependency closure or public wire/ref outside process. The owner-approved design requires long-lived workflows to retain exact trusted artifact and dependency pins; a versioned runtime pin/API and that dependency-retention integration are not yet implemented. Resolution does not migrate schema, replay or resume; the host uses stored exact pins and the [pending rollout guide](rollout-pending.md).
 
 ## Bằng chứng
 

@@ -264,7 +264,12 @@ Owner phê duyệt trực tiếp trong brief S9-T03 do Main chuyển tiếp ngà
 
 Trên đường consumer công khai, `query_projection()` áp cùng authority cho mọi field của request lẫn các field thực tế của `order`/`predicate` **trước** khi `query()` chạm provider, nên field bị chặn không tạo ra page, count hay cursor — kể cả khi filter đó khớp rỗng. Kết quả chỉ gồm `ProjectedRow.ref` (ref phiên bản do `QueryRow` phát hành) và `ReadProjection` đã đỏ hóa; không đối tượng trả về giữ `QueryRow.values` thô. Đây vẫn là policy trong process, không phải policy field tại query gate của T07 hay live authority của T18.
 
-Những quyết định này **không** chọn tập kiểu, codec, FX, đơn vị mới, field-level writable, derived/freshness/provenance, capability refusal của T9-D8 hay phần còn lại của error envelope T9-D7; các mục đó giữ trạng thái đề xuất/trigger riêng.
+S9-T03 did not select a type set, codec, FX, field-level writable policy, derived source/freshness, capability refusal of T9-D8 or complete error envelope. The owner subsequently selected only this derived-value rule: a writable persisted derived value requires an explicit source and freshness check; implementation details and other open items remain separate.
+### 6.2 S12 owner-approved writable-derived contract
+
+For any writable persisted derived field, the contract must identify its source/owner and compute phase and enforce source freshness/dependency revision at the relevant write or read gate. A missing or stale source refuses rather than silently persisting or returning an outdated value. `instance_version` is not itself a freshness proof.
+
+This is a selected design rule, not a new field metadata/API, runtime computation or provenance implementation. Exact metadata/version, write-authority surface, per-domain source and operational retention remain unselected. See the [owner decision](../../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts) and [Object Model §8.1](object-model.md#81-s12-owner-approved-lifecycle-and-field-contract).
 
 <a id="doi-chieu"></a>
 

@@ -1,6 +1,6 @@
 # Interface and Polymorphism — Versioned Shared Contract and Multi-Type Inbox (C09)
 
-*Đề xuất thiết kế M1/T11 tích hợp vào tài liệu C09 từ S7, **D12-04 vẫn chờ owner quyết định** và không có bằng chứng runtime mới. Tài liệu giữ mục tiêu §23, giữ phân tích S7 về giới hạn Python inheritance/Protocol, đồng thời thay khuyến nghị defer và query grouped cũ bằng candidate structural + Composition versioned tường minh + một Inbox query đa type có thứ tự toàn cục cho `PurchaseOrder` và `ExpenseRequest`. Fixture miền Library độc lập và đường triển khai M2/M3 là kế hoạch kiểm, không phải tính năng đã cài, lựa chọn owner đã duyệt hay runtime PASS. Hiện trạng được đối chiếu với source, hợp đồng T04/T07–T10 và [ma trận sản phẩm](../../product-readiness.md#ma-tran-core-ontology).*
+*S12-T11 design for C09, with the owner-approved semantics recorded in the [decision log](../../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts); no new runtime evidence is claimed. The selected contract is a structural shared shape with exact version-pinned Composition membership and one globally ordered mixed-type Inbox query/Function for `PurchaseOrder` and `ExpenseRequest`. Per-member authority and concrete refs/Actions remain explicit. The Library fixture and M2/M3 lanes are oracles, not installed features, API/version approval or runtime PASS. The source trace is in the [product readiness matrix](../../product-readiness.md#ma-tran-core-ontology).*
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -12,16 +12,16 @@
 | --- | --- | --- |
 | **Static** | Hành vi đọc được từ declaration, source hoặc chữ ký hiện tại | Đã có ontology contract hoặc runtime behavior |
 | **Local** | Source/test cụ thể trên host và backend đã ghi rõ | Đúng trên backend, tenant hoặc profile khác |
-| **T11 candidate** | Semantics và oracle được đề xuất trong §3–§7 để owner/reviewer thẩm định | D12-04 đã được duyệt, hoặc fixture đã chạy |
-| **Owner decision** | D12-04 và các quyết định phụ thuộc còn chờ người có thẩm quyền | Tài liệu tự chọn API, profile, quyền hay support |
-| **Not established** | Chưa có evidence đủ cho claim tương ứng | Không thể làm, bị loại hay là non-goal |
+| **T11 candidate** | Exact query/Link/Function oracles for the approved C09 semantics | Runtime conformance or an approved public API/version |
+| **Owner decision** | Approved semantics are identified in the decision log; exact public syntax/version and unrelated profile/support choices remain open | Approval of every implementation detail, test, transport or support claim |
+| **Not established** | No evidence sufficient for the claim | Impossible, rejected or a root non-goal |
 
 Nguyên tắc đọc:
 
 1. **Giữ mục tiêu gốc §23.** Nhiều Object Types chia sẻ semantic contract để consumer đọc và thực hiện công việc đa type; không hạ mục tiêu vì chưa có runtime.
 2. **Python class không phải ontology contract.** Chỉ declaration có identity/version và quan hệ được Load/Link kiểm mới tạo membership; mixin, `Protocol`, `issubclass` và duck typing không thay thế nó.
 3. **Interface, Composition, query và authority là các khái niệm tách biệt.** Interface khai shape; Composition ghim tập member; query thực hiện operation trên tập đó; host cấp quyền riêng cho từng concrete type.
-4. **Candidate không phải approval.** Quyết định đề xuất trong tài liệu này phải được xử lý tại D12-04; không đổi status Sprint 12, claim product/runtime hoặc quyết định D12 khác.
+4. **Approval is not implementation.** The selected structural/membership/query semantics constrain M2/M3, but this document does not claim an implemented API, provider, public version, runtime conformance or change to Sprint 12 status.
 
 ### 1.2 Phạm vi C09 và phần giao task khác
 
@@ -38,13 +38,13 @@ Nguyên tắc đọc:
 | Artifact/evolution (C11) | [T13 / evolution](schema-evolution.md) | T11 yêu cầu pin exact closure/member digest; T13/D12-06 quyết định canonical artifact format, compat class và retention. |
 | Logical-to-physical mapping (C12) | [T12 / mapping](logical-physical-mapping.md) | Từng member cần mapping/capability tương thích; không đổi tên field vật lý thành contract chung. |
 | Authority/redaction (F08, T03) | [Trust model](trust-model.md#42-query-và-metadata) | Không có grant qua Interface/Composition; host kiểm từng concrete type và field/operation. |
-| Profile/API and policy (D12-01/03/06) | [Owner decisions](../../sprint-plans/sprint-12.md#owner-decisions) | Error envelope, public names, selected provider, authority source, compatibility/support và release policy vẫn thuộc owner. |
+| Profile/API and policy (D12-01/03/06) | [Owner decisions](../../sprint-plans/sprint-12.md#owner-decisions) | Initial embedded Python/SQLite profile and host-owned fail-closed authority semantics are selected. Exact imports/errors, authority-source details, provider support, compatibility windows and release policy remain open. |
 
 ### 1.3 Non-claims
 
 - Không sửa `src/`, `tests/`, `examples/` hay runtime trong T11; chưa có first-class Interface/Composition, Link conformance, snapshot membership edge, artifact role, multi-type query hoặc Function dependency.
 - Fixture và implementation lane ở §5–§7 là oracle/kế hoạch M2–M3, không phải test mới hoặc support claim.
-- Tài liệu không phê duyệt D12-04, profile/API D12-01, authority/redaction D12-03, compatibility/release D12-06 hay owner choice khác; không đổi Sprint plan do Main quản lý.
+- The owner approved the C09 design semantics in this document; the multi-type Interface/Composition/query/Function implementation and all runtime/product claims remain unverified. Sprint plan status remains Main-owned.
 - Không tuyên bố C09, F01/F03/F08/F12, production hay release đã PASS.
 
 ## 2. Mục tiêu gốc và hiện trạng
@@ -55,7 +55,7 @@ Nguyên tắc đọc:
 
 [§23](../05-ontology-meta-model.md#sec-23) định nghĩa Interface là cơ chế để nhiều Object Types chia sẻ một semantic contract, ví dụ `Approveable` cho `PurchaseOrder` và `ExpenseRequest`; mục tiêu có thể gồm shared functions, generic queries hoặc Actions trên nhóm object. §23 để mở structural hay behavioral, inheritance hay composition và polymorphic querying, đồng thời cảnh báo không mang toàn bộ inheritance model của OOP sang ontology.
 
-[§68](../14-research-questions.md#sec-68) giữ câu hỏi structural/behavioral; [§70](../14-research-questions.md#sec-70) cảnh báo framework chỉ có schema, lặp ORM và khóa backend. Candidate T11 chọn **structural** làm recommendation cho Inbox; điều này không biến ví dụ Python inheritance thành contract và chưa thay quyết định owner.
+ [§68](../14-research-questions.md#sec-68) retains the structural/behavioral question; [§70](../14-research-questions.md#sec-70) warns against copying OOP inheritance or locking the framework to one backend. The owner selected a **structural** shared contract for the required Inbox; no shared methods, handlers or side effects are implied.
 
 ### 2.2 Hiện trạng: không có Interface first-class
 
@@ -87,17 +87,17 @@ Bảy quan sát của proposal S7 vẫn mô tả source hiện tại; chúng là
 | P6 | Invoke kiểm exact target; scoped resolve lấy grant theo exact definition | [`_arguments`](../../../src/codology/engine.py#L639-L674), [`_resolve_scoped`](../../../src/codology/engine.py#L719-L736) | Không dispatch theo `issubclass` hay duck type. |
 | P7 | Query/grant/cursor/snapshot hiện không có multi-type member set | [`QueryRequest`](../../../src/codology/query.py#L319-L339), [`definition_kind`](../../../src/codology/snapshot.py#L228-L234) | N query ở consumer không phải một Composition query. |
 
-Các dữ kiện này giải thích gap triển khai. S12 bổ sung một contract candidate để giải quyết use case cụ thể; chúng không biến S7 fixtures thành runtime evidence.
+The earlier evidence explains the implementation gap. S12 records owner-approved design semantics for this use case; this does not turn S7 fixtures into runtime evidence.
 
-## 3. Khuyến nghị T11 cho D12-04
+## 3. Owner-approved C09 design and representative workload
 
 <a id="recommendation"></a>
 
-### 3.1 Candidate end-to-end
+### 3.1 Owner-approved end-to-end design
 
-**Recommendation để owner quyết định tại D12-04:** dùng một Interface structural có version; Composition tường minh ghim exact member type/version set; một query Inbox đa type read-only, global ordered, có page/count/cursor; một Function có thể gọi chính query đó; mỗi row/ref và Action tiếp theo vẫn concrete.
+**Owner-approved C09 semantics:** use one structural Interface with explicit exact-version Composition membership; one global mixed-type Inbox query with ordering/page/count/cursor; one read-only Function over the same query gate; per-member authority; and concrete refs and Actions.
 
-Đây là một contract đầy đủ cho workload §3.2, không phải đề xuất hoãn multi-type query sang tương lai hoặc gọi nhiều single-type query rồi merge trong consumer. D12-04 vẫn pending; owner có thể xác nhận hoặc sửa lựa chọn, nhưng thiếu runtime hiện tại không phải lý do bỏ C09 hay thu hẹp mục tiêu §23.
+This is the selected logical contract for the workload in §3.2, not an implemented API or runtime result. It does not permit per-type query merging or partial member omission. Exact public names/version, operation-specific order fields and provider support remain unselected.
 
 ### 3.2 Workload đại diện và semantics chung
 
@@ -145,17 +145,17 @@ Mỗi kết quả giữ exact concrete DefinitionKey, tenant/scope context, cano
 
 Action tiếp theo vẫn khai chính xác `ObjectRef[PurchaseOrder]` hoặc `ObjectRef[ExpenseRequest]` cùng `reads`/`writes`/permission riêng. Consumer/host có thể dùng bảng dispatch tường minh theo exact DefinitionKey để chọn Action, nhưng không có shared Action, wildcard write hay implicit handler inheritance. Query thành công không cấp quyền invoke.
 
-### 3.8 Quy tắc candidate C09
+### 3.8 Owner-approved C09 rules and proof boundary
 
-| ID | Candidate rule | Enforce seam | Trạng thái |
+| ID | Selected rule | Enforce seam | Status |
 | --- | --- | --- | --- |
-| C09-T11-1 | Interface là definition structural versioned, không phải object, grant hay Python base. | Declaration/Load/Link | Đề xuất; D12-04 pending. |
-| C09-T11-2 | `implements` và Composition membership đều explicit, exact version; Link kiểm cross-module export và required field shape. | Load/Link | Đề xuất; chưa có runtime. |
-| C09-T11-3 | Composition snapshot/artifact pin exact Interface, member set/digest và full closure. | Snapshot/manifest/T13 | Đề xuất; hiện chưa có role/edge. |
-| C09-T11-4 | Một global Inbox query chạy trên exact Composition; per-member grants/policy/capability đều đạt hoặc toàn request refuse. | Query/provider/T03/T12 | Đề xuất; grouped không phải thay thế ngầm. |
-| C09-T11-5 | Page/count trong response cùng coherent read view; cross-page cursor là live keyset và bind toàn bộ Composition/query/authority/mapping state. | T10 query/cursor/provider | Kế thừa T10, chưa chứng minh cho nhiều type. |
-| C09-T11-6 | Function read-only dùng cùng gate; row/ref/Action luôn concrete. | Function/engine/ref | Đề xuất; no Interface ref/shared Action. |
-| C09-T11-7 | C09 runtime PASS chỉ sau public-path positive/negative M2/M3 proof trên profile được chọn. | M2/M3 conformance lane | Bắt buộc; tài liệu không phải PASS. |
+| C09-T11-1 | Interface is a versioned structural definition, not an object, grant or Python base. | Declaration/Load/Link | Owner-approved semantics; no runtime implementation. |
+| C09-T11-2 | `implements` and Composition membership are explicit and pin exact versions; Link checks cross-module export and required field shape. | Load/Link | Owner-approved semantics; author syntax and runtime conformance remain open. |
+| C09-T11-3 | Composition snapshot/artifact pins the exact Interface, member set/digest and full closure. | Snapshot/manifest/T13 | Owner-approved pinning semantics; artifact roles/runtime are not implemented. |
+| C09-T11-4 | One global Inbox query runs over the exact Composition; every member grant/policy/capability must pass or the whole request refuses. | Query/provider/T03/T12 | Owner-approved semantics; multi-type query implementation is absent. |
+| C09-T11-5 | Page/count in a response share a coherent read view; cross-page cursor is live keyset and binds the Composition/query/authority/mapping inputs. | T10 query/cursor/provider | Selected design contract; multi-type consistency/provider behavior is unverified. |
+| C09-T11-6 | A read-only Function uses the same gate; row/ref/Action stay concrete. | Function/engine/ref | Owner-approved semantics; runtime integration is absent. |
+| C09-T11-7 | C09 runtime PASS only follows public-path positive/negative M2/M3 proof on the selected profile. | M2/M3 conformance lane | Required evidence; this document is not PASS. |
 
 ## 4. Hợp đồng author → query → Function → concrete ref
 
@@ -332,24 +332,22 @@ The positive oracle is independently calculated from the Library fixture and its
 
 Do not count as positive evidence: matching Python fields without Link; Interface/Composition metadata without pinned closure; two `query()` calls merged by app code; grouped pages presented as global; empty page after denied member; source inspection alone; mock provider replacing the selected real lane; or a stale cursor that returns a page anyway. Each refusal case needs public result plus provider/DB/Function/Action observer and no-partial invariant. Static doc checks in this task do not establish any runtime case.
 
-## 6. D12-04 proposal and unresolved owner choices
+## 6. Owner-approved C09 semantics and remaining details
 
 <a id="owner-decisions"></a>
 
-**D12-04 is pending.** The following is a candidate recommendation for Consumer/Contract/Domain owner review, not an approval or a new decision record.
+The owner selected the following logical contract. The exact public authoring syntax/version and provider/API surface are not approved here, and no runtime conformance is implied.
 
-| D12-04 question | T11 recommendation | What remains for owner |
+| Decision | Owner-approved semantics | Remaining / not inferred |
 | --- | --- | --- |
-| Structural vs behavioral | Structural Interface for the required shared fields; no shared methods, state transitions, handler or side effects | Confirm field meanings/type/nullability; behavioral contract remains separate scope if ever needed. |
-| Membership/composition | Exact versioned Composition with explicit members, exact DefinitionKeys and digest; no inheritance or auto-discovery | Confirm author syntax/ownership/export and Composition evolution/version policy with T13. |
-| Grouped vs global query | One global FIFO order by required UTC `submitted_at`, then concrete identity/version/key; one global count/page/cursor | Confirm the product Inbox needs interleaving; T12 must prove same comparator/pushdown for chosen profile. |
-| Per-member authority and partial access | No Interface grant; each member/field/operation checked; missing permission/capability denies whole requested Composition | Confirm separate explicit subset Composition is the supported narrow-view mechanism. |
-| Function | One exact Composition dependency; read-only Function uses same multi-type query gate | Confirm it meets consumer use case; no write/authority delegation. |
-| Ref and Action | Concrete refs with live grant/revision checks; member-specific Actions only | Confirm no request exists for shared Action or `ObjectRef[Interface]` in this increment. |
-| Export and inspect | Module export governs cross-module reference; metadata inspection is a separate authorized operation, never row authority | Confirm metadata audience/surface under D12-01/03; no public member registry is assumed. |
+| Shared shape | Structural Interface for required shared fields; no shared methods, state transitions, handler or side effects | Exact type/nullability per published Interface and author API version |
+| Membership | Explicit version-pinned Composition with exact DefinitionKeys and digest; no inheritance or auto-discovery | Exact declaration syntax/implementation and per-version migration |
+| Inbox query | One generic global mixed-type query with deterministic order, page, count and cursor; the representative fixture uses UTC `submitted_at`, then concrete identity/version/key | Universal business sort field, query API spelling and runtime/provider comparator |
+| Authority | Check every concrete member, field and operation; missing permission/capability refuses the whole requested Composition | Exact source/API implementation and any subset-view syntax |
+| Function / refs / Actions | One read-only Function uses the same query gate; refs and Actions remain concrete and independently authorized per member | No shared Action, `ObjectRef[Interface]` or Function-to-Action permission inheritance |
+| Export / metadata | Module export governs cross-module references; metadata inspection has separate authority and never grants row access | Exact public member registry/inspection API |
 
-Other unresolved owner decisions stay with their owners: D12-01 product/API/profile/error envelope; D12-02 domain lifecycle/field semantics; D12-03 authority, freshness and redaction source; D12-05 external-process ref/handle boundary; D12-06 compatibility/release/retention. T11 records implications but does not resolve those decisions. Main owns plan status/outcome link.
-
+These choices are design semantics only. The host-owned identity/authority contract, live checks and separate audit-export permission are defined in [Trust Model §7.3](trust-model.md#73-one-authorization-contract-for-function-and-action); exact stable imports/error versions remain open. No Interface/Composition runtime, multi-type query/cursor, Function dependency or second-domain execution is claimed.
 ## 7. A1–A5 trace and M2/M3 handoff
 
 <a id="traceability"></a>
@@ -358,7 +356,7 @@ Other unresolved owner decisions stay with their owners: D12-01 product/API/prof
 
 | Acceptance / claim | Current source and design evidence | T11 candidate / gap | Next independent proof |
 | --- | --- | --- | --- |
-| A1 — C09 origin and profile | Meta-model [§23](../05-ontology-meta-model.md#sec-23); source seams §2; related C01–C08/C10–C12 and T04/T07–T10 evidence linked above. Existing state is Static/Local and profile-bounded. | Current code has no Interface, Composition, conformance, multi-type cursor or artifact roles. S12 chooses a design target without claiming support; D12-04/D12-01/03/06 remain pending. | Main/reviewer trace source→current capability→gap→owner→M2/M3 positive/refusal lane; T12/T13 supply mapping/artifact details. |
+| A1 — C09 origin and profile | Meta-model [§23](../05-ontology-meta-model.md#sec-23); source seams §2; related C01–C08/C10–C12 and T04/T07–T10 evidence linked above. Existing state is Static/Local and profile-bounded. | The owner-approved design target is explicit here, but current code has no Interface, Composition, conformance, multi-type cursor or artifact roles. | M2/M3 trace and prove the exact implementation; no support claim follows. |
 | A2 — core contract | Current single-type gates in `query.py`, `query_policy.py`, `function_read.py`, `engine.py`; T04 field/revision, T09 ref, T10 page/count/cursor contracts. | §§3–4 specify author/Load/Link/Snapshot/artifact/bind/query/Function/ref/Action phases, ownership, fields/operations, no-partial errors, version pins and read-only state boundary. | M2 public declaration/query/Function behavior plus independent data/ref/handler observer; exact public names wait for D12-01. |
 | A3 — two types and independent domain | Original PurchaseOrder/ExpenseRequest example §23; current module/export/query/runtime gaps in §2. | §5 uses two exact Finance/Procurement members and separate Library-owned member types with no consumer type branch; per-member authority denies whole Composition, with explicit subset alternative. | M2 positive/negative conformance and authorized-set tests; M3 repeat same contract in Library with host/provider observer. |
 | A4 — fail closed/compatibility | T04 state/revision, T05 `(type, tenant, key)`, T09 concrete ref, T10 pre-provider policy/cursor and T13 compatibility seams. | §5 covers missing/nonconforming/unexported/denied member, field/capability/mapping, tenant/same key, stale/wrong ref, changed/tampered cursor, exact old/new Composition, data change and Function no-write; each has no-partial state oracle. | M2/M3 public-path refusal vectors and independent provider/DB/ledger/outbox observers; T13 B1→B2→B1 for retained/missing artifacts. |
@@ -368,7 +366,7 @@ Other unresolved owner decisions stay with their owners: D12-01 product/API/prof
 | Order / lane | Seam and exact input | Required output and independent oracle | Stop condition |
 | --- | --- | --- | --- |
 | M2.1 — author/Load/Link | `primitives.py`, `loading.py`, `linking.py`; Interface fields, `implements`, exact Composition keys, cross-module exports | Valid PO/ExpenseRequest and invalid/missing/wrong-type/unexported members through public Load/Link; verify no snapshot/handler on refusal | D12-01 may delay public spelling only; do not drop conformance. |
-| M2.1 — snapshot/artifact/inspect | `snapshot.py`, `manifest.py`; exact Interface/Composition/member/Function closure and inspection grant | Snapshot has explicit edges/fingerprint; artifact pins exact role/digests; old/missing closure refuses; metadata inspect separately authorized and no row grant | T13/D12-06 decides serialization/retention; no `latest` fallback. |
+| M2.1 — snapshot/artifact/inspect | `snapshot.py`, `manifest.py`; exact Interface/Composition/member/Function closure and inspection grant | Snapshot has explicit edges/fingerprint; trusted artifact/dependency pins retain exact closure for pending use; metadata inspect is separately authorized | Exact manifest/API version and artifact retention wiring are unimplemented; no `latest` fallback. |
 | M2.2 — multi-type query/provider | `query.py`, `query_policy.py` plus T12 mapping/provider seam; exact Composition, per-member grants/policies, status filter, global order, page/count/cursor | One logical query returns PO/ExpenseRequest mixed page, exact count and bound cursor; instrumented/provider and independent file-backed DB observers verify authorized set, order, preflight and no-partial refusals | Any missing member policy/mapping/operator/comparator/coherent view refuses; no client merge or mock fallback. |
 | M2.3 — Function and concrete Action | `function_read.py`, `engine.py`; Function exact Composition dependency then concrete issued row refs and per-type Action declarations | Same query gate through read-only Function; exact target/action/grant/revision verified independently; revoke/stale/wrong-type refuses without state/ledger/outbox partial change | No Function write or shared Action; D12-03 and T04/T09 rules remain binding. |
 | M3 — independent domain and selected profile | Fresh synthetic Library modules/host/tenant/grants/mapping, same Interface/query/Function logic; clean installed candidate per T02/D12-01 | Positive and negative Library results match independently computed set/refusal; repeat only on profile/provider explicitly selected by owner | No silent backend fallback; D5 PG remains separate candidate lane only if selected. |
@@ -385,9 +383,9 @@ Sprint 12 scope is design, source cross-check and focused document validation on
 
 **Non-claims**
 
-- This document is a T11 design candidate, not proof of C09 implementation, conformance, query, Function, Action, profile support or runtime PASS.
-- The static S7 observations remain useful, but S7’s P0 deferral and grouped-query recommendation are historical proposal text superseded by this S12 candidate for review; neither old nor new proposal is owner-approved.
-- D12-04 and D12-01/02/03/05/06 remain pending where assigned; no other owner decision is changed by this task.
+- This document records owner-approved T11/C09 design semantics, not proof of implementation, conformance, query, Function, Action, profile support or runtime PASS.
+- The static S7 observations remain useful, but S7’s P0 deferral and grouped-query recommendation are historical. The owner-approved S12 semantics supersede those proposals; implementation and evidence are still pending.
+- Exact author syntax/version, runtime conformance, support profile and release remain unapproved. No other D12 decision is implied by C09.
 - No test, build, lint, provider scenario, snapshot mutation or Action was run as part of this documentation task.
 
 **Liên kết**

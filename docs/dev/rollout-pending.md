@@ -12,6 +12,7 @@ Host lưu một pin chính xác cạnh execution chờ, không lưu “default�
 - Host ghi pin cùng request key, revision và digest của chính bytes pin. Khi resume, host kiểm digest pin, đối chiếu request key với ledger, giải pin bằng `resolve()`, rồi mới chạy handler trong environment của revision đã pin.
 - Default chỉ dùng cho **request mới**. Replay/resume không đọc default; nếu pin thiếu hoặc không hợp lệ, host dừng và giữ nguyên pending.
 - Artifact channel và trust anchor do host chọn; một channel không nằm trong allowlist bị từ chối trước resolution.
+Owner-approved requirement: a long-lived pending workflow keeps exact trusted artifacts and dependency closure available until it no longer needs them. This design does not choose a fixed retention duration, and this S10 rehearsal does not prove automatic pin-to-channel retention or a universal dependency-pin format. It also does not make `RevisionPin` a durable object reference: long-lived identity resolution is a separate host contract, while an OMP session handle still expires on restart.
 
 Handler/closure của B1 và B2 khác nhau **quan sát được**, không chỉ khác version string. Diễn tập dùng một package handler được pin trong ontology artifact: B1 có ngưỡng phê duyệt `100000`, marker effect `b1`, reserve delta `0`; B2 có ngưỡng `200000`, marker `b2`, reserve delta `1`. Vì vậy chạy nhầm revision làm thay đổi threshold, marker trong outbox hoặc số dư budget, không thể che bằng version/digest.
 
@@ -50,7 +51,7 @@ Refusal xảy ra trước handler: evidence ghi `runner_launched = false` (trừ
 
 Evidence: `artifacts/sprint-10/artifacts/t13/evidence.json`; harness `artifacts/sprint-10/artifacts/rollout-evidence.py`; handler runner `artifacts/sprint-10/artifacts/rollout_app/runner.py`. Kết quả worker: `artifacts/sprint-10/workers/S10-T13-A1.md`.
 
-- Chỉ SQLite file-backed, một host, in-process; không PostgreSQL, wire ref/value, 2PC hay zero downtime.
+- The S10 rehearsal is bounded to SQLite file-backed, one host and in-process workflow execution; it does not prove PostgreSQL, a wire ref/value, 2PC or zero downtime. This evidence boundary does not remove the separate owner-approved durable-identity design requirement.
 - Physical remap và breaking representation đã có evidence riêng ở các guide migration; trang này dùng additive nullable và phân loại breaking, không thay hai bài đó.
 - Artifact B1/B2 dùng wheel codology đã build ở mốc trước, cộng handler/ontology artifact của diễn tập; không tuyên bố package index công khai, ký, license hay support matrix.
 - Compatibility là khai báo host; witness business chỉ chứng minh handler/closure được pin thực sự chạy, không chứng minh mọi hành vi nghiệp vụ tương đương.

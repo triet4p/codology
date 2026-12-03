@@ -1,6 +1,6 @@
 # Evaluation Protocol — Workload, Baselines và Evidence Classes
 
-*Đề xuất cho S7-T5, **chưa được owner duyệt và chưa có bằng chứng runtime mới**. Tài liệu biến [đánh giá §83–86](../../official/17-evaluation-and-success-criteria.md#sec-83) thành một protocol có thể chạy được ở Sprint 8–13: định nghĩa workload và invariant, giữ nguyên ba baseline gốc, đưa toàn bộ fixture core T8–T19 vào cùng một đường quan sát, quy định phép đo DX/portability/runtime và mẫu gắn kết quả với snapshot/profile. Mọi kết quả ở đây là **tiêu chí sẽ quan sát**, không phải số đã đo. Không có ngưỡng nào được phê duyệt; không đánh PASS cho runtime, production hay release.*
+*Đề xuất cho S7-T5, **chưa được owner duyệt như một protocol tổng thể và chưa có bằng chứng runtime mới**. Tài liệu biến [đánh giá §83–86](../../official/17-evaluation-and-success-criteria.md#sec-83) thành một protocol có thể chạy được ở Sprint 8–13: định nghĩa workload và invariant, giữ nguyên ba baseline gốc, đưa toàn bộ fixture core T8–T19 vào cùng một đường quan sát, quy định phép đo DX/portability/runtime và mẫu gắn kết quả với snapshot/profile. Mọi kết quả ở đây là **tiêu chí sẽ quan sát**, không phải số đã đo. C09 structural/mixed-Inbox semantics are owner-approved design inputs, but this does not approve this protocol's full workload or thresholds. Không có ngưỡng nào được phê duyệt; không đánh PASS cho runtime, production hay release.*
 
 ## 1. Cách đọc protocol
 
@@ -131,7 +131,7 @@ Bảng dưới đưa **toàn bộ fixture core** vào protocol. Cột "Bằng ch
 | T13 / C08 | `F-C08-ROUNDTRIP`, `F-C08-COMPARE`, `F-C08-UNIT`, `F-C08-PRECISION`, `F-C08-TYPE` | W1/W4: encode/decode qua adapter, equality, currency/precision/type | Local cho codec; decode typed đề xuất S9 |
 | T14 / C05 | `F-C05-ZERO`, `F-C05-ONE`, `F-C05-N`, `F-C05-MISSING`, `F-C05-DUP-TO-ONE`, `F-C05-INVERSE`, `F-C05-RACE`, `F-C05-RACE-FK`, `F-C05-RACE-UNIQUE` | W2/W7: 0/1/n, missing target, duplicate to-one, race commit không che dangling | Đặc tả S8/S9; RI chưa enforce runtime |
 | T15 / C06 | `F-C06-NAV-SUCCESS`, `F-C06-SQLITE-REFUSAL`, `F-C06-SOURCE-DENIED`, `F-C06-INTERNAL`, `F-C06-UNEXPORTED`, `F-C06-TENANT`, `F-C06-SCOPE`, `F-C06-REVOKED`, `F-C06-NO-CAPABILITY`, `F-C06-BINDING-MISMATCH`, `F-C06-CURSOR-SCOPE`, `F-C06-NO-LEAK` | W5: một traversal thật có governance + regression refusal + không rò | Local cho refusal; success/redaction đề xuất S9 |
-| T16 / C09 | `F-C09-CONFORM`, `F-C09-INVALID`, `F-C09-QUERY-POLICY`, `F-C09-RESOLVE/INVOKE`, `F-C09-EVOLUTION` | W6: chỉ có hiệu lực nếu owner chọn C09; Python inheritance không phải bằng chứng | Đề xuất có điều kiện; chưa chạy |
+| T16 / C09 | `F-C09-CONFORM`, `F-C09-INVALID`, `F-C09-QUERY-POLICY`, `F-C09-RESOLVE/INVOKE`, `F-C09-EVOLUTION` | W6: owner-approved structural/membership/global mixed-query semantics; Python inheritance is not evidence | Owner-approved design; fixture not yet run |
 | T17 / C10 | `F-C10-PAGE`, `F-C10-CURSOR-SCOPE` (C1–C6, O1–O4), `F-C10-DATA-CHANGE`, `F-C10-COUNT`, `F-C10-CAPABILITY`, `F-C10-REF`, `F-C10-FEDERATION` | W4: set/order/cursor/count trước sau page; pushdown/bounded/refusal, cấm postfilter không biên | Local cho pushdown; bounded/federation đề xuất |
 | T18 / C12 | `F-C12-CONFORMANCE`, `F-C12-MAP-DENY` (M1–M12), `F-C12-STATE-INDEPENDENT`, non-equivalence N1–N14 | W2/W7: cùng declaration/handler, mapping khác, state độc lập, ghi chỗ không tương đương | Đặc tả S8; typed read chưa chứng minh |
 | T19 / C11 | `F-C11-A1`–`A5`, `F-C11-HOST-RENAME`, `F-C11-HOST-MAPPING`, `F-C11-TYPE`, `F-C11-NULL`, `F-C11-UNIT`, `F-C11-CARD`, `F-C11-VISIBILITY`, `F-C11-VISIBILITY-OPEN`, `F-C11-EXPORT`, `F-C11-IDENTITY`, `F-C11-KEY`, `F-C11-APPROVAL`, `F-C11-HANDLER` | W3/W6: semantic diff/compat, migration, rollback/restart với pending, artifact thiếu fail closed | Static + Local một phần; S10 đề xuất |
@@ -141,7 +141,7 @@ Bảng dưới đưa **toàn bộ fixture core** vào protocol. Cột "Bằng ch
 - Mỗi fixture giữ **expected set/outcome do fixture định**; so sánh outcome quan sát được, không so câu SQL thô hay thời gian giữa hai deployment.
 - Một fixture chỉ được đánh là chạy khi mọi bước có observed result và state được đọc lại bằng connection độc lập của fixture.
 - Không gộp ca thành công và ca bác bỏ vào một dòng PASS; `F-C06-SQLITE-REFUSAL` và read-only/split-session luôn nằm ở cột ca bác bỏ.
-- Fixture có điều kiện (`F-C09-*`, wire ref, field policy, C09 multi-type) giữ nhãn "chỉ nếu owner chọn"; nếu chưa chọn, ghi `deferred có trigger`, không xóa khỏi registry.
+- C09 membership/global mixed-query fixtures are now selected design requirements, but execution remains future evidence. Wire refs, field policy and any unrelated conditional fixture retain only their own applicable status; do not mark an unselected item as PASS or erase its trigger.
 - Static references (source line, manifest digest, snapshot entry) được lưu ở cột `evidence.static`; observed result lưu ở `evidence.runtime`. Không copy sang chiều ngược lại.
 
 <a id="baselines"></a>
@@ -218,7 +218,7 @@ Cả ba chạy trên cùng miền nghiệp vụ với **functional requirements 
 | U7 | Pending execution qua deploy với default mới | Restart sau publish bản mới | Resume dùng revision đã pin + live auth, không chạy bản mới thay bản ghim | F-C11-* (artifact), W3 |
 | U8 | Rollback default với pending của bản mới | Quay về bản cũ khi có pending bản mới | Pending không tự nâng; artifact thiếu → fail closed; ghi kết quả thật, không giả định xanh | F-C11-IDENTITY/APPROVAL |
 | U9 | Consumer cũ đọc envelope mới | Version result/error schema (hiện chưa versioned) | Old consumer đọc được field cũ; field mới optional; không trả lỗi mơ hồ | T4-D5, F-C11 (S10) |
-| U10 | Interface/evolution (nếu C09 được chọn) | Thêm implementer, đổi member set, đổi identity interface | Version interface theo C03; cursor member set cũ vô hiệu; pending fail closed | F-C09-EVOLUTION (E1–E8) |
+| U10 | Interface/evolution under owner-approved C09 | Add implementer, change member set or change Interface identity | Version Interface under C03; invalidate cursor bound to old member set; pending workflow fails closed | F-C09-EVOLUTION (E1–E8) |
 
 ### 5.2 Ca lỗi
 
