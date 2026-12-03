@@ -1,6 +1,6 @@
 # Logical-to-Physical Mapping — Object, Property, Link, Identity and Codec Boundary (C12)
 
-*Đề xuất cho S7-T18; phần lớn nội dung vẫn là thiết kế C12. S9-T10 bổ sung preflight graph/DDL Link cục bộ trên SQLite, không chứng minh traversal hay schema conformance trên backend khác. Tài liệu chốt phần nào của logical model map sang storage ở mức object/property/link, key/revision/tenant/scope, codec và capabilities; bổ sung fixture conformance S8 dùng nguyên declaration/handler trên SQLite và backend đối chứng với mapping vật lý khác; quy định sai/thiếu mapping bị chặn ở biên nào, cách kiểm state bằng kết nối độc lập và những chỗ hai backend **không** tương đương. Mọi fixture ở §4 là đặc tả sẽ chạy, không phải kết quả đã chạy.*
+*This C12 design preserves the S7-T18 baseline and the bounded S9/S10 evidence. The current Sprint 12 mapping/provider contract is §7; it supersedes older proposals where they differ, but remains a design candidate, not owner approval or new runtime proof. See [S12-T12 task evidence](../../../artifacts/sprint-12/tasks/S12-T12.md) for the task-scoped boundary and document checks.*
 
 ## 1. Cách đọc, phạm vi và non-claims
 
@@ -332,7 +332,7 @@ Mỗi ca S8 ghi: profile/adapter/driver + version (do owner duyệt), cấu hìn
 
 <a id="owner-decisions"></a>
 
-Mọi dòng là đề xuất; không dòng nào tự thành đã duyệt và không dùng để đánh fail task khác.
+The rows below retain the S7-T18 decision inventory. Read current dispositions from [Track Entry Decisions §3.0](track-entry-decisions.md#30-quyết-định-owner-đã-duyệt-phản-hồi-gửi-main) and the S12-T12 contract in §7; later owner decisions supersede this historical proposal table. D12-01–D12-06 remain pending for the Sprint 12 profile and dependent choices; neither this ledger nor §7 approves them.
 
 | ID | Quyết định | Đề xuất / trigger | Hệ quả nếu chọn | Không được suy ra |
 | --- | --- | --- | --- | --- |
@@ -370,3 +370,192 @@ Các quyết định T2/T4 (backend/support matrix), T3-D1/D6, T8-D3, T9-D1/D5/D
 - Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt nào được dùng để đánh fail task khác; không sửa status plan, không đánh PASS cho C12/F01/F03/F10, runtime, production hay release.
 
 **Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C12](../../product-readiness.md#ma-tran-core-ontology) · [Adapter contrast](adapter-contrast.md) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Definition identity](definition-identity.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Value model](value-model.md) · [Link relationship](link-relationship.md) · [Link visibility](link-visibility-traversal.md) · [ObjectSet/query](objectset-query.md) · [Trust model](trust-model.md) · [Consumer contract §2](consumer-contract.md) · Source: [adapter](../../../src/codology/adapter.py) · [query](../../../src/codology/query.py) · [engine](../../../src/codology/engine.py) · [binding](../../../src/codology/binding.py) · [uow](../../../src/codology/uow.py) · Example: [wiring](../../../examples/atomic_approval/wiring.py) · [database](../../../examples/atomic_approval/database.py)
+## 7. S12-T12 — Mapping and provider contract (C12)
+
+<a id="s12-t12-contract"></a>
+
+This section integrates the C12 mapping boundary with the S12-T05 identity, T06 Link integrity, T07 traversal, T08 Value, T10 query, and T11 shared-contract candidates. It is the current M1 design candidate for T12 and supersedes §§3–6 where their older S7 proposal differs. It does not add a parallel consumer contract, change runtime, mark an owner decision approved, or report a new runtime PASS.
+
+### 7.1 Claim, profile, and evidence boundary (A1)
+
+T12 traces C12 and F01/F03/F10 through the already-defined author, host, engine, provider, and consumer seams. C04 identity (T05), C05/C06 Link (T06/T07), C08 codec (T08), C10 ObjectSet (T10), and C09 Composition (T11) remain their own contracts; mapping may preserve their semantics but cannot replace their policy, conformance, or owner.
+
+| Label | Current evidence or target | What it does not establish |
+| --- | --- | --- |
+| Existing local evidence | SQLite has scoped host bindings, typed query/value and guarded-write tests, plus Link preflight/execution and query-route evidence cited in the dependent design docs and task artifacts. | Every SQLite schema, arbitrary mapping, full T11 multi-type query, or T12 acceptance. |
+| Existing live PostgreSQL evidence | S10-T14 records a 48-check live binding/rename/guarded-write rehearsal; T15 a 44-check read/Link/Function rehearsal; T17 a 139-check approval/atomic/outbox rehearsal. These used synthetic schemas/roles and independent observers. | An installed artifact or support matrix for T14–T17 individually, production, or a blanket portability claim. |
+| Existing installed-candidate evidence | S10-T20 records 260/260 checks on its pulled candidate and PostgreSQL 16.9/psycopg 3.3.9 lane. The same `examples.governed_read` consumer ran on SQLite-primary, SQLite-remapped, and PostgreSQL. The same `examples.conditional_approval` consumer ran on SQLite; the PostgreSQL approval leg exercised the corresponding public approval path. | T12's complete future case matrix, a PostgreSQL B1/B2 artifact-pair run, the T11 Composition Inbox on either backend, release/support, or a T12 review/checkpoint. |
+| T12 target | Re-run one logical consumer/handler and its fixture-derived outcomes over primary SQLite, renamed SQLite, and the real PostgreSQL candidate lane selected for M3. | No lane is PASS until that exact candidate, schema, profile, and observer are run and recorded. |
+
+The prior S10 outcomes are recorded in [T14](../../../artifacts/sprint-10/workers/S10-T14-A1.md), [T15](../../../artifacts/sprint-10/workers/S10-T15-A1.md), [T17](../../../artifacts/sprint-10/workers/S10-T17-A1.md), and [T20](../../../artifacts/sprint-10/workers/S10-T20-A1.md), with T20's [evidence JSON](../../../artifacts/sprint-10/artifacts/t20/evidence.json). They are historical scoped observations, not evidence generated by this design task. The PostgreSQL host boundary and evidence limits remain in the [candidate adapter guide](../../dev/postgres-product-adapter.md) and [profile/compatibility map](../../dev/profile-compatibility.md).
+
+The owner-selected D5 PostgreSQL experiment is an **experimental candidate**, not a release/support promise. D12-01 still chooses the Sprint 12 product profile, public surface/errors, and mandatory M3 lane; SQLite remains the comparison baseline. If PostgreSQL is not the selected product lane, its candidate evidence remains separately labeled and cannot substitute for the required product lane.
+
+### 7.2 Owners, ports, and version boundary (A2)
+
+| Participant / surface | Contract and responsibility |
+| --- | --- |
+| Author / Link | Declare exact logical definition identity/version, exported dependencies, logical property types/requiredness/units, and directed Link semantics. No table, column, schema, SQL, connection, role, tenant grant, or credential is declared in the ontology. Static Link errors may identify the logical definition/field mismatch, not storage rows. |
+| Host / deployment | Own endpoint, schema, DDL/data, role and secret, tenant/scope assignment, exact resource mapping, codec specs, mapping revision, capability selection, and `Enlistment` session. Supply fresh authority separately from mapping. |
+| Engine / Function / Action | Authorize exact definitions, operations, fields, route and current grant before provider access. Function receives read-only provider access. An Action's write set is validated and enlisted before the handler; query, Link, or ref success does not grant write authority. |
+| Provider / adapter | Translate logical fields only through the host binding; encode/decode exact types; prove the bound physical catalog/session; push down every selected operation; enforce guarded writes and transaction requirements. It does not infer a Link from a foreign key, grant, capability, latest mapping, or class/table name. |
+| Consumer | Uses the same logical query, concrete ref, Function, or Action contract regardless of physical names/provider. No consumer SQL, per-database field branch, hidden-field filter, or adapter-specific fallback. |
+
+Surface labels for this contract:
+
+| Surface | Label | Boundary |
+| --- | --- | --- |
+| Logical query/ref/Function/Action and handler | Public within the existing embedded profile where already evidenced. | D12-01 still selects the Sprint 12 public imports, stable errors, and target profile; this label does not imply PostgreSQL support. |
+| `Deployment`/`Provider`/`Enlistment`/`Capability` and host mapping input | Host integration extension surface. | Exact public names/version and the selected provider matrix remain D12-01 choices. |
+| Physical schema/table/column names, SQL, catalog/session proof, credentials, and provider codec internals | Host-owned/internal to consumers. | No consumer, handler, ref, cursor, or logical declaration depends on physical names or secrets. |
+| PostgreSQL product binding | Experimental candidate for bounded evaluation. | Existing recorded evidence is scoped; no released support matrix or production claim follows. |
+
+The logical query/ref/Action and handler behavior are the consumer-facing contract. Field-to-column maps, schema names, SQL, codec revision, catalog/session proof, and physical table layouts are host/provider binding details. The existing SQLite/host ports are bounded local evidence; the PostgreSQL product entry is experimental. This design does not select a public import path or stable error envelope (D12-01), a wire/reference contract (D12-05), or support matrix.
+
+Identity/version axes are separate: `DefinitionKey(identity, definition_version)` identifies the declared type; the host-issued canonical key and tenant identify an instance; the provider-issued integer revision identifies instance state; `mapping_version` and catalog fingerprint identify a host binding; `ValueCodec` revision/spec identifies storage encoding; artifact digest identifies code/declaration bytes. None is inferred from a table, column, rowid, session, or another version axis. Mapping is not permission; a ref, cursor, binding proof, or capability record is not authority.
+
+### 7.3 Exact mapping, schema, and codec
+
+The binding is explicit and exact for each `(logical DefinitionKey, provider, mapping_version, storage profile)`. It contains a host-selected schema/table, a one-to-one map from every supported logical property to its physical column, key/revision/tenant/scope columns, Link endpoint/key columns, and the exact `ValueCodec`/type/unit/nullability pins. A field omitted from the binding is unavailable; a physical column with no declared logical role is never surfaced. No name-based, annotation-based, row-value, or `SELECT *` inference is allowed.
+
+| Logical element | Physical contract | Invariant |
+| --- | --- | --- |
+| Definition and resource | Exact identity and definition version bound to one resource/table and one mapping revision. | No implicit latest/version fallback. One provider binding must not silently resolve a different definition version. |
+| Declared property | Logical property name → exactly one physical column, with its exact logical type, nullable/required rule, unit/scale, codec revision, and storage profile. | The same map drives projection, predicate, order, Link join keys, write allow-list and guards. Returned `QueryRow`/resolved values use logical names only. |
+| Canonical instance key | Host-issued exact key stored through a deterministic, lossless codec; unique per `(logical type, tenant, key)`. | Key equality is exact; no case-fold, normalization, rowid, or scope namespace. A physical column rename preserves the logical key value. |
+| Tenant and scope | Explicit host-mapped policy columns, not declared business properties. | Tenant and current allowed scope constrain reads, counts, links, resolution, and writes before page/commit. Scope is authorization, not instance identity. |
+| State revision | Explicit non-null integer column, separate from definition version and key. | A successful guarded mutation increments it once; remapping alone does not rewrite it. |
+| Link | Exact declared source/target DefinitionKeys, direction, cardinality/optionality, FK side and paired tenant/key columns. | A physical FK alone is not an ontology edge or traversal grant. See §7.5 and T06/T07. |
+| Operational tables | Explicit logical roles for ledger, decision/audit/outcome, and outbox tables/columns required by selected operations. | Missing required table/unique constraint is a bind refusal; provider/system fields are not business properties. |
+
+The codec contract is T08's exact typed matrix, not a new T12 codec:
+
+| Logical value | SQLite representation | PostgreSQL representation | Exactness/unsupported input |
+| --- | --- | --- | --- |
+| `str` | `TEXT` | `TEXT` | Exact Unicode scalar string; no coercion. |
+| `int` | signed-64 `INTEGER` | signed-64 `BIGINT` | Exact `int`, not `bool`. |
+| `bool` | `INTEGER` 0 or 1 | `BOOLEAN` | Exact boolean; no integer coercion. |
+| `Decimal` | signed-64 coefficient `INTEGER` | signed-64 coefficient `BIGINT` | Explicit scale/unit pin; finite, exact at scale, no rounding. |
+| `MinorMoney` | signed-64 minor units `INTEGER` | signed-64 minor units `BIGINT` | Explicit currency/exponent pin; no FX, rescale, or row-inferred currency. |
+| `date` | epoch-day `INTEGER` | epoch-day `BIGINT` | Exact calendar date, distinct from instant. |
+| `datetime` | UTC epoch-microsecond `INTEGER` | UTC epoch-microsecond `BIGINT` | Aware UTC/fixed-offset only; normalized exactly to UTC. |
+| `timedelta` | signed-microsecond `INTEGER` | signed-microsecond `BIGINT` | Exact duration, no float arithmetic. |
+| `None` | SQL `NULL` | SQL `NULL` | Only for nullable fields; absent, null, and false stay distinct. |
+
+The codec revision, concrete Python type, `StorageProfile`, schema type/nullability, and any `DecimalSpec`/`MoneySpec` are host-bound and validated together. A corrupt/out-of-range raw value or required-null fails the whole operation; never coerce or return a partial page. `float`, arbitrary bytes/objects, implicit nominal `Value` instances, public wire encoding, FX, and general unit conversion are not implied. T11's `status` is the exact logical string and `submitted_at` is the same required UTC instant in every member; their physical columns may differ, but the meaning and T08 codec may not.
+
+For a cross-member query, T11's global sort is `submitted_at ASC`, then exact logical DefinitionKey identity/version, then canonical key ASC. To avoid backend-native collation drift, this candidate defines the string tie-break as unsigned lexicographic UTF-8 bytes of the exact logical identity, version, and canonical key; it does not normalize or change key identity. The provider must prove that comparator, typed predicate/order, `NULLS LAST`, count, and keyset continuation are pushed down identically for every member. If it cannot, it refuses the whole Composition query before returning a row/count/cursor. No cross-provider federation is added.
+
+Illustrative FIELD fixture (names are examples, not existing runtime proof): one declaration maps `PurchaseOrder.status` to `status` in a primary layout and `po_status` in a renamed layout; `submitted_at` maps to a codec-pinned epoch-microsecond column in both; `id/version/tenant/scope` may map to `po_key/state_rev/tenant_id/scope_id`. The same mapping shape applies independently to `ExpenseRequest` and to the T11 Library domain. Only host mappings/DDL change; declarations, handler, query shape, identity, key, typed values, and consumer bytes do not.
+
+### 7.4 Preflight proof, physical session, capability, and enlistment
+
+Binding preflight is a host/provider operation over the live target, before any row is exposed or handler is entered. A successful proof is secret-free and specific to the exact provider artifact/driver profile, physical database/server, schema, mapping revision, definition versions, codec/storage schema, required constraints, role, and catalog fingerprint. It must attest that the check ran against the database and session later used; a `ResourceBinding`, a DDL file, an expected digest, or a session label alone is not that proof. No proof contains a DSN, credential, row value, or observer connection.
+
+| Phase | Required check | Failure boundary |
+| --- | --- | --- |
+| Author/Load/Link | Exact exported definitions and property/link shapes; no physical access or handler execution. | Logical mismatch refuses at author/Link; no partial snapshot/member set. |
+| Bind/preflight | Exact mapping key/version; tables/columns/types/nullability; tenant/key uniqueness; revision/key encoding; Link RI/cardinality; required operational-table keys; selected capability prerequisites; live server/schema/role/catalog. | Refuse before row, count, cursor, Function, or Action handler; no automatic default mapping. |
+| Read/query/resolve | Re-authenticate current authority and operation/field gates before provider access; recheck the bound storage/session and codec/pushdown proof. | Unsupported operator, drift, denied field/member, unavailable capability, or corrupt row yields no rows/count/cursor or partial result. |
+| Action begin/write/commit | Enlist exact write resources and required ledger/outbox/approval tables; use one provider and one physical transaction; verify target/role/schema and current guards. | Missing enlistment, cross-provider/session split, read-only role, drift, or missing capability refuses before handler/write when knowable; runtime failure rolls back the unit. |
+
+`Enlistment.session` is a deployment binding, not proof that two independently opened connections share a transaction. Each backend must bind the logical session to the actual target server/database/schema/role and physical connection/session identity it uses. A transaction's business rows, ledger, and any selected outbox/approval rows must be on the same physical transaction. A provider may own/open its connection, but it cannot satisfy enlistment by matching a label while opening unrelated physical sessions. No cross-provider transaction, 2PC, or multi-source query is inferred.
+
+Mapping, declared capabilities, and observed conformance are three separate gates:
+
+| Operation | Binding prerequisites | Additional proof required |
+| --- | --- | --- |
+| Read/ref/query/Function | Exact typed field/key/tenant/scope mapping and read session. | Current authority plus each requested predicate/order/projection/count/cursor pushdown; Function dependencies use the same read-only gate. |
+| Link/traversal | Exact endpoint mapping and RI/cardinality proof. | Selected Link capability and conformance for the explicit/unique-discovery executor, policy at each node/edge, and bounded no-partial execution. |
+| `ATOMIC` | All writes and ledger resources enlisted on one writable physical transaction. | Guard/revision, replay, rollback, and independent-observer checks for that exact provider/layout. |
+| `OUTBOX` / approval | Required outbox (and, for approval, decision/audit/outcome) mappings and uniqueness constraints enlisted with `ATOMIC`. | Same-transaction intent/dedup and selected approval stages are demonstrated; an outbox row is not delivery/relay. |
+| T11 multi-type Inbox | Every exact Composition member has the same logical field contract and mapping on the selected provider. | Global comparator, all-member authority, pushdown, coherent page/count view, and cursor scope are proven as one operation; no member may be dropped. |
+
+The host explicitly selects each capability. An advertised capability without a matching record for the exact adapter/driver/schema/fixture is not conformance; a mapping cannot create a capability or grant. Missing/unselected `READ_REF`, `LINK`, `FUNCTION`, `ATOMIC`, `OUTBOX`, `APPROVAL`, query-order/composition, or transaction support refuses the requested operation. Exact public codes/envelope are still D12-01/D12-03 choices; existing internal errors such as `CapabilityUnavailable`, `MissingCapability`, `UnboundWrite`, `NoSharedTransaction`, and `SessionMismatch` are evidence of bounded gates, not a universal public error schema.
+
+### 7.5 Pushdown, Link DDL/RI, and guarded writes
+
+**Read and Function.** The engine checks the exact live grant, operation and logical field permissions before provider access, per T03/T10/T11. The adapter pushes down authorized tenant/scope, predicate, order, projection, keyset/page, and exact count using the same field map and codec. A combined page/count uses one coherent request read view; cross-page cursors are live keyset positions, not a retained snapshot or authority. Provider-specific coercion, unbounded fetch-then-filter, post-page authorization, client merge, or silently omitted member is forbidden. If a selected filter/order/count/route/composition cannot be pushed down or otherwise proven bounded under T10/T11, refuse the complete operation before output. Internal tenant/scope/join columns never become consumer fields.
+
+**Link DDL and execution.** DDL is checked against an explicit Link declaration/binding; it does not create a Link or grant traversal.
+
+| Declared edge | Required physical proof | Refusal boundary |
+| --- | --- | --- |
+| Source-side `one`, optional | Nullable source FK plus composite tenant/target-key FK and unique target `(tenant,key)`; `NULL` means absent. | Missing target, wrong tenant, or duplicate target is corruption/refusal, not null/empty or “first row”. |
+| Source-side `one`, required | Same exact FK/target proof and non-null source FK. | Null/missing target is not absence; preflight or runtime refuses. |
+| Target-side `many`, optional | FK on each target row includes tenant and source key; each target FK is non-null. Zero target rows means no relationship. | FK proves each present target points to a source, not that every source has a target. |
+| Target-side `many`, required minimum | In addition to the FK, a sound mechanism must prove each relevant source has at least one target. | DDL FK alone is insufficient; if the required minimum cannot be proven safely, refuse the binding/operation rather than weaken it. |
+| One-to-one | Explicit FK direction and the unique constraint on the side that proves max-one. | Do not infer uniqueness from declaration or query shape. |
+
+The concrete T06 fixture currently declares the product `PurchaseOrder → Budget` edge as optional `one` (0..1). Association tables/resolvers, inferred inverse edges, implicit cascade/nulling, required-many as a product requirement, and target lifecycle remain owner/use-case decisions; DDL alone cannot settle them. For traversal, retain T07's explicit route and exact-endpoint unique discovery through one engine executor, with authority at every node/edge and no partial result.
+
+**Guarded Action write.** A write is formed only for exact enlisted resources and mapped writable logical fields. Its predicate includes the authorized tenant, effective scope, canonical key, exact resource/definition binding, expected state revision, and declared business guards; assignments use the same field map and codec. Physical uniqueness/FK/NOT NULL constraints remain active in the transaction. Exactly one expected row may change; zero/stale or ambiguous/multiple matches refuse, never retarget or pick a row. A successful mutation advances state revision once.
+
+The business write, scoped idempotency ledger transition, and any selected outbox intent (plus selected atomic approval records) commit together on the one physical session. A refusal/failure leaves business rows, revision, ledger, and outbox/approval state unchanged; independent observer connections, not an engine response, prove this. If commit acknowledgement is ambiguous, report `UNKNOWN`, reconcile by the original scoped request key, and never rerun the handler as a fallback. No delivery claim is made for a committed outbox intent.
+
+### 7.6 Drift, fail-closed behavior, and compatibility
+
+The host binds a new mapping revision after an intentional table/column/schema/codec change and preflights it against the new live catalog. A stale catalog fingerprint, wrong storage profile/type/nullability/constraint, unexpected role/server/schema/session, missing capability, or incomplete `Enlistment` refuses; no silent re-map, fallback to SQLite/mock/another provider, default/latest mapping, or “empty page/count 0” substitution is permitted. Recheck the binding/session at each operation and before commit; when drift is found, return no partial result and roll back any definitely uncommitted write.
+
+The exact mapping/capability/catalog fingerprint is part of every query/route/Composition cursor scope (along with T07/T10/T11's exact definition, principal/tenant/scope, grant/policy, query and member-set inputs). A cursor from another mapping or after catalog/capability drift is refused before provider access; it cannot restore old authority. Refs contain logical type/version, key, and state revision, not physical names. After an explicit, lossless host migration and compatible new binding, an old ref may resolve only to the same exact logical target under live authority; stale/missing/ambiguous/wrong-target refs refuse. Mapping alone does not make an old cursor, pending Action, or consumer compatible.
+
+| Failure class | Public behavior | State/observer invariant | Decision boundary |
+| --- | --- | --- | --- |
+| Missing/wrong binding, schema, codec, DDL RI, role, session, or catalog proof | Redacted configuration/provider refusal before exposure or handler when detected at preflight. | No row/count/cursor/handler/write; no durable state change. | Stable code/envelope and redaction class: D12-01/D12-03. |
+| Denied authority/field/member or unsupported pushdown/capability | Whole requested operation refuses; no partial member/page/count/cursor or hidden-data hint. | Provider-call counter is zero for pre-provider gates; observer state unchanged. | Authority/freshness and public error policy: D12-03. |
+| Corrupt value, duplicate key/target, dangling/wrong-tenant Link, constraint or stale guard | Whole read or transaction refuses; never mask as absence/empty success or return a partial page. | Independent observer sees no partial write, revision advance, ledger or outbox row. | Candidate errors only; owner still selects stable public codes. |
+| Ambiguous commit acknowledgement | `UNKNOWN`, then reconcile original request identity; no blind retry. | Observer determines whether the single transaction committed; no second handler/outbox effect. | Existing Action semantics; no mapping-specific retry. |
+| Mapping change B1→B2→B1 | New mapping/catalog proof and explicit host migration/cutover; old binding against new catalog refuses. Rollback changes default selection only. | Preserve exact logical keys, compatible decoded values, revisions and durable history; never silently rewrite/retarget pending refs/cursors. | T13 and D12-06 choose version/compat/cutover policy; until then no B1/B2 compatibility claim. |
+
+Public runtime errors reveal no SQL, physical table/column/schema, DSN/role, tenant/key existence, hidden Link/member, raw value, or driver message. Trusted internal diagnostics may retain a bounded refusal class after cleanup, without credentials or row payload. Exact public codes, timing/redaction equivalence, and authority source remain owner-controlled, not approved by this document.
+
+### 7.7 Case matrix and independent oracle (A2–A4)
+
+For every row, the fixture manifest pins exact definition/member versions, host binding and DDL digest, codec revision/spec, tenant/scope, grants, selected capabilities, seed, consumer/handler bytes, and expected logical result. The oracle is computed from that manifest and policy fixture before invocation. Compare public logical outputs/refusal plus separate read-only observer state; do not compare SQL text or treat an engine result as durable-state proof.
+
+| Case / setup | Expected public behavior | Independent observer and lane | Current boundary |
+| --- | --- | --- | --- |
+| Same `examples.governed_read` declaration/handler/consumer on SQLite-primary, renamed SQLite FIELD mapping, and real PG candidate; same logical seed/authority and query. | Same logical keys, refs, decoded values, authorized set/order/count/page and route outcome; only physical mapping/DDL differs. | Precomputed fixture oracle plus a separate read-only connection on each DB; report each provider/profile separately. M2 SQLite primary/remap; M3 installed candidate and real PG only as D12-01 selects. | S10-T20 already recorded this consumer across those three; rerun for the T12 fixture/contract, not a new T12 pass. |
+| T11 global Inbox over `PurchaseOrder` + `ExpenseRequest`, then the independent Library Composition, each with different table/column names. | Same consumer/query/Function semantics with the exact T11 global order, page/count/cursor and concrete refs; per-member mappings vary, no domain/provider branch. One denied/nonconforming member refuses all. | Fixture-derived authorized rows/order/count plus per-database observer; validate all member mappings and global comparator. M2 SQLite design lane; M3 selected installed provider lane. | T11 multi-type Composition is a design candidate; no runtime evidence is claimed. |
+| Deny projection/filter/order/count/cursor or omit a required mapped field/pushdown/capability. | Refuse before provider; no row, count, next cursor, member omission, post-filter, or hidden-field/existence clue. | Authority trace and provider-call counter; independent state unchanged. M2 negatives, repeat selected M3 provider. | T03/T10 local gates are bounded; the complete T11/provider matrix is future work. |
+| Wrong storage type, required `NULL`, corrupt Decimal/Money/instant, wrong unit/currency, or unsupported codec. | Fail the complete read/write; no coercion, rounding, partial page, empty success, or raw value. | Exact codec vectors plus raw storage from independent observer; writes retain value/revision/ledger/outbox. M2 codec/value lane on each mapping. | T08 records exact scoped local/value-matrix evidence; T12 does not rerun it here. |
+| Optional Link is `NULL`; then missing, dangling, cross-tenant, duplicate target, dropped tenant FK/unique, wrong target/version, legacy-unbound, or required-many without proof. | Valid optional `NULL` means absent; every malformed/unproven edge refuses at bind or runtime, never inferred from DDL or silently omitted. | Catalog proof and LinkObserver on a fresh connection; source/target/ledger/outbox unchanged on refusal. M2 T06/T07 lane; M3 actual provider. | SQLite optional Link cases are Local; required-many minimum and cross-backend write-race proofs are not established. |
+| Bind a valid proof, then rename/drop a field or constraint, alter type/nullability, role, schema, server, or physical session; reuse an old cursor. | Stale binding/cursor refuses before data/handler; no automatic remap. A new explicit binding succeeds only after preflight and compatible migration. | Compare old/new catalog fingerprints and independent row/key/revision snapshots; failed write leaves all durable tables unchanged. M2 drift injection; M3 installed candidate. | S10 T14/T15/T20 contain bounded drift/rename evidence; exact T12 matrix remains to run. |
+| Valid guarded Action with exact tenant/scope/key/revision and business guard, plus required `ATOMIC`/`OUTBOX` enlistment. | One logical outcome; successful guard increments revision once and reports the existing Action outcome. | Observer on a separate connection sees exactly the expected business row, ledger and `PENDING` outbox intent on one transaction; no duplicate rows. M2 SQLite Action lane; M3 selected provider. | Prior S10 candidate has scoped atomic/approval evidence; no new T12 Action run. |
+| Stale revision, wrong tenant/scope/key/target, failed business guard, missing write/ledger/outbox enlistment, unselected capability, read-only role, split physical sessions, or dropped RI constraint. | Refuse before handler when preflightable, otherwise abort/rollback; no retarget, unsafe write, retry fallback, or partial commit. | Before/after independent fingerprint of business, revision, ledger, decisions/audit/outcome and outbox; handler/provider call counter at the correct gate. M2 negatives; M3 repeat against real selected profile. | Existing binding/PG evidence covers named subsets only; all mapped variants and T12 handoff remain future checks. |
+| B1 consumer/mapping, explicit B2 remap/migration, then B1 default rollback with a pending exact pin. | Continue only when the exact pinned artifact and an explicitly compatible binding are available; otherwise refuse before handler. No latest mapping or cursor reinterpretation. | Compare B1/B2 mapping/catalog fingerprints, data/key/revision, pending ledger/outbox and callback state through an independent observer. M3/T13 lane after D12-06. | SQLite B1/B2 and prior PG candidate legs are bounded; a PG B1/B2 immutable artifact pair was not run in S10-T20. |
+
+### 7.8 A1–A5 trace and M2–M3 execution handoff
+
+| Acceptance | T12 contribution | Next seam / proof |
+| --- | --- | --- |
+| A1 — Trace and profile | Keeps C12/F01/F03/F10 and dependent C04/C05/C06/C08/C09/C10 visible; separates SQLite Local, recorded S10 PostgreSQL candidate evidence, proposed profile, and not-established behavior. | Main links the design and evidence from the Sprint 12 plan. D12-01–D12-06 remain pending; no support claim is inferred. |
+| A2 — Core contract | §§7.2–7.6 specify author/host/engine/provider/consumer roles, exact mapping+codec+schema, session proof, query/write phases, transaction state, errors/refusals, redaction, and version boundaries. | M2.1 mapping/preflight; M2.2 query/Link/Function; M2.3 Action enlistment/guard. |
+| A3 — Shared contract and two domains | One logical consumer/provider contract maps every T11 Composition member; same logical shape works for Procurement/Finance and Library without per-domain or per-database branches. All member grants/capabilities and counts remain exact. | T11 author/Link/Snapshot/Composition and T03/T10 gates; fixture oracle plus separate DB observer. A denied member or unavailable comparator refuses the entire query. |
+| A4 — Fail closed and compatibility | §7.7 covers authority, wrong/missing mapping/codec/schema/RI/session/capability, corrupt data, stale ref/cursor, guarded-write failure, UNKNOWN/reconcile, and B1→B2→B1 without retarget or partial state. | T13/D12-06 decide mapping-version compatibility/cutover; T03/D12-03 decide authority/redaction. No unrun refusal is reported as observed `unsupported`. |
+| A5 — Runnable handoff | M2/M3 steps name inputs, outputs, provider lanes, independent oracles, and stop conditions; the same consumer/handler bytes are the portability fixture. | M3 uses a pulled non-editable candidate outside the checkout; no conformance fixture in place of a product provider, fallback/mock DB, user-run provisioning, or real secret. |
+
+**M2.1 — mapping and preflight:** input exact definitions, T05 key/revision expectations, T06 Link declarations, T08 `ValueCodec` specs, host `ResourceBinding`/DDL/roles and intended session. Output a secret-free proof tied to the live database/catalog/session plus per-operation capability prerequisites, or a pre-handler refusal. Cover primary and FIELD-renamed file-backed SQLite with independent schema/row oracle.
+
+**M2.2 — governed reads and links:** feed the same logical query/Function/route and T11 Composition to each exact mapping. Reuse the current query/`QueryPolicy`, typed provider, Link graph/executor, T07 explicit/discovery, and T10 page/count/cursor seams. Compare fixture-derived authorized keys, values, distinctness/order/count/cursor to a second DB connection; include unsupported pushdown and all-member refusal before provider access. No unbounded post-filter, implicit JOIN, or cross-provider merge.
+
+**M2.3 — guarded writes:** invoke the same concrete Action/handler through the public engine path with host-supplied live authority and exact refs. Enlist every write resource plus ledger/outbox/selected approval records to one physical transaction; inspect the result from an independent observer. Include valid guard/replay, stale/wrong-tenant/scope, capability/session split, constraint loss, definite rollback and ambiguous commit/reconcile.
+
+**M3 — installed profile lane:** after D12-01 specifies the required profile, run the same declaration/consumer/handler bytes outside the checkout on SQLite-primary, SQLite-FIELD-remapped, and the intended real PostgreSQL candidate when that lane is selected. Record exact wheel digest, Python/driver/server, mapping/catalog/DDL digest, role/session identity, capability record, expected vs observed public results, and observer snapshots. Host supplies temporary isolated credentials/schema/roles and tears them down. Missing PG, dependency, proof, or profile authority is `blocked`/`not evaluated`, never a SQLite/mock substitution. Existing S10 tests are historical baselines and do not replace this T12 case matrix.
+
+Named focused seams already identified by dependencies include the T05 identity/ref and rename cases, T06 `test_link_graph.py`/`test_link_execution.py`, T07 `test_link_plan.py`/`test_link_discovery.py`/`test_link_traversal.py`/`test_link_query.py`/`test_host_link_policy.py`, T08 `test_value_codec.py`/`test_temporal_value_codec.py`/`test_value_matrix_portability.py`, and T10 query/Function and T11 composition lanes. They are future verification targets, not test commands run for this documentation task.
+
+### 7.9 Pending owner choices and stop conditions
+
+| Decision | T12 boundary; work that may continue without approval |
+| --- | --- |
+| D12-01 — profile/API | Chooses target profile, public imports/errors and mandatory M3 provider lane. Continue SQLite baseline and the documented experimental PG comparison plan; do not declare product support or a mandatory PG lane. |
+| D12-02 — data/workload | Chooses key lifecycle/reuse, delete/retire, required Link minimum/ownership, derived/write metadata source/freshness, and workload unit/aggregate. Keep synthetic allow/refusal oracles; do not promote required-many, deletion policy, FX, or a data semantics as approved. |
+| D12-03 — security/host | Chooses authority source/freshness/revocation, trusted-handler boundary, redaction/audit/secret ownership. Keep least-privilege preflight and redacted refusal as candidate requirements; no `ctx` sandbox or real IAM claim. |
+| D12-04 — shared contract | Chooses structural/explicit membership/composition, member-set version, global vs grouped query/cursor and multi-type Function behavior. T12 must support the T11 candidate mapping when chosen; it does not approve C09 or permit dropping a member. |
+| D12-05 — process/consumer | Chooses opaque session vs durable/cross-process handle, integrity/audience/wire/value encoding and replay lifetime. T12's physical session proof is internal host/provider state; it does not create a public wire ref or cross-process claim. |
+| D12-06 — compatibility/release/ops | Chooses additive/breaking/deprecation, artifact trust/retention and B1/B2 migration/rollback obligations, plus support/release/pilot boundaries. T13 owns semantic classification; T12 cannot promise pending/cursor/ref portability across mapping changes. |
+
+Stop a product or conformance claim when exact mapping/schema/codec, target storage/session, required DDL/RI, authority, pushdown/order capability, enlistment, or selected profile is missing or unproved. Correct the host binding or obtain the relevant owner decision; never lower the logical contract, substitute a provider, expose partial results, or label a design refusal as observed runtime `unsupported`.
+
+**Related references:** [Sprint 12 T12 and A1–A5](../../sprint-plans/sprint-12.md#atomic-tasks) · [T05 identity](instance-identity.md) · [T06 Link integrity](link-relationship.md) · [T07 traversal](link-visibility-traversal.md) · [T08 Value](value-model.md) · [T10 query](objectset-query.md) · [T11 shared contract](interface-polymorphism.md) · [T12 section](#s12-t12-contract) · [PostgreSQL candidate](../../dev/postgres-product-adapter.md) · [T12 evidence](../../../artifacts/sprint-12/tasks/S12-T12.md)
