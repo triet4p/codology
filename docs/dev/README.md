@@ -17,6 +17,7 @@
 - [Cấu trúc nguồn](source-layout.md) — cây `src/codology/`, ví dụ, conformance và test.
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
+- [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 
 ## Vận hành và bằng chứng
 
