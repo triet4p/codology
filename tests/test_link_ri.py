@@ -230,6 +230,23 @@ def test_missing_or_misdirected_foreign_key_fails_closed(tmp_path: Path) -> None
             validate_link_bindings(procurement_links(), LINK_BINDINGS, database)
 
 
+@pytest.mark.parametrize(
+    "binding",
+    [
+        replace(LINK_ORDER_BINDING, tenant_column="id"),
+        replace(LINK_ORDER_BINDING, scope_column="tenant"),
+    ],
+)
+def test_link_preflight_rejects_ambiguous_endpoint_columns(
+    tmp_path: Path, binding: ResourceBinding
+) -> None:
+    database = build_link_database(tmp_path / "ambiguous.sqlite3")
+    with pytest.raises(LinkMappingDrift, match="ambiguously"):
+        validate_link_bindings(
+            procurement_links(), (binding, LINK_BUDGET_BINDING), database
+        )
+
+
 def test_declared_internal_link_cannot_be_mapped_navigable(tmp_path: Path) -> None:
     database = build_one_to_one_database(tmp_path / "visibility.sqlite3")
     profile = replace(

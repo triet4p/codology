@@ -311,6 +311,7 @@ def test_source_foreign_key_cannot_bind_many_cardinality() -> None:
 @pytest.mark.parametrize(
     "schema, reason",
     [
+        (_GRAPH_SCHEMA.replace("scope TEXT NOT NULL", "scope TEXT", 1), "scope"),
         (_GRAPH_SCHEMA.replace("primary_id TEXT,", "primary_id TEXT NOT NULL,"), "optionality"),
         (_GRAPH_SCHEMA.replace("next_id TEXT NOT NULL", "next_id TEXT"), "optionality"),
         (_GRAPH_SCHEMA.replace("PRIMARY KEY (tenant, id)", "PRIMARY KEY (id)"), "unique"),

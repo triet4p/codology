@@ -423,12 +423,14 @@ def _check_resource_schema(
             f"resource {binding.identity!r} maps columns absent from "
             f"{binding.table!r}: {missing!r}."
         )
-    if tenant == binding.key_column:
+    if len({tenant, scope, binding.key_column}) != 3:
         raise _LinkMappingDrift(
-            f"resource {binding.identity!r} maps tenant and key columns ambiguously."
+            f"resource {binding.identity!r} maps tenant, scope and key columns ambiguously."
         )
     if not columns[tenant]:
         raise _LinkMappingDrift(f"resource {binding.identity!r} has a nullable tenant column.")
+    if not columns[scope]:
+        raise _LinkMappingDrift(f"resource {binding.identity!r} has a nullable scope column.")
     if not columns[binding.key_column]:
         raise _LinkMappingDrift(
             f"resource {binding.identity!r} has a nullable canonical key column."
