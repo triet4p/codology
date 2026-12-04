@@ -6,8 +6,8 @@
 - Host-issued Link handles now retain their exact route; resolving one rechecks live node and edge authority, query policies, and adapter capability and refuses if the target is no longer in that route.
 
 ### Added
-- Added a lab-only durable-resolver host boundary backed by a separate enrollment store: independently credentialed issuer and resolver hosts must be current, unrevoked, and enrolled for the configured namespace and resolver audience before a locator reaches resolver work. This is not production IAM or a durable record implementation.
-- Added a durable host-owned SQLite key registry for typed reads. It records keys by logical type, tenant and exact key; retirement blocks reads, explicit purge deletes only the mapped row without foreign-key cascades, and tombstones prevent reissue after retirement or purge. Physical key-column remaps preserve the same identity.
+- Added a host-owned durable locator store port with a file-backed SQLite implementation: immutable versioned records bind an opaque non-reused ID to exact logical target, observed revision, issuer/lineage/audience and a separate pin reference; trust-root integrity, lifecycle refusal, commit/reopen and explicit unknown-outcome reconciliation are supported. This is a lab persistence primitive, not an authorized-row issuer or exact resolver.
+- Added a lab-only durable-resolver host boundary backed by a separate enrollment store: independently credentialed issuer and resolver hosts must be current, unrevoked, and enrolled for the configured namespace and resolver audience before a locator reaches record lookup. This is not production IAM or a transport implementation.
 
 - Added an opt-in `postgres` packaging extra that pins psycopg 3 for the PostgreSQL product adapter. The base package and SQLite hosts need no PostgreSQL driver, and the distribution carries no conformance or fixture runtime dependency.
 
