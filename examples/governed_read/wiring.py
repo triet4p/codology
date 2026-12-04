@@ -26,6 +26,7 @@ from codology import (
 )
 from codology.adapter import SQLiteProvider
 from codology.host_authority import AuthorityStore
+from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
 from codology.host_link_read import (
     HostLinkReadToolset,
@@ -168,8 +169,9 @@ def build(
     *,
     layout: str = "primary",
     alternate: bool = False,
+    durable_issuer: HostDurableLocatorIssuer | None = None,
 ) -> ExampleHost:
-    """Build one fresh file-backed host with real, live authority."""
+    """Build a file-backed host with live authority and optional durable issuance."""
     if spec is CLINIC and layout != "primary":
         raise ValueError("the clinic domain has one physical layout")
     root.mkdir(parents=True, exist_ok=True)
@@ -243,7 +245,7 @@ def build(
         order=OrderBy(spec.order),
         mapping_fingerprint=proof.ddl_digest,
     )
-    link_tools = HostLinkReadToolset(link_contract)
+    link_tools = HostLinkReadToolset(link_contract, durable_issuer=durable_issuer)
     link_tools.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
 
     function_tools: HostFunctionToolset | None = None

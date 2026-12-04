@@ -75,6 +75,55 @@ def test_locator_commits_reopens_and_keeps_pin_separate(tmp_path: Path) -> None:
     payload_fields = set(json.loads(payload))
     assert not {"credential", "grant", "principal", "provider_connection"} & payload_fields
 
+def test_pin_reference_migration_preserves_rows_and_allows_reuse(tmp_path: Path) -> None:
+    database = tmp_path / "locator.sqlite"
+    original = store(database)
+    first = record()
+    original.persist(first, "op-1")
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE durable_locator_pin")
+        connection.execute(
+            "CREATE TABLE durable_locator_pin ("
+            "pin_reference TEXT PRIMARY KEY, record_id TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO durable_locator_pin (pin_reference, record_id) VALUES (?, ?)",
+            (first.pin_reference, first.record_id),
+        )
+        connection.execute("PRAGMA user_version = 1")
+
+    migrated = store(database)
+    assert migrated.get(first.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == first
+    second = record()
+    migrated.persist(second, "op-2")
+    assert migrated.get(second.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == second
+    with sqlite3.connect(database) as connection:
+        rows = connection.execute(
+            "SELECT record_id FROM durable_locator_pin WHERE pin_reference = ?",
+            (first.pin_reference,),
+        ).fetchall()
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    assert {row[0] for row in rows} == {first.record_id, second.record_id}
+    assert version == 2
+
+
+def test_shared_pin_reference_remains_bound_to_each_record(tmp_path: Path) -> None:
+    locator_store = store(tmp_path / "locator.sqlite")
+    first, second = record(), record()
+    locator_store.persist(first, "op-1")
+    locator_store.persist(second, "op-2")
+    assert locator_store.get(first.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == first
+    assert locator_store.get(second.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == second
+
+    with sqlite3.connect(locator_store._path) as connection:
+        connection.execute(
+            "DELETE FROM durable_locator_pin WHERE pin_reference = ? AND record_id = ?",
+            (first.pin_reference, first.record_id),
+        )
+    with pytest.raises(DurableLocatorError):
+        locator_store.get(first.record_id, namespace_id=NAMESPACE, audience=AUDIENCE)
+    assert locator_store.get(second.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == second
+
 
 def test_locator_refuses_tampered_record_and_wrong_trust_root(tmp_path: Path) -> None:
     database = tmp_path / "locator.sqlite"

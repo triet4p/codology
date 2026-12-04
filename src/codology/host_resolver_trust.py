@@ -155,6 +155,21 @@ class ResolverTrustStore:
             bool(revoked),
         )
 
+    def issuer_configuration(
+        self, credential: str, *, namespace: str, now: float
+    ) -> tuple[str, str]:
+        """Return stable issuer identity and configured audience after live trust checks."""
+        enrollment = self._enrollment(credential)
+        if enrollment.role != "issuer":
+            raise ResolverTrustRefused("issuer")
+        if enrollment.revoked:
+            raise ResolverTrustRefused("revoked")
+        if not math.isfinite(now) or now >= enrollment.expires_at:
+            raise ResolverTrustRefused("expired")
+        if enrollment.namespace != _identifier(namespace):
+            raise ResolverTrustRefused("namespace")
+        return enrollment.host_id, enrollment.audience
+
 
 @final
 class HostResolverBoundary:

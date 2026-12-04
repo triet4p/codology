@@ -16,6 +16,8 @@ Sau lỗi ở biên commit, `UNKNOWN` không có nghĩa là rollback: chỉ reco
 
 Codology đang phát triển. Profile thiết kế ban đầu là Python nhúng + SQLite, với hợp đồng provider được thiết kế để có thể hỗ trợ backend khác; PostgreSQL là lane đánh giá tùy chọn, không bắt buộc cho profile đầu. Kết quả chạy hiện có chỉ giới hạn ở profile Python/SQLite đã kiểm và các lane PostgreSQL được ghi nhận; chúng **không** phải cam kết hỗ trợ sản phẩm hay phát hành. Một số semantics mới được owner duyệt đã có lát cắt runtime có bằng chứng, gồm registry SQLite host-owned cho canonical key trong typed reads; phần còn lại vẫn là thiết kế. Xem [bằng chứng và giới hạn](docs/dev/evidence-and-limits.md) trước khi dùng làm tiêu chí.
 
+Host có thể phát hành durable locator ngay từ governed Link query. Host lưu exact identity của authorized row và operation-pin reference đã cấu hình trước khi trả locator opaque; `VersionedRef` và OMP session handle vẫn chỉ dùng trong process/session. Profile lab này chưa chứng minh resolve xuyên host.
+
 **Đi tiếp**
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).

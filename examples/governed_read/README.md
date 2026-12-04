@@ -30,6 +30,7 @@ Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*
 - **Nhập nhằng:** khi cấp thêm grant cho cạnh `reservations`, discovery bị từ chối với một thông điệp thống nhất; consumer báo `discovery: refused` rồi yêu cầu caller chỉ định chuỗi Link, và retry `("reservations", "book")` thành công. Lỗi không nêu số tuyến, tên cạnh, key hay đích bị ẩn.
 - **Không có tuyến:** `read(Reservation, target=Member)` trả cùng dạng từ chối, không kèm row/count/cursor; consumer ghi `no_path.result = "refused"` và dừng, không fallback sang đọc toàn tập.
 - **Ref/resolve và Function:** row trả `handle` opaque; `resolve(target, handle)` đọc lại quyền và field policy hiện hành; `call_function()` gọi Function đã publish bằng dependency read sống. Deny ở bất kỳ bước nào cũng là một thông điệp, không partial result.
+- **Phát hành durable locator (do host cấu hình):** khi host có trusted issuer, Link query hiện có nhận `durable=true`; mỗi kết quả chỉ chứa locator sau khi persist đúng authorized row, resolver audience và operation pin. Không nhận key/tenant/issuer claims trần hoặc `hlref_` cũ. Không cấu hình issuer thì tùy chọn này không được expose.
 - **Inspect và giới hạn:** `inspect()` chỉ liệt kê tên tool, tham số được phép và biên cố định (`max_limit=50`, `max_links=16`, handle TTL, depth/rows của traversal và discovery). Không lộ SQL, grant, tenant hay mapping nội bộ.
 
 ## Đổi mapping và đổi nghiệp vụ
@@ -43,4 +44,6 @@ Cùng `run(host)` trả cùng key và cùng hành vi nhập nhằng/no-path, nh�
 
 ## Giới hạn
 
-Chỉ SQLite file-backed với mapping đã prove; không PostgreSQL, không OMP turn hay tool mới, không sandbox Python, không snapshot xuyên request, không FK/inverse tự suy, không write/Action/approval/effect. Việc dời hướng dẫn developer chi tiết từ `README.md` sang `docs/dev/` vẫn thuộc S9-T22; ví dụ này chỉ thêm một điểm vào ngắn, không dời nội dung README.
+Chỉ SQLite file-backed với mapping đã prove; durable issuance chỉ ghi metadata identity/pin vào host-owned store sau governed read, không ghi nghiệp vụ và chưa tạo đường resolve. Không PostgreSQL, OMP turn/tool mới, sandbox Python, snapshot xuyên request, FK/inverse tự suy hay Action/effect. Việc dời hướng dẫn developer chi tiết từ `README.md` sang `docs/dev/` vẫn thuộc S9-T22.
+
+- Phát hành durable locator là profile SQLite lab phía host: enrollment cung cấp issuer audience, host config cung cấp namespace/lineage/pin và observer độc lập đọc được record đã lưu. Đây không phải `VersionedRef` portable, production IAM, trao đổi OMP handle hay API durable resolve/consumer.

@@ -86,25 +86,58 @@ class SQLiteDurableLocatorStore:
         self._trust_root = bytes(trust_root)
 
     def initialize(self) -> None:
+        connection: sqlite3.Connection | None = None
         try:
-            with sqlite3.connect(self._path) as connection:
+            connection = sqlite3.connect(self._path)
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS durable_locator_record ("
+                "record_id TEXT PRIMARY KEY, namespace_id TEXT NOT NULL, payload TEXT NOT NULL, "
+                "integrity BLOB NOT NULL, operation_id TEXT NOT NULL UNIQUE)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS durable_locator_pin ("
+                "pin_reference TEXT NOT NULL, record_id TEXT NOT NULL, "
+                "PRIMARY KEY (pin_reference, record_id))"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS durable_locator_lifecycle ("
+                "record_id TEXT PRIMARY KEY, state TEXT NOT NULL "
+                "CHECK (state IN ('active','revoked','tombstoned')), integrity BLOB NOT NULL)"
+            )
+            columns = connection.execute("PRAGMA table_info(durable_locator_pin)").fetchall()
+            primary_key = tuple(
+                name for name, position in sorted(
+                    ((str(row[1]), int(row[5])) for row in columns if int(row[5])),
+                    key=lambda column: column[1],
+                )
+            )
+            if primary_key != ("pin_reference", "record_id"):
                 connection.execute(
-                    "CREATE TABLE IF NOT EXISTS durable_locator_record ("
-                    "record_id TEXT PRIMARY KEY, namespace_id TEXT NOT NULL, payload TEXT NOT NULL, "
-                    "integrity BLOB NOT NULL, operation_id TEXT NOT NULL UNIQUE)"
+                    "ALTER TABLE durable_locator_pin RENAME TO durable_locator_pin_previous"
                 )
                 connection.execute(
-                    "CREATE TABLE IF NOT EXISTS durable_locator_pin ("
-                    "pin_reference TEXT PRIMARY KEY, record_id TEXT NOT NULL)"
+                    "CREATE TABLE durable_locator_pin ("
+                    "pin_reference TEXT NOT NULL, record_id TEXT NOT NULL, "
+                    "PRIMARY KEY (pin_reference, record_id))"
                 )
                 connection.execute(
-                    "CREATE TABLE IF NOT EXISTS durable_locator_lifecycle ("
-                    "record_id TEXT PRIMARY KEY, state TEXT NOT NULL "
-                    "CHECK (state IN ('active','revoked','tombstoned')), integrity BLOB NOT NULL)"
+                    "INSERT INTO durable_locator_pin (pin_reference, record_id) "
+                    "SELECT pin_reference, record_id FROM durable_locator_pin_previous"
                 )
-                connection.execute("PRAGMA user_version = 1")
+                connection.execute("DROP TABLE durable_locator_pin_previous")
+            connection.execute("PRAGMA user_version = 2")
+            connection.commit()
         except sqlite3.Error:
+            if connection is not None:
+                try:
+                    connection.rollback()
+                except sqlite3.Error:
+                    pass
             raise DurableLocatorError("durable locator store unavailable") from None
+        finally:
+            if connection is not None:
+                connection.close()
 
     def persist(self, record: DurableLocatorRecord, operation_id: str) -> str:
         self._validate_record(record)
@@ -188,10 +221,10 @@ class SQLiteDurableLocatorStore:
             if record.pin_reference is not None:
                 with sqlite3.connect(self._path) as connection:
                     pin = connection.execute(
-                        "SELECT record_id FROM durable_locator_pin WHERE pin_reference = ?",
-                        (record.pin_reference,),
+                        "SELECT 1 FROM durable_locator_pin WHERE pin_reference = ? AND record_id = ?",
+                        (record.pin_reference, locator),
                     ).fetchone()
-                if pin is None or pin[0] != locator:
+                if pin is None:
                     raise DurableLocatorError("durable locator refused")
             return record
         except DurableLocatorError:
