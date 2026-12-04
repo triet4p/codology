@@ -10,10 +10,13 @@ query with per-node read grants and field policies.
 Rows stay in this process; the callback receives a selected projection and
 opaque, session-bound handles and cursors. A handle retains the exact route
 that issued it; resolving re-plans and re-executes that route under a fresh
-authority snapshot before the exact provider read. Each request reads a new
-snapshot, so revocation of a source, intermediate node, edge, target grant,
-field operation or authority source applies on the next call. Nothing here is
-a Python sandbox, a new OMP protocol tool claim or an authentication decision.
+authority snapshot before the exact provider read. When a durable resolver is
+configured, an opaque durable locator resolves through the narrow exact lookup
+instead, still under a fresh snapshot and the same live enrolment and policy
+checks. Each request reads a new snapshot, so revocation of a source,
+intermediate node, edge, target grant, field operation or authority source
+applies on the next call. Nothing here is a Python sandbox, a new OMP protocol
+tool claim or an authentication decision.
 """
 
 from __future__ import annotations
@@ -26,6 +29,10 @@ from dataclasses import dataclass
 from typing import Protocol, cast, final
 
 from codology.host_durable_locator import HostDurableLocatorIssuer
+from codology.host_durable_resolve import (
+    DurableTargetStale,
+    HostDurableLocatorResolver,
+)
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import (
@@ -59,6 +66,7 @@ from codology.snapshot import DefinitionKey
 
 LINK_QUERY_TOOL_NAME = "host_link_query"
 LINK_RESOLVE_TOOL_NAME = "host_link_resolve"
+LINK_DURABLE_RESOLVE_TOOL_NAME = "host_link_durable_resolve"
 MAX_LIMIT = 50
 MAX_LINKS = 16
 MAX_HANDLE_LENGTH = 256
@@ -213,6 +221,7 @@ class _Cursor:
 
 
 _REFUSED = ToolReply(("link read refused",), is_error=True)
+_STALE = ToolReply(("durable target stale",), is_error=True)
 
 
 @final
@@ -224,6 +233,7 @@ class HostLinkReadToolset:
         contract: LinkReadContract,
         *,
         durable_issuer: HostDurableLocatorIssuer | None = None,
+        durable_resolver: HostDurableLocatorResolver | None = None,
         clock: Callable[[], float] = time.monotonic,
         handle_ttl: float = HANDLE_TTL_SECONDS,
         max_handles: int = MAX_HANDLES,
@@ -234,6 +244,12 @@ class HostLinkReadToolset:
             cast(object, durable_issuer), HostDurableLocatorIssuer
         ):
             raise TypeError("durable_issuer must be a HostDurableLocatorIssuer.")
+        if durable_resolver is not None and not isinstance(
+            cast(object, durable_resolver), HostDurableLocatorResolver
+        ):
+            raise TypeError("durable_resolver must be a HostDurableLocatorResolver.")
+        if durable_resolver is not None and durable_resolver.authority is not contract.authority:
+            raise ValueError("durable_resolver must share the contract authority.")
         if not callable(clock):
             raise TypeError("clock must be callable.")
         if (
@@ -253,53 +269,76 @@ class HostLinkReadToolset:
         self._handle_ttl = float(handle_ttl)
         self._max_handles = max_handles
         self._durable_issuer = durable_issuer
+        self._durable_resolver = durable_resolver
         self._durable_origin = (
             None if durable_issuer is None else durable_issuer.bind_origin()
         )
         identities = tuple(resource.definition.identity for resource in contract.resources)
-        self._definitions = (
-            HostToolDefinition(
-                name=LINK_QUERY_TOOL_NAME,
-                description=(
-                    "Read one page of an allowlisted Link route for the bound host "
-                    "session, selecting an ordered Link sequence or a destination."
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "source": {"type": "string", "enum": list(identities)},
-                        "links": {"type": "array", "items": {"type": "string"}},
-                        "target": {"type": "string", "enum": list(identities)},
-                        "limit": {"type": "integer"},
-                        "count": {"type": "boolean"},
-                        "cursor": {"type": "string"},
-                        **(
-                            {"durable": {"type": "boolean"}}
-                            if durable_issuer is not None
-                            else {}
-                        ),
-                    },
-                    "required": ["source", "limit", "count"],
-                    "additionalProperties": False,
-                },
+        query_definition = HostToolDefinition(
+            name=LINK_QUERY_TOOL_NAME,
+            description=(
+                "Read one page of an allowlisted Link route for the bound host "
+                "session, selecting an ordered Link sequence or a destination."
             ),
-            HostToolDefinition(
-                name=LINK_RESOLVE_TOOL_NAME,
-                description=(
-                    "Resolve an opaque handle issued by an earlier authorized "
-                    "Link read only while its exact route and target policy remain live."
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "definition": {"type": "string", "enum": list(identities)},
-                        "handle": {"type": "string"},
-                    },
-                    "required": ["definition", "handle"],
-                    "additionalProperties": False,
+            parameters={
+                "type": "object",
+                "properties": {
+                    "source": {"type": "string", "enum": list(identities)},
+                    "links": {"type": "array", "items": {"type": "string"}},
+                    "target": {"type": "string", "enum": list(identities)},
+                    "limit": {"type": "integer"},
+                    "count": {"type": "boolean"},
+                    "cursor": {"type": "string"},
+                    **(
+                        {"durable": {"type": "boolean"}}
+                        if durable_issuer is not None
+                        else {}
+                    ),
                 },
-            ),
+                "required": ["source", "limit", "count"],
+                "additionalProperties": False,
+            },
         )
+        resolve_definition = HostToolDefinition(
+            name=LINK_RESOLVE_TOOL_NAME,
+            description=(
+                "Resolve an opaque handle issued by an earlier authorized "
+                "Link read only while its exact route and target policy remain live."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "definition": {"type": "string", "enum": list(identities)},
+                    "handle": {"type": "string"},
+                },
+                "required": ["definition", "handle"],
+                "additionalProperties": False,
+            },
+        )
+        if durable_resolver is None:
+            self._definitions = (query_definition, resolve_definition)
+        else:
+            self._definitions = (
+                query_definition,
+                resolve_definition,
+                HostToolDefinition(
+                    name=LINK_DURABLE_RESOLVE_TOOL_NAME,
+                    description=(
+                        "Resolve an opaque durable locator to its exact authorized "
+                        "projection while current host enrollment and read policy allow it."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {
+                            "definition": {"type": "string", "enum": list(identities)},
+                            "locator": {"type": "string"},
+                            "current_state": {"type": "boolean"},
+                        },
+                        "required": ["definition", "locator"],
+                        "additionalProperties": False,
+                    },
+                ),
+            )
         self._ticket: HostSession | None = None
         self._policy: HostPolicyAuthority | None = None
         self._boundary: PrincipalBoundary | None = None
@@ -367,6 +406,8 @@ class HostLinkReadToolset:
             return self._query(call.arguments, grants)
         if call.tool_name == LINK_RESOLVE_TOOL_NAME:
             return self._resolve(call.arguments, grants)
+        if call.tool_name == LINK_DURABLE_RESOLVE_TOOL_NAME:
+            return self._resolve_durable(call.arguments, grants)
         raise LinkReadRefused("tool")
 
     def _snapshot(
@@ -573,7 +614,11 @@ class HostLinkReadToolset:
             raise LinkReadRefused("scope")
         visible = set(policy.visible_fields("projection")) | _SYSTEM_FIELDS
         try:
-            logical = row.values if self._contract.codec is None else self._contract.codec.decode_values(row.values)
+            logical = (
+                row.values
+                if self._contract.codec is None
+                else self._contract.codec.decode_values(row.values)
+            )
         except Exception:
             raise LinkReadRefused("projection") from None
         fields = {
@@ -583,6 +628,42 @@ class HostLinkReadToolset:
         return _reply({
             "definition": row.definition.identity, "key": row.key,
             "revision": row.instance_version, "fields": fields,
+        })
+    def _resolve_durable(
+        self, arguments: Mapping[str, object], grants: SessionGrantSet
+    ) -> ToolReply:
+        keys = set(arguments)
+        if not {"definition", "locator"} <= keys or keys - {
+            "definition", "locator", "current_state",
+        }:
+            raise LinkReadRefused("arguments")
+        resolver = self._durable_resolver
+        if resolver is None:
+            raise LinkReadRefused("tool")
+        resource = self._resource(arguments["definition"])
+        locator = _text(arguments["locator"])
+        current_state = (
+            _boolean(arguments["current_state"]) if "current_state" in arguments else False
+        )
+        snapshot = self._snapshot(arguments, grants)
+        try:
+            resolved = resolver.resolve(
+                locator,
+                snapshot=snapshot,
+                expected_definition=resource.definition,
+                revision="current" if current_state else "exact",
+            )
+        except DurableTargetStale:
+            return _STALE
+        except Exception:
+            raise LinkReadRefused("resolve") from None
+        fields = {
+            name: resolved.values[name] for name in resource.projection
+            if name in resolved.values
+        }
+        return _reply({
+            "definition": resolved.definition.identity, "key": resolved.key,
+            "revision": resolved.revision, "fields": fields,
         })
     def _rendered(
         self, row: QueryRow[object], resource: LinkReadResource,
@@ -599,7 +680,11 @@ class HostLinkReadToolset:
             raise LinkReadRefused("scope")
         if durable:
             assert self._durable_issuer is not None and self._durable_origin is not None
-            return {"locator": self._durable_issuer.issue(row, snapshot, origin=self._durable_origin)}
+            return {
+                "locator": self._durable_issuer.issue(
+                    row, snapshot, origin=self._durable_origin
+                )
+            }
         fields = {name: row.values[name] for name in resource.projection if name in row.values}
         return {
             "definition": row.definition.identity, "key": row.key,
@@ -694,6 +779,7 @@ def _reply(payload: Mapping[str, object]) -> ToolReply:
 
 __all__ = [
     "HANDLE_TTL_SECONDS",
+    "LINK_DURABLE_RESOLVE_TOOL_NAME",
     "LINK_QUERY_TOOL_NAME",
     "LINK_RESOLVE_TOOL_NAME",
     "LinkReadContract",

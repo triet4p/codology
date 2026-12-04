@@ -603,3 +603,13 @@ value = resolver.receive(
 ```
 
 Missing/unavailable trust, an unknown or wrong-role credential, wrong namespace/audience, expiry or revocation refuses before the resolver callback. The registry and boundary are an executable lab integration seam; they do not implement durable locator records, locator issuance, a network protocol, process isolation, production/IAM credentials, or a freshness SLA. The SQLite trust store is host-owned; business providers remain injected behind the host callback.
+
+## Exact resolution of a durable locator
+
+`codology.host_durable_resolve` binds a configured resolver to the host read authority, the durable store, the enrollment registry and a narrow exact-read port. `HostDurableLocatorResolver.resolve()` accepts only an opaque locator and the exact `DefinitionKey` the host selected. Before any business read it rechecks the resolver's own enrollment and audience, the store record's integrity and active lifecycle, the recorded issuer's current enrollment, the exact target definition/host namespace/tenant/scope, the configured pin reference and the current live read grant and field policy. It never constructs a `VersionedRef` from stored bytes and never searches, scans or retargets to find the record.
+
+`codology.exact_read.SQLiteExactReader` is that port for the file-backed profile: it selects only the key/version/tenant/scope columns plus the projected field names the live policy still allows, refuses an ambiguous tenant/key match or a mapping that no longer covers a selected field, and issues the row from the exact stored values. A projection field denied by the current policy is not read at all.
+
+The resolved row is then the only source of the fresh in-process ref. The default revision mode is `exact`: a target whose observed revision advanced returns `DurableTargetStale` only after all current authorization checks passed. A `current` read is accepted only for a host-declared resource that explicitly allows it, never as an automatic refresh of state-sensitive intent.
+
+`HostLinkReadToolset` exposes the same path as `host_link_durable_resolve` when it is constructed with a resolver, returning only the authorized projection; refusal text stays uniform, while an authorized stale target is reported separately. The toolset is otherwise unchanged and the handle path keeps its existing definition-bound semantics. Cross-process restart, authorized-host transfer and the public consumer API are not implemented here.

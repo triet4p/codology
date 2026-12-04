@@ -8,7 +8,6 @@ an integration primitive for the lab, not production IAM or a network protocol.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import math
 import sqlite3
 import time
@@ -18,7 +17,10 @@ from pathlib import Path
 from typing import Literal, final
 
 EnrollmentRole = Literal["issuer", "resolver"]
-TrustReason = Literal["credential", "enrollment", "expired", "revoked", "issuer", "audience", "namespace", "unavailable"]
+TrustReason = Literal[
+    "credential", "enrollment", "expired", "revoked", "issuer", "audience",
+    "namespace", "unavailable",
+]
 
 
 class ResolverTrustRefused(Exception):
@@ -76,9 +78,11 @@ class ResolverTrustStore:
             with sqlite3.connect(self._path) as connection:
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS host_enrollment ("
-                    "host_id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('issuer','resolver')), "
-                    "namespace TEXT NOT NULL, audience TEXT NOT NULL, credential_hash BLOB NOT NULL UNIQUE, "
-                    "expires_at REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)))"
+                    "host_id TEXT PRIMARY KEY, "
+                    "role TEXT NOT NULL CHECK(role IN ('issuer','resolver')), "
+                    "namespace TEXT NOT NULL, audience TEXT NOT NULL, "
+                    "credential_hash BLOB NOT NULL UNIQUE, expires_at REAL NOT NULL, "
+                    "revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)))"
                 )
                 connection.execute("PRAGMA user_version = 1")
         except sqlite3.Error:
@@ -134,8 +138,8 @@ class ResolverTrustStore:
         try:
             with sqlite3.connect(self._path) as connection:
                 row = connection.execute(
-                    "SELECT host_id, role, namespace, audience, credential_hash, expires_at, revoked "
-                    "FROM host_enrollment WHERE credential_hash = ?",
+                    "SELECT host_id, role, namespace, audience, credential_hash, "
+                    "expires_at, revoked FROM host_enrollment WHERE credential_hash = ?",
                     (digest,),
                 ).fetchone()
         except sqlite3.Error:
@@ -169,6 +173,53 @@ class ResolverTrustStore:
         if enrollment.namespace != _identifier(namespace):
             raise ResolverTrustRefused("namespace")
         return enrollment.host_id, enrollment.audience
+
+    def resolver_configuration(
+        self, credential: str, *, host_id: str, namespace: str, now: float
+    ) -> str:
+        """Return the configured resolver audience after live trust checks."""
+        enrollment = self._enrollment(credential)
+        if enrollment.role != "resolver":
+            raise ResolverTrustRefused("enrollment")
+        if enrollment.host_id != _identifier(host_id):
+            raise ResolverTrustRefused("enrollment")
+        if enrollment.revoked:
+            raise ResolverTrustRefused("revoked")
+        if not math.isfinite(now) or now >= enrollment.expires_at:
+            raise ResolverTrustRefused("expired")
+        if enrollment.namespace != _identifier(namespace):
+            raise ResolverTrustRefused("namespace")
+        if enrollment.audience != enrollment.host_id:
+            raise ResolverTrustRefused("audience")
+        return enrollment.audience
+
+    def issuer_enrolled(
+        self, issuer_id: str, *, namespace: str, audience: str, now: float
+    ) -> None:
+        """Verify a stored issuer identity is still a live configured issuer."""
+        issuer_id = _identifier(issuer_id)
+        namespace = _identifier(namespace)
+        audience = _identifier(audience)
+        try:
+            with sqlite3.connect(self._path) as connection:
+                row = connection.execute(
+                    "SELECT role, namespace, audience, expires_at, revoked "
+                    "FROM host_enrollment WHERE host_id = ?",
+                    (issuer_id,),
+                ).fetchone()
+        except sqlite3.Error:
+            raise ResolverTrustRefused("unavailable") from None
+        if row is None:
+            raise ResolverTrustRefused("enrollment")
+        role, stored_namespace, stored_audience, expires_at, revoked = row
+        if role != "issuer":
+            raise ResolverTrustRefused("issuer")
+        if bool(revoked):
+            raise ResolverTrustRefused("revoked")
+        if not math.isfinite(now) or now >= float(expires_at):
+            raise ResolverTrustRefused("expired")
+        if str(stored_namespace) != namespace or str(stored_audience) != audience:
+            raise ResolverTrustRefused("audience")
 
 
 @final
