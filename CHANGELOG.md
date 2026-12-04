@@ -8,6 +8,7 @@
 ### Added
 - Added a host-owned durable locator store port with a file-backed SQLite implementation: immutable versioned records bind an opaque non-reused ID to exact logical target, observed revision, issuer/lineage/audience and a separate pin reference; trust-root integrity, lifecycle refusal, commit/reopen and explicit unknown-outcome reconciliation are supported. This is a lab persistence primitive, not an authorized-row issuer or exact resolver.
 - Added a lab-only durable-resolver host boundary backed by a separate enrollment store: independently credentialed issuer and resolver hosts must be current, unrevoked, and enrolled for the configured namespace and resolver audience before a locator reaches record lookup. This is not production IAM or a transport implementation.
+- Added a host-owned exact operation pin gate for durable resolution: stored Function/Action pins are checked against trusted exact definitions, manifest and artifact bytes, and their complete dependency closure; missing or mismatched pins refuse without selecting a newer default. This is a verification seam only, not pending Action execution or end-to-end durable resolve.
 
 - Added an opt-in `postgres` packaging extra that pins psycopg 3 for the PostgreSQL product adapter. The base package and SQLite hosts need no PostgreSQL driver, and the distribution carries no conformance or fixture runtime dependency.
 
