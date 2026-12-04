@@ -149,6 +149,8 @@ S9 bổ sung `execute_link_edge()` cho đúng một cạnh đã plan và đã pr
 
 `discover_link_route()` (S9-T15) tìm tuyến từ exact source/target version sau khi T11 chốt plan tường minh và T13 chốt execution có giới hạn. Engine chỉ xét cạnh có hướng đã bind, export, `navigable`; nhánh ẩn, bị từ chối hoặc không hỗ trợ không gây nhập nhằng. Chỉ một path được phép mới trả `LinkRoutePlan`; caller phải chọn tường minh nếu có nhiều path. Search có giới hạn riêng do caller cấp, không đọc dữ liệu hay lộ ứng viên; executor vẫn kiểm lại authority và capability hiện hành. Xem [Link visibility §S9 route discovery](link-visibility-traversal.md#s9-route-discovery-by-exact-endpoints).
 
+S13 connects explicit selection and automatic discovery to `plan_link_route()` and the same governed route executor/adapter. A host-issued handle retains its exact route; direct resolve replans and re-executes that route under current node/edge authority, policies and capability before the provider's exact-row read, so a route denial cannot be bypassed through a ref. `query_link_route()` counts filtered distinct target identities before paging and binds its cursor to the route, live policy, mapping and query shape; page requests reauthorize, without claiming a cross-request database snapshot.
+
 ## 3. Đề xuất semantics cho C05
 
 <a id="proposed-semantics"></a>

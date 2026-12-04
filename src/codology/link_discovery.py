@@ -9,7 +9,13 @@ from time import monotonic
 from typing import cast
 
 from codology.link_graph import BoundLink, BoundLinkGraph
-from codology.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
+from codology.link_plan import (
+    LinkRouteAuthority,
+    LinkRouteCapabilities,
+    LinkRoutePlan,
+    LinkRouteRejected,
+    plan_link_route,
+)
 from codology.snapshot import DefinitionKey
 
 _NO_PATH = "no available Link route matches the requested endpoints."
@@ -130,10 +136,16 @@ def _permits_definition(
     raise LinkRouteDiscoveryUnavailable(_UNAVAILABLE)
 
 
-def _permits_link(authority: LinkRouteAuthority, edge: BoundLink, budget: _SearchBudget) -> bool:
+def _permits_link_parts(
+    authority: LinkRouteAuthority,
+    source: DefinitionKey,
+    name: str,
+    target: DefinitionKey,
+    budget: _SearchBudget,
+) -> bool:
     budget.spend()
     try:
-        permitted = authority.permits_link(edge.source, edge.name, edge.target)
+        permitted = authority.permits_link(source, name, target)
     except Exception:
         raise LinkRouteDiscoveryUnavailable(_UNAVAILABLE) from None
     budget.check()
@@ -142,6 +154,10 @@ def _permits_link(authority: LinkRouteAuthority, edge: BoundLink, budget: _Searc
     if permitted is False:
         return False
     raise LinkRouteDiscoveryUnavailable(_UNAVAILABLE)
+
+
+def _permits_link(authority: LinkRouteAuthority, edge: BoundLink, budget: _SearchBudget) -> bool:
+    return _permits_link_parts(authority, edge.source, edge.name, edge.target, budget)
 
 
 def _edge_is_available(
@@ -191,6 +207,55 @@ def _supports_route(
         return False
     raise LinkRouteDiscoveryUnavailable(_UNAVAILABLE)
 
+@dataclass(slots=True)
+class _PlanningGate:
+    """Apply discovery bounds while the shared explicit route planner validates a candidate."""
+
+    authority: LinkRouteAuthority
+    capabilities: LinkRouteCapabilities
+    budget: _SearchBudget
+    failure: (
+        LinkRouteDiscoveryUnavailable
+        | LinkRouteDiscoveryLimitExceeded
+        | LinkRouteDiscoveryCancelled
+        | None
+    ) = None
+
+    def permits_definition(self, definition: DefinitionKey) -> bool:
+        try:
+            return _permits_definition(self.authority, definition, self.budget)
+        except (
+            LinkRouteDiscoveryUnavailable,
+            LinkRouteDiscoveryLimitExceeded,
+            LinkRouteDiscoveryCancelled,
+        ) as exc:
+            self.failure = exc
+            raise
+
+    def permits_link(self, source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
+        try:
+            return _permits_link_parts(
+                self.authority, source, name, target, self.budget
+            )
+        except (
+            LinkRouteDiscoveryUnavailable,
+            LinkRouteDiscoveryLimitExceeded,
+            LinkRouteDiscoveryCancelled,
+        ) as exc:
+            self.failure = exc
+            raise
+
+    def supports_route(self, plan: LinkRoutePlan) -> bool:
+        try:
+            return _supports_route(self.capabilities, plan, self.budget)
+        except (
+            LinkRouteDiscoveryUnavailable,
+            LinkRouteDiscoveryLimitExceeded,
+            LinkRouteDiscoveryCancelled,
+        ) as exc:
+            self.failure = exc
+            raise
+
 
 def discover_link_route(
     graph: BoundLinkGraph,
@@ -206,8 +271,8 @@ def discover_link_route(
     Hidden, internal, unexported, denied and unsupported paths are not
     candidates. Two supported paths are ambiguous even when they converge on
     the same target. Incomplete search raises a bounded error, never no-path or
-    a unique plan. A returned plan is the same immutable contract consumed by
-    the existing route executor, which reauthorizes before reading.
+    a unique plan. Completed candidates pass through the explicit route planner,
+    and the returned plan goes to the same governed route executor.
     """
     if not isinstance(cast(object, graph), BoundLinkGraph):
         raise TypeError("graph must be a BoundLinkGraph.")
@@ -255,8 +320,21 @@ def discover_link_route(
         route.append(edge)
         visited.add(edge.target)
         if edge.target == target:
-            candidate = LinkRoutePlan(source, tuple(route), limits.max_depth)
-            if _supports_route(capabilities, candidate, budget):
+            gate = _PlanningGate(authority, capabilities, budget)
+            try:
+                candidate = plan_link_route(
+                    graph,
+                    source,
+                    tuple(route),
+                    authority=gate,
+                    capabilities=gate,
+                    max_hops=limits.max_depth,
+                )
+            except LinkRouteRejected:
+                if gate.failure is not None:
+                    raise gate.failure
+                candidate = None
+            if candidate is not None:
                 if unique is not None:
                     budget.check()
                     raise AmbiguousLinkRoute(_AMBIGUOUS)

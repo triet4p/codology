@@ -8,12 +8,12 @@ route or discovers a unique route, and executes the existing governed route
 query with per-node read grants and field policies.
 
 Rows stay in this process; the callback receives a selected projection and
-opaque, session-bound handles and cursors. A handle resolves only while the
-target read grant is live and the field policy still allows the projection.
-Revoking the source, an intermediate node, an edge, the target grant, a field
-operation, the Function grant or the authority source is visible on the next
-call because every request reads a new snapshot. Nothing here is a Python
-sandbox, a new OMP protocol tool claim or an authentication decision.
+opaque, session-bound handles and cursors. A handle retains the exact route
+that issued it; resolving re-plans and re-executes that route under a fresh
+authority snapshot before the exact provider read. Each request reads a new
+snapshot, so revocation of a source, intermediate node, edge, target grant,
+field operation or authority source applies on the next call. Nothing here is
+a Python sandbox, a new OMP protocol tool claim or an authentication decision.
 """
 
 from __future__ import annotations
@@ -38,14 +38,13 @@ from codology.link_discovery import (
     discover_link_route,
 )
 from codology.link_graph import BoundLink, BoundLinkGraph
-from codology.link_plan import (
-    plan_link_route,
-)
+from codology.link_plan import LinkRoutePlan, plan_link_route
 from codology.link_query import LinkRoutePage, RouteValueCodec, query_link_route
 from codology.link_traversal import (
     LinkTraversalAdapter,
     LinkTraversalLimits,
     LinkTraversalObserver,
+    execute_link_route,
 )
 from codology.query import (
     OrderBy,
@@ -187,6 +186,7 @@ class LinkReadContract:
 @dataclass(frozen=True, slots=True)
 class _Handle:
     row: QueryRow[object]
+    plan: LinkRoutePlan
     ticket: HostSession
     child: str
     channel: str
@@ -275,7 +275,7 @@ class HostLinkReadToolset:
                 name=LINK_RESOLVE_TOOL_NAME,
                 description=(
                     "Resolve an opaque handle issued by an earlier authorized "
-                    "Link read under the current target authority and field policy."
+                    "Link read only while its exact route and target policy remain live."
                 ),
                 parameters={
                     "type": "object",
@@ -488,7 +488,9 @@ class HostLinkReadToolset:
             codec=self._contract.codec,
         )
         now = self._now()
-        rows = [self._rendered(row, target_resource, snapshot, now) for row in page.rows]
+        rows = [
+            self._rendered(row, target_resource, snapshot, now, plan) for row in page.rows
+        ]
         next_cursor = (
             None
             if page.next_cursor is None
@@ -510,11 +512,53 @@ class HostLinkReadToolset:
         resource = self._resource(arguments["definition"])
         token = _text(arguments["handle"])
         snapshot = self._snapshot(arguments, grants)
-        grant = snapshot.read_grant(resource.definition)
-        policy = snapshot.query_policy(resource.definition)
-        if grant is None or policy is None:
-            raise LinkReadRefused("authority")
         handle = self._handle(token, resource.definition, snapshot)
+        if handle.plan.target != resource.definition:
+            raise LinkReadRefused("route")
+        plan = plan_link_route(
+            self._contract.graph,
+            handle.plan.source,
+            handle.plan.edges,
+            authority=snapshot,
+            capabilities=self._contract.adapter,
+            max_hops=handle.plan.max_hops,
+        )
+        definitions = (plan.source, *(edge.target for edge in plan.edges))
+        route_grants: dict[DefinitionKey, ReadGrant] = {}
+        route_policies: dict[DefinitionKey, QueryPolicy] = {}
+        for definition in definitions:
+            grant = snapshot.read_grant(definition)
+            policy = snapshot.query_policy(definition)
+            if grant is None or policy is None:
+                raise LinkReadRefused("authority")
+            route_grants[definition] = grant
+            route_policies[definition] = policy
+        principal = snapshot.principal(definitions)
+        if principal is None:
+            raise LinkReadRefused("authority")
+        try:
+            route = execute_link_route(
+                adapter=self._contract.adapter,
+                plan=plan,
+                principal=principal,
+                grants=route_grants,
+                policies=route_policies,
+                target_type=resource.target,
+                authority=snapshot,
+                limits=self._contract.limits,
+                observer=self._contract.observer,
+            )
+        except Exception:
+            raise LinkReadRefused("route") from None
+        if not any(
+            route_row.definition == resource.definition
+            and route_row.key == handle.row.key
+            and route_row.instance_version == handle.row.instance_version
+            for route_row in route.rows
+        ):
+            raise LinkReadRefused("route")
+        grant = route_grants[resource.definition]
+        policy = route_policies[resource.definition]
         row = self._contract.provider.resolve(handle.row.as_ref(), grant)
         if row is None:
             raise LinkReadRefused("grant")
@@ -560,6 +604,7 @@ class HostLinkReadToolset:
         resource: LinkReadResource,
         snapshot: HostReadSnapshot,
         now: float,
+        plan: LinkRoutePlan,
     ) -> dict[str, object]:
         if row.definition != resource.definition:
             raise LinkReadRefused("definition")
@@ -578,13 +623,14 @@ class HostLinkReadToolset:
             "key": row.key,
             "revision": row.instance_version,
             "fields": fields,
-            "handle": self._issue_handle(row, resource.definition, snapshot, now),
+            "handle": self._issue_handle(row, resource.definition, plan, snapshot, now),
         }
 
     def _issue_handle(
         self,
         row: QueryRow[object],
         definition: DefinitionKey,
+        plan: LinkRoutePlan,
         snapshot: HostReadSnapshot,
         now: float,
     ) -> str:
@@ -593,14 +639,15 @@ class HostLinkReadToolset:
         while len(self._handles) >= self._max_handles:
             self._handles.pop(next(iter(self._handles)), None)
         self._handles[token] = _Handle(
-            row,
-            cast(HostSession, self._ticket),
-            self._child,
-            self._channel,
-            snapshot.live.subject,
-            snapshot.live.tenant,
-            definition.identity,
-            now,
+            row=row,
+            plan=plan,
+            ticket=cast(HostSession, self._ticket),
+            child=self._child,
+            channel=self._channel,
+            subject=snapshot.live.subject,
+            tenant=snapshot.live.tenant,
+            definition=definition.identity,
+            issued_at=now,
         )
         return token
 

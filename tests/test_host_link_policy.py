@@ -208,20 +208,23 @@ def test_page_reauthorizes_source_intermediate_and_cursor_authority(
     assert fixture.observer.snapshot() == before
 
 
-def test_edge_and_target_revocation_close_both_modes_and_ref(tmp_path: Path) -> None:
+def test_edge_and_target_revocation_close_both_modes_and_direct_resolve(tmp_path: Path) -> None:
     fixture = build(tmp_path)
     toolset, session = _toolset(fixture)
     before = fixture.observer.snapshot()
     first = _body(_query(toolset, session, _explicit(limit=1), call_id="handle-page"))
-    handle = first["rows"][0]["handle"]
+    discovered = _body(_query(toolset, session, _discovery(limit=1), call_id="handle-discovery"))
+    handles = (first["rows"][0]["handle"], discovered["rows"][0]["handle"])
 
     revoke(fixture.authority, "edge", ROUTE_SOURCE_KEY.identity, "children")
     assert _query(toolset, session, _explicit(), call_id="edge-explicit").is_error
     assert _query(toolset, session, _discovery(), call_id="edge-discovery").is_error
+    for handle in handles:
+        assert _resolve(toolset, session, ROUTE_TARGET_KEY.identity, handle).is_error
 
     grant(fixture.authority, "edge", ROUTE_SOURCE_KEY.identity, "children")
     revoke(fixture.authority, "query", ROUTE_TARGET_KEY.identity, "read")
-    assert _resolve(toolset, session, ROUTE_TARGET_KEY.identity, handle).is_error
+    assert _resolve(toolset, session, ROUTE_TARGET_KEY.identity, handles[0]).is_error
     assert _query(toolset, session, _explicit(), call_id="target-explicit").is_error
     assert _query(toolset, session, _discovery(), call_id="target-discovery").is_error
     assert fixture.observer.snapshot() == before

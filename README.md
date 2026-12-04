@@ -1,6 +1,6 @@
 # Codology
 
-Codology (Ontology as Code) là framework Python để định nghĩa thực thể, quan hệ và hành vi nghiệp vụ thành một hợp đồng có kiểu, có version và được kiểm tra trước khi nối backend. Engine nhúng thực thi hợp đồng đó trên hạ tầng hiện có của host: đọc có policy, traverse quan hệ đã khai, gọi Function và ghi nguyên tử đều đi qua cùng một biên được ủy quyền. Package Python là `codology`; OaC là tên khái niệm, không phải tên package.
+Codology (Ontology as Code) là framework Python để định nghĩa thực thể, quan hệ và hành vi nghiệp vụ thành một hợp đồng có kiểu, có version và được kiểm tra trước khi nối backend. Engine nhúng thực thi hợp đồng đó trên hạ tầng hiện có của host: đọc có policy, traverse Link qua cùng planner/executor khi caller chọn chuỗi tường minh hoặc discovery tuyến duy nhất, gọi Function và ghi nguyên tử đều đi qua cùng một biên được ủy quyền. Package Python là `codology`; OaC là tên khái niệm, không phải tên package.
 
 **Dành cho ai**
 

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Security
+- Host-issued Link handles now retain their exact route; resolving one rechecks live node and edge authority, query policies, and adapter capability and refuses if the target is no longer in that route.
+
 ### Added
 - Added a durable host-owned SQLite key registry for typed reads. It records keys by logical type, tenant and exact key; retirement blocks reads, explicit purge deletes only the mapped row without foreign-key cascades, and tombstones prevent reissue after retirement or purge. Physical key-column remaps preserve the same identity.
 
