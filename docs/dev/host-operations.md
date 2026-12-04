@@ -577,3 +577,29 @@ decision/audit bằng 1, outbox/resume outcome bằng 0, business không đổi.
 break-glass dùng chung ở `tests/host_policy_gates_live_support.py`. Không dựng
 `Principal`, không policy mock và không frame tự tạo làm bằng chứng chốt; không
 claim SLA thu hồi, cơ chế cache, IAM tổng quát, PostgreSQL hay OS isolation.
+
+## Lab enrollment for a durable resolver boundary
+
+`codology.host_resolver_trust` keeps resolver-host enrollment separate from the business database and the human `AuthorityStore`. The lab provisioner records stable host IDs, an exact namespace, an issuer's configured resolver audience, a distinct credential per host, expiration and revocation. A configured resolver endpoint authenticates both its own enrollment and the issuer credential on each locator delivery. It forwards the opaque locator to resolver work only after checking current enrollment, expiry, revocation, namespace and exact audience. The call carries no caller-asserted host ID, subject, tenant or audience.
+
+```python
+from codology.host_resolver_trust import HostResolverBoundary, ResolverTrustStore
+
+trust = ResolverTrustStore("resolver-trust.sqlite3")  # separate host-owned trust store
+trust.initialize()
+# A trusted lab provisioner enrolls stable issuer/resolver IDs with separate
+# credentials and the configured namespace/audience before host startup.
+resolver = HostResolverBoundary(
+    trust,
+    host_id="resolver-b",
+    namespace="workspace-a",
+    credential=resolver_credential,
+)
+value = resolver.receive(
+    locator,
+    issuer_credential=issuer_credential,
+    resolve=resolve_from_host_owned_store,
+)
+```
+
+Missing/unavailable trust, an unknown or wrong-role credential, wrong namespace/audience, expiry or revocation refuses before the resolver callback. The registry and boundary are an executable lab integration seam; they do not implement durable locator records, locator issuance, a network protocol, process isolation, production/IAM credentials, or a freshness SLA. The SQLite trust store is host-owned; business providers remain injected behind the host callback.
