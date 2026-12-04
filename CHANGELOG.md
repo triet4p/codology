@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added a durable host-owned SQLite key registry for typed reads. It records keys by logical type, tenant and exact key; retirement blocks reads, explicit purge deletes only the mapped row without foreign-key cascades, and tombstones prevent reissue after retirement or purge. Physical key-column remaps preserve the same identity.
 
 - Added an opt-in `postgres` packaging extra that pins psycopg 3 for the PostgreSQL product adapter. The base package and SQLite hosts need no PostgreSQL driver, and the distribution carries no conformance or fixture runtime dependency.
 

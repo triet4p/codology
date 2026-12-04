@@ -22,8 +22,8 @@ from codology import (
     Deployment,
     Enlistment,
     FieldGrant,
+    KeyAuthority,
     KeyEntry,
-    KeyLedger,
     LinkedDeclarations,
     ModuleDeclarations,
     ObjectMaterializationError,
@@ -40,6 +40,7 @@ from codology import (
     snapshot,
 )
 from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.host_keys import HostKeyRegistry
 from codology.schema import FieldSpec, LogicalSchema
 from codology.storage import StorageBoundProvider
 from codology.value_codec import (
@@ -129,20 +130,17 @@ def typed_budget_schema() -> LogicalSchema:
     )
 
 
-def typed_order_keys() -> KeyLedger:
-    """Host key issuance for the example's two tenants and two object types."""
-    return KeyLedger(
-        (
-            KeyEntry(ORDER_KEY, TENANT_A, "PO-1"),
-            KeyEntry(ORDER_KEY, TENANT_A, "PO-2"),
-            KeyEntry(ORDER_KEY, TENANT_B, "PO-9"),
-            KeyEntry(ORDER_KEY, TENANT_B, "PO-1"),
-            KeyEntry(BUDGET_KEY, TENANT_A, "B-1"),
-            KeyEntry(BUDGET_KEY, TENANT_A, "PO-1"),
-            KeyEntry(BUDGET_KEY, TENANT_B, "B-1"),
-            KeyEntry(BUDGET_KEY, TENANT_B, "B-9"),
-        )
-    )
+def provision_typed_keys(provider: StorageBoundProvider) -> HostKeyRegistry:
+    """Explicitly issue the example's host-owned order keys into SQLite."""
+    registry = HostKeyRegistry(provider, (ORDER_KEY,))
+    for entry in (
+        KeyEntry(ORDER_KEY, TENANT_A, "PO-1"),
+        KeyEntry(ORDER_KEY, TENANT_A, "PO-2"),
+        KeyEntry(ORDER_KEY, TENANT_B, "PO-9"),
+        KeyEntry(ORDER_KEY, TENANT_B, "PO-1"),
+    ):
+        registry.issue(entry)
+    return registry
 
 
 def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
@@ -198,8 +196,10 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
     return order, budget
 
 
-def typed_read_gate(provider: StorageBoundProvider) -> ObjectReadGate:
-    """Host-bound read entry proven from the provider's own physical storage."""
+def typed_read_gate(
+    provider: StorageBoundProvider, *, keys: KeyAuthority
+) -> ObjectReadGate:
+    """Host-bound typed read gate with explicitly provisioned key authority."""
     binding = provider.storage_binding(ORDER_KEY)
     if binding is None:
         raise ObjectMaterializationError("the provider has no proven storage binding for orders.")
@@ -213,7 +213,7 @@ def typed_read_gate(provider: StorageBoundProvider) -> ObjectReadGate:
     )
     materializer = ObjectMaterializer(
         (codec,),
-        typed_order_keys(),
+        keys,
         authority=FieldGrant(ORDER_KEY, frozenset(codec.fields)),
         proofs=(proof,),
     )
@@ -337,6 +337,7 @@ __all__ = [
     "RESERVE_KEY",
     "RESERVE_PERMISSION",
     "SCOPE",
+    "provision_typed_keys",
     "typed_read_gate",
     "SESSION",
     "TENANT_A",
@@ -346,7 +347,6 @@ __all__ = [
     "bound_approval",
     "deployment",
     "typed_budget_schema",
-    "typed_order_keys",
     "typed_order_schema",
     "grants_for",
     "linked_graph",

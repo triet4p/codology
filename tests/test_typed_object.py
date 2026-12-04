@@ -66,7 +66,7 @@ from codology.declarations import Action, Module, ObjectRef
 from codology.engine import HandlerCtx, ResolvedObject, ScopedEngineProvider, invoke
 from codology.query import ReadDenied, issue_provenance
 from codology.schema import project_row, query_projection
-from codology.typed_object import _SEAL
+from codology.typed_object import KeyEntry, _SEAL
 from examples.atomic_approval.consumer import find_orders, typed_objects
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,
@@ -78,6 +78,7 @@ from examples.atomic_approval.wiring import (
     TENANT_B,
     alice,
     grants_for,
+    provision_typed_keys,
     typed_read_gate,
     typed_value_codecs,
 )
@@ -484,10 +485,11 @@ def test_caller_cannot_supply_authority_or_ledger_at_read_time(tmp_path: Path) -
     assert "SECRET" not in str(denied.value) and "tax_id" not in str(denied.value)
 
     principal = alice()
-    gate = typed_read_gate(_provider(database))
+    provider = _provider(database)
+    gate = typed_read_gate(provider, keys=provision_typed_keys(provider))
     with pytest.raises(ReadDenied):
         gate.objects(
-            provider=_provider(database),
+            provider=provider,
             principal=Principal("viewer", TENANT_A, frozenset()),
             grant=grants_for(principal)[ORDER_KEY],
             schema=_schema(),
@@ -628,11 +630,12 @@ def test_issued_object_is_immutable_and_performs_no_lazy_provider_work(tmp_path:
 def test_shipped_consumer_exposes_typed_objects_through_host_gate(tmp_path: Path) -> None:
     database = _build_database(tmp_path / "consumer.sqlite3")
     principal = alice()
+    provider = _provider(database)
     page = typed_objects(
-        _provider(database),
+        provider,
         principal,
         grants_for(principal),
-        gate=typed_read_gate(_provider(database)),
+        gate=typed_read_gate(provider, keys=provision_typed_keys(provider)),
     )
     assert page.count == 2
     obj = page.objects[0]
@@ -640,6 +643,22 @@ def test_shipped_consumer_exposes_typed_objects_through_host_gate(tmp_path: Path
     assert type(obj.active) is bool
     assert type(obj.settlement_amount) is MinorMoney
     assert type(obj.discount_rate) is Decimal
+
+
+def test_retired_host_key_refuses_typed_read(tmp_path: Path) -> None:
+    database = _build_database(tmp_path / "retired-key.sqlite3")
+    principal = alice()
+    provider = _provider(database)
+    keys = provision_typed_keys(provider)
+    keys.retire(KeyEntry(ORDER_KEY, TENANT_A, "PO-1"))
+
+    with pytest.raises(ObjectMaterializationError):
+        typed_objects(
+            provider,
+            principal,
+            grants_for(principal),
+            gate=typed_read_gate(provider, keys=keys),
+        )
 
 
 def test_proof_from_one_database_does_not_certify_an_unconstrained_database(
@@ -652,7 +671,8 @@ def test_proof_from_one_database_does_not_certify_an_unconstrained_database(
     with pytest.raises(ObjectMaterializationError):
         _read(other, materializer=_materializer(source))
 
-    gate = typed_read_gate(_provider(source))
+    provider = _provider(source)
+    gate = typed_read_gate(provider, keys=provision_typed_keys(provider))
     with pytest.raises(ObjectMaterializationError):
         typed_objects(_provider(other), alice(), grants_for(alice()), gate=gate)
 
@@ -694,7 +714,8 @@ def test_wrong_provider_mapping_or_missing_identity_fails_closed(tmp_path: Path)
 
 def test_same_database_reopen_and_aliases_are_accepted(tmp_path: Path) -> None:
     database = _build_database(tmp_path / "same.sqlite3")
-    gate = typed_read_gate(_provider(database))
+    provider = _provider(database)
+    gate = typed_read_gate(provider, keys=provision_typed_keys(provider))
     hard = tmp_path / "same-hard.sqlite3"
     hard.hardlink_to(database)
     sym = tmp_path / "same-sym.sqlite3"

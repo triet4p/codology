@@ -201,20 +201,20 @@ class KeyEntry:
 
 @dataclass(frozen=True, slots=True)
 class KeyLedger:
-    """Immutable host key issuance; duplicates within a type and tenant refuse."""
+    """Immutable in-memory allowlist; durable lifecycle belongs to the host registry."""
 
     entries: tuple[KeyEntry, ...]
-    _issued: frozenset[tuple[DefinitionKey, str, str]] = field(
+    _issued: frozenset[tuple[str, str, str]] = field(
         init=False, repr=False, compare=False
     )
 
     def __post_init__(self) -> None:
         entries = tuple(self.entries)
-        issued: set[tuple[DefinitionKey, str, str]] = set()
+        issued: set[tuple[str, str, str]] = set()
         for entry in entries:
             if type(entry) is not KeyEntry:
                 raise ObjectMaterializationError("a key ledger needs explicit key entries.")
-            triple = (entry.definition, entry.tenant, entry.key)
+            triple = (entry.definition.identity, entry.tenant, entry.key)
             if triple in issued:
                 raise ObjectMaterializationError(
                     "a logical key is issued twice for one definition and tenant."
@@ -224,7 +224,7 @@ class KeyLedger:
         object.__setattr__(self, "_issued", frozenset(issued))
 
     def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
-        return (definition, tenant, key) in self._issued
+        return (definition.identity, tenant, key) in self._issued
 
 
 @dataclass(frozen=True, slots=True)
