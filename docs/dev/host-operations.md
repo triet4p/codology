@@ -438,6 +438,24 @@ Giới hạn: đây là cửa principal cho lát cắt đọc `query`/resolve tr
 declared binding; chưa phải T13 (thu hồi grant tại các cửa), invoke/record/
 approval hay support matrix, và không phải OS sandbox.
 
+### Cổng quyết định đọc có kiểu
+
+`codology.host_read_authority.HostReadSnapshot` là snapshot chỉ sống trong một
+yêu cầu, tạo từ cấu hình quyền của host và một lần đọc policy live. Nó không
+nhận grant từ caller: host xác định subject, tenant, scope, `DefinitionKey`,
+operation, field và directed Link; các lượt query tạo `QueryPolicy` với revision
+gắn vào cursor. Policy bị đọc lại cho page tiếp theo, route từng hop và exact
+resolve, nên thay đổi quyền làm cursor/ref tiếp tục bị từ chối thay vì dùng lại
+quyền cũ. Query/refusal không phân biệt field hoặc target vắng mặt với đối
+tượng bị ẩn.
+
+Function invocation và các dependency-read có tuple quyền riêng; không suy
+quyền query hay Link từ quyền invoke. Cùng ranh giới host-owned phù hợp để dùng
+cho Action với permission riêng, nhưng điều đó không có nghĩa Action entry
+point đã nối vào `HostReadSnapshot` hoặc được kiểm chứng ở đây. Freshness hiện
+là lần đọc nguồn authority cho từng yêu cầu/gate; chưa có SLA thời gian hoặc
+IAM ngoài host.
+
 ### Invoke qua claim gốc và claim con qua launcher/RPC
 
 `codology.host_invoke.HostBusinessToolset` ghép bề mặt đọc với
