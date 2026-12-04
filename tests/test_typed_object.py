@@ -194,6 +194,7 @@ def _read(
     limit: int = 20,
     cursor: str | None = None,
     provider: SecureQueryProvider | None = None,
+    schema: LogicalSchema | None = None,
 ) -> TypedPage[object]:
     principal = alice()
     selected = names if names is not None else tuple(_order_codec().fields)
@@ -201,7 +202,7 @@ def _read(
         provider=provider if provider is not None else _provider(database),
         principal=principal,
         grant=grants_for(principal)[ORDER_KEY],
-        schema=_schema(),
+        schema=schema if schema is not None else _schema(),
         request=ReadRequest(selected),
         order=OrderBy("created_at"),
         limit=limit,
@@ -287,8 +288,8 @@ def test_typed_objects_carry_exact_codec_types_and_logical_identity(tmp_path: Pa
     assert type(obj.created_at) is datetime and obj.created_at.tzinfo is UTC
     assert type(obj.effective_on) is date and type(obj.effective_on) is not datetime
     assert type(obj.settlement_window) is timedelta
-    assert type(obj.settlement_amount) is MinorMoney
-    assert type(obj.discount_rate) is Decimal
+    assert obj.settlement_amount == MinorMoney("USD", 123_456)
+    assert type(obj.discount_rate) is Decimal and obj.discount_rate == Decimal("12.50")
     assert "created_epoch" not in obj.values and "po_status" not in obj.values
     assert "version" not in obj.values and "tenant" not in obj.values
     assert "PO-1" not in repr(obj) and TENANT_A not in repr(obj)
@@ -502,6 +503,30 @@ def test_projection_ref_binding_rejects_mixed_rows(tmp_path: Path) -> None:
     projection = project_row(_schema(), rows[0], ReadRequest(("status",)), _authority(("status",)))
     with pytest.raises(ObjectMaterializationError):
         _materializer(database).from_projection(projection, rows[1].as_ref())
+
+@pytest.mark.parametrize("contract", ("required", "nullable"))
+def test_typed_projection_refuses_schema_codec_contract_drift_before_provider_access(
+    tmp_path: Path, contract: str
+) -> None:
+    database = _build_database(tmp_path / f"{contract}.sqlite3")
+    schema = _schema()
+    fields = dict(schema.fields)
+    active = fields["active"]
+    fields["active"] = FieldSpec(
+        active.accepts,
+        required=not active.required if contract == "required" else active.required,
+        nullable=not active.nullable if contract == "nullable" else active.nullable,
+    )
+    drifted = LogicalSchema(ORDER_KEY, runtime.PurchaseOrder, fields)
+
+    with pytest.raises(ObjectMaterializationError, match="typed codec binding"):
+        _read(
+            database,
+            schema=drifted,
+            names=("active",),
+            provider=cast(SecureQueryProvider, object()),
+        )
+
 
 
 def test_seal_forgery_cannot_gain_data_without_a_live_grant(tmp_path: Path) -> None:

@@ -502,6 +502,25 @@ class ObjectMaterializer:
             raise ObjectMaterializationError("the object key is not currently issued.")
         return identity
 
+    def _check_projection_binding(
+        self,
+        codec: ValueCodec,
+        schema: LogicalSchema,
+        request: ReadRequest,
+    ) -> None:
+        """Require selected author fields to match codec nullability semantics."""
+        for name in request.selected:
+            field_codec = codec.fields.get(name)
+            field_spec = schema.fields[name]
+            if (
+                field_codec is None
+                or field_codec.required != field_spec.required
+                or field_codec.nullable != field_spec.nullable
+            ):
+                raise ObjectMaterializationError(
+                    "the selected projection does not match its typed codec binding."
+                )
+
     def _fields(self, codec: ValueCodec, values: Mapping[str, object]) -> dict[str, object]:
         exposed: dict[str, object] = {}
         for name, spec in codec.fields.items():
@@ -649,9 +668,10 @@ class ObjectMaterializer:
         """
         if grant.definition != schema.definition:
             raise ObjectMaterializationError("the read grant is not for the schema's definition.")
-        self._verify_provider(provider, schema.definition)
-        codec = self._codec(schema.definition)
         checked_fields(schema, request, self._authority, extra=_used_fields(order, predicate))
+        codec = self._codec(schema.definition)
+        self._check_projection_binding(codec, schema, request)
+        self._verify_provider(provider, schema.definition)
         page = query_projection(
             provider=provider,
             principal=principal,
