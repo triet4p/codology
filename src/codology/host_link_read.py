@@ -26,39 +26,34 @@ import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, cast, final
+from typing import cast, final
 
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
+    DurableResolvedObject,
     DurableTargetStale,
     HostDurableLocatorResolver,
 )
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import (
-    HostReadAuthority,
     HostReadSnapshot,
 )
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.link_discovery import (
-    LinkRouteDiscoveryLimits,
     discover_link_route,
 )
-from codology.link_graph import BoundLink, BoundLinkGraph
+from codology.link_graph import BoundLink
 from codology.link_plan import LinkRoutePlan, plan_link_route
-from codology.link_query import LinkRoutePage, RouteValueCodec, query_link_route
+from codology.link_query import LinkRoutePage, query_link_route
+from codology.link_read_contract import LinkReadContract, LinkReadResource, RowResolver
 from codology.link_traversal import (
-    LinkTraversalAdapter,
-    LinkTraversalLimits,
-    LinkTraversalObserver,
     execute_link_route,
 )
 from codology.query import (
-    OrderBy,
     QueryRow,
     ReadGrant,
-    VersionedRef,
     issued_provenance,
 )
 from codology.query_policy import QueryPolicy
@@ -83,14 +78,6 @@ class LinkReadRefused(Exception):
         self.reason = reason
 
 
-class RowResolver(Protocol):
-    """The host read port needed to resolve a previously issued ref."""
-
-    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
-        """Return the current row within the live grant, or ``None``."""
-        ...
-
-
 def _text(value: object, *, maximum: int = MAX_HANDLE_LENGTH) -> str:
     if (
         not isinstance(value, str)
@@ -113,83 +100,6 @@ def _boolean(value: object) -> bool:
     if not isinstance(value, bool):
         raise LinkReadRefused("arguments")
     return value
-
-
-@dataclass(frozen=True, slots=True)
-class LinkReadResource:
-    """One exact route node with its target type and host-selected projection."""
-
-    definition: DefinitionKey
-    target: type[object]
-    projection: tuple[str, ...]
-
-    def __post_init__(self) -> None:
-        if type(self.definition) is not DefinitionKey:
-            raise TypeError("definition must be a version-explicit DefinitionKey.")
-        if not isinstance(cast(object, self.target), type):
-            raise TypeError("target must be a declared object type.")
-        identity = getattr(self.target, "identity", None)
-        version = getattr(self.target, "version", None)
-        if identity != self.definition.identity or version != self.definition.version:
-            raise ValueError("target does not match the pinned definition.")
-        projection = tuple(_text(name) for name in self.projection)
-        if not projection or len(set(projection)) != len(projection):
-            raise ValueError("projection must hold distinct property names.")
-        object.__setattr__(self, "projection", projection)
-
-
-@dataclass(frozen=True, slots=True)
-class LinkReadContract:
-    """Host-fixed route wiring; a callback cannot replace any of it."""
-
-    authority: HostReadAuthority
-    provider: RowResolver
-    graph: BoundLinkGraph
-    adapter: LinkTraversalAdapter
-    resources: tuple[LinkReadResource, ...]
-    limits: LinkTraversalLimits
-    discovery_limits: LinkRouteDiscoveryLimits
-    order: OrderBy
-    mapping_fingerprint: str
-    codec: RouteValueCodec | None = None
-    observer: LinkTraversalObserver | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(cast(object, self.authority), HostReadAuthority):
-            raise TypeError("authority must be a HostReadAuthority.")
-        if not callable(getattr(self.provider, "resolve", None)):
-            raise TypeError("provider must implement resolve().")
-        if not isinstance(cast(object, self.graph), BoundLinkGraph):
-            raise TypeError("graph must be a BoundLinkGraph.")
-        if not callable(getattr(self.adapter, "execute_route", None)):
-            raise TypeError("adapter must implement execute_route().")
-        resources = tuple(self.resources)
-        if not resources or any(type(resource) is not LinkReadResource for resource in resources):
-            raise TypeError("resources must hold at least one LinkReadResource.")
-        identities = tuple(resource.definition for resource in resources)
-        if len(set(identities)) != len(identities):
-            raise ValueError("each definition may be registered once.")
-        if not isinstance(cast(object, self.limits), LinkTraversalLimits):
-            raise TypeError("limits must be LinkTraversalLimits.")
-        if not isinstance(cast(object, self.discovery_limits), LinkRouteDiscoveryLimits):
-            raise TypeError("discovery_limits must be LinkRouteDiscoveryLimits.")
-        if not isinstance(cast(object, self.order), OrderBy):
-            raise TypeError("order must be an OrderBy.")
-        if (
-            not isinstance(cast(object, self.mapping_fingerprint), str)
-            or not self.mapping_fingerprint
-        ):
-            raise ValueError("mapping_fingerprint must be a non-empty string.")
-        if self.codec is not None and not callable(getattr(self.codec, "decode_values", None)):
-            raise TypeError("codec must implement decode_values().")
-        object.__setattr__(self, "resources", resources)
-
-    def resource(self, definition: DefinitionKey) -> LinkReadResource | None:
-        """Return the exact registered node, or ``None``."""
-        for resource in self.resources:
-            if resource.definition == definition:
-                return resource
-        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,6 +262,10 @@ class HostLinkReadToolset:
         """The exact Link read tool surface this host may register."""
         return self._definitions
 
+    def exact_definitions(self) -> tuple[DefinitionKey, ...]:
+        """The exact host-bound keys a direct consumer may name."""
+        return tuple(resource.definition for resource in self._contract.resources)
+
     def bind(
         self,
         ticket: HostSession,
@@ -403,11 +317,11 @@ class HostLinkReadToolset:
         if self._ticket is None or self._policy is None or self._boundary is None:
             raise LinkReadRefused("binding")
         if call.tool_name == LINK_QUERY_TOOL_NAME:
-            return self._query(call.arguments, grants)
+            return self.query(call.arguments, grants)
         if call.tool_name == LINK_RESOLVE_TOOL_NAME:
-            return self._resolve(call.arguments, grants)
+            return self.resolve(call.arguments, grants)
         if call.tool_name == LINK_DURABLE_RESOLVE_TOOL_NAME:
-            return self._resolve_durable(call.arguments, grants)
+            return self.resolve_durable(call.arguments, grants)
         raise LinkReadRefused("tool")
 
     def _snapshot(
@@ -437,7 +351,9 @@ class HostLinkReadToolset:
             if resource.definition.identity == identity:
                 return resource
         raise LinkReadRefused("definition")
-    def _query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+
+    def query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+        """Read one governed page through the shared host query path."""
         keys = set(arguments)
         if not {"source", "limit", "count"} <= keys or keys - {
             "source", "links", "target", "limit", "count", "cursor", "durable",
@@ -558,7 +474,9 @@ class HostLinkReadToolset:
             now,
         )
         return _reply({"rows": rows, "count": page.count, "next_cursor": next_cursor})
-    def _resolve(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+
+    def resolve(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+        """Resolve one opaque handle through the shared host route path."""
         if set(arguments) != {"definition", "handle"}:
             raise LinkReadRefused("arguments")
         resource = self._resource(arguments["definition"])
@@ -629,9 +547,28 @@ class HostLinkReadToolset:
             "definition": row.definition.identity, "key": row.key,
             "revision": row.instance_version, "fields": fields,
         })
-    def _resolve_durable(
+    def resolve_durable(
         self, arguments: Mapping[str, object], grants: SessionGrantSet
     ) -> ToolReply:
+        """Resolve a locator through the host path and render its projection."""
+        try:
+            resolved = self.resolve_durable_object(arguments, grants)
+        except DurableTargetStale:
+            return _STALE
+        resource = self._resource(arguments["definition"])
+        fields = {
+            name: resolved.values[name] for name in resource.projection
+            if name in resolved.values
+        }
+        return _reply({
+            "definition": resolved.definition.identity, "key": resolved.key,
+            "revision": resolved.revision, "fields": fields,
+        })
+
+    def resolve_durable_object(
+        self, arguments: Mapping[str, object], grants: SessionGrantSet
+    ) -> DurableResolvedObject:
+        """Resolve one locator to the fresh ref issued from its exact row."""
         keys = set(arguments)
         if not {"definition", "locator"} <= keys or keys - {
             "definition", "locator", "current_state",
@@ -647,24 +584,17 @@ class HostLinkReadToolset:
         )
         snapshot = self._snapshot(arguments, grants)
         try:
-            resolved = resolver.resolve(
+            return resolver.resolve(
                 locator,
                 snapshot=snapshot,
                 expected_definition=resource.definition,
                 revision="current" if current_state else "exact",
             )
         except DurableTargetStale:
-            return _STALE
+            raise
         except Exception:
             raise LinkReadRefused("resolve") from None
-        fields = {
-            name: resolved.values[name] for name in resource.projection
-            if name in resolved.values
-        }
-        return _reply({
-            "definition": resolved.definition.identity, "key": resolved.key,
-            "revision": resolved.revision, "fields": fields,
-        })
+
     def _rendered(
         self, row: QueryRow[object], resource: LinkReadResource,
         snapshot: HostReadSnapshot, now: float, plan: LinkRoutePlan, *, durable: bool = False,

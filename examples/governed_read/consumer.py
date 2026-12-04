@@ -1,7 +1,9 @@
 """Consumer surface for governed reads.
 
-The consumer calls only allowlisted host tools through their public dispatch
-entry point. It has no SQL, no provider, no principal and no grant creation.
+The consumer receives only its host-issued :class:`GovernedReader` for reads
+and resolves; it has no SQL, no provider, no principal and no grant creation.
+The Function call still uses the host's allowlisted callback tool, which is a
+separate read surface.
 """
 
 from __future__ import annotations
@@ -12,15 +14,10 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from codology import DefinitionKey
+from codology.errors import CodologyError
 from codology.host_function_read import FUNCTION_TOOL_NAME
-from codology.host_link_read import (
-    HANDLE_TTL_SECONDS,
-    LINK_QUERY_TOOL_NAME,
-    LINK_RESOLVE_TOOL_NAME,
-    MAX_LIMIT,
-    MAX_LINKS,
-)
-from codology.host_rpc import HostToolCall, HostToolDefinition
+from codology.host_link_read import HANDLE_TTL_SECONDS, MAX_LIMIT, MAX_LINKS
+from codology.host_rpc import HostToolCall
 from examples.governed_read import wiring
 from examples.governed_read.wiring import ExampleHost
 
@@ -98,15 +95,11 @@ class GovernedReadConsumer:
     host: ExampleHost
     _call_count: int = field(default=0, repr=False, compare=False)
 
-    def _dispatch(self, tool_name: str, arguments: Mapping[str, object]) -> dict[str, object]:
+    def _call_function(self, arguments: Mapping[str, object]) -> dict[str, object]:
+        assert self.host.function_tools is not None
         call_id = f"guide-{self._next_call()}"
-        call = HostToolCall(call_id, "toolu-" + call_id, tool_name, dict(arguments))
-        toolset = (
-            self.host.function_tools if tool_name == FUNCTION_TOOL_NAME else self.host.link_tools
-        )
-        if toolset is None:
-            raise RouteUnavailable("the requested tool is not available.")
-        reply = toolset.dispatch(call, self.host.grants)
+        call = HostToolCall(call_id, "toolu-" + call_id, FUNCTION_TOOL_NAME, dict(arguments))
+        reply = self.host.function_tools.dispatch(call, self.host.grants)
         if reply.is_error or not reply.texts:
             raise RouteUnavailable("the requested read is not available.")
         body = json.loads(reply.texts[0])
@@ -129,49 +122,36 @@ class GovernedReadConsumer:
         cursor: str | None = None,
     ) -> LinkPage:
         """Read one page by an explicit Link chain or by source/target discovery."""
-        if (links is None) == (target is None):
-            raise ValueError("supply either a Link chain or a target type.")
-        arguments: dict[str, object] = {
-            "source": source.identity,
-            "limit": limit,
-            "count": count,
-        }
-        if links is not None:
-            arguments["links"] = tuple(links)
-        if target is not None:
-            arguments["target"] = target.identity
-        if cursor is not None:
-            arguments["cursor"] = cursor
-        return self._page(self._dispatch(LINK_QUERY_TOOL_NAME, arguments))
-
-    @staticmethod
-    def _page(payload: Mapping[str, object]) -> LinkPage:
-        rows = tuple(
-            ReadRow(
-                cast(str, cast(Mapping[str, object], row)["key"]),
-                cast(Mapping[str, object], cast(Mapping[str, object], row)["fields"]),
-                cast(str, cast(Mapping[str, object], row)["handle"]),
+        try:
+            page = self.host.reader.read(
+                source,
+                links=links,
+                target=target,
+                limit=limit,
+                count=count,
+                cursor=cursor,
             )
-            for row in cast(Sequence[object], payload["rows"])
-        )
-        cursor = payload["next_cursor"]
+        except CodologyError:
+            raise RouteUnavailable("the requested read is not available.") from None
         return LinkPage(
-            rows,
-            cast(int, payload["count"]),
-            None if cursor is None else cast(str, cursor),
+            tuple(ReadRow(row.key, row.fields, row.handle or "") for row in page.rows),
+            page.count,
+            page.next_cursor,
         )
 
     def resolve(self, definition: DefinitionKey, handle: str) -> ResolvedRow:
         """Resolve an opaque handle issued by an earlier authorized read."""
-        payload = self._dispatch(
-            LINK_RESOLVE_TOOL_NAME,
-            {"definition": definition.identity, "handle": handle},
-        )
-        return ResolvedRow(cast(str, payload["key"]), cast(Mapping[str, object], payload["fields"]))
+        try:
+            row = self.host.reader.resolve(definition, handle)
+        except CodologyError:
+            raise RouteUnavailable("the requested read is not available.") from None
+        return ResolvedRow(row.key, row.fields)
 
     def call_function(self, **arguments: object) -> FunctionCall:
         """Call the one exported Function allowlisted by this host."""
-        payload = self._dispatch(FUNCTION_TOOL_NAME, {"arguments": dict(arguments)})
+        if self.host.function_tools is None:
+            raise RouteUnavailable("the requested tool is not available.")
+        payload = self._call_function({"arguments": dict(arguments)})
         return FunctionCall(
             cast(str, payload["function"]),
             payload["result"],
@@ -180,20 +160,22 @@ class GovernedReadConsumer:
 
     def inspect(self) -> Inspection:
         """Disclose only the allowlisted tool names, arguments and hard limits."""
-        tools: list[HostToolDefinition] = list(self.host.link_tools.definitions())
+        tools = [
+            ToolInspect(tool.name, tool.arguments) for tool in self.host.reader.inspect().tools
+        ]
         if self.host.function_tools is not None:
-            tools.extend(self.host.function_tools.definitions())
-        return Inspection(
-            self.host.spec.name,
-            tuple(
+            tools.extend(
                 ToolInspect(
                     tool.name,
                     tuple(
                         sorted(cast(Mapping[str, object], tool.parameters.get("properties", {})))
                     ),
                 )
-                for tool in tools
-            ),
+                for tool in self.host.function_tools.definitions()
+            )
+        return Inspection(
+            self.host.spec.name,
+            tuple(tools),
             {
                 "max_limit": MAX_LIMIT,
                 "max_links": MAX_LINKS,

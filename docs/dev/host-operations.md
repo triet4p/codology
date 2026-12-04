@@ -612,4 +612,24 @@ Missing/unavailable trust, an unknown or wrong-role credential, wrong namespace/
 
 The resolved row is then the only source of the fresh in-process ref. The default revision mode is `exact`: a target whose observed revision advanced returns `DurableTargetStale` only after all current authorization checks passed. A `current` read is accepted only for a host-declared resource that explicitly allows it, never as an automatic refresh of state-sensitive intent.
 
-`HostLinkReadToolset` exposes the same path as `host_link_durable_resolve` when it is constructed with a resolver, returning only the authorized projection; refusal text stays uniform, while an authorized stale target is reported separately. The toolset is otherwise unchanged and the handle path keeps its existing definition-bound semantics. Cross-process restart, authorized-host transfer and the public consumer API are not implemented here.
+`HostLinkReadToolset` exposes the same path as `host_link_durable_resolve` when it is constructed with a resolver, returning only the authorized projection; refusal text stays uniform, while an authorized stale target is reported separately. The toolset is otherwise unchanged and the handle path keeps its existing definition-bound semantics. Cross-process restart and authorized-host transfer are not implemented here.
+
+## In-process Python reader
+
+`codology.governed_read.GovernedReader` is the host-issued read surface for an in-process Python consumer. The host builds it from the already-bound `HostLinkReadToolset` and the session grant snapshot it obtained through its own policy, then gives the consumer only the reader. The consumer never supplies a grant, tenant, principal, provider, store or SQL statement.
+
+```python
+from codology.governed_read import GovernedReader
+
+reader = GovernedReader(link_tools, grants)  # host-owned construction
+
+page = reader.read(MEMBER, links=("loans", "book"), limit=10)
+discovered = reader.read(MEMBER, target=BOOK, limit=10)
+issued = reader.issue(MEMBER, target=BOOK)
+resolved = reader.resolve_durable(BOOK, issued.rows[0].locator)
+session_row = reader.resolve(BOOK, page.rows[0].handle)
+```
+
+`read()` accepts exactly one of an explicit `links=` chain or a `target=` for unique discovery. `issue()` persists and returns opaque locators only for a currently authorized page; `resolve_durable()` rechecks live enrollment/trust, record lifecycle, exact target, tenant/scope, pin and read policy before the exact lookup and returns the fresh `VersionedRef`. `resolve()` covers the short-lived session handle path. `inspect()` lists only allowlisted tool names, exact `DefinitionKey`s and the durable capabilities of that host.
+
+Failures are `codology.errors.CodologyError` with only coarse `code` and `phase`. `DENIED`/`read` is identical for hidden, absent and unauthorized targets; `CONFLICT`/`read` is reported only after an authorized exact target's revision advanced; `UNSUPPORTED`/`read` means the host did not configure that durable mode, so no record is touched. Messages are fixed and carry no target, key, SQL, mapping, grant or policy detail. The reader is an embedded in-process surface; it does not implement a wire API, process isolation, cross-process restart or authorized-host transfer.

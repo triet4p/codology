@@ -7,14 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from codology import (
+from codology.author_inspection import (
     InspectionRefused,
     ModelInspection,
     describe_authored_model,
     inspect_model,
-    validate_modules,
 )
-from codology.authoring import AuthorValidation
+from codology.authoring import AuthorValidation, validate_modules
 from codology.declarations import (
     Action,
     CommitRequirement,
@@ -25,6 +24,7 @@ from codology.declarations import (
     ObjectType,
     Value,
 )
+from codology.errors import ErrorCode, ErrorPhase
 from codology.host_authority import AuthorityStore
 from codology.host_login import LoginIdentity
 from codology.host_policy import HostPolicyAuthority
@@ -284,7 +284,10 @@ def test_author_view_keeps_trusted_diagnostics_separate_from_caller_projection(
     with pytest.raises(InspectionRefused) as caught:
         _caller_view(tmp_path / "authority.sqlite3", validation=broken)
     assert PRIVATE.identity not in str(caught.value)
-    assert caught.value.args == ("model inspection refused",)
+    assert (caught.value.code, caught.value.phase) == (
+        ErrorCode.DENIED,
+        ErrorPhase.PREFLIGHT,
+    )
 
 
 def test_caller_view_omits_ungranted_definitions_fields_edges_and_mapping(tmp_path: Path) -> None:
@@ -359,7 +362,11 @@ def test_revocation_and_unavailable_session_share_one_redacted_refusal(tmp_path:
             child=CHILD,
             channel=CHANNEL,
         )
-    assert logged_out.value.args == unbound.value.args == ("model inspection refused",)
+    assert logged_out.value.args == unbound.value.args
+    assert (logged_out.value.code, logged_out.value.phase) == (
+        ErrorCode.DENIED,
+        ErrorPhase.PREFLIGHT,
+    )
     assert MEMBER.identity not in str(logged_out.value)
 
 

@@ -1,0 +1,307 @@
+"""The host-issued Python reader: both route modes, durable locator, refusals."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from host_s9_support import CHANNEL, CHILD, Fixture, build, open_session, revoke
+
+from codology.durable_locator import SQLiteDurableLocatorStore
+from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.exact_read import SQLiteExactReader
+from codology.governed_read import GovernedReader, ReadPage, ResolvedRow
+from codology.host_durable_locator import HostDurableLocatorIssuer
+from codology.host_durable_resolve import (
+    DurableResolveContract,
+    DurableResolveResource,
+    HostDurableLocatorResolver,
+)
+from codology.host_link_read import HostLinkReadToolset
+from codology.host_resolver_trust import ResolverTrustStore
+from codology.host_rpc import ToolReply
+from codology.query import is_issued_ref, issued_provenance
+from codology.snapshot import DefinitionKey
+from conformance.link_routes import (
+    ROUTE_SCOPE,
+    ROUTE_SOURCE_KEY,
+    ROUTE_TARGET_KEY,
+    RouteTarget,
+)
+
+NAMESPACE = "surface-namespace"
+ISSUER = "surface-issuer"
+RESOLVER = "surface-resolver"
+ISSUER_CREDENTIAL = "surface-issuer-credential-0001"
+RESOLVER_CREDENTIAL = "surface-resolver-credential-0002"
+TRUST_ROOT = b"independent durable locator trust root 000000000000000000000"
+HOST_NAMESPACE = "surface-host-a"
+PIN = "surface-pin"
+NOW = 10_000.0
+
+
+class DurableEnv:
+    """One file-backed host with independent issuer and resolver enrollments."""
+
+    def __init__(self, root: Path) -> None:
+        fixture_root = root / "fixture"
+        fixture_root.mkdir(parents=True, exist_ok=True)
+        self.fixture: Fixture = build(fixture_root)
+        self.trust = ResolverTrustStore(root / "trust.sqlite3")
+        self.trust.initialize()
+        self.trust.enroll(
+            host_id=ISSUER,
+            role="issuer",
+            namespace=NAMESPACE,
+            audience=RESOLVER,
+            credential=ISSUER_CREDENTIAL,
+            expires_at=NOW + 1_000,
+        )
+        self.trust.enroll(
+            host_id=RESOLVER,
+            role="resolver",
+            namespace=NAMESPACE,
+            audience=RESOLVER,
+            credential=RESOLVER_CREDENTIAL,
+            expires_at=NOW + 1_000,
+        )
+        self.store = SQLiteDurableLocatorStore(
+            root / "locators.sqlite3", namespace_id=NAMESPACE, trust_root=TRUST_ROOT
+        )
+        self.store.initialize()
+        self.session = open_session(self.fixture.authority)
+
+    def issuer(self, *, lineage: str = "surface-workflow") -> HostDurableLocatorIssuer:
+        """One issuer instance; a toolset may bind each instance once."""
+        return HostDurableLocatorIssuer(
+            self.store,
+            self.trust,
+            namespace_id=NAMESPACE,
+            issuer_credential=ISSUER_CREDENTIAL,
+            host_namespace=HOST_NAMESPACE,
+            lineage=lineage,
+            pin_reference=PIN,
+            clock=lambda: NOW,
+        )
+
+    def resolver(
+        self,
+        *,
+        reader: object | None = None,
+        allow_current_state: bool = False,
+        pin_reference: str | None = PIN,
+        clock: Callable[[], float] | None = None,
+    ) -> HostDurableLocatorResolver:
+        contract = DurableResolveContract(
+            authority=self.fixture.read_authority,
+            reader=SQLiteExactReader(self.fixture.provider) if reader is None else reader,  # type: ignore[arg-type]
+            resources=(
+                DurableResolveResource(
+                    ROUTE_TARGET_KEY, RouteTarget, ("label", "rank"), allow_current_state
+                ),
+            ),
+        )
+        return HostDurableLocatorResolver(
+            contract,
+            self.store,
+            self.trust,
+            namespace_id=NAMESPACE,
+            host_id=RESOLVER,
+            resolver_credential=RESOLVER_CREDENTIAL,
+            host_namespace=HOST_NAMESPACE,
+            pin_reference=pin_reference,
+            clock=lambda: NOW if clock is None else clock(),
+        )
+
+    def tools(
+        self,
+        *,
+        issuer: HostDurableLocatorIssuer | None = None,
+        resolver: HostDurableLocatorResolver | None = None,
+    ) -> HostLinkReadToolset:
+        tools = HostLinkReadToolset(
+            self.fixture.link_contract,
+            durable_issuer=issuer,
+            durable_resolver=resolver,
+        )
+        tools.bind(
+            self.session.ticket,
+            child=CHILD,
+            channel=CHANNEL,
+            policy=self.session.policy,
+        )
+        return tools
+
+
+def _reader(
+    env: DurableEnv, *, resolve: bool = False
+) -> tuple[GovernedReader, HostLinkReadToolset]:
+    tools = env.tools(
+        issuer=env.issuer(),
+        resolver=env.resolver() if resolve else None,
+    )
+    return GovernedReader(tools, env.session.grants), tools
+
+
+def _advance_target(path: Path, key: str, *, revision: int, label: str) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE route_targets SET label = ?, version = ? WHERE id = ?",
+            (label, revision, key),
+        )
+        connection.commit()
+
+
+class SurfaceConsumer:
+    """A real in-process consumer that sees only its host-issued reader."""
+
+    def __init__(self, reader: GovernedReader) -> None:
+        self._reader = reader
+
+    def run(self) -> tuple[ReadPage, ReadPage, ResolvedRow]:
+        explicit = self._reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
+        discovered = self._reader.read(ROUTE_SOURCE_KEY, target=ROUTE_TARGET_KEY, limit=10)
+        issued = self._reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+        resolved = self._reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
+        return explicit, discovered, resolved
+
+
+def test_consumer_reads_both_routes_then_one_durable_locator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env, resolve=True)
+
+    def _forbidden_dispatch(*args: object, **kwargs: object) -> ToolReply:
+        raise AssertionError("the consumer must not use the host callback path")
+
+    monkeypatch.setattr(HostLinkReadToolset, "dispatch", _forbidden_dispatch)
+
+    explicit, discovered, resolved = SurfaceConsumer(reader).run()
+
+    assert [row.key for row in explicit.rows] == ["C-2", "C-1"]
+    assert [row.key for row in discovered.rows] == ["C-2", "C-1"]
+    assert explicit.count == discovered.count == 2
+    assert explicit.rows[0].fields == {"label": "second-target", "rank": 1}
+    assert resolved.definition == ROUTE_TARGET_KEY
+    assert resolved.key == "C-2"
+    assert resolved.revision == 1
+    assert dict(resolved.fields) == {"label": "second-target", "rank": 1}
+    assert is_issued_ref(resolved.ref)
+    provenance = issued_provenance(resolved.ref)
+    assert provenance is not None and provenance.scopes == (ROUTE_SCOPE,)
+
+
+def test_hidden_and_absent_targets_share_one_coarse_denial(tmp_path: Path) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+
+    with pytest.raises(CodologyError) as absent:
+        reader.read(DefinitionKey("route.missing", "1.0.0"), target=ROUTE_TARGET_KEY)
+    revoke(env.fixture.authority, "query", ROUTE_TARGET_KEY.identity, "read")
+    with pytest.raises(CodologyError) as hidden:
+        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
+
+    assert (
+        (absent.value.code, absent.value.phase)
+        == (
+            hidden.value.code,
+            hidden.value.phase,
+        )
+        == (ErrorCode.DENIED, ErrorPhase.READ)
+    )
+    assert str(absent.value) == str(hidden.value)
+
+
+def test_unconfigured_durable_modes_are_unsupported_before_any_record(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    tools = env.tools()
+    reader = GovernedReader(tools, env.session.grants)
+
+    assert reader.read(ROUTE_SOURCE_KEY, links=("children", "target")).count == 2
+    with pytest.raises(CodologyError) as issue:
+        reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+    with pytest.raises(CodologyError) as resolve:
+        reader.resolve_durable(ROUTE_TARGET_KEY, "not-a-locator")
+
+    assert (
+        (issue.value.code, issue.value.phase)
+        == (
+            resolve.value.code,
+            resolve.value.phase,
+        )
+        == (ErrorCode.UNSUPPORTED, ErrorPhase.READ)
+    )
+    assert not reader.inspect().durable_issue
+    assert not reader.inspect().durable_resolve
+
+
+def test_stale_is_reported_only_while_the_target_remains_authorized(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env, resolve=True)
+    issued = reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+    first = reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
+
+    _advance_target(env.fixture.database, first.key, revision=2, label="advanced")
+    with pytest.raises(CodologyError) as stale:
+        reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
+    assert (stale.value.code, stale.value.phase) == (ErrorCode.CONFLICT, ErrorPhase.READ)
+
+    revoke(env.fixture.authority, "query", ROUTE_TARGET_KEY.identity, "read")
+    with pytest.raises(CodologyError) as denied:
+        reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
+    assert (denied.value.code, denied.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+
+
+def test_independent_host_lineages_issue_distinct_operations_for_one_row(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    first_tools = env.tools(issuer=env.issuer(lineage="surface-workflow-a"))
+    second_tools = env.tools(issuer=env.issuer(lineage="surface-workflow-b"))
+    first = GovernedReader(first_tools, env.session.grants)
+    second = GovernedReader(second_tools, env.session.grants)
+
+    first_locator = first.issue(ROUTE_SOURCE_KEY, links=("children", "target")).rows[0]
+    second_locator = second.issue(ROUTE_SOURCE_KEY, links=("children", "target")).rows[0]
+
+    assert first_locator.locator != second_locator.locator
+    resolving = GovernedReader(
+        env.tools(issuer=env.issuer(), resolver=env.resolver()), env.session.grants
+    )
+    first_row = resolving.resolve_durable(ROUTE_TARGET_KEY, first_locator.locator)
+    second_row = resolving.resolve_durable(ROUTE_TARGET_KEY, second_locator.locator)
+    assert first_row.key == second_row.key == "C-2"
+    assert (
+        dict(first_row.fields)
+        == dict(second_row.fields)
+        == {
+            "label": "second-target",
+            "rank": 1,
+        }
+    )
+
+
+def test_malformed_requests_are_invalid_input_without_touching_authority(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+
+    with pytest.raises(CodologyError) as both:
+        reader.read(
+            ROUTE_SOURCE_KEY,
+            links=("children", "target"),
+            target=ROUTE_TARGET_KEY,
+        )
+    with pytest.raises(CodologyError) as limit:
+        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=0)
+
+    assert both.value.code == limit.value.code == ErrorCode.INVALID_INPUT
+    assert both.value.phase == limit.value.phase == ErrorPhase.READ

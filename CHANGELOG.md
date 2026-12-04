@@ -6,6 +6,8 @@
 - Host-issued Link handles now retain their exact route; resolving one rechecks live node and edge authority, query policies, and adapter capability and refuses if the target is no longer in that route.
 
 ### Added
+- Added `codology.governed_read.GovernedReader`, the host-issued read surface for in-process Python consumers: explicit Link routes and unique discovery, durable locator issue and exact resolve, and typed projections without exposing grants, provider/store objects or SQL. The host constructs it from an already-bound read toolset and its session grant snapshot.
+- Added `codology.errors.CodologyError` with the approved coarse `code` and `phase` fields and fixed redacted messages. Hidden and absent targets share one denial, an authorized stale target reports `CONFLICT`, and a durable mode the host did not configure reports `UNSUPPORTED`.
 - Added a host-owned durable locator store port with a file-backed SQLite implementation: immutable versioned records bind an opaque non-reused ID to exact logical target, observed revision, issuer/lineage/audience and a separate pin reference; trust-root integrity, lifecycle refusal, commit/reopen and explicit unknown-outcome reconciliation are supported. The persistence port is not an exact resolver.
 - Added a lab-only durable-resolver host boundary backed by a separate enrollment store: independently credentialed issuer and resolver hosts must be current, unrevoked, and enrolled for the configured namespace and resolver audience before a locator reaches record lookup. This is not production IAM or a transport implementation.
 - Added a host-owned exact operation pin gate for durable resolution: stored Function/Action pins are checked against trusted exact definitions, manifest and artifact bytes, and their complete dependency closure; missing or mismatched pins refuse without selecting a newer default. This is a verification seam only, not pending Action execution or end-to-end durable resolve.
@@ -138,6 +140,8 @@
 - Added a delivery guide at `docs/author-extension-guide.md` with a clean-environment reproduction path, links to the independent approval CLI, and a README support matrix that separates verified behavior from non-claims.
 
 ### Changed
+- The governed-read example now consumes reads and handles through the host-issued `GovernedReader` instead of calling the Link read tool callback; the Function call remains a separate allowlisted tool.
+- Caller-gated model inspection now raises the coarse `DENIED`/`preflight` `CodologyError`, keeping the same redacted refusal as absent and unavailable sessions.
 
 - Distinguished a definite pre-commit failure from an ambiguous commit: the CLI suggests retry only when the provider confirms no commit was attempted, and then only with the original request key. Reconciliation returns `UNKNOWN` when the provider is unavailable or the stored result is invalid.
 

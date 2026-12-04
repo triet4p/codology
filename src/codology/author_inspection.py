@@ -22,6 +22,7 @@ from typing import cast
 
 from codology.authoring import AuthorValidation, ValidationDiagnostic
 from codology.declarations import Action, Declaration, Function, ObjectRef, ObjectType, Value
+from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
@@ -123,11 +124,11 @@ class ModelInspection:
         object.__setattr__(self, "definitions", tuple(self.definitions))
 
 
-class InspectionRefused(Exception):
+class InspectionRefused(CodologyError):
     """Uniform caller-facing refusal; it names no reason, target or grant."""
 
     def __init__(self) -> None:
-        super().__init__("model inspection refused")
+        super().__init__(ErrorCode.DENIED, ErrorPhase.PREFLIGHT)
 
 
 @dataclass(frozen=True, slots=True)

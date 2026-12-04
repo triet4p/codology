@@ -25,6 +25,7 @@ from codology import (
     snapshot,
 )
 from codology.adapter import SQLiteProvider
+from codology.governed_read import GovernedReader
 from codology.host_authority import AuthorityStore
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
@@ -99,6 +100,7 @@ class ExampleHost:
     grants: SessionGrantSet
     read_authority: HostReadAuthority
     link_tools: HostLinkReadToolset
+    reader: GovernedReader
     function_tools: HostFunctionToolset | None
     limits: LinkTraversalLimits
     discovery_limits: LinkRouteDiscoveryLimits
@@ -247,6 +249,7 @@ def build(
     )
     link_tools = HostLinkReadToolset(link_contract, durable_issuer=durable_issuer)
     link_tools.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
+    reader = GovernedReader(link_tools, grants)
 
     function_tools: HostFunctionToolset | None = None
     bound: BoundFunction | None = None
@@ -284,6 +287,7 @@ def build(
         grants=grants,
         read_authority=read_authority,
         link_tools=link_tools,
+        reader=reader,
         function_tools=function_tools,
         limits=limits,
         discovery_limits=discovery_limits,

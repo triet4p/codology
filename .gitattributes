@@ -1,0 +1,3 @@
+README.md whitespace=cr-at-eol
+docs/dev/host-operations.md whitespace=cr-at-eol
+src/codology/host_link_read.py whitespace=cr-at-eol

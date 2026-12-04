@@ -133,6 +133,8 @@ uv run ruff check src/codology/author_inspection.py src/codology/__init__.py tes
 uv run ruff format --check src/codology/author_inspection.py src/codology/__init__.py tests/test_author_inspection.py
 uv run pytest -q tests/test_author_testkit.py tests/test_authoring.py tests/test_author_inspection.py
 uv run pytest -q tests/test_author_testkit.py tests/test_function_call.py tests/test_atomic_approval_example.py tests/test_governed_read_example.py
+uv run pytest -q tests/test_governed_read_surface.py tests/test_author_inspection.py
+uv run pyright src/codology/errors.py src/codology/governed_read.py tests/test_governed_read_surface.py
 uv run pyright src/codology/author_testkit.py tests/test_author_testkit.py
 uv run ruff check src/codology/author_testkit.py src/codology/__init__.py tests/test_author_testkit.py docs/dev/author-test-kit.md
 uv run ruff format --check src/codology/author_testkit.py src/codology/__init__.py tests/test_author_testkit.py docs/dev/author-test-kit.md
