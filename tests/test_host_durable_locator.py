@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
 
 import pytest
 
 from codology.durable_locator import (
+    DurableLocatorError,
     DurableLocatorRecord,
     DurableLocatorStore,
     LocatorCommitUnknown,
@@ -15,6 +17,7 @@ from codology.durable_locator import (
 )
 from codology.host_durable_locator import DurableLocatorIssueRefused, HostDurableLocatorIssuer
 from codology.host_link_read import LINK_QUERY_TOOL_NAME
+from codology.host_operation_pin import OperationIdentity
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import HostToolCall
 from codology.query import Issuance, QueryRow
@@ -31,7 +34,14 @@ PIN = "trusted-pin-abc"
 NOW = 10_000.0
 
 
-def _issuer_setup(root: Path, store_override: object | None = None):
+def _issuer_setup(
+    root: Path,
+    store_override: object | None = None,
+    *,
+    wrapper_factory: Callable[[SQLiteDurableLocatorStore], object] | None = None,
+    operation: object | None = None,
+    pins: object | None = None,
+):
     root.mkdir(parents=True, exist_ok=True)
     store_path = root / "locators.sqlite3"
     store = SQLiteDurableLocatorStore(
@@ -48,7 +58,14 @@ def _issuer_setup(root: Path, store_override: object | None = None):
         credential=ISSUER_CREDENTIAL,
         expires_at=NOW + 100,
     )
-    issuer_store = store if store_override is None else cast(DurableLocatorStore, store_override)
+    if wrapper_factory is not None:
+        issuer_store = cast(DurableLocatorStore, wrapper_factory(store))
+    else:
+        issuer_store = (
+            store
+            if store_override is None
+            else cast(DurableLocatorStore, store_override)
+        )
     issuer = HostDurableLocatorIssuer(
         issuer_store,
         trust,
@@ -57,6 +74,8 @@ def _issuer_setup(root: Path, store_override: object | None = None):
         host_namespace="library-host-a",
         lineage="workflow-a",
         pin_reference=PIN,
+        operation=operation,  # type: ignore[arg-type]
+        pins=pins,  # type: ignore[arg-type]
         clock=lambda: NOW,
     )
     host = wiring.build(root / "business", model.LIBRARY, durable_issuer=issuer)
@@ -70,6 +89,7 @@ def _issue(host: wiring.ExampleHost, **extra: object):
         "limit": 10,
         "count": True,
         "durable": True,
+        "operation_ref": "issue-operation-1",
     }
     arguments.update(extra)
     return host.link_tools.dispatch(
@@ -156,17 +176,23 @@ def test_wrong_tenant_or_unproven_row_origin_is_refused(tmp_path: Path) -> None:
     )
 
     with pytest.raises(DurableLocatorIssueRefused):
-        issuer.issue(foreign_row, snapshot, origin=host.link_tools._durable_origin)
+        issuer.issue(
+            foreign_row,
+            snapshot,
+            origin=host.link_tools._durable_origin,
+            operation_ref="op-1",
+        )
     with pytest.raises(DurableLocatorIssueRefused):
         issuer.issue(
             QueryRow.issue(model.BOOK, "B-2", 1, {}, provenance=Issuance(TENANT, (SCOPE,))),
             snapshot,
             origin=object(),
+            operation_ref="op-1",
         )
 
 
 def test_revoked_read_grant_refuses_before_persistence(tmp_path: Path) -> None:
-    _, store, _, _, host = _issuer_setup(tmp_path)
+    store_path, _, _, _, host = _issuer_setup(tmp_path)
     host.authority.revoke_permission(
         SUBJECT, TENANT, "query", model.BOOK.identity, "read", SCOPE, actor="operator"
     )
@@ -174,7 +200,7 @@ def test_revoked_read_grant_refuses_before_persistence(tmp_path: Path) -> None:
     reply = _issue(host)
 
     assert reply.is_error
-    with sqlite3.connect(store._path) as connection:
+    with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
 
 def test_read_grant_revoked_after_query_prevents_durable_persistence(
@@ -218,12 +244,17 @@ def test_unknown_commit_neither_returns_nor_reissues_locator(tmp_path: Path) -> 
             self.delegate = delegate
             self.first = True
 
-        def persist(self, record: DurableLocatorRecord, operation_id: str) -> str:
-            locator = self.delegate.persist(record, operation_id)
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.delegate, name)
+
+        def persist_batch(
+            self, entries: list[tuple[DurableLocatorRecord, str]]
+        ) -> tuple[str, ...]:
+            locators = self.delegate.persist_batch(entries)
             if self.first:
                 self.first = False
                 raise LocatorCommitUnknown("simulated uncertain commit")
-            return locator
+            return locators
 
     store_path = tmp_path / "locators.sqlite3"
     delegate = SQLiteDurableLocatorStore(
@@ -239,5 +270,60 @@ def test_unknown_commit_neither_returns_nor_reissues_locator(tmp_path: Path) -> 
 
     assert first.is_error and retry.is_error
     with sqlite3.connect(store_path) as connection:
-        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 1
-        assert connection.execute("SELECT count(*) FROM durable_locator_pin").fetchone()[0] == 1
+        # The page committed atomically; the retry added no second record.
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+        assert connection.execute("SELECT count(*) FROM durable_locator_pin").fetchone()[0] == 2
+
+
+class _EmptyPins:
+    """A host catalog that holds no exact operation pin."""
+
+    def find(self, pin_reference: str) -> None:
+        return None
+
+
+def test_issuer_verifies_the_configured_pin_before_persisting(tmp_path: Path) -> None:
+    store_path, _, _, _, host = _issuer_setup(
+        tmp_path,
+        operation=OperationIdentity("library.issue", "1.0.0", "Action"),
+        pins=_EmptyPins(),
+    )
+
+    reply = _issue(host)
+
+    assert reply.is_error
+    with sqlite3.connect(store_path) as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+
+
+def test_failed_page_persists_nothing_and_the_same_operation_can_retry(
+    tmp_path: Path,
+) -> None:
+    class FailFirstBatch:
+        def __init__(self, delegate: SQLiteDurableLocatorStore) -> None:
+            self.delegate = delegate
+            self.failed = False
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.delegate, name)
+
+        def persist_batch(
+            self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+        ) -> tuple[str, ...]:
+            if not self.failed:
+                self.failed = True
+                raise DurableLocatorError("store unavailable before commit")
+            return self.delegate.persist_batch(entries)
+
+    store_path, _, _, _, host = _issuer_setup(tmp_path, wrapper_factory=FailFirstBatch)
+
+    first = _issue(host)
+    assert first.is_error
+    with sqlite3.connect(store_path) as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+
+    retry = _issue(host)
+    assert not retry.is_error
+    assert len(json.loads(retry.texts[0])["rows"]) == 2
+    with sqlite3.connect(store_path) as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2

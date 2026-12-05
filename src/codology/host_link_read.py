@@ -200,7 +200,10 @@ class HostLinkReadToolset:
                     "count": {"type": "boolean"},
                     "cursor": {"type": "string"},
                     **(
-                        {"durable": {"type": "boolean"}}
+                        {
+                            "durable": {"type": "boolean"},
+                            "operation_ref": {"type": "string"},
+                        }
                         if durable_issuer is not None
                         else {}
                     ),
@@ -357,11 +360,20 @@ class HostLinkReadToolset:
         keys = set(arguments)
         if not {"source", "limit", "count"} <= keys or keys - {
             "source", "links", "target", "limit", "count", "cursor", "durable",
+            "operation_ref",
         }:
             raise LinkReadRefused("arguments")
         durable = _boolean(arguments["durable"]) if "durable" in arguments else False
         if durable and self._durable_issuer is None:
             raise LinkReadRefused("issuer")
+        if durable:
+            if "operation_ref" not in arguments:
+                raise LinkReadRefused("arguments")
+            operation_ref = _text(arguments["operation_ref"])
+        elif "operation_ref" in arguments:
+            raise LinkReadRefused("arguments")
+        else:
+            operation_ref = None
         source_resource = self._resource(arguments["source"])
         limit = _limit(arguments["limit"])
         count = _boolean(arguments["count"])
@@ -460,10 +472,22 @@ class HostLinkReadToolset:
             ):
                 raise LinkReadRefused("route")
         now = self._now()
-        rows = [
-            self._rendered(row, target_resource, issue_snapshot, now, plan, durable=durable)
-            for row in page.rows
-        ]
+        if durable:
+            assert self._durable_issuer is not None and self._durable_origin is not None
+            for row in page.rows:
+                self._authorized_row(row, target_resource, issue_snapshot)
+            locators = self._durable_issuer.issue_page(
+                page.rows,
+                issue_snapshot,
+                origin=self._durable_origin,
+                operation_ref=cast(str, operation_ref),
+            )
+            rows = [{"locator": locator} for locator in locators]
+        else:
+            rows = [
+                self._rendered(row, target_resource, issue_snapshot, now, plan)
+                for row in page.rows
+            ]
         next_cursor = None if page.next_cursor is None else self._issue_cursor(
             page.next_cursor,
             source_resource.definition,
@@ -530,6 +554,14 @@ class HostLinkReadToolset:
             or not (set(provenance.scopes) & set(grant.scopes))
         ):
             raise LinkReadRefused("scope")
+        try:
+            permitted = self._contract.keys.permits(
+                row.definition, provenance.tenant, row.key
+            )
+        except Exception:
+            raise LinkReadRefused("scope") from None
+        if permitted is not True:
+            raise LinkReadRefused("scope")
         visible = set(policy.visible_fields("projection")) | _SYSTEM_FIELDS
         try:
             logical = (
@@ -595,10 +627,9 @@ class HostLinkReadToolset:
         except Exception:
             raise LinkReadRefused("resolve") from None
 
-    def _rendered(
-        self, row: QueryRow[object], resource: LinkReadResource,
-        snapshot: HostReadSnapshot, now: float, plan: LinkRoutePlan, *, durable: bool = False,
-    ) -> dict[str, object]:
+    def _authorized_row(
+        self, row: QueryRow[object], resource: LinkReadResource, snapshot: HostReadSnapshot
+    ) -> None:
         if row.definition != resource.definition:
             raise LinkReadRefused("definition")
         grant = snapshot.read_grant(resource.definition)
@@ -608,13 +639,20 @@ class HostLinkReadToolset:
             or not (set(provenance.scopes) & set(grant.scopes))
         ):
             raise LinkReadRefused("scope")
-        if durable:
-            assert self._durable_issuer is not None and self._durable_origin is not None
-            return {
-                "locator": self._durable_issuer.issue(
-                    row, snapshot, origin=self._durable_origin
-                )
-            }
+        try:
+            permitted = self._contract.keys.permits(
+                row.definition, provenance.tenant, row.key
+            )
+        except Exception:
+            raise LinkReadRefused("scope") from None
+        if permitted is not True:
+            raise LinkReadRefused("scope")
+
+    def _rendered(
+        self, row: QueryRow[object], resource: LinkReadResource,
+        snapshot: HostReadSnapshot, now: float, plan: LinkRoutePlan,
+    ) -> dict[str, object]:
+        self._authorized_row(row, resource, snapshot)
         fields = {name: row.values[name] for name in resource.projection if name in row.values}
         return {
             "definition": row.definition.identity, "key": row.key,

@@ -7,11 +7,13 @@ and reauthorize every use independently.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
 import secrets
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, final
@@ -62,6 +64,20 @@ class DurableLocatorStore(Protocol):
 
     def persist(self, record: DurableLocatorRecord, operation_id: str) -> str: ...
 
+    def persist_batch(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> tuple[str, ...]: ...
+
+    def confirm_issuance(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> None: ...
+
+    def mark_ambiguous(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> None: ...
+
+    def pending_operations(self, *, namespace_id: str) -> tuple[str, ...]: ...
+
     def get(self, locator: str, *, namespace_id: str, audience: str) -> DurableLocatorRecord: ...
 
     def revoke(self, locator: str, *, namespace_id: str) -> None: ...
@@ -105,6 +121,11 @@ class SQLiteDurableLocatorStore:
                 "record_id TEXT PRIMARY KEY, state TEXT NOT NULL "
                 "CHECK (state IN ('active','revoked','tombstoned')), integrity BLOB NOT NULL)"
             )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS durable_locator_pending ("
+                "scope_key TEXT PRIMARY KEY, namespace_id TEXT NOT NULL, "
+                "operation_id TEXT NOT NULL)"
+            )
             columns = connection.execute("PRAGMA table_info(durable_locator_pin)").fetchall()
             primary_key = tuple(
                 name for name, position in sorted(
@@ -126,7 +147,7 @@ class SQLiteDurableLocatorStore:
                     "SELECT pin_reference, record_id FROM durable_locator_pin_previous"
                 )
                 connection.execute("DROP TABLE durable_locator_pin_previous")
-            connection.execute("PRAGMA user_version = 2")
+            connection.execute("PRAGMA user_version = 3")
             connection.commit()
         except sqlite3.Error:
             if connection is not None:
@@ -183,6 +204,261 @@ class SQLiteDurableLocatorStore:
         except sqlite3.Error:
             raise DurableLocatorError("durable locator store unavailable") from None
         return record.record_id
+
+    def persist_batch(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> tuple[str, ...]:
+        """Persist one issuance attempt atomically and return its locators.
+
+        A page either commits every new record or none. An operation that
+        already committed returns its original locator, and an unresolved
+        ambiguity for the same row scope refuses instead of reissuing.
+        """
+        prepared = self._prepared(entries)
+        if not prepared:
+            return ()
+        existing: dict[str, str] = {}
+        fresh: list[tuple[DurableLocatorRecord, str, str]] = []
+        connection: sqlite3.Connection | None = None
+        try:
+            connection = sqlite3.connect(self._path)
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                for _, _, scope_key in prepared:
+                    pending = connection.execute(
+                        "SELECT 1 FROM durable_locator_pending WHERE scope_key = ?",
+                        (scope_key,),
+                    ).fetchone()
+                    if pending is not None:
+                        raise LocatorCommitUnknown(
+                            "locator persistence outcome unknown; reconcile before retry"
+                        )
+                for record, operation_id, scope_key in prepared:
+                    row = connection.execute(
+                        "SELECT record_id, payload, integrity FROM durable_locator_record "
+                        "WHERE operation_id = ? AND namespace_id = ?",
+                        (operation_id, self._namespace_id),
+                    ).fetchone()
+                    if row is None:
+                        fresh.append((record, operation_id, scope_key))
+                        continue
+                    locator, payload, stored_mac = row
+                    if not isinstance(locator, str) or not isinstance(payload, str):
+                        raise DurableLocatorError("durable locator refused")
+                    if not isinstance(stored_mac, bytes) or not hmac.compare_digest(
+                        stored_mac, self._mac(b"record", locator, payload)
+                    ):
+                        raise DurableLocatorError("durable locator refused")
+                    stored = _decode_record(payload, locator)
+                    if (
+                        stored.namespace_id != self._namespace_id
+                        or stored.issuer_id != record.issuer_id
+                        or stored.lineage != record.lineage
+                        or stored.audience != record.audience
+                        or stored.pin_reference != record.pin_reference
+                        or stored.target != record.target
+                    ):
+                        raise DurableLocatorError("durable locator operation reused")
+                    lifecycle = connection.execute(
+                        "SELECT state FROM durable_locator_lifecycle WHERE record_id = ?",
+                        (locator,),
+                    ).fetchone()
+                    if lifecycle is None or lifecycle[0] != "active":
+                        raise DurableLocatorError("durable locator refused")
+                    existing[operation_id] = locator
+                for _, operation_id, scope_key in fresh:
+                    connection.execute(
+                        "INSERT INTO durable_locator_pending "
+                        "(scope_key, namespace_id, operation_id) VALUES (?, ?, ?)",
+                        (scope_key, self._namespace_id, operation_id),
+                    )
+                connection.commit()
+            except DurableLocatorError:
+                with contextlib.suppress(sqlite3.Error):
+                    connection.rollback()
+                raise
+            except sqlite3.Error:
+                with contextlib.suppress(sqlite3.Error):
+                    connection.rollback()
+                raise DurableLocatorError("durable locator store unavailable") from None
+            finally:
+                connection.close()
+            if fresh:
+                self._commit_fresh(fresh)
+        except DurableLocatorError:
+            raise
+        except sqlite3.Error:
+            raise DurableLocatorError("durable locator store unavailable") from None
+        return tuple(
+            existing.get(operation_id, record.record_id)
+            for record, operation_id, _ in prepared
+        )
+
+    def _commit_fresh(
+        self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
+    ) -> None:
+        connection: sqlite3.Connection | None = None
+        try:
+            connection = sqlite3.connect(self._path)
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                for record, operation_id, _ in fresh:
+                    payload = _encode_record(record)
+                    connection.execute(
+                        "INSERT INTO durable_locator_record "
+                        "(record_id, namespace_id, payload, integrity, operation_id) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (
+                            record.record_id,
+                            record.namespace_id,
+                            payload,
+                            self._mac(b"record", record.record_id, payload),
+                            operation_id,
+                        ),
+                    )
+                    if record.pin_reference is not None:
+                        connection.execute(
+                            "INSERT INTO durable_locator_pin (pin_reference, record_id) "
+                            "VALUES (?, ?)",
+                            (record.pin_reference, record.record_id),
+                        )
+                    connection.execute(
+                        "INSERT INTO durable_locator_lifecycle (record_id, state, integrity) "
+                        "VALUES (?, 'active', ?)",
+                        (
+                            record.record_id,
+                            self._mac(b"lifecycle", record.record_id, "active"),
+                        ),
+                    )
+                connection.commit()
+            except sqlite3.Error:
+                with contextlib.suppress(sqlite3.Error):
+                    connection.rollback()
+                raise
+            finally:
+                connection.close()
+        except sqlite3.IntegrityError:
+            self._clear_pending(fresh)
+            raise DurableLocatorError("durable locator already exists") from None
+        except sqlite3.Error:
+            raise LocatorCommitUnknown(
+                "locator persistence outcome unknown; reconcile before retry"
+            ) from None
+
+    def confirm_issuance(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> None:
+        """Clear ambiguity markers only after the locators are handed over.
+
+        The marker is committed before the records and survives a crash at
+        every later boundary, so a restart refuses reissuance until the host
+        reconciles the exact operation.
+        """
+        prepared = self._prepared(entries)
+        if not prepared:
+            return
+        try:
+            with sqlite3.connect(self._path) as connection:
+                connection.executemany(
+                    "DELETE FROM durable_locator_pending WHERE scope_key = ?",
+                    ((scope_key,) for _, _, scope_key in prepared),
+                )
+                connection.commit()
+        except sqlite3.Error:
+            raise DurableLocatorError("durable locator store unavailable") from None
+
+    def mark_ambiguous(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> None:
+        """Durably block reissuance after the writer lost its commit answer."""
+        prepared = self._prepared(entries)
+        if not prepared:
+            return
+        connection: sqlite3.Connection | None = None
+        try:
+            connection = sqlite3.connect(self._path)
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                for _, operation_id, scope_key in prepared:
+                    connection.execute(
+                        "INSERT OR IGNORE INTO durable_locator_pending "
+                        "(scope_key, namespace_id, operation_id) VALUES (?, ?, ?)",
+                        (scope_key, self._namespace_id, operation_id),
+                    )
+                connection.commit()
+            except sqlite3.Error:
+                with contextlib.suppress(sqlite3.Error):
+                    connection.rollback()
+                raise DurableLocatorError("durable locator store unavailable") from None
+            finally:
+                connection.close()
+        except DurableLocatorError:
+            raise
+        except sqlite3.Error:
+            raise DurableLocatorError("durable locator store unavailable") from None
+
+    def pending_operations(self, *, namespace_id: str) -> tuple[str, ...]:
+        """Return operation ids whose commit outcome still needs reconciliation."""
+        if namespace_id != self._namespace_id:
+            raise DurableLocatorError("durable locator refused")
+        try:
+            with sqlite3.connect(self._path) as connection:
+                rows = connection.execute(
+                    "SELECT operation_id FROM durable_locator_pending "
+                    "WHERE namespace_id = ? ORDER BY operation_id",
+                    (namespace_id,),
+                ).fetchall()
+            return tuple(str(row[0]) for row in rows)
+        except sqlite3.Error:
+            raise DurableLocatorError("durable locator store unavailable") from None
+
+    def _clear_pending(
+        self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
+    ) -> None:
+        try:
+            with sqlite3.connect(self._path) as connection:
+                connection.executemany(
+                    "DELETE FROM durable_locator_pending WHERE scope_key = ?",
+                    ((scope_key,) for _, _, scope_key in fresh),
+                )
+                connection.commit()
+        except sqlite3.Error:
+            pass
+
+    def _prepared(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> list[tuple[DurableLocatorRecord, str, str]]:
+        prepared: list[tuple[DurableLocatorRecord, str, str]] = []
+        for record, operation_id in entries:
+            self._validate_record(record)
+            _validate_identifier(operation_id, "operation_id")
+            prepared.append((record, operation_id, self._scope_key(record)))
+        if len({scope_key for _, _, scope_key in prepared}) != len(prepared):
+            raise DurableLocatorError("durable locator already exists")
+        if len({operation_id for _, operation_id, _ in prepared}) != len(prepared):
+            raise DurableLocatorError("durable locator already exists")
+        return prepared
+
+    def _scope_key(self, record: DurableLocatorRecord) -> str:
+        target = record.target
+        payload = json.dumps(
+            [
+                record.namespace_id,
+                record.lineage,
+                record.pin_reference,
+                target.kind,
+                target.definition_identity,
+                target.definition_version,
+                target.host_namespace,
+                target.tenant,
+                target.scope,
+                target.canonical_key,
+                target.observed_revision,
+            ],
+            separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode("utf-8")
+        return "scope-" + hashlib.sha256(payload).hexdigest()
 
     def get(self, locator: str, *, namespace_id: str, audience: str) -> DurableLocatorRecord:
         _validate_identifier(locator, "locator")
@@ -245,6 +521,12 @@ class SQLiteDurableLocatorStore:
             raise DurableLocatorError("durable locator refused")
         try:
             with sqlite3.connect(self._path) as connection:
+                connection.execute(
+                    "DELETE FROM durable_locator_pending "
+                    "WHERE operation_id = ? AND namespace_id = ?",
+                    (operation_id, namespace_id),
+                )
+                connection.commit()
                 row = connection.execute(
                     "SELECT record_id, payload, integrity FROM durable_locator_record "
                     "WHERE operation_id = ? AND namespace_id = ?",
@@ -275,8 +557,15 @@ class SQLiteDurableLocatorStore:
             with sqlite3.connect(self._path) as connection:
                 cursor = connection.execute(
                     "UPDATE durable_locator_lifecycle SET state = ?, integrity = ? WHERE record_id = "
-                    "? AND record_id IN (SELECT record_id FROM durable_locator_record WHERE namespace_id = ?)",
-                    (state, self._mac(b"lifecycle", locator, state), locator, namespace_id),
+                    "? AND (state != 'tombstoned' OR ? = 'tombstoned') AND record_id IN "
+                    "(SELECT record_id FROM durable_locator_record WHERE namespace_id = ?)",
+                    (
+                        state,
+                        self._mac(b"lifecycle", locator, state),
+                        locator,
+                        state,
+                        namespace_id,
+                    ),
                 )
                 if cursor.rowcount != 1:
                     raise DurableLocatorError("durable locator refused")

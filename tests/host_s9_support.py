@@ -243,6 +243,7 @@ def build(root: Path, *, create: bool = True) -> Fixture:
     observer = RouteObserver(database)
     link_contract = LinkReadContract(
         authority=read_authority,
+        keys=key_registry,
         provider=provider,
         graph=proof.graph,
         adapter=adapter,

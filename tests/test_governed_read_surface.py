@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from host_s9_support import CHANNEL, CHILD, Fixture, build, open_session, revoke
 
-from codology.durable_locator import SQLiteDurableLocatorStore
+from codology.durable_locator import DurableLocatorError, SQLiteDurableLocatorStore
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import SQLiteExactReader
 from codology.governed_read import GovernedReader, ReadPage, ResolvedRow
@@ -24,10 +24,12 @@ from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import ToolReply
 from codology.query import is_issued_ref, issued_provenance
 from codology.snapshot import DefinitionKey
+from codology.typed_object import KeyEntry
 from conformance.link_routes import (
     ROUTE_SCOPE,
     ROUTE_SOURCE_KEY,
     ROUTE_TARGET_KEY,
+    ROUTE_TENANT,
     RouteTarget,
 )
 
@@ -164,7 +166,9 @@ class SurfaceConsumer:
     def run(self) -> tuple[ReadPage, ReadPage, ResolvedRow]:
         explicit = self._reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
         discovered = self._reader.read(ROUTE_SOURCE_KEY, target=ROUTE_TARGET_KEY, limit=10)
-        issued = self._reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+        issued = self._reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
+        )
         resolved = self._reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
         return explicit, discovered, resolved
 
@@ -225,7 +229,9 @@ def test_unconfigured_durable_modes_are_unsupported_before_any_record(
 
     assert reader.read(ROUTE_SOURCE_KEY, links=("children", "target")).count == 2
     with pytest.raises(CodologyError) as issue:
-        reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+        reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
+        )
     with pytest.raises(CodologyError) as resolve:
         reader.resolve_durable(ROUTE_TARGET_KEY, "not-a-locator")
 
@@ -246,7 +252,9 @@ def test_stale_is_reported_only_while_the_target_remains_authorized(
 ) -> None:
     env = DurableEnv(tmp_path)
     reader, _ = _reader(env, resolve=True)
-    issued = reader.issue(ROUTE_SOURCE_KEY, links=("children", "target"))
+    issued = reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
+    )
     first = reader.resolve_durable(ROUTE_TARGET_KEY, issued.rows[0].locator)
 
     _advance_target(env.fixture.database, first.key, revision=2, label="advanced")
@@ -269,8 +277,12 @@ def test_independent_host_lineages_issue_distinct_operations_for_one_row(
     first = GovernedReader(first_tools, env.session.grants)
     second = GovernedReader(second_tools, env.session.grants)
 
-    first_locator = first.issue(ROUTE_SOURCE_KEY, links=("children", "target")).rows[0]
-    second_locator = second.issue(ROUTE_SOURCE_KEY, links=("children", "target")).rows[0]
+    first_locator = first.issue(
+        ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
+    ).rows[0]
+    second_locator = second.issue(
+        ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
+    ).rows[0]
 
     assert first_locator.locator != second_locator.locator
     resolving = GovernedReader(
@@ -306,3 +318,127 @@ def test_malformed_requests_are_invalid_input_without_touching_authority(
 
     assert both.value.code == limit.value.code == ErrorCode.INVALID_INPUT
     assert both.value.phase == limit.value.phase == ErrorPhase.READ
+
+
+def test_retirement_blocks_governed_read_resolve_and_issue(tmp_path: Path) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+    before = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
+    retired_handle = next(
+        row.handle for row in before.rows if row.key == "C-1" and row.handle is not None
+    )
+
+    env.fixture.key_registry.retire(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+
+    with pytest.raises(CodologyError) as read:
+        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
+    with pytest.raises(CodologyError) as resolved:
+        reader.resolve(ROUTE_TARGET_KEY, retired_handle)
+    with pytest.raises(CodologyError) as issued:
+        reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="retired-issue", links=("children", "target")
+        )
+
+    assert (read.value.code, read.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    assert (resolved.value.code, resolved.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    assert (issued.value.code, issued.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+
+
+def test_same_operation_retry_reuses_locators_and_a_new_operation_mints_more(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+
+    first = reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target")
+    )
+    retry = reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target")
+    )
+    second = reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="workflow-issue-2", links=("children", "target")
+    )
+
+    first_locators = [row.locator for row in first.rows]
+    assert [row.locator for row in retry.rows] == first_locators
+    assert set(row.locator for row in second.rows).isdisjoint(first_locators)
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4
+
+
+def test_ambiguous_issuance_requires_reconciliation_before_any_reissue(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+
+    class LostConfirmation:
+        def __init__(self, delegate: SQLiteDurableLocatorStore) -> None:
+            self.delegate = delegate
+            self.lost = False
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.delegate, name)
+
+        def confirm_issuance(self, entries: object) -> None:
+            if not self.lost:
+                self.lost = True
+                raise DurableLocatorError("issuance acknowledgement lost")
+            return self.delegate.confirm_issuance(entries)  # type: ignore[arg-type]
+
+    env.store = LostConfirmation(env.store)  # type: ignore[assignment]
+    reader, _ = _reader(env, resolve=True)
+
+    with pytest.raises(CodologyError) as first:
+        reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target")
+        )
+    assert (first.value.code, first.value.phase) == (
+        ErrorCode.OUTCOME_UNKNOWN,
+        ErrorPhase.READ,
+    )
+
+    restarted_store = SQLiteDurableLocatorStore(
+        tmp_path / "locators.sqlite3", namespace_id=NAMESPACE, trust_root=TRUST_ROOT
+    )
+    restarted_store.initialize()
+    restarted_issuer = HostDurableLocatorIssuer(
+        restarted_store,
+        env.trust,
+        namespace_id=NAMESPACE,
+        issuer_credential=ISSUER_CREDENTIAL,
+        host_namespace=HOST_NAMESPACE,
+        lineage="surface-workflow",
+        pin_reference=PIN,
+        clock=lambda: NOW,
+    )
+    restarted_reader = GovernedReader(
+        env.tools(issuer=restarted_issuer, resolver=env.resolver()), env.session.grants
+    )
+
+    pending = restarted_issuer.pending_operations()
+    assert len(pending) == 2
+    with pytest.raises(CodologyError) as blocked:
+        restarted_reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="independent-issue", links=("children", "target")
+        )
+    assert blocked.value.code == ErrorCode.OUTCOME_UNKNOWN
+
+    confirmed = [restarted_issuer.reconcile(operation_id) for operation_id in pending]
+    assert all(locator is not None for locator in confirmed)
+    assert restarted_issuer.pending_operations() == ()
+    first_locator = confirmed[0]
+    assert first_locator is not None
+    resolved = restarted_reader.resolve_durable(ROUTE_TARGET_KEY, first_locator)
+    assert resolved.key == "C-2"
+
+    issued = restarted_reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="independent-issue", links=("children", "target")
+    )
+    assert set(row.locator for row in issued.rows).isdisjoint(
+        locator for locator in confirmed if locator is not None
+    )
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4

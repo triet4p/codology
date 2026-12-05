@@ -315,7 +315,7 @@ def _worker(payload: Mapping[str, object]) -> dict[str, object]:
             source, links=links, limit=1, count=True, cursor=explicit.next_cursor
         )
         discovered = reader.read(source, target=ROUTE_TARGET_KEY, limit=1, count=True)
-        page = reader.issue(source, links=links, count=True)
+        page = reader.issue(source, operation_ref="runner-page", links=links, count=True)
         locator = page.rows[0].locator
         transfer_key = (root / "shared" / "transfer.key").read_bytes()
         envelope = {
@@ -433,13 +433,16 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     scope = cast(str, payload.get("scope", domain_wiring.SCOPE))
     resolver_host_id = cast(str, payload.get("resolver_host_id", "resolver-host-b"))
     trust = ResolverTrustStore(Path(cast(str, payload["trust_path"])))
+    locator_path = Path(cast(str, payload["locator_path"]))
     store = SQLiteDurableLocatorStore(
-        Path(cast(str, payload["locator_path"])),
+        locator_path,
         namespace_id=_NAMESPACE,
         trust_root=_TRUST_ROOT,
     )
+    pin_bundle = _domain_operation_pin(spec)
+    pin_operation, issuer_pin = pin_bundle if pin_bundle is not None else (None, None)
     issuer: HostDurableLocatorIssuer | None = None
-    if role in ("domain-issuer", "domain-issue-existing"):
+    if role in ("domain-issuer", "domain-issue-existing", "domain-key-lifecycle"):
         issuer = HostDurableLocatorIssuer(
             store,
             trust,
@@ -448,11 +451,12 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
             host_namespace=_HOST_NAMESPACE,
             lineage=cast(str, payload.get("lineage", f"runner-{spec.name}")),
             pin_reference=_PIN,
+            operation=pin_operation,
+            pins=_PinCatalog(_PIN, issuer_pin) if issuer_pin is not None else None,
             clock=lambda: _NOW,
         )
 
     observed_reader: _ObservedExactReader | None = None
-    pin_bundle = _domain_operation_pin(spec)
 
     def resolver_factory(
         authority: object,
@@ -536,7 +540,34 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
             host.key_registry.purge(entry)
         else:
             raise ValueError("unsupported key lifecycle scenario")
-        return {"lifecycle": lifecycle}
+        result: dict[str, object] = {"lifecycle": lifecycle}
+        if lifecycle == "retired":
+            def _record_count() -> int:
+                with closing(sqlite3.connect(locator_path)) as connection:
+                    return int(
+                        connection.execute(
+                            "SELECT count(*) FROM durable_locator_record"
+                        ).fetchone()[0]
+                    )
+
+            before = _record_count()
+            try:
+                host.reader.read(spec.source, links=spec.links, count=True)
+                result["read_code"] = "OK"
+            except CodologyError as error:
+                result["read_code"] = str(error.code)
+            try:
+                host.reader.issue(
+                    spec.source,
+                    operation_ref=f"lifecycle-{lifecycle}",
+                    links=spec.links,
+                    count=True,
+                )
+                result["issue_code"] = "OK"
+            except CodologyError as error:
+                result["issue_code"] = str(error.code)
+            result["records_unchanged"] = _record_count() == before
+        return result
     if role == "domain-restart":
         page = host.reader.read(spec.source, links=spec.links, count=True)
         trust.issuer_configuration(
@@ -547,7 +578,12 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
         return {"keys": [row.key for row in page.rows], "count": page.count}
     if role in ("domain-issuer", "domain-issue-existing"):
         page = host.reader.read(spec.source, links=spec.links, count=True)
-        durable = host.reader.issue(spec.source, links=spec.links, count=True)
+        durable = host.reader.issue(
+            spec.source,
+            operation_ref=f"runner-{cast(str, payload.get('lineage', spec.name))}",
+            links=spec.links,
+            count=True,
+        )
         locator = durable.rows[0].locator
         transfer_key = (root / "shared" / "transfer.key").read_bytes()
         return {
@@ -1022,6 +1058,7 @@ def _run_domain_refusal_matrix(
                 connection.commit()
             if changed != 1:
                 raise RuntimeError("stale fixture target was not updated exactly once")
+        prepared: Mapping[str, object] | None = None
         if lifecycle is not None:
             prepared = _child(
                 {
@@ -1030,6 +1067,7 @@ def _run_domain_refusal_matrix(
                     "host_label": resolver_label,
                     "lifecycle": lifecycle,
                     "lifecycle_key": "POOL-1",
+                    "issuer_credential": issuer_credential,
                 }
             )
             if prepared.get("lifecycle") != lifecycle:
@@ -1079,6 +1117,13 @@ def _run_domain_refusal_matrix(
             and before.get("locator_status") == "active"
             and observer_unchanged
         )
+        if lifecycle == "retired" and prepared is not None:
+            passed = (
+                passed
+                and prepared.get("read_code") == "DENIED"
+                and prepared.get("issue_code") == "DENIED"
+                and prepared.get("records_unchanged") is True
+            )
         if shadow_scope is not None:
             passed = passed and before.get("shadow_target_present") is True
         if pin_mode == "missing":
@@ -1106,6 +1151,15 @@ def _run_domain_refusal_matrix(
                     "handle_refused_in_fresh_process"
                 ),
                 "key_active_after_reopen": outcome.get("key_active_after_reopen"),
+                "lifecycle_read_code": (
+                    None if prepared is None else prepared.get("read_code")
+                ),
+                "lifecycle_issue_code": (
+                    None if prepared is None else prepared.get("issue_code")
+                ),
+                "lifecycle_records_unchanged": (
+                    None if prepared is None else prepared.get("records_unchanged")
+                ),
                 "target_present": before.get("target_present"),
                 "shadow_target_present": before.get("shadow_target_present"),
                 "business_state_unchanged": (

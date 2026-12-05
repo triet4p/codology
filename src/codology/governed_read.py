@@ -22,6 +22,7 @@ from types import MappingProxyType
 from typing import cast, final
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host_durable_locator import DurableLocatorIssueUnknown
 from codology.host_durable_resolve import DurableTargetStale
 from codology.host_link_read import (
     LINK_DURABLE_RESOLVE_TOOL_NAME,
@@ -269,19 +270,25 @@ class GovernedReader:
         self,
         source: DefinitionKey,
         *,
+        operation_ref: str,
         links: Sequence[str] | None = None,
         target: DefinitionKey | None = None,
         limit: int = 10,
         count: bool = True,
         cursor: str | None = None,
     ) -> DurablePage:
-        """Persist and return opaque locators for one authorized page."""
+        """Persist and return opaque locators for one authorized page.
+
+        ``operation_ref`` identifies this issuance operation for the host
+        workflow. Reuse it only when retrying the same operation.
+        """
         if not _durable_issue(self._tools):
             raise _refused(ErrorCode.UNSUPPORTED)
         arguments = self._arguments(
             source, links=links, target=target, limit=limit, count=count, cursor=cursor
         )
         arguments["durable"] = True
+        arguments["operation_ref"] = _operation_ref(operation_ref)
         page = _page(self._call_query(arguments), durable=True)
         assert isinstance(page, DurablePage)
         return page
@@ -399,12 +406,26 @@ class GovernedReader:
     def _call(call: Callable[[], ToolReply]) -> ToolReply:
         try:
             return call()
+        except DurableLocatorIssueUnknown:
+            raise _refused(ErrorCode.OUTCOME_UNKNOWN) from None
         except Exception:
             raise _refused(ErrorCode.DENIED) from None
 
 
 def _link_name(value: object) -> str:
     if not isinstance(value, str) or not value or len(value) > _MAX_HANDLE_LENGTH:
+        raise _refused(ErrorCode.INVALID_INPUT)
+    return value
+
+
+def _operation_ref(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > _MAX_HANDLE_LENGTH
+        or value != value.strip()
+        or any(ord(character) < 0x20 or ord(character) == 0x7F for character in value)
+    ):
         raise _refused(ErrorCode.INVALID_INPUT)
     return value
 

@@ -1,22 +1,41 @@
-"""Issue durable locators only from rows authorized by a current host read."""
+"""Issue durable locators only from rows authorized by a current host read.
+
+One issuance request carries a host-workflow operation reference. The same
+reference identifies a retry, so a retried page never mints a second locator;
+a different reference is a distinct issuance operation. When a commit outcome
+is uncertain the issuer records the ambiguity durably, exposes no locator, and
+requires the host to reconcile the exact operation before any further issuance
+for the same row scope.
+"""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import cast, final
 
 from codology.durable_locator import (
     DurableLocatorError,
+    DurableLocatorRecord,
     DurableLocatorStore,
+    LocatorCommitUnknown,
     LocatorTarget,
     new_locator_record,
 )
+from codology.host_operation_pin import (
+    OperationIdentity,
+    OperationPinCatalog,
+    OperationPinRefused,
+    resolve_operation_pin,
+)
 from codology.host_read_authority import HostReadSnapshot
 from codology.host_resolver_trust import ResolverTrustStore
-from codology.query import QueryRow, issued_provenance, is_issued_ref
+from codology.query import QueryRow, is_issued_ref, issued_provenance
+
+_MAX_OPERATION_REFERENCE = 256
 
 
 class DurableLocatorIssueRefused(RuntimeError):
@@ -24,6 +43,25 @@ class DurableLocatorIssueRefused(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("durable locator issue refused")
+
+
+class DurableLocatorIssueUnknown(DurableLocatorIssueRefused):
+    """The commit is unresolved; the host must reconcile before retrying."""
+
+    def __init__(self) -> None:
+        RuntimeError.__init__(self, "durable locator issue outcome unknown")
+
+
+def _operation_reference(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > _MAX_OPERATION_REFERENCE
+        or value != value.strip()
+        or any(ord(character) < 0x20 or ord(character) == 0x7F for character in value)
+    ):
+        raise DurableLocatorError("operation reference is invalid")
+    return value
 
 
 @final
@@ -40,10 +78,16 @@ class HostDurableLocatorIssuer:
         host_namespace: str,
         lineage: str,
         pin_reference: str,
+        operation: OperationIdentity | None = None,
+        pins: OperationPinCatalog | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        if not callable(getattr(store, "persist", None)):
-            raise TypeError("store must implement persist().")
+        if not callable(getattr(store, "persist_batch", None)):
+            raise TypeError("store must implement persist_batch().")
+        if not callable(getattr(store, "confirm_issuance", None)):
+            raise TypeError("store must implement confirm_issuance().")
+        if not callable(getattr(store, "mark_ambiguous", None)):
+            raise TypeError("store must implement mark_ambiguous().")
         if not isinstance(cast(object, trust), ResolverTrustStore):
             raise TypeError("trust must be a ResolverTrustStore.")
         for value in (namespace_id, issuer_credential, host_namespace, lineage):
@@ -53,6 +97,14 @@ class HostDurableLocatorIssuer:
             raise ValueError("pin_reference must be non-empty.")
         if pin_reference != pin_reference.strip():
             raise ValueError("pin_reference must be trimmed.")
+        if (operation is None) != (pins is None):
+            raise ValueError("an exact operation pin needs both an operation and a catalog.")
+        if operation is not None and not isinstance(
+            cast(object, operation), OperationIdentity
+        ):
+            raise TypeError("operation must be an OperationIdentity.")
+        if pins is not None and not callable(getattr(pins, "find", None)):
+            raise TypeError("pins must implement find().")
         if not callable(clock):
             raise TypeError("clock must be callable.")
         self._store = store
@@ -62,6 +114,8 @@ class HostDurableLocatorIssuer:
         self._host_namespace = host_namespace
         self._lineage = lineage
         self._pin_reference = pin_reference
+        self._operation = operation
+        self._pins = pins
         self._clock = clock
         self._origin_token: object | None = None
 
@@ -73,19 +127,99 @@ class HostDurableLocatorIssuer:
         return self._origin_token
 
     def issue(
-        self, row: QueryRow[object], snapshot: HostReadSnapshot, *, origin: object
+        self,
+        row: QueryRow[object],
+        snapshot: HostReadSnapshot,
+        *,
+        origin: object,
+        operation_ref: str,
     ) -> str:
         """Persist and return a locator for a row emitted by its bound host read."""
+        return self.issue_page(
+            [row], snapshot, origin=origin, operation_ref=operation_ref
+        )[0]
+
+    def issue_page(
+        self,
+        rows: Sequence[QueryRow[object]],
+        snapshot: HostReadSnapshot,
+        *,
+        origin: object,
+        operation_ref: str,
+    ) -> tuple[str, ...]:
+        """Persist one authorized page atomically and return its locators."""
         try:
             if self._origin_token is None or origin is not self._origin_token:
                 raise DurableLocatorError("origin refused")
-            locator = self._issue(row, snapshot)
+            return self._issue_page(rows, snapshot, operation_ref)
+        except DurableLocatorIssueUnknown:
+            raise
         except Exception:
             raise DurableLocatorIssueRefused() from None
-        return locator
 
-    def _issue(self, row: QueryRow[object], snapshot: HostReadSnapshot) -> str:
-        if type(row) is not QueryRow or type(snapshot) is not HostReadSnapshot:
+    def pending_operations(self) -> tuple[str, ...]:
+        """Return the host operation ids this store still needs to reconcile."""
+        return self._store.pending_operations(namespace_id=self._namespace_id)
+
+    def reconcile(self, operation_id: str) -> str | None:
+        """Resolve one uncertain issuance; the host owns this decision."""
+        return self._store.reconcile(operation_id, namespace_id=self._namespace_id)
+
+    def _issue_page(
+        self,
+        rows: Sequence[QueryRow[object]],
+        snapshot: HostReadSnapshot,
+        operation_ref: object,
+    ) -> tuple[str, ...]:
+        if type(snapshot) is not HostReadSnapshot:
+            raise DurableLocatorError("row refused")
+        reference = _operation_reference(operation_ref)
+        if not rows:
+            return ()
+        if self._operation is not None:
+            self._verify_pin()
+        clock_value = cast(object, self._clock())
+        if not isinstance(clock_value, (int, float)) or isinstance(clock_value, bool):
+            raise DurableLocatorError("issuer unavailable")
+        now = float(clock_value)
+        issuer_id, audience = self._trust.issuer_configuration(
+            self._issuer_credential,
+            namespace=self._namespace_id,
+            now=float(now),
+        )
+        entries: list[tuple[DurableLocatorRecord, str]] = []
+        for row in rows:
+            tenant, scope = self._authorized_scope(row, snapshot)
+            record = self._record(row, tenant, scope, issuer_id, audience)
+            entries.append((record, self._operation_id(row, tenant, scope, reference)))
+        try:
+            locators = self._store.persist_batch(entries)
+        except LocatorCommitUnknown:
+            self._mark_ambiguous(entries)
+            raise DurableLocatorIssueUnknown() from None
+        except Exception:
+            raise DurableLocatorError("persist refused") from None
+        try:
+            self._store.confirm_issuance(entries)
+        except Exception:
+            self._mark_ambiguous(entries)
+            raise DurableLocatorIssueUnknown() from None
+        if len(locators) != len(entries) or any(not locator for locator in locators):
+            raise DurableLocatorError("store returned an invalid locator")
+        return tuple(locators)
+
+    def _verify_pin(self) -> None:
+        operation = self._operation
+        pins = cast(OperationPinCatalog, self._pins)
+        try:
+            resolve_operation_pin(self._pin_reference, operation, pins, required=True)  # type: ignore[arg-type]
+        except (OperationPinRefused, TypeError, ValueError):
+            raise DurableLocatorError("pin refused") from None
+
+    def _authorized_scope(
+        self, row: QueryRow[object], snapshot: HostReadSnapshot
+    ) -> tuple[str, str]:
+        if type(row) is not QueryRow:
             raise DurableLocatorError("row refused")
         ref = row.as_ref()
         provenance = issued_provenance(row)
@@ -100,16 +234,17 @@ class HostDurableLocatorIssuer:
         ):
             raise DurableLocatorError("row refused")
         scope = min(set(provenance.scopes) & set(grant.scopes))
-        now = self._clock()
-        if not isinstance(now, (int, float)) or isinstance(now, bool):
-            raise DurableLocatorError("issuer unavailable")
-        issuer_id, audience = self._trust.issuer_configuration(
-            self._issuer_credential,
-            namespace=self._namespace_id,
-            now=float(now),
-        )
-        operation_id = self._operation_id(row, provenance.tenant, scope)
-        record = new_locator_record(
+        return provenance.tenant, scope
+
+    def _record(
+        self,
+        row: QueryRow[object],
+        tenant: str,
+        scope: str,
+        issuer_id: str,
+        audience: str,
+    ) -> DurableLocatorRecord:
+        return new_locator_record(
             namespace_id=self._namespace_id,
             issuer_id=issuer_id,
             lineage=self._lineage,
@@ -119,27 +254,47 @@ class HostDurableLocatorIssuer:
                 definition_identity=row.definition.identity,
                 definition_version=row.definition.version,
                 host_namespace=self._host_namespace,
-                tenant=provenance.tenant,
+                tenant=tenant,
                 canonical_key=row.key,
                 scope=scope,
                 observed_revision=row.instance_version,
             ),
             pin_reference=self._pin_reference,
         )
-        persisted_locator = self._store.persist(record, operation_id)
-        if persisted_locator != record.record_id:
-            raise DurableLocatorError("store returned a different locator")
-        return persisted_locator
 
-    def _operation_id(self, row: QueryRow[object], tenant: str, scope: str) -> str:
-        # Stable for this host-configured lineage and exact row revision. If a
-        # commit outcome is unknown, a retry collides rather than issuing again.
+    def _mark_ambiguous(
+        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    ) -> None:
+        with contextlib.suppress(Exception):
+            self._store.mark_ambiguous(entries)
+
+    def _operation_id(
+        self, row: QueryRow[object], tenant: str, scope: str, operation_ref: str
+    ) -> str:
+        # One host workflow operation reference identifies one issuance attempt.
+        # A retry reuses it and reuses the committed locator; a different
+        # reference is a distinct operation. An ambiguous outcome blocks every
+        # reference for the same row scope until the host reconciles it.
         payload = json.dumps(
-            [self._lineage, row.definition.identity, row.definition.version,
-             tenant, scope, row.key, row.instance_version, self._pin_reference],
-            separators=(",", ":"), ensure_ascii=True,
+            [
+                self._lineage,
+                operation_ref,
+                row.definition.identity,
+                row.definition.version,
+                tenant,
+                scope,
+                row.key,
+                row.instance_version,
+                self._pin_reference,
+            ],
+            separators=(",", ":"),
+            ensure_ascii=True,
         ).encode("utf-8")
         return "issue-" + hashlib.sha256(payload).hexdigest()
 
 
-__all__ = ["DurableLocatorIssueRefused", "HostDurableLocatorIssuer"]
+__all__ = [
+    "DurableLocatorIssueRefused",
+    "DurableLocatorIssueUnknown",
+    "HostDurableLocatorIssuer",
+]

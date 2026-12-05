@@ -165,6 +165,7 @@ def _issue_page(env: Env) -> dict[str, object]:
             "limit": 10,
             "count": True,
             "durable": True,
+            "operation_ref": "resolve-issue",
         },
         call_id="durable-page",
     )

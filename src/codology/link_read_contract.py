@@ -21,6 +21,7 @@ from codology.link_traversal import (
 )
 from codology.query import OrderBy, QueryRow, ReadGrant, VersionedRef
 from codology.snapshot import DefinitionKey
+from codology.typed_object import KeyAuthority
 
 _MAX_NAME_LENGTH = 256
 
@@ -69,6 +70,7 @@ class LinkReadContract:
     """Host-fixed route wiring; a callback cannot replace any of it."""
 
     authority: HostReadAuthority
+    keys: KeyAuthority
     provider: RowResolver
     graph: BoundLinkGraph
     adapter: LinkTraversalAdapter
@@ -83,6 +85,8 @@ class LinkReadContract:
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.authority), HostReadAuthority):
             raise TypeError("authority must be a HostReadAuthority.")
+        if not callable(getattr(self.keys, "permits", None)):
+            raise TypeError("keys must implement permits().")
         if not callable(getattr(self.provider, "resolve", None)):
             raise TypeError("provider must implement resolve().")
         if not isinstance(cast(object, self.graph), BoundLinkGraph):

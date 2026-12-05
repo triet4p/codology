@@ -142,6 +142,9 @@
 - Added a delivery guide at `docs/author-extension-guide.md` with a clean-environment reproduction path, links to the independent approval CLI, and a README support matrix that separates verified behavior from non-claims.
 
 ### Changed
+- `GovernedReader.issue()` now requires the host workflow's `operation_ref`: reusing it retries the same issuance and returns the same locators, a new reference is a distinct operation, and an unconfirmed commit reports `OUTCOME_UNKNOWN`/`read` with no locator until the host reconciles the recorded operation.
+- Retiring a host key now refuses governed Link reads, traversal, handle resolve and durable issuance for that exact target, and a page containing a retired target is refused whole without writing a record.
+
 - The governed-read example now consumes reads and handles through the host-issued `GovernedReader` instead of calling the Link read tool callback; the Function call remains a separate allowlisted tool.
 - Caller-gated model inspection now raises the coarse `DENIED`/`preflight` `CodologyError`, keeping the same redacted refusal as absent and unavailable sessions.
 
@@ -154,6 +157,10 @@
 
 ### Fixed
 
+- Fixed durable issuance committing part of a page before a later row failed: the page now commits atomically or not at all, and a durable ambiguity marker survives a crash at every commit boundary so no locator is exposed or reissued before explicit host reconciliation.
+- Fixed same-lineage reissuance being indistinguishable from a retry: an independent issuance operation now mints its own locator, while a retry of the same operation reuses the committed locator instead of adding a record.
+- Fixed a tombstoned durable locator still accepting a later revocation; the tombstone is terminal.
+- Fixed durable issuance persisting a configured operation pin that the host catalog does not hold; the issuer now verifies the exact pin before any record is written.
 - Fixed typed query projection silently omitting selected fields when the schema and codec disagree on required or nullable semantics; the binding now refuses before provider access.
 - Fixed the README claiming that cross-module export checks are not implemented: Link already rejects unexported references, and the identity contract is now documented explicitly as a flexible non-empty string whose owner comes from module metadata, with exact `(identity, version)` lookup and no `latest` fallback. Local fixtures cover non-grammar identities, host and source-file renames, physical table remapping, duplicate identities, unexported cross-module definitions and two published versions.
 - Fixed the experimental PostgreSQL relay treating an ACK for another dedup ID as success: it now records the outcome as retryable, and the receiver lab verifies durable deduplication, replay, and refusal of a changed intent.

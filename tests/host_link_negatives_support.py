@@ -353,6 +353,13 @@ class Fixture:
     policy: HostPolicyAuthority
 
 
+class _ActiveKeys:
+    """This negative-graph harness models no key lifecycle."""
+
+    def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
+        return True
+
+
 def build(
     root: Path,
     *,
@@ -373,6 +380,7 @@ def build(
     policy = HostPolicyAuthority(registry)
     contract = LinkReadContract(
         authority=read_authority,
+        keys=_ActiveKeys(),
         provider=provider,
         graph=proof.graph,
         adapter=adapter,

@@ -419,6 +419,13 @@ def provision_tenant(authority: AuthorityStore, tenant: str) -> None:
         )
 
 
+class _ActiveKeys:
+    """This cross-backend fixture models no key lifecycle."""
+
+    def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
+        return True
+
+
 def build(root: Path, config: PostgresConfig) -> PostgresHost:
     """Build the PostgreSQL host from the same declarations and authority wiring."""
     spec = model.LIBRARY
@@ -454,6 +461,7 @@ def build(root: Path, config: PostgresConfig) -> PostgresHost:
     discovery_limits = LinkRouteDiscoveryLimits(4, 64, 100_000, 10.0)
     link_contract = LinkReadContract(
         authority=read_authority,
+        keys=_ActiveKeys(),
         provider=provider,
         graph=graph,
         adapter=adapter,

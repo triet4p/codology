@@ -104,7 +104,7 @@ def test_pin_reference_migration_preserves_rows_and_allows_reuse(tmp_path: Path)
         ).fetchall()
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     assert {row[0] for row in rows} == {first.record_id, second.record_id}
-    assert version == 2
+    assert version == 3
 
 
 def test_shared_pin_reference_remains_bound_to_each_record(tmp_path: Path) -> None:
@@ -274,3 +274,35 @@ def test_existing_host_boundary_authenticates_before_locator_lookup(tmp_path: Pa
         resolve=lambda locator: durable.get(locator, namespace_id=NAMESPACE, audience=AUDIENCE),
     )
     assert result == issued
+
+
+def test_tombstone_is_terminal_and_refuses_revocation(tmp_path: Path) -> None:
+    locator_store = store(tmp_path / "locator.sqlite")
+    issued = record()
+    locator_store.persist(issued, "op-1")
+
+    locator_store.tombstone(issued.record_id, namespace_id=NAMESPACE)
+    with pytest.raises(DurableLocatorError):
+        locator_store.revoke(issued.record_id, namespace_id=NAMESPACE)
+    locator_store.tombstone(issued.record_id, namespace_id=NAMESPACE)
+    with pytest.raises(DurableLocatorError):
+        locator_store.get(issued.record_id, namespace_id=NAMESPACE, audience=AUDIENCE)
+
+
+def test_pending_without_a_committed_record_reconciles_and_allows_retry(
+    tmp_path: Path,
+) -> None:
+    locator_store = store(tmp_path / "locator.sqlite")
+    issued = record()
+
+    locator_store.mark_ambiguous([(issued, "op-uncertain")])
+    assert locator_store.pending_operations(namespace_id=NAMESPACE) == ("op-uncertain",)
+    with pytest.raises(LocatorCommitUnknown):
+        locator_store.persist_batch([(issued, "op-uncertain")])
+
+    reopened = store(tmp_path / "locator.sqlite")
+    assert reopened.pending_operations(namespace_id=NAMESPACE) == ("op-uncertain",)
+    assert reopened.reconcile("op-uncertain", namespace_id=NAMESPACE) is None
+    assert reopened.pending_operations(namespace_id=NAMESPACE) == ()
+    assert reopened.persist_batch([(issued, "op-uncertain")]) == (issued.record_id,)
+    assert reopened.get(issued.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == issued

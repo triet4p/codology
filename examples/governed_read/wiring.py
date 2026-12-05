@@ -337,6 +337,7 @@ def build(
     discovery_limits = LinkRouteDiscoveryLimits(4, 64, 100_000, 10.0)
     link_contract = LinkReadContract(
         authority=read_authority,
+        keys=key_registry,
         provider=provider,
         graph=proof.graph,
         adapter=adapter,
