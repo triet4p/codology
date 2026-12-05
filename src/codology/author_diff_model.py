@@ -21,6 +21,7 @@ from codology.declarations import (
     HANDLER_NAME,
     Action,
     Declaration,
+    FieldSpec,
     Function,
     ObjectRef,
     ObjectType,
@@ -51,6 +52,26 @@ class _FieldShape:
     optional: bool
     has_default: bool
     value_shape: str
+
+
+@dataclass(frozen=True, slots=True)
+class ContractField:
+    """One exact field pin published by a structural interface."""
+
+    name: str
+    logical_type: str
+    required: bool
+    nullable: bool
+    unit: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ContractEdge:
+    """One exact published edge on a shared contract or its consumer."""
+
+    identity: str
+    version: str
+    kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +108,9 @@ class DefinitionState:
     entry: SnapshotEntry
     digest: str | None
     handler_covered: bool
+    contract_fields: tuple[ContractField, ...]
+    implements: tuple[ContractEdge, ...]
+    composition_dependency: ContractEdge | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +262,37 @@ def _dependency_targets(entry: SnapshotEntry, field: str) -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
+def _contract_fields(item: LinkedDefinition) -> tuple[ContractField, ...]:
+    """Read exact logical field pins, never Python defaults or physical columns."""
+    specs = cast(Mapping[str, FieldSpec], getattr(item.definition.declaration, "fieldSpecs", {}))
+    found: list[ContractField] = []
+    for name, spec in sorted(specs.items()):
+        logical = spec.logical_type
+        if issubclass(logical, Declaration):
+            identity = getattr(logical, "identity", None)
+            version = getattr(logical, "version", None)
+            if isinstance(identity, str) and isinstance(version, str):
+                display = f"{identity}@{version}"
+            else:
+                display = logical.__qualname__
+        else:
+            display = getattr(logical, "__qualname__", str(logical))
+        found.append(ContractField(name, display, spec.required, spec.nullable, spec.unit))
+    return tuple(found)
+
+
+def _contract_edges(entry: SnapshotEntry, field: str) -> tuple[ContractEdge, ...]:
+    """Read only exact identity/version/kind edges published by Snapshot."""
+    found = (
+        ContractEdge(dependency.target_identity, dependency.target_version, dependency.target_kind)
+        for dependency in entry.dependencies
+        if dependency.field == field
+        and dependency.target_identity is not None
+        and dependency.target_version is not None
+    )
+    return tuple(sorted(found, key=lambda edge: (edge.identity, edge.version, edge.kind or "")))
+
+
 def _behavior(
     item: LinkedDefinition,
     entry: SnapshotEntry,
@@ -318,6 +373,9 @@ def definition_states(validation: AuthorValidation) -> tuple[DefinitionState, ..
                 entry=entry,
                 digest=digest,
                 handler_covered=covered,
+                contract_fields=_contract_fields(item),
+                implements=_contract_edges(entry, "implements"),
+                composition_dependency=next(iter(_contract_edges(entry, "dependency")), None),
             )
         )
     return tuple(found)

@@ -10,12 +10,14 @@ from typing import cast
 
 from codology.author_diff_model import (
     BehaviorShape,
+    ContractEdge,
+    ContractField,
     DefinitionState,
     LinkShape,
     unit_like,
 )
 from codology.author_diff_types import Change, ChangeKind, Impact
-from codology.snapshot import ApprovalView, DefinitionKey
+from codology.snapshot import ApprovalView, CompositionView, DefinitionKey
 
 
 def build_change(
@@ -31,6 +33,348 @@ def build_change(
     security: bool = False,
 ) -> Change:
     return Change(kind, impact, identity, version, field, before, after, reason, security)
+
+
+def _edge_text(edge: ContractEdge) -> str:
+    suffix = f" ({edge.kind})" if edge.kind else ""
+    return f"{edge.identity}@{edge.version}{suffix}"
+
+
+def _field_text(field: ContractField) -> str:
+    return (
+        f"{field.logical_type} required={str(field.required).lower()} "
+        f"nullable={str(field.nullable).lower()} unit={field.unit!r}"
+    )
+
+
+def _diff_contract_fields(before: DefinitionState, after: DefinitionState) -> list[Change]:
+    """Compare exact logical field pins, not Python defaults or physical columns."""
+    changes: list[Change] = []
+    old = {item.name: item for item in before.contract_fields}
+    new = {item.name: item for item in after.contract_fields}
+    for name in sorted(set(old) | set(new)):
+        previous = old.get(name)
+        current = new.get(name)
+        identity = before.key.identity
+        version = after.key.version
+        if previous is None:
+            assert current is not None
+            required = current.required
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_ADDED,
+                    Impact.BREAKING if required else Impact.MINOR,
+                    identity,
+                    version,
+                    field=name,
+                    after=_field_text(current),
+                    reason=(
+                        "the exact shared shape gains a required field; a pinned consumer cannot "
+                        "treat it as additive, because its old projection and writer shape stay "
+                        "bound to the previous interface version."
+                        if required
+                        else "the exact shared shape gains an optional field; this does not "
+                        "prove that an old pinned consumer can read it."
+                    ),
+                    security=unit_like(name, current.logical_type, current.unit),
+                )
+            )
+            continue
+        if current is None:
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_REMOVED,
+                    Impact.BREAKING,
+                    identity,
+                    version,
+                    field=name,
+                    before=_field_text(previous),
+                    reason="an old pinned projection or writer can still name this field.",
+                    security=unit_like(name, previous.logical_type, previous.unit),
+                )
+            )
+            continue
+        if previous.logical_type != current.logical_type:
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_TYPE,
+                    Impact.BREAKING,
+                    identity,
+                    version,
+                    field=name,
+                    before=previous.logical_type,
+                    after=current.logical_type,
+                    reason="the exact shared field type changed; old values or projections are "
+                    "not proved to decode under the new pin.",
+                    security=unit_like(name, previous.logical_type, current.logical_type),
+                )
+            )
+        if previous.required != current.required:
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_REQUIREDNESS,
+                    Impact.BREAKING,
+                    identity,
+                    version,
+                    field=name,
+                    before="required" if previous.required else "optional",
+                    after="required" if current.required else "optional",
+                    reason="requiredness is part of the exact shared shape; an old pinned "
+                    "consumer keeps its own requiredness and cannot be upgraded silently.",
+                )
+            )
+        if previous.nullable != current.nullable:
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_NULLABILITY,
+                    Impact.BREAKING,
+                    identity,
+                    version,
+                    field=name,
+                    before="nullable" if previous.nullable else "non-null",
+                    after="nullable" if current.nullable else "non-null",
+                    reason="nullability is part of the exact shared shape; the accepted write "
+                    "and read values change for a pinned consumer.",
+                )
+            )
+        if previous.unit != current.unit:
+            changes.append(
+                build_change(
+                    ChangeKind.CONTRACT_FIELD_UNIT,
+                    Impact.BREAKING,
+                    identity,
+                    version,
+                    field=name,
+                    before=previous.unit,
+                    after=current.unit,
+                    reason="the pinned logical unit changed; equal stored values can carry a "
+                    "different meaning and no coercion is implied.",
+                    security=True,
+                )
+            )
+    return changes
+
+
+def _diff_implements(before: DefinitionState, after: DefinitionState) -> list[Change]:
+    """Compare exact published interface pins; declaration order is irrelevant."""
+    changes: list[Change] = []
+    old = {(edge.identity, edge.kind): edge for edge in before.implements}
+    new = {(edge.identity, edge.kind): edge for edge in after.implements}
+    for key in sorted(set(old) & set(new), key=lambda item: (item[0], item[1] or "")):
+        previous, current = old[key], new[key]
+        if previous.version == current.version:
+            continue
+        changes.append(
+            build_change(
+                ChangeKind.IMPLEMENTS_CHANGED,
+                Impact.BREAKING,
+                before.key.identity,
+                after.key.version,
+                field="implements",
+                before=_edge_text(previous),
+                after=_edge_text(current),
+                reason="the exact interface version implemented by this definition moved; an old "
+                "composition pin cannot silently follow the new conformance edge.",
+                security=True,
+            )
+        )
+    old_identities = {edge.identity for edge in old.values()}
+    new_identities = {edge.identity for edge in new.values()}
+    for edge in (item for item in before.implements if item.identity not in new_identities):
+        changes.append(
+            build_change(
+                ChangeKind.IMPLEMENTS_REMOVED,
+                Impact.BREAKING,
+                before.key.identity,
+                after.key.version,
+                field="implements",
+                before=_edge_text(edge),
+                reason="a previously declared conformance edge is gone; the old shared contract "
+                "pin no longer describes this definition.",
+                security=True,
+            )
+        )
+    for edge in (item for item in after.implements if item.identity not in old_identities):
+        changes.append(
+            build_change(
+                ChangeKind.IMPLEMENTS_ADDED,
+                Impact.MINOR,
+                before.key.identity,
+                after.key.version,
+                field="implements",
+                after=_edge_text(edge),
+                reason="a new conformance surface was declared; this does not change an existing "
+                "composition membership or grant.",
+            )
+        )
+    return changes
+
+
+def _membership_edges(view: CompositionView) -> tuple[ContractEdge, ...]:
+    edges = (ContractEdge(key.identity, key.version) for key in view.members)
+    return tuple(sorted(edges, key=lambda edge: (edge.identity, edge.version)))
+
+
+def _diff_membership(before: DefinitionState, after: DefinitionState) -> list[Change]:
+    """Compare the exact published member set, never declaration or class order."""
+    old_view = before.entry.composition
+    new_view = after.entry.composition
+    if old_view is None and new_view is None:
+        return []
+    changes: list[Change] = []
+    identity = before.key.identity
+    version = after.key.version
+    if old_view is None or new_view is None:
+        before_text = old_view.fingerprint if old_view is not None else None
+        after_text = new_view.fingerprint if new_view is not None else None
+        return [
+            build_change(
+                ChangeKind.MEMBERSHIP_FINGERPRINT,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                before=before_text,
+                after=after_text,
+                reason="an exact composition membership was added or lost; an old pin cannot be "
+                "reinterpreted as the new member set.",
+                security=True,
+            )
+        ]
+    pin_changed = old_view.contract != new_view.contract
+    if pin_changed:
+        changes.append(
+            build_change(
+                ChangeKind.CONTRACT_PIN,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="contract",
+                before=f"{old_view.contract.identity}@{old_view.contract.version}",
+                after=f"{new_view.contract.identity}@{new_view.contract.version}",
+                reason="the exact interface pinned by the composition moved; an old consumer "
+                "keeps its own interface and member closure and is never retargeted.",
+                security=True,
+            )
+        )
+
+    old_edges = _membership_edges(old_view)
+    new_edges = _membership_edges(new_view)
+    old_versions = {(edge.identity, edge.version) for edge in old_edges}
+    new_versions = {(edge.identity, edge.version) for edge in new_edges}
+    new_by_identity = {edge.identity: edge for edge in new_edges}
+    moved = [
+        (edge, new_by_identity[edge.identity])
+        for edge in old_edges
+        if edge.identity in new_by_identity and (edge.identity, edge.version) not in new_versions
+    ]
+    for previous, current in moved:
+        changes.append(
+            build_change(
+                ChangeKind.MEMBER_VERSION_MOVED,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                before=_edge_text(previous),
+                after=_edge_text(current),
+                reason="a member moved to another exact definition version; the old member set "
+                "and fingerprint do not cover the new row set.",
+                security=True,
+            )
+        )
+    unchanged = old_versions & new_versions
+    moved_old = {(edge.identity, edge.version) for edge, _ in moved}
+    moved_new = {(edge.identity, edge.version) for _, edge in moved}
+    remaining_old = [
+        edge for edge in old_edges if (edge.identity, edge.version) not in moved_old | unchanged
+    ]
+    remaining_new = [
+        edge for edge in new_edges if (edge.identity, edge.version) not in moved_new | unchanged
+    ]
+    pairs = min(len(remaining_old), len(remaining_new))
+    for previous, current in zip(remaining_old[:pairs], remaining_new[:pairs], strict=True):
+        changes.append(
+            build_change(
+                ChangeKind.MEMBER_REPLACED,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                before=_edge_text(previous),
+                after=_edge_text(current),
+                reason="a member was replaced by a different exact definition; this is a new "
+                "composition revision, not an additive extension of the old pin.",
+                security=True,
+            )
+        )
+    for edge in remaining_old[pairs:]:
+        changes.append(
+            build_change(
+                ChangeKind.MEMBER_REMOVED,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                before=_edge_text(edge),
+                reason="a pinned member was removed; old consumers can no longer read its rows "
+                "under the same composition pin.",
+                security=True,
+            )
+        )
+    for edge in remaining_new[pairs:]:
+        changes.append(
+            build_change(
+                ChangeKind.MEMBER_ADDED,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                after=_edge_text(edge),
+                reason="a new member changes the exact set, order and count of a pinned consumer; "
+                "the new-contract reader may see more, but the old pin does not expand.",
+                security=True,
+            )
+        )
+    if pin_changed or old_view.fingerprint != new_view.fingerprint:
+        changes.append(
+            build_change(
+                ChangeKind.MEMBERSHIP_FINGERPRINT,
+                Impact.BREAKING,
+                identity,
+                version,
+                field="members",
+                before=old_view.fingerprint,
+                after=new_view.fingerprint,
+                reason="the canonical contract/member fingerprint changed; declaration order and "
+                "Python class names do not enter it, so this is a distinct exact pin.",
+                security=True,
+            )
+        )
+    return changes
+
+
+def _diff_composition_dependency(before: DefinitionState, after: DefinitionState) -> list[Change]:
+    """Compare one Function's exact Composition pin without expanding members."""
+    old = before.composition_dependency
+    new = after.composition_dependency
+    if old == new:
+        return []
+    return [
+        build_change(
+            ChangeKind.COMPOSITION_DEPENDENCY,
+            Impact.BREAKING,
+            before.key.identity,
+            after.key.version,
+            field="dependency",
+            before=_edge_text(old) if old is not None else None,
+            after=_edge_text(new) if new is not None else None,
+            reason="the exact Composition pin read by this Function moved. The edge is read "
+            "as one dependency, never expanded into member reads or writes, and no old pin "
+            "silently follows a newer default.",
+            security=True,
+        )
+    ]
 
 
 def _diff_fields(before: DefinitionState, after: DefinitionState) -> list[Change]:
@@ -498,4 +842,9 @@ def diff_definition(before: DefinitionState, after: DefinitionState) -> list[Cha
     if before.kind == "ObjectType":
         changes.extend(_diff_links(before, after))
     changes.extend(_diff_behavior(before, after))
+    changes.extend(_diff_contract_fields(before, after))
+    changes.extend(_diff_implements(before, after))
+    if before.kind == "Composition":
+        changes.extend(_diff_membership(before, after))
+    changes.extend(_diff_composition_dependency(before, after))
     return changes

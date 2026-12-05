@@ -75,6 +75,22 @@ class ChangeKind(StrEnum):
     BINDING_CURRENCY = "binding_currency"
     BINDING_LINK = "binding_link"
     DISCOVERY_AMBIGUITY = "discovery_ambiguity"
+    CONTRACT_FIELD_ADDED = "contract_field_added"
+    CONTRACT_FIELD_REMOVED = "contract_field_removed"
+    CONTRACT_FIELD_TYPE = "contract_field_type"
+    CONTRACT_FIELD_REQUIREDNESS = "contract_field_requiredness"
+    CONTRACT_FIELD_NULLABILITY = "contract_field_nullability"
+    CONTRACT_FIELD_UNIT = "contract_field_unit"
+    CONTRACT_PIN = "contract_pin"
+    IMPLEMENTS_ADDED = "implements_added"
+    IMPLEMENTS_REMOVED = "implements_removed"
+    IMPLEMENTS_CHANGED = "implements_changed"
+    MEMBER_ADDED = "member_added"
+    MEMBER_REMOVED = "member_removed"
+    MEMBER_REPLACED = "member_replaced"
+    MEMBER_VERSION_MOVED = "member_version_moved"
+    MEMBERSHIP_FINGERPRINT = "membership_fingerprint"
+    COMPOSITION_DEPENDENCY = "composition_dependency"
 
 
 _BINDING_KINDS: frozenset[ChangeKind] = frozenset(

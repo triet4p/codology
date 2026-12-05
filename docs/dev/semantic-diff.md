@@ -2,7 +2,7 @@
 
 [← Validate và preflight](author-validation.md) · [Bộ fixture test](author-test-kit.md) · [Profile và tương thích](profile-compatibility.md) · [Chạy kiểm tra](testing.md)
 
-`diff_revisions()` là bề mặt author **experimental, in-process Python**. Nó so hai revision đã validate tĩnh, và khi có thì so cả binding đã preflight, rồi phân loại khác biệt **quan sát được**. Đây là metadata diff, không phải chứng nhận tương thích, không chạy consumer, không đọc quyền hay dữ liệu, và không thay migration/deploy rehearsal.
+`diff_revisions()` là bề mặt author **experimental, in-process Python**. Nó so hai revision đã validate tĩnh, và khi có thì so cả binding đã preflight, rồi phân loại khác biệt **quan sát được** — gồm shape `Interface`, membership `Composition` và pin `dependency` của `Function`. Đây là metadata diff, không phải chứng nhận tương thích, không chạy consumer, không đọc quyền hay dữ liệu, và không thay migration/deploy rehearsal.
 
 ## Ghép hai revision đã xác minh
 
@@ -41,6 +41,20 @@ for change in diff.changes:
 
 Có thể bỏ `bindings` để chỉ so declaration. Khi đó kết quả ghi rõ mapping/deployment chưa được so; không được đọc là đã kiểm binding.
 
+## Shared contract: shape, membership và Function pin
+
+Bề mặt này chỉ đọc field spec đã khai và cạnh đã publish trong snapshot. Nó so `identity@version`, không so tên class Python, thứ tự khai `members`/`implements` hay tên bảng/cột. Khi có binding đã preflight, remap vật lý được báo riêng; khi không có binding, mapping không được coi là đã kiểm.
+
+| Ca shared contract | Kết quả diff | Ý nghĩa với consumer pin cũ |
+| --- | --- | --- |
+| Đảo thứ tự `members`/`implements` hoặc đổi tên class vật lý, giữ identity/version/key | Không có change membership hay shape; `impact=None` nếu không có change khác | Cùng một contract pin; không có revision mới từ thứ tự hay tên Python. |
+| Thêm, bớt, thay member hoặc chuyển member sang version khác | `MEMBER_ADDED`/`MEMBER_REMOVED`/`MEMBER_REPLACED`/`MEMBER_VERSION_MOVED` + `MEMBERSHIP_FINGERPRINT`, **BREAKING** | Tập hàng, thứ tự toàn cục và count của pin cũ có thể đổi; pin cũ không tự mở rộng theo member mới. |
+| Đổi contract mà `Composition` pin, hoặc đổi required/nullable/type/unit của field chung | `CONTRACT_PIN` hoặc `CONTRACT_FIELD_*`, **BREAKING** (field optional mới là **MINOR** nhưng không chứng minh reader cũ đọc được) | Shape và closure của pin cũ không bị ghi đè; cần artifact cũ hoặc từ chối, không retarget. |
+| Đổi `Function.dependency` tới `Composition` khác | `COMPOSITION_DEPENDENCY`, **BREAKING**; một cạnh `dependency` duy nhất | Không mở rộng thành `reads`/`writes` trên từng member và không fallback `latest`. |
+| Chỉ đổi table/cột/key/tenant/scope đã preflight, giữ declaration | `BINDING_*`, **DEPLOYMENT** (Currency/schema-side link là **BREAKING** riêng) | Remap cần DDL/migration và mapping version mới; không phải thay đổi contract hay membership. |
+
+Đây không phải B1/B2 rollout: tool không đổi default, không publish artifact, không migrate dữ liệu/ref/cursor và không chạy consumer cũ. Mỗi pin là một tập exact riêng; `SemanticDiff.certifies_compatibility` luôn `False`.
+
 ## Đọc kết quả
 
 Mỗi `Change` có `kind`, `impact`, `identity`, `version`, `field`, `before`, `after`, `reason` và cờ `security` riêng. `semantic_diff.impact` là mức cao nhất đã quan sát; không có thuộc tính hay method nào trả “compatible”. `SemanticDiff.certifies_compatibility` luôn là `False`.
@@ -73,13 +87,14 @@ Mỗi dòng là một fixture chạy riêng trong `tests/test_author_diff.py`; c
 | Policy | Đổi permission, approval role/self-approval, commitRequirement, reads/writes/effects | **BREAKING** + security; pending execution và reapproval phải được xử lý ngoài tool này. |
 | Không đổi | Cùng declaration, cùng binding | Không change, `impact=None`; các non-claim và unobserved vẫn được trả về. |
 
+Các ca shared contract chạy riêng trong `tests/test_shared_contract_diff.py`: reorder/rename vật lý, thêm/bớt/thay/move version member, required field, Function pin và remap có preflight. `tests/test_author_diff.py` giữ các ca declaration/binding cũ.
+
 ## Version warning và D1
 
 D1 đã chốt bề mặt Python nhúng **experimental**, không có cam kết ổn định, wire/CLI hay chính sách versioning/deprecation. Vì vậy tool **không gate** release:
 
 - Cảnh báo `version_reused` khi cùng version nhưng metadata/bytes đổi.
 - Cảnh báo `version_changed_without_contract_change` khi version đổi nhưng không thấy thay đổi contract tĩnh.
-- Không tự suy MAJOR/MINOR từ số version, không chặn build/publish và không áp deprecation window. Việc tăng version, publish artifact và quyết định support vẫn thuộc owner/quy trình phát hành.
 
 Số version không thay thế digest, definition identity hay artifact revision. Byte đổi phải nằm trong artifact mới; manifest pin vẫn là nguồn cho `artifact_revision`/digest.
 
@@ -109,7 +124,7 @@ Mọi kết quả giữ danh sách `unobserved`, gồm tối thiểu:
 ## Chạy kiểm tra
 
 ```bash
-uv run pytest -q tests/test_author_diff.py
-uv run pyright src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py
-uv run ruff check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py docs/dev/semantic-diff.md
-```
+uv run pytest -q tests/test_author_diff.py tests/test_shared_contract_diff.py
+uv run pyright src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py
+uv run ruff check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
