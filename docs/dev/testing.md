@@ -184,4 +184,9 @@ uv run pytest -q tests/test_set_read_query.py
 uv run pyright src/codology/set_read_query.py tests/test_set_read_query.py
 uv run ruff check src/codology/set_read_query.py tests/test_set_read_query.py
 uv run ruff format --check src/codology/set_read_query.py tests/test_set_read_query.py
+uv run pytest -q tests/test_function_set_read.py
+uv run pyright src/codology/function_set_read.py src/codology/function_call.py src/codology/host_function_read.py tests/test_function_set_read.py
+uv run ruff check src/codology/function_set_read.py src/codology/function_call.py src/codology/host_function_read.py tests/test_function_set_read.py
+uv run ruff format --check src/codology/function_set_read.py src/codology/function_call.py src/codology/host_function_read.py tests/test_function_set_read.py
+uv run pytest -q tests/test_function_dependency.py tests/test_function_call.py tests/test_function_read.py tests/test_host_function_policy.py tests/test_set_read_query.py tests/test_set_read_admission.py tests/test_set_read_handoff.py tests/test_import_boundaries.py
 ```

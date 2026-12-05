@@ -25,6 +25,12 @@ from codology.function_read import (
     FunctionReads,
     FunctionReadSession,
 )
+from codology.function_set_read import (
+    FunctionPageContract,
+    FunctionSetPage,
+    FunctionSetReads,
+    FunctionSetReadSession,
+)
 from codology.gate_support import ref_target
 from codology.link_traversal import LinkTraversalResult
 from codology.linking import LinkedDeclarations
@@ -73,6 +79,7 @@ _TYPE_TO_LOGICAL: Mapping[type[object], LogicalType] = {
 }
 _DEPENDENCY_KINDS: Mapping[str, frozenset[str]] = {
     "reads": frozenset({"ObjectType"}),
+    "dependency": frozenset({"Composition"}),
     "result": frozenset({"ObjectType", "Value"}),
     "params.": frozenset({"ObjectType", "Value"}),
 }
@@ -121,7 +128,7 @@ class FunctionRefSpec:
             raise TypeError("a function ref contract needs a version-explicit target.")
 
 
-FunctionValue = FieldCodec | FunctionRefSpec
+FunctionValue = FieldCodec | FunctionRefSpec | FunctionPageContract
 
 
 def bind_function(published: Snapshot, function: DefinitionKey) -> BoundFunction:
@@ -154,9 +161,9 @@ def _published_dependency(published: Snapshot, dependency: Dependency) -> Defini
     field = dependency.field
     if field.startswith("params."):
         allowed = _DEPENDENCY_KINDS["params."]
-    elif field in ("reads", "result"):
-        allowed = _DEPENDENCY_KINDS[field]
     else:
+        allowed = _DEPENDENCY_KINDS.get(field)
+    if allowed is None:
         raise FunctionUnavailable(_UNSUPPORTED)
     identity, version = dependency.target_identity, dependency.target_version
     if not isinstance(identity, str) or not identity or not isinstance(version, str) or not version:
@@ -192,10 +199,10 @@ class FunctionContract:
             if (
                 not isinstance(cast(object, name), str)
                 or not name
-                or not isinstance(cast(object, spec), FieldCodec | FunctionRefSpec)
+                or not isinstance(cast(object, spec), FunctionValue)
             ):
                 raise FunctionContractError(_CONTRACT)
-        if not isinstance(cast(object, self.result), FieldCodec | FunctionRefSpec):
+        if not isinstance(cast(object, self.result), FunctionValue):
             raise FunctionContractError(_CONTRACT)
         object.__setattr__(self, "parameters", MappingProxyType(parameters))
 
@@ -248,6 +255,12 @@ def _match_value(
     *,
     is_result: bool = False,
 ) -> FunctionValue:
+    if hint is FunctionSetPage:
+        if not is_result or not isinstance(spec, FunctionPageContract):
+            raise FunctionContractError(_CONTRACT)
+        if spec.definition not in dependencies or not spec.members:
+            raise FunctionContractError(_CONTRACT)
+        return spec
     if isinstance(hint, type) and issubclass(hint, ObjectRef):
         if not isinstance(spec, FunctionRefSpec):
             raise FunctionContractError(_CONTRACT)
@@ -294,6 +307,7 @@ class FunctionContext:
     principal: Principal
     dependencies: tuple[DefinitionKey, ...]
     _session: FunctionReadSession | None = field(default=None, repr=False, compare=False)
+    _set_session: FunctionSetReadSession | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.principal), Principal):
@@ -339,6 +353,13 @@ class FunctionContext:
         """Plan and execute a selected Link route over declared dependencies."""
         return self._reads().traverse(source=source, links=links, target_type=target_type)
 
+    def read_set(self, request: object) -> FunctionSetPage:
+        """Read one whole-set page through the pinned dependency gate."""
+        session = self._set_session
+        if session is None:
+            raise FunctionReadRejected()
+        return session.read_set(request)
+
 
 @dataclass(frozen=True, slots=True)
 class FunctionProvenance:
@@ -367,6 +388,7 @@ def call_function(
     contract: FunctionContract,
     parameters: Mapping[str, object],
     reads: FunctionReads | None = None,
+    set_reads: FunctionSetReads | None = None,
 ) -> FunctionResult[object]:
     """Run one pure Function under live invoke authority and typed contracts.
 
@@ -389,6 +411,8 @@ def call_function(
         raise TypeError("function arguments must be a mapping.")
     if reads is not None and not isinstance(cast(object, reads), FunctionReads):
         raise TypeError("call_function() reads must be FunctionReads or None.")
+    if set_reads is not None and not isinstance(cast(object, set_reads), FunctionSetReads):
+        raise TypeError("call_function() set_reads must be FunctionSetReads or None.")
     if contract.definition != bound.function:
         raise FunctionContractError(_CONTRACT)
 
@@ -420,6 +444,26 @@ def call_function(
         raise FunctionUnavailable(_UNAVAILABLE)
 
     arguments = _validate_arguments(contract, parameters, principal)
+    set_session: FunctionSetReadSession | None = None
+    set_admissions: frozenset[str] = frozenset()
+    if set_reads is not None:
+        if len(bound.dependencies) != 1 or set_reads.dependency not in bound.dependencies:
+            raise FunctionCallDenied(_DENIED)
+        try:
+            entitlement = set_reads.prepare(bound.function, bound.permission)
+            if principal != entitlement.principal:
+                raise FunctionCallDenied(_DENIED)
+            set_session = FunctionSetReadSession(
+                set_reads,
+                principal,
+                entitlement,
+                function=bound.function,
+                dependency=set_reads.dependency,
+            )
+        except FunctionCallDenied:
+            raise
+        except Exception:
+            raise FunctionCallDenied(_DENIED) from None
     session: FunctionReadSession | None = None
     if reads is not None:
         try:
@@ -431,10 +475,12 @@ def call_function(
     completed = False
     cancelled = False
     try:
-        ctx = FunctionContext(principal, bound.dependencies, session)
+        ctx = FunctionContext(principal, bound.dependencies, session, set_session)
         try:
             value = handler(declaration(), ctx, **arguments)
             completed = True
+            if set_session is not None:
+                set_admissions = set_session.issued
         except FunctionReadRejected:
             raise FunctionCallDenied(_DENIED) from None
         except Exception:
@@ -445,7 +491,11 @@ def call_function(
     finally:
         if session is not None:
             session.close("completed" if completed else ("cancelled" if cancelled else "error"))
-    result = _validate_value(contract.result, value, contract.storage, principal, _OUTPUT)
+        if set_session is not None:
+            set_session.close("completed" if completed else ("cancelled" if cancelled else "error"))
+    result = _validate_value(
+        contract.result, value, contract.storage, principal, _OUTPUT, issued=set_admissions
+    )
     provenance = FunctionProvenance(
         bound.function,
         bound.dependencies,
@@ -477,7 +527,10 @@ def _validate_value(
     storage: StorageProfile,
     principal: Principal,
     message: str,
+    issued: frozenset[str] = frozenset(),
 ) -> object:
+    if isinstance(spec, FunctionPageContract):
+        return spec.validate(value, principal, issued, message)
     if isinstance(spec, FunctionRefSpec):
         if not is_issued_ref(value):
             raise FieldValueRejected(_REF)

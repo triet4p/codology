@@ -210,6 +210,12 @@ Page đầu trả `rows`, filtered `count`, `admission` và `next_cursor`; `next
 
 Cursor chỉ là con trỏ keyset, không phải snapshot hay authority token. Giữa các page, insert trước position có thể bị bỏ, insert sau position có thể xuất hiện, delete có thể biến mất và order update có thể làm row bị bỏ/lặp; count được tính lại trên read view của request đó. Provider phải trả một page hoàn chỉnh: thiếu count khi được yêu cầu, thừa row so với limit, cursor trên page chưa đầy hoặc lộ count khi không yêu cầu đều bị từ chối.
 
+### Function read-only trên cùng whole-set gate
+
+`Function.dependency` pin đúng một `Composition`; `bind_function()` giờ chấp nhận cạnh `dependency` đó như một read edge riêng và không mở member thành `reads`/`writes`. Host dựng `codology.function_set_read.FunctionSetReads` từ một pin Function, một pin Composition, `SetReadHost`, deployment cố định và provider đã bind rồi truyền vào `call_function(..., set_reads=...)`. Trước handler, gate resolve cả hai closure, so digest của dependency/Interface/member và đọc một live authority snapshot để kiểm `Function.invoke` cùng quyền đọc từng member; mỗi lần `ctx.read_set()` lại lặp bước này rồi mới đi qua `PinnedSetReadQuery` (admission → SQLite → row/ref → continuation).
+
+Handler chỉ nhận `FunctionSetPage`: `rows` là `QueryRow` concrete do engine phát hành, `count` là filtered count, `admission` là revision đã admit và `next_cursor` là envelope HMAC thứ hai gắn exact Function/Composition. Cursor của query trực tiếp không dùng được ở Function và ngược lại; raw mapping, sai dependency pin, revoke giữa entry/read, provider refusal hay cancellation đều bị từ chối trước khi có result một phần. Host tool `host_function_call` chỉ serialize page đã validate thành payload typed; nó không nhận JSON hay adapter làm bằng chứng authority. Quyền Function không cấp Action/write/approval/effect và `ctx` vẫn không phải sandbox.
+
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 
 Với declaration có `approval`, `invoke()` chạy handler trong một UoW preview rồi đánh giá `approval.when` trên các giá trị đã resolve. `ctx.require` rớt → `REJECTED` ngay, không ghi gì. Predicate đúng → hủy preview, ghi một bản ghi ledger duy nhất và trả `AWAITING_APPROVAL` với `execution_id`, manifest đã pin, `material_intent` và `required_approval`; không có write đơn/ngân sách/outbox và không giữ session hay lock. Predicate sai → đi tiếp đường nguyên tử, không cần approver.

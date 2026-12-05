@@ -19,6 +19,7 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import cast, final
 
 from codology.function_call import (
@@ -34,6 +35,7 @@ from codology.function_read import (
     FunctionReadRejected,
     FunctionReads,
 )
+from codology.function_set_read import FunctionSetPage, FunctionSetReads
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostFunctionReadAuthority, HostReadAuthority
@@ -72,6 +74,7 @@ class HostFunctionReadContract:
     adapter: LinkTraversalAdapter | None = None
     limits: LinkTraversalLimits | None = None
     observer: FunctionReadObserver | None = None
+    set_reads: FunctionSetReads | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.published), Snapshot):
@@ -103,6 +106,16 @@ class HostFunctionReadContract:
             cast(object, self.limits), LinkTraversalLimits
         ):
             raise TypeError("limits must be LinkTraversalLimits or None.")
+        if self.set_reads is not None:
+            if self.set_reads.function != self.bound.function:
+                raise ValueError("set read binding names another Function.")
+            if (
+                self.set_reads.dependency not in self.bound.dependencies
+                or self.set_reads.permission != self.bound.permission
+            ):
+                raise ValueError("set read binding does not match the declared dependency.")
+            if self.set_reads.authority is not self.authority:
+                raise ValueError("set read binding uses another host authority.")
 
 
 _REFUSED = ToolReply(("function call refused",), is_error=True)
@@ -116,6 +129,36 @@ def _json_text(payload: Mapping[str, object]) -> str:
     if len(text.encode("utf-8")) > MAX_ARGUMENT_BYTES:
         raise FunctionToolRefused("result")
     return text
+
+
+def _page_payload(page: FunctionSetPage) -> dict[str, object]:
+    """Redact one validated typed page into a JSON-safe transport shape."""
+    rows: list[dict[str, object]] = []
+    for row in page.rows:
+        values: dict[str, object] = {}
+        for name, value in row.values.items():
+            values[name] = value.isoformat() if isinstance(value, datetime) else value
+        rows.append(
+            {
+                "definition": [row.definition.identity, row.definition.version],
+                "key": row.key,
+                "revision": row.instance_version,
+                "values": values,
+            }
+        )
+    return {
+        "dependency": [page.dependency.identity, page.dependency.version],
+        "rows": rows,
+        "count": page.count,
+        "next_cursor": page.next_cursor,
+        "admission": page.admission,
+    }
+
+
+def _result_payload(contract: HostFunctionReadContract, value: object) -> object:
+    if contract.set_reads is not None and type(value) is FunctionSetPage:
+        return _page_payload(value)
+    return value
 
 
 @final
@@ -227,9 +270,12 @@ class HostFunctionToolset:
             raise FunctionToolRefused("authority") from None
         if snapshot.live.subject != grants.subject or snapshot.live.tenant != grants.tenant:
             raise FunctionToolRefused("binding")
-        principal = snapshot.function_principal(
-            contract.bound.function, dependencies=contract.bound.dependencies
-        )
+        if contract.set_reads is None:
+            principal = snapshot.function_principal(
+                contract.bound.function, dependencies=contract.bound.dependencies
+            )
+        else:
+            principal = contract.set_reads.principal(snapshot)
         if principal is None or contract.bound.permission not in principal.permissions:
             raise FunctionToolRefused("authority")
 
@@ -258,6 +304,7 @@ class HostFunctionToolset:
                 contract=contract.contract,
                 parameters=dict(typed_arguments),
                 reads=reads,
+                set_reads=contract.set_reads,
             )
         except (
             FunctionCallDenied,
@@ -277,7 +324,7 @@ class HostFunctionToolset:
                 _json_text(
                     {
                         "function": contract.bound.function.identity,
-                        "result": result.value,
+                        "result": _result_payload(contract, result.value),
                         "call_id": result.provenance.call_id,
                     }
                 ),
