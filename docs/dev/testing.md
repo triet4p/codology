@@ -33,6 +33,16 @@ uv run ruff check examples/domain_read tests/test_domain_read_matrix.py
 
 Bộ test dựng authority và SQLite file-backed riêng cho bốn tổ hợp `(procurement_finance|library) × (standard|field_remap)` rồi dọn trong `finally`; không prompt, credential ambient hay provider thay thế.
 
+### Ma trận runner SQLite một lệnh
+
+```bash
+uv run python -m conformance.queue_read_matrix
+```
+
+Lệnh này dựng riêng bốn fixture `(procurement_finance|library) × (standard|field_remap)` trên SQLite file-backed trong `.tmp/`, tạo credential lab tự sinh cho ba role app/provisioner/observer rồi retire trong `finally`. Oracle đọc trực tiếp `examples/domain_read/manifest.json`, không dùng fixture builder hay consumer để suy expected; observer mở connection read-only riêng để đối chiếu business row, revision, ledger và outbox. Mỗi lần chạy ghi báo cáo máy đọc được dưới `artifacts/queue-read-matrix/<run-id>.json`, gồm source/closure digest, phiên bản Python/SQLite, seed/layout, từng case cùng expected/observed, refusal code/phase và lý do blocked; credential, cursor/ref thô, payload và SQL bị loại khỏi báo cáo.
+
+Mỗi tổ hợp chạy sáu case: publish/author, pin–metadata–evolution, global inbox, continuation sống, Function/ref và nhất quán hai miền/hai layout. Tổng cộng 24 case. Exit `0` khi tất cả PASS, `1` khi có case chạy nhưng sai oracle, `2` khi setup không xong và case được ghi `BLOCKED`/không đánh giá; không có mock provider dương, PostgreSQL fallback hay chuyển blockage thành xanh. Dùng `--report <đường-tương-đối>` để đổi nơi lưu báo cáo; `--scratch` chỉ nhận đường tương đối nằm trong `.tmp/queue-read-matrix/`.
+
 ### Durable locator process lane
 
 Run the M2 SQLite lane and its focused typed-read, Link traversal, durable trust and pin-refusal suites without prompts or external credentials:
