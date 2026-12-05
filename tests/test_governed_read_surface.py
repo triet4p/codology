@@ -96,6 +96,7 @@ class DurableEnv:
     ) -> HostDurableLocatorResolver:
         contract = DurableResolveContract(
             authority=self.fixture.read_authority,
+            keys=self.fixture.key_registry,
             reader=SQLiteExactReader(self.fixture.provider) if reader is None else reader,  # type: ignore[arg-type]
             resources=(
                 DurableResolveResource(

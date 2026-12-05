@@ -108,7 +108,7 @@ class HostDurableLocatorIssuer:
             namespace=self._namespace_id,
             now=float(now),
         )
-        operation_id = self._operation_id(row, provenance.tenant)
+        operation_id = self._operation_id(row, provenance.tenant, scope)
         record = new_locator_record(
             namespace_id=self._namespace_id,
             issuer_id=issuer_id,
@@ -131,12 +131,12 @@ class HostDurableLocatorIssuer:
             raise DurableLocatorError("store returned a different locator")
         return persisted_locator
 
-    def _operation_id(self, row: QueryRow[object], tenant: str) -> str:
+    def _operation_id(self, row: QueryRow[object], tenant: str, scope: str) -> str:
         # Stable for this host-configured lineage and exact row revision. If a
         # commit outcome is unknown, a retry collides rather than issuing again.
         payload = json.dumps(
             [self._lineage, row.definition.identity, row.definition.version,
-             tenant, row.key, row.instance_version, self._pin_reference],
+             tenant, scope, row.key, row.instance_version, self._pin_reference],
             separators=(",", ":"), ensure_ascii=True,
         ).encode("utf-8")
         return "issue-" + hashlib.sha256(payload).hexdigest()

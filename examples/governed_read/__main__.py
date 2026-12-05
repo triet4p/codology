@@ -1,4 +1,4 @@
-"""Run the same consumer over two domains and two physical library mappings."""
+"""Run the same consumer over three domains and two physical library mappings."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ def main() -> None:
         (model.LIBRARY, "primary"),
         (model.LIBRARY, "remapped"),
         (model.CLINIC, "primary"),
+        (model.PROCUREMENT_FINANCE, "primary"),
     ):
         report = consumer.run(wiring.build(root, spec, layout=layout))
         summary = {

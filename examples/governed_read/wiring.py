@@ -7,8 +7,12 @@ provider objects, principals or grant records.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from contextlib import closing
+import sqlite3
+from typing import cast
 
 from codology import (
     BoundFunction,
@@ -28,6 +32,7 @@ from codology.adapter import SQLiteProvider
 from codology.governed_read import GovernedReader
 from codology.host_authority import AuthorityStore
 from codology.host_durable_locator import HostDurableLocatorIssuer
+from codology.host_durable_resolve import HostDurableLocatorResolver
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
 from codology.host_link_read import (
     HostLinkReadToolset,
@@ -42,6 +47,7 @@ from codology.host_read_authority import (
     HostReadAuthority,
     HostReadResource,
 )
+from codology.host_keys import HostKeyRegistry
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping
@@ -61,9 +67,16 @@ from examples.governed_read.model import (
     LOAN,
     MEMBER,
     RESERVATION,
+    FINANCE_BUDGET,
+    PURCHASE_ORDER,
     SAMPLE,
     DomainSpec,
+    FINANCE_POOL,
+    FinanceBudgetPool,
+    FinanceBudgetRoute,
+    PurchaseOrderRoute,
 )
+from codology.typed_object import KeyEntry
 
 CHILD = "guide-child"
 CHANNEL = "guide-channel"
@@ -78,6 +91,9 @@ _TYPES: dict[str, type] = {
     SAMPLE.identity: model.Sample,
     ALIQUOT.identity: model.Aliquot,
     FINDING.identity: model.Finding,
+    PURCHASE_ORDER.identity: model.PurchaseOrderRoute,
+    FINANCE_BUDGET.identity: model.FinanceBudgetRoute,
+    FINANCE_POOL.identity: model.FinanceBudgetPool,
 }
 
 
@@ -94,6 +110,7 @@ class ExampleHost:
     layout: str
     database: Path
     authority: AuthorityStore
+    key_registry: HostKeyRegistry
     registry: SessionRegistry
     policy: HostPolicyAuthority
     session: HostSession
@@ -110,38 +127,70 @@ class ExampleHost:
     published: Snapshot | None = None
 
 
-def _grant(authority: AuthorityStore, operation: str, definition: str, action: str) -> None:
+def _grant(
+    authority: AuthorityStore,
+    operation: str,
+    definition: str,
+    action: str,
+    *,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
+) -> None:
     authority.grant_permission(
-        SUBJECT, TENANT, operation, definition, action, SCOPE, actor="operator"
+        SUBJECT, tenant, operation, definition, action, scope, actor="operator"
     )
 
-
-def provision(authority: AuthorityStore, spec: DomainSpec, *, alternate: bool = False) -> None:
+def provision(
+    authority: AuthorityStore,
+    spec: DomainSpec,
+    *,
+    alternate: bool = False,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
+) -> None:
     """Grant only the exact read, edge and Function tuples this host declares."""
     authority.initialize()
     authority.create_account(
         SUBJECT, ACCOUNT_EMAIL, actor="operator", credential_hash="local-test-hash"
     )
-    authority.create_tenant(TENANT, "Guide tenant", actor="operator")
-    authority.add_membership(SUBJECT, TENANT, actor="operator")
+    authority.create_tenant(tenant, "Guide tenant", actor="operator")
+    authority.add_membership(SUBJECT, tenant, actor="operator")
     for definition in spec.definitions:
-        _grant(authority, "query", definition.identity, "read")
-        _grant(authority, "projection", definition.identity, "projection")
+        _grant(authority, "query", definition.identity, "read", tenant=tenant, scope=scope)
+        _grant(
+            authority, "projection", definition.identity, "projection", tenant=tenant, scope=scope
+        )
         for field in spec.projection[definition.identity]:
-            _grant(authority, "projection", definition.identity, field)
+            _grant(authority, "projection", definition.identity, field, tenant=tenant, scope=scope)
     target = spec.target.identity
-    _grant(authority, "predicate", target, "predicate")
-    _grant(authority, "order", target, "order")
-    _grant(authority, "order", target, spec.order)
-    _grant(authority, "count", target, "count")
-    _grant(authority, "cursor", target, "cursor")
+    _grant(authority, "predicate", target, "predicate", tenant=tenant, scope=scope)
+    _grant(authority, "order", target, "order", tenant=tenant, scope=scope)
+    _grant(authority, "order", target, spec.order, tenant=tenant, scope=scope)
+    _grant(authority, "count", target, "count", tenant=tenant, scope=scope)
+    _grant(authority, "cursor", target, "cursor", tenant=tenant, scope=scope)
     for source, name in ((spec.source, spec.links[0]), (spec.middle, spec.links[1])):
-        _grant(authority, "edge", source.identity, name)
+        _grant(authority, "edge", source.identity, name, tenant=tenant, scope=scope)
     if alternate and spec.alternate is not None and spec.alternate_middle is not None:
-        _grant(authority, "edge", spec.source.identity, spec.alternate[0])
-        _grant(authority, "edge", spec.alternate_middle.identity, spec.alternate[1])
+        _grant(
+            authority, "edge", spec.source.identity, spec.alternate[0], tenant=tenant, scope=scope
+        )
+        _grant(
+            authority,
+            "edge",
+            spec.alternate_middle.identity,
+            spec.alternate[1],
+            tenant=tenant,
+            scope=scope,
+        )
     if spec.function is not None and spec.function_permission is not None:
-        _grant(authority, "function", spec.function.identity, "invoke")
+        _grant(
+            authority,
+            "function",
+            spec.function.identity,
+            "invoke",
+            tenant=tenant,
+            scope=scope,
+        )
 
 
 def grant_alternate(host: ExampleHost) -> None:
@@ -165,6 +214,27 @@ def revoke_alternate(host: ExampleHost) -> None:
         )
 
 
+def _seed_key_registry(
+    keys: HostKeyRegistry, database: Path, bindings: tuple[object, ...]
+) -> None:
+    """Register the real mapped tenant/type/key values before host readers open."""
+    with closing(sqlite3.connect(database)) as connection:
+        for binding in bindings:
+            table = str(getattr(binding, "table")).replace('"', '""')
+            tenant_column = str(getattr(binding, "tenant_column")).replace('"', '""')
+            key_column = str(getattr(binding, "key_column")).replace('"', '""')
+            definition = DefinitionKey(
+                cast(str, getattr(binding, "identity")),
+                cast(str, getattr(binding, "version")),
+            )
+            rows = connection.execute(
+                f'SELECT DISTINCT "{tenant_column}", "{key_column}" '
+                f'FROM "{table}" ORDER BY "{tenant_column}", "{key_column}"'
+            ).fetchall()
+            for tenant_value, key_value in rows:
+                keys.issue(KeyEntry(definition, str(tenant_value), str(key_value)))
+
+
 def build(
     root: Path,
     spec: DomainSpec = LIBRARY,
@@ -172,24 +242,48 @@ def build(
     layout: str = "primary",
     alternate: bool = False,
     durable_issuer: HostDurableLocatorIssuer | None = None,
+    durable_resolver_factory: Callable[
+        [
+            HostReadAuthority,
+            SQLiteProvider,
+            tuple[LinkReadResource, ...],
+            HostKeyRegistry,
+        ],
+        HostDurableLocatorResolver,
+    ]
+    | None = None,
+    create: bool = True,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
 ) -> ExampleHost:
-    """Build a file-backed host with live authority and optional durable issuance."""
+    """Build a host or reopen its files with optional durable read wiring."""
     if spec is CLINIC and layout != "primary":
         raise ValueError("the clinic domain has one physical layout")
     root.mkdir(parents=True, exist_ok=True)
-    authority = AuthorityStore(root / f"{spec.name}-{layout}-authority.sqlite3")
-    provision(authority, spec, alternate=alternate)
-    database = build_database(root, spec, layout)
+    authority_path = root / f"{spec.name}-{layout}-authority.sqlite3"
+    database_path = root / f"{spec.name}-{layout}.sqlite3"
+    if create:
+        authority = AuthorityStore(authority_path)
+        provision(authority, spec, alternate=alternate, tenant=tenant, scope=scope)
+        database = build_database(root, spec, layout, tenant=tenant, scope=scope)
+    else:
+        authority = AuthorityStore(authority_path)
+        database = database_path
+        if not database.is_file():
+            raise FileNotFoundError("the host database has not been provisioned")
     bindings = bindings_for(spec, layout)
     proof = prove_link_mapping(spec.declarations, bindings, database)
     provider = SQLiteProvider(database, model.SESSION, bindings)
+    key_registry = HostKeyRegistry(provider, spec.definitions)
+    if create:
+        _seed_key_registry(key_registry, database, bindings)
     adapter = SQLiteLinkRouteAdapter(provider, proof)
 
     resources = tuple(
         HostReadResource(
             definition,
             read_permission(definition),
-            (SCOPE,),
+            (scope,),
             frozenset(
                 {"projection", "predicate", "order", "count", "cursor"}
                 if definition == spec.target
@@ -204,27 +298,32 @@ def build(
         )
         for definition in spec.definitions
     )
+    if len(spec.links) == 1:
+        route_nodes = (spec.source, spec.target)
+    elif len(spec.links) == 2:
+        route_nodes = (spec.source, spec.middle, spec.target)
+    else:
+        raise ValueError("a governed route must declare one or two Links")
     links = tuple(
-        HostLinkGrant(source, name, target, (SCOPE,))
-        for source, name, target in (
-            (spec.source, spec.links[0], spec.middle),
-            (spec.middle, spec.links[1], spec.target),
+        HostLinkGrant(source, name, target, (scope,))
+        for source, name, target in zip(
+            route_nodes[:-1], spec.links, route_nodes[1:], strict=True
         )
     )
     if spec.alternate is not None and spec.alternate_middle is not None:
         links += (
-            HostLinkGrant(spec.source, spec.alternate[0], spec.alternate_middle, (SCOPE,)),
-            HostLinkGrant(spec.alternate_middle, spec.alternate[1], spec.target, (SCOPE,)),
+            HostLinkGrant(spec.source, spec.alternate[0], spec.alternate_middle, (scope,)),
+            HostLinkGrant(spec.alternate_middle, spec.alternate[1], spec.target, (scope,)),
         )
     functions = (
-        (HostFunctionGrant(spec.function, spec.function_permission, (SCOPE,)),)
+        (HostFunctionGrant(spec.function, spec.function_permission, (scope,)),)
         if spec.function is not None and spec.function_permission is not None
         else ()
     )
     read_authority = HostReadAuthority(resources, links, functions)
 
     registry = SessionRegistry(authority)
-    ticket = registry.open(LoginIdentity(SUBJECT, 1), tenant=TENANT, child=CHILD, channel=CHANNEL)
+    ticket = registry.open(LoginIdentity(SUBJECT, 1), tenant=tenant, child=CHILD, channel=CHANNEL)
     grants = registry.authorize(ticket, child=CHILD, channel=CHANNEL)
     policy = HostPolicyAuthority(registry)
 
@@ -247,7 +346,18 @@ def build(
         order=OrderBy(spec.order),
         mapping_fingerprint=proof.ddl_digest,
     )
-    link_tools = HostLinkReadToolset(link_contract, durable_issuer=durable_issuer)
+    durable_resolver = (
+        durable_resolver_factory(
+            read_authority, provider, link_resources, key_registry
+        )
+        if durable_resolver_factory is not None
+        else None
+    )
+    link_tools = HostLinkReadToolset(
+        link_contract,
+        durable_issuer=durable_issuer,
+        durable_resolver=durable_resolver,
+    )
     link_tools.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
     reader = GovernedReader(link_tools, grants)
 
@@ -281,6 +391,7 @@ def build(
         layout=layout,
         database=database,
         authority=authority,
+        key_registry=key_registry,
         registry=registry,
         policy=policy,
         session=ticket,

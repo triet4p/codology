@@ -14,6 +14,8 @@
 - Connected durable issuance to the trusted host Link-read path: each currently authorized query row gets a locator only after persistence confirms its record and configured operation-pin reference; one exact pin can bind multiple records independently. Existing one-to-one pin associations migrate atomically without changing pin values. Audience comes from issuer enrollment, and unknown commit outcomes expose no locator and cannot be reissued.
 - Added exact durable resolution under fresh host authority: an enrolled resolver rechecks its own enrollment, the recorded issuer, record integrity and lifecycle, the exact definition/host namespace/tenant/scope, the configured pin and the live read grant before a field-selective exact lookup reads only the projection the current policy allows. A new in-process ref is issued from that row only; a state revision mismatch reports stale only after authorization, current-state reads require an explicitly allowing host resource, and wrong type/tenant/scope, missing targets or pins, duplicates, mapping drift and replayed handles fail closed without retargeting.
 
+- Added a one-command M2 SQLite process lane that transfers an authenticated durable locator from an exited issuer process to an independently credentialed resolver process and reports redacted observer evidence; its documented profile does not claim installed-wheel or production support.
+
 - Added an opt-in `postgres` packaging extra that pins psycopg 3 for the PostgreSQL product adapter. The base package and SQLite hosts need no PostgreSQL driver, and the distribution carries no conformance or fixture runtime dependency.
 
 - Added an experimental, unexported PostgreSQL relay claim path in `codology.postgres_relay` for host-run labs: a durable lease and fence token are committed before receiver I/O, an expired claim is reclaimed after a real worker kill, a stale generation cannot overwrite the newer attempt, and a malformed document is recorded `FAILED` without being sent or hiding healthy-row results. The path requires PostgreSQL 16, leaves the SQLite relay unchanged, and makes no delivery or production support claim.
@@ -143,6 +145,7 @@
 - The governed-read example now consumes reads and handles through the host-issued `GovernedReader` instead of calling the Link read tool callback; the Function call remains a separate allowlisted tool.
 - Caller-gated model inspection now raises the coarse `DENIED`/`preflight` `CodologyError`, keeping the same redacted refusal as absent and unavailable sessions.
 
+- Exact durable resolution now requires a host-owned key authority and refuses a canonical key that was retired or purged, including after a fresh resolver process reopens the store; a staleness conflict is reported only after the live exact target is authorized.
 - Distinguished a definite pre-commit failure from an ambiguous commit: the CLI suggests retry only when the provider confirms no commit was attempted, and then only with the original request key. Reconciliation returns `UNKNOWN` when the provider is unavailable or the stored result is invalid.
 
 - SQLite Link preflight now refuses ambiguous or nullable tenant, scope and key mappings instead of sealing an unprovable edge.

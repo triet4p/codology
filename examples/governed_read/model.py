@@ -20,6 +20,7 @@ from codology import (
     load,
 )
 from codology.declarations import Function, Link, Module, ObjectType
+from examples.procurement_finance import runtime as procurement_finance
 
 SESSION = "sqlite:governed-read"
 
@@ -33,6 +34,52 @@ SUMMARY_PERMISSION = "guide.library_summary.invoke"
 SAMPLE = DefinitionKey("guide.clinic_sample", "1.0.0")
 ALIQUOT = DefinitionKey("guide.clinic_aliquot", "1.0.0")
 FINDING = DefinitionKey("guide.clinic_finding", "1.0.0")
+PURCHASE_ORDER = DefinitionKey(procurement_finance.PurchaseOrder.identity, "2.0.0")
+FINANCE_BUDGET = DefinitionKey(procurement_finance.Budget.identity, "2.0.0")
+FINANCE_POOL = DefinitionKey("finance.budget_pool", "1.0.0")
+FINANCE_ROUTE_SUMMARY = DefinitionKey("finance.budget_capacity_summary", "1.0.0")
+
+
+class PurchaseOrderRoute(procurement_finance.PurchaseOrder):
+    identity = PURCHASE_ORDER.identity
+    version = PURCHASE_ORDER.version
+
+
+class FinanceBudgetRoute(procurement_finance.Budget):
+    identity = FINANCE_BUDGET.identity
+    version = FINANCE_BUDGET.version
+    pool = Link["finance.budget_pool", "one", "navigable", "optional"]
+
+
+class FinanceBudgetPool(ObjectType):
+    identity = FINANCE_POOL.identity
+    version = FINANCE_POOL.version
+    label: str
+    capacity: int
+
+
+class FinanceRouteSummary(Function):
+    identity = FINANCE_ROUTE_SUMMARY.identity
+    version = FINANCE_ROUTE_SUMMARY.version
+    permission = "finance.budget_capacity_summary.invoke"
+    reads = (FinanceBudgetPool,)
+    result = int
+
+    def handler(self, ctx: FunctionContext) -> int:
+        page = ctx.query(FinanceBudgetPool, order=OrderBy("capacity"))
+        return sum(cast(int, row.values["capacity"]) for row in page.rows)
+
+
+class _ProcurementRouteModule(Module):
+    identity = "procurement.governed_route_module"
+    version = "1.0.0"
+    exports = (PurchaseOrderRoute,)
+
+
+class _FinanceRouteModule(Module):
+    identity = "finance.governed_route_module"
+    version = "1.0.0"
+    exports = (FinanceBudgetRoute, FinanceBudgetPool, FinanceRouteSummary)
 
 
 class Member(ObjectType):
@@ -162,7 +209,7 @@ class DomainSpec:
     source: DefinitionKey
     middle: DefinitionKey
     target: DefinitionKey
-    links: tuple[str, str]
+    links: tuple[str, ...]
     alternate: tuple[str, str] | None
     alternate_middle: DefinitionKey | None
     no_path_source: DefinitionKey
@@ -229,8 +276,39 @@ CLINIC = DomainSpec(
     },
     order="rank",
 )
+PROCUREMENT_FINANCE = DomainSpec(
+    name="procurement-finance",
+    declarations=link(
+        load(
+            ModuleDeclarations(_ProcurementRouteModule, (PurchaseOrderRoute,)),
+            ModuleDeclarations(
+                _FinanceRouteModule,
+                (FinanceBudgetRoute, FinanceBudgetPool, FinanceRouteSummary),
+            ),
+        )
+    ),
+    definitions=(PURCHASE_ORDER, FINANCE_BUDGET, FINANCE_POOL),
+    source=PURCHASE_ORDER,
+    middle=FINANCE_BUDGET,
+    target=FINANCE_POOL,
+    links=("budget", "pool"),
+    alternate=None,
+    alternate_middle=None,
+    no_path_source=FINANCE_POOL,
+    no_path_target=PURCHASE_ORDER,
+    projection={
+        PURCHASE_ORDER.identity: ("status",),
+        FINANCE_BUDGET.identity: ("ceiling", "reserved"),
+        FINANCE_POOL.identity: ("label", "capacity"),
+    },
+    order="capacity",
+    function=FINANCE_ROUTE_SUMMARY,
+    function_permission="finance.budget_capacity_summary.invoke",
+)
 
-DOMAINS: Mapping[str, DomainSpec] = {spec.name: spec for spec in (LIBRARY, CLINIC)}
+DOMAINS: Mapping[str, DomainSpec] = {
+    spec.name: spec for spec in (LIBRARY, CLINIC, PROCUREMENT_FINANCE)
+}
 
 __all__ = [
     "ALIQUOT",
@@ -246,4 +324,13 @@ __all__ = [
     "SUMMARY",
     "SUMMARY_PERMISSION",
     "DomainSpec",
+    "FINANCE_BUDGET",
+    "PROCUREMENT_FINANCE",
+    "FINANCE_ROUTE_SUMMARY",
+    "FinanceRouteSummary",
+    "PURCHASE_ORDER",
+    "FINANCE_POOL",
+    "FinanceBudgetPool",
+    "FinanceBudgetRoute",
+    "PurchaseOrderRoute",
 ]

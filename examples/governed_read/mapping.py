@@ -18,6 +18,10 @@ from examples.governed_read.model import (
     BOOK,
     CLINIC,
     FINDING,
+    FINANCE_BUDGET,
+    PROCUREMENT_FINANCE,
+    PURCHASE_ORDER,
+    FINANCE_POOL,
     LIBRARY,
     LOAN,
     MEMBER,
@@ -138,12 +142,62 @@ CLINIC_BINDINGS = (
 )
 
 
+PROCUREMENT_FINANCE_BINDINGS = (
+    ResourceBinding(
+        PURCHASE_ORDER.identity,
+        PURCHASE_ORDER.version,
+        "procurement_orders",
+        ("status", "budget_id"),
+        tenant_column="tenant",
+        scope_column="scope",
+        links=(
+            LinkBinding(
+                "budget",
+                FINANCE_BUDGET,
+                "navigable",
+                "budget_id",
+                foreign_key_side="source",
+            ),
+        ),
+    ),
+    ResourceBinding(
+        FINANCE_BUDGET.identity,
+        FINANCE_BUDGET.version,
+        "finance_budgets",
+        ("ceiling", "reserved", "pool_id"),
+        tenant_column="tenant",
+        scope_column="scope",
+        links=(
+            LinkBinding(
+                "pool",
+                FINANCE_POOL,
+                "navigable",
+                "pool_id",
+                foreign_key_side="source",
+            ),
+        ),
+    ),
+    ResourceBinding(
+        FINANCE_POOL.identity,
+        FINANCE_POOL.version,
+        "finance_budget_pools",
+        ("label", "capacity"),
+        tenant_column="tenant",
+        scope_column="scope",
+    ),
+)
+
+
 def bindings_for(spec: DomainSpec, layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
     """Return the physical mapping for one domain descriptor."""
     if spec is LIBRARY:
         return library_bindings(layout)
     if spec is CLINIC:
         return CLINIC_BINDINGS
+    if spec is PROCUREMENT_FINANCE:
+        if layout != _PRIMARY:
+            raise ValueError("Procurement/Finance has one physical layout")
+        return PROCUREMENT_FINANCE_BINDINGS
     raise ValueError(f"unknown domain: {spec.name!r}")
 
 
@@ -189,8 +243,35 @@ CREATE TABLE clinic_aliquots (
     FOREIGN KEY (tenant, finding_id) REFERENCES clinic_findings (tenant, id));
 """
 
+PROCUREMENT_FINANCE_SCHEMA = """
+CREATE TABLE finance_budget_pools (
+    id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
+    label TEXT NOT NULL, capacity INTEGER NOT NULL, version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id));
+CREATE TABLE finance_budgets (
+    id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
+    ceiling INTEGER NOT NULL, reserved INTEGER NOT NULL,
+    pool_id TEXT, version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id),
+    FOREIGN KEY (tenant, pool_id)
+        REFERENCES finance_budget_pools (tenant, id));
+CREATE TABLE procurement_orders (
+    id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
+    status TEXT NOT NULL, budget_id TEXT, version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id),
+    FOREIGN KEY (tenant, budget_id)
+        REFERENCES finance_budgets (tenant, id));
+"""
 
-def _seed(connection: sqlite3.Connection, spec: DomainSpec, layout: str) -> None:
+
+def _seed(
+    connection: sqlite3.Connection,
+    spec: DomainSpec,
+    layout: str,
+    *,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
+) -> None:
     changed = layout == _REMAPPED
     suffix = "-v2" if changed else ""
     bump = 3 if changed else 0
@@ -225,6 +306,34 @@ def _seed(connection: sqlite3.Connection, spec: DomainSpec, layout: str) -> None
                 (key, TENANT, SCOPE, label + suffix, member, book),
             )
         return
+    if spec is PROCUREMENT_FINANCE:
+        connection.execute(
+            "INSERT INTO finance_budget_pools VALUES (?, ?, ?, ?, ?, 1)",
+            ("POOL-1", tenant, scope, "central-fund", 1200),
+        )
+        connection.execute(
+            "INSERT INTO finance_budgets VALUES (?, ?, ?, ?, ?, ?, 1)",
+            ("B-PO-1", tenant, scope, 900, 100, "POOL-1"),
+        )
+        connection.execute(
+            "INSERT INTO procurement_orders VALUES (?, ?, ?, ?, ?, 1)",
+            ("PO-1", tenant, scope, "PENDING_APPROVAL", "B-PO-1"),
+        )
+        if tenant == TENANT and scope == SCOPE:
+            canary_tenant = "tenant-canary"
+            connection.execute(
+                "INSERT INTO finance_budget_pools VALUES (?, ?, ?, ?, ?, 1)",
+                ("POOL-1", canary_tenant, scope, "hidden-canary", 9999),
+            )
+            connection.execute(
+                "INSERT INTO finance_budgets VALUES (?, ?, ?, ?, ?, ?, 1)",
+                ("B-PO-1", canary_tenant, scope, 800, 50, "POOL-1"),
+            )
+            connection.execute(
+                "INSERT INTO procurement_orders VALUES (?, ?, ?, ?, ?, 1)",
+                ("PO-1", canary_tenant, scope, "HIDDEN_CANARY", "B-PO-1"),
+            )
+        return
     connection.executemany(
         "INSERT INTO clinic_samples (id, tenant, scope, label, version) VALUES (?, ?, ?, ?, 1)",
         [(key, TENANT, SCOPE, f"sample-{key}") for key in ("S-1",)],
@@ -245,17 +354,35 @@ def _seed(connection: sqlite3.Connection, spec: DomainSpec, layout: str) -> None
     )
 
 
-def build_database(root: Path, spec: DomainSpec, layout: str = _PRIMARY) -> Path:
+def build_database(
+    root: Path,
+    spec: DomainSpec,
+    layout: str = _PRIMARY,
+    *,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
+) -> Path:
     """Create a fresh, constrained, independently observable SQLite fixture."""
     database = root / f"{spec.name}-{layout}.sqlite3"
     database.parent.mkdir(parents=True, exist_ok=True)
     if database.exists():
         raise FileExistsError(f"fixture destination must be new: {database}")
-    schema = _library_schema(layout) if spec is LIBRARY else CLINIC_SCHEMA
+    if spec is LIBRARY:
+        schema = _library_schema(layout)
+    elif spec is CLINIC:
+        if layout != _PRIMARY:
+            raise ValueError("Clinic has one physical layout")
+        schema = CLINIC_SCHEMA
+    elif spec is PROCUREMENT_FINANCE:
+        if layout != _PRIMARY:
+            raise ValueError("Procurement/Finance has one physical layout")
+        schema = PROCUREMENT_FINANCE_SCHEMA
+    else:
+        raise ValueError(f"unknown domain: {spec.name!r}")
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(schema)
-        _seed(connection, spec, layout)
+        _seed(connection, spec, layout, tenant=tenant, scope=scope)
         connection.commit()
     return database
 

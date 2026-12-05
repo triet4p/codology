@@ -34,6 +34,7 @@ from codology.host_operation_pin import (
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.host_resolver_trust import ResolverTrustRefused, ResolverTrustStore
 from codology.query import QueryRow, VersionedRef, issued_provenance
+from codology.typed_object import KeyAuthority
 from codology.snapshot import DefinitionKey
 
 RevisionPolicy = Literal["exact", "current"]
@@ -110,16 +111,19 @@ class DurableResolveContract:
 
     authority: HostReadAuthority
     reader: ExactRowReader
+    keys: KeyAuthority
     resources: tuple[DurableResolveResource, ...]
     codec: ProjectedCodec | None = None
     operation: OperationIdentity | None = None
     pins: OperationPinCatalog | None = None
-
     def __post_init__(self) -> None:
+
         if not isinstance(cast(object, self.authority), HostReadAuthority):
             raise TypeError("authority must be a HostReadAuthority.")
         if not callable(getattr(self.reader, "read_exact", None)):
             raise TypeError("reader must implement read_exact().")
+        if not callable(getattr(self.keys, "permits", None)):
+            raise TypeError("keys must implement permits().")
         resources = tuple(self.resources)
         if not resources or any(
             type(resource) is not DurableResolveResource for resource in resources
@@ -272,6 +276,16 @@ class HostDurableLocatorResolver:
             raise DurableResolveRefused("scope")
         visible = set(policy.visible_fields("projection"))
         fields = tuple(name for name in resource.projection if name in visible)
+        if fields != resource.projection:
+            raise DurableResolveRefused("projection")
+        try:
+            key_is_active = self._contract.keys.permits(
+                resource.definition, target.tenant, target.canonical_key
+            )
+        except Exception:
+            raise DurableResolveRefused("target") from None
+        if key_is_active is not True:
+            raise DurableResolveRefused("target")
         row = self._read(resource.definition, target, fields)
         provenance = issued_provenance(row)
         if (

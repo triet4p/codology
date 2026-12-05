@@ -237,6 +237,7 @@ def _resolver(
         cast(object, reader) if reader is not None else SQLiteExactReader(env.fixture.provider)
     )
     contract = DurableResolveContract(
+        keys=env.fixture.key_registry,
         authority=configured,
         reader=configured_reader,
         resources=(
@@ -719,18 +720,18 @@ def test_missing_target_and_mapping_drift_refuse_without_retarget(tmp_path: Path
         )
 
 
-def test_exact_reader_never_reads_unselected_or_denied_columns(tmp_path: Path) -> None:
+def test_denied_projection_field_refuses_without_exact_provider_read(tmp_path: Path) -> None:
     env = _env(tmp_path)
     locators = _locators(env)
     reader = CountingReader(SQLiteExactReader(env.fixture.provider))
     resolver = _resolver(env, reader=reader)
 
     revoke(env.fixture.authority, "projection", ROUTE_TARGET_KEY.identity, "rank")
-    resolved = resolver.resolve(
-        locators["C-1"], snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY
-    )
-    assert dict(resolved.values) == {"label": "shared-target"}
-    assert reader.calls[-1][4] == ("label",)
+    with pytest.raises(DurableResolveRefused):
+        resolver.resolve(
+            locators["C-1"], snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY
+        )
+    assert reader.calls == []
 
 
 def test_duplicate_exact_rows_and_replayed_handles_refuse(tmp_path: Path) -> None:

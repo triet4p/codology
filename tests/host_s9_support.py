@@ -16,6 +16,7 @@ from codology.function_call import (
     bind_function_contract,
 )
 from codology.host_authority import AuthorityStore
+from codology.host_keys import HostKeyRegistry
 from codology.host_function_read import HostFunctionReadContract
 from codology.host_link_read import LinkReadContract, LinkReadResource
 from codology.host_login import LoginIdentity
@@ -36,6 +37,7 @@ from codology.query import OrderBy
 from codology.snapshot import DefinitionKey, Snapshot, snapshot
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from codology.value_codec import FieldCodec, LogicalType
+from codology.typed_object import KeyEntry
 from conformance.link_routes import (
     ROUTE_BINDINGS,
     ROUTE_MIDDLE_KEY,
@@ -125,6 +127,7 @@ class Fixture:
     graph: BoundLinkGraph
     provider: SQLiteProvider
     adapter: LinkTraversalAdapter
+    key_registry: HostKeyRegistry
     linked: LinkedDeclarations
     published: Snapshot
     resources: tuple[LinkReadResource, ...]
@@ -182,12 +185,22 @@ def grant_default(authority: AuthorityStore) -> None:
     grant(authority, "function", FUNCTION_KEY.identity, "invoke")
 
 
-def build(root: Path) -> Fixture:
-    """Build the file-backed route fixture and its exact host wiring."""
-    authority = provision(root)
-    database = build_route_database(root / "routes.sqlite3")
+def build(root: Path, *, create: bool = True) -> Fixture:
+    """Build a host fixture or reopen an already provisioned file-backed host."""
+    if create:
+        authority = provision(root)
+        database = build_route_database(root / "routes.sqlite3")
+    else:
+        authority = AuthorityStore(root / "authority.sqlite3")
+        database = root / "routes.sqlite3"
+        if not database.is_file():
+            raise FileNotFoundError("the host route database has not been provisioned")
     proof = prove_link_mapping(route_declarations(), ROUTE_BINDINGS, database)
     provider = SQLiteProvider(database, ROUTE_SESSION, ROUTE_BINDINGS)
+    key_registry = HostKeyRegistry(provider, (ROUTE_TARGET_KEY,))
+    if create:
+        for key in ("C-1", "C-2"):
+            key_registry.issue(KeyEntry(ROUTE_TARGET_KEY, TENANT, key))
     adapter = SQLiteLinkRouteAdapter(provider, proof)
     linked = host_declarations()
     published = snapshot(linked)
@@ -259,6 +272,7 @@ def build(root: Path) -> Fixture:
         database=database,
         graph=proof.graph,
         provider=provider,
+        key_registry=key_registry,
         adapter=adapter,
         linked=linked,
         published=published,

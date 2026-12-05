@@ -1,6 +1,6 @@
 # Đọc có quản trị: từ khai báo đến consumer
 
-Ví dụ chạy được trên API công khai: author khai hai miền độc lập, host dựng authority/wiring thật, consumer chỉ gọi tool đã được host cho phép. Không SQL, không tự dựng principal hay grant ở phía consumer, không transport mới — consumer dùng chính cửa `HostToolCall`/`dispatch` đã có của host.
+Ví dụ chạy được trên API công khai: author khai ba miền độc lập, host dựng authority/wiring thật, consumer chỉ gọi tool đã được host cho phép. Không SQL, không tự dựng principal hay grant ở phía consumer, không transport mới — consumer dùng chính cửa `HostToolCall`/`dispatch` đã có của host.
 
 ## Tái lập
 
@@ -11,7 +11,7 @@ uv run python -m examples.governed_read
 uv run pytest -q tests/test_governed_read_example.py
 ```
 
-Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*`, in ba báo cáo: library mapping gốc, library mapping đổi vật lý, và clinic (miền thứ hai). `tests/test_governed_read_example.py` kiểm lại cùng luồng bằng `tmp_path`, kèm observer đọc state qua connection độc lập.
+Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*`, in bốn báo cáo: Library mapping gốc, Library mapping đổi vật lý, Clinic, và tuyến Procurement/Finance. `tests/test_governed_read_example.py` kiểm lại Library/Clinic bằng `tmp_path`; T12 process lane đối chiếu cả ba miền bằng observer độc lập.
 
 ## Ai làm gì
 
@@ -21,7 +21,7 @@ Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*
 | Host | `mapping.py`, `wiring.py` | DDL/FK/unique, `ResourceBinding`/`LinkBinding`, `prove_link_mapping`, authority store + session registry, grant đúng tuple, toolset và limits |
 | Consumer | `consumer.py` | `GovernedReadConsumer.read/resolve/call_function/inspect/run_flow`; chỉ nhận `GovernedReader` do host tạo từ toolset đã bind session và grant snapshot; Function vẫn đi qua tool callback riêng |
 
-`model.py` có hai miền: `guide.library_*` (Member → Loan → Book, còn một tuyến Member → Reservation → Book) và `guide.clinic_*` (Sample → Aliquot → Finding). Cùng một lớp consumer chạy cả hai; không có tên PurchaseOrder hay Budget trong đường này.
+`model.py` có Library (Member → Loan → Book, cùng tuyến Member → Reservation → Book), Clinic (Sample → Aliquot → Finding), và Procurement/Finance (PurchaseOrder v2 → Budget v2 → BudgetPool). Tuyến Finance dùng lớp fixture versioned riêng; `runtime.PurchaseOrder` và `runtime.Budget` v1 không bị sửa. Cùng consumer generic chạy trên cả ba; không có nhánh theo domain trong engine.
 
 ## Consumer dùng hợp đồng nào
 
