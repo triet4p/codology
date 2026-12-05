@@ -13,6 +13,7 @@ Resolving those names is a link-time concern, not a declaration-time one.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Literal, cast
 
@@ -25,6 +26,39 @@ _CARDINALITIES: Final = frozenset({"one", "many"})
 _TRAVERSALS: Final = frozenset({"navigable", "internal"})
 _OPTIONALITIES: Final = frozenset({"optional", "required"})
 
+
+@dataclass(frozen=True, slots=True)
+class FieldSpec:
+    """Exact logical shape pinned by a structural interface field."""
+
+    logical_type: type[object]
+    required: bool
+    nullable: bool
+    unit: str | None
+
+
+def Field(
+    logical_type: object,
+    *,
+    required: object = True,
+    nullable: object = False,
+    unit: object = None,
+) -> FieldSpec:
+    """Declare one exact field shape; no default, coercion or permission is implied."""
+    if not isinstance(logical_type, type):
+        raise DeclarationError("Field logical_type must be a class, not a value or a name.")
+    if not isinstance(required, bool) or not isinstance(nullable, bool):
+        raise DeclarationError("Field required and nullable must be booleans.")
+    if unit is not None and (not isinstance(unit, str) or not unit.strip()):
+        raise DeclarationError("Field unit must be a non-empty string or None.")
+    return FieldSpec(
+        cast(type[object], logical_type),
+        required,
+        nullable,
+        unit,
+    )
+
+
 DECLARATION_FIELDS: Final = frozenset(
     {
         "identity",
@@ -33,6 +67,8 @@ DECLARATION_FIELDS: Final = frozenset(
         "exports",
         "keyType",
         "links",
+        "implements",
+        "fieldSpecs",
         "params",
         "reads",
         "writes",
@@ -103,7 +139,9 @@ class Declaration(metaclass=DeclarationMeta):
             if name not in DECLARATION_FIELDS
         }
         for name, value in own.items():
-            if isinstance(value, type) and issubclass(value, Link):
+            if (isinstance(value, type) and issubclass(value, Link)) or isinstance(
+                value, FieldSpec
+            ):
                 properties.pop(name, None)
 
         type.__setattr__(cls, "properties", MappingProxyType(properties))
@@ -117,6 +155,11 @@ def _require_text(cls: type[Declaration], field: str, value: object) -> str:
             "it is never derived from the host class name."
         )
     return value
+
+
+def _collect_field_specs(cls: type[Declaration]) -> Mapping[str, FieldSpec]:
+    specs = {name: value for name, value in cls.__dict__.items() if isinstance(value, FieldSpec)}
+    return MappingProxyType(specs)
 
 
 class Module(Declaration):
@@ -161,6 +204,8 @@ class ObjectType(Declaration):
     """An entity with a stable definition identity and canonical key type."""
 
     links: Mapping[str, type[Link]] = MappingProxyType({})
+    implements: tuple[object, ...] = ()
+    fieldSpecs: Mapping[str, FieldSpec] = MappingProxyType({})
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -170,7 +215,7 @@ class ObjectType(Declaration):
                 f"{cls.__qualname__}.keyType must be a non-empty string or None."
             )
 
-        raw_links: object = getattr(cls, "links", {})
+        raw_links: object = cls.__dict__.get("links", {})
         if not isinstance(raw_links, Mapping):
             raise DeclarationError(f"{cls.__qualname__}.links must be a mapping of link specs.")
         links: dict[str, type[Link]] = {}
@@ -184,8 +229,33 @@ class ObjectType(Declaration):
             if _is_link_spec(value):
                 links[name] = cast(type[Link], value)
 
+        raw_implements: object = cls.__dict__.get("implements", ())
+        if isinstance(raw_implements, (str, bytes)) or not isinstance(raw_implements, Sequence):
+            raise DeclarationError(
+                f"{cls.__qualname__}.implements must be a sequence of interface declarations "
+                "or identity@version names."
+            )
+        implements: list[object] = []
+        for entry in cast(Sequence[object], raw_implements):
+            if isinstance(entry, str):
+                if not entry.strip():
+                    raise DeclarationError(f"{cls.__qualname__}.implements cannot be blank.")
+                if "@" not in entry or not entry.partition("@")[2].strip():
+                    raise DeclarationError(
+                        f"{cls.__qualname__}.implements name {entry!r} must pin an exact "
+                        "version as identity@version."
+                    )
+            elif not isinstance(entry, type) or not issubclass(entry, Declaration):
+                raise DeclarationError(
+                    f"{cls.__qualname__}.implements may only contain declaration classes "
+                    f"or identity@version names; found {entry!r}."
+                )
+            implements.append(entry)
+
         type.__setattr__(cls, "keyType", key_type)
         type.__setattr__(cls, "links", MappingProxyType(links))
+        type.__setattr__(cls, "implements", tuple(implements))
+        type.__setattr__(cls, "fieldSpecs", _collect_field_specs(cls))
         cls._freeze(require_identity=True)
 
 
@@ -203,6 +273,17 @@ class Value(Declaration):
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
         cls._freeze(require_identity=False)
+
+
+class Interface(Declaration):
+    """A versioned structural field contract, without behavior, authority or links."""
+
+    fieldSpecs: Mapping[str, FieldSpec] = MappingProxyType({})
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        type.__setattr__(cls, "fieldSpecs", _collect_field_specs(cls))
+        cls._freeze(require_identity=True)
 
 
 def _validate_target(target: object) -> None:

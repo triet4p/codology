@@ -18,6 +18,8 @@ Codology đang phát triển. Profile thiết kế ban đầu là Python nhúng 
 
 Host có thể phát hành durable locator ngay từ governed Link query và resolver đã enrollment resolve locator đó dưới quyền hiện hành. Host kiểm record/trust/lifecycle, exact `DefinitionKey`, tenant/scope, pin và live read grant trước khi đọc đúng row; narrow exact lookup chỉ lấy projection còn được phép, rồi phát `VersionedRef` mới từ row đó. Consumer Python nhúng trong host dùng `codology.governed_read.GovernedReader` do host cấp để đọc, traverse, phát hành và resolve locator mà không nhận grant, SQL hay đối tượng store; lỗi chỉ lộ `code`/`phase` coarse từ `codology.errors`. Phát hành durable cần `operation_ref` do host workflow cấp: retry cùng operation trả lại đúng locator cũ, operation mới phát locator mới, còn commit không xác nhận trả `OUTCOME_UNKNOWN` và không phát locator cho tới khi host reconcile; key đã retire chặn cả governed read/traverse lẫn issue. `VersionedRef` và OMP session handle vẫn chỉ dùng trong process/session. Profile lab này chưa chứng minh resolve xuyên host.
 
+Author có thể khai `Interface` structural versioned với `Field(...)` pin exact type, requiredness, nullability và unit rồi khai `implements` tường minh trên từng `ObjectType`; Load/Link kiểm exact version, export và field shape trước khi publish. Interface không mang hành vi, quyền, Link hay default, và shape trùng tên hay Python inheritance không tự tạo conformance; xem [khai báo](docs/dev/declarations.md).
+
 **Đi tiếp**
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).

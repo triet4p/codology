@@ -137,6 +137,8 @@ uv run pyright examples/break_glass_access examples/purchase_order_cli \
   tests/test_break_glass_access_example.py tests/test_break_glass_access_runtime.py tests/test_purchase_order_cli.py
 
 uv run pytest -q tests/test_authoring.py tests/test_loading.py tests/test_linking.py tests/test_snapshot.py
+uv run pytest -q tests/test_structural_interface.py tests/test_declarations.py tests/test_loading.py tests/test_linking.py tests/test_authoring.py
+uv run pyright src/codology/declarations/primitives.py src/codology/declarations/__init__.py src/codology/loading.py src/codology/linking.py src/codology/authoring.py tests/test_structural_interface.py
 uv run pyright src/codology/authoring.py tests/test_authoring.py
 uv run ruff check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
 uv run ruff format --check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py

@@ -43,6 +43,35 @@ order_ref = ObjectRef[PurchaseOrder]
 
 Identity và version phải được khai báo tường minh, không suy từ tên class. Identity là chuỗi tường minh khác rỗng; không có grammar bắt buộc hay quy tắc tiền tố theo module. Owner được lấy từ metadata của nhóm `ModuleDeclarations`, và reference liên module chỉ hợp lệ khi đích nằm trong `exports` của owner; export so theo identity, không theo class Python. Class khai báo và các collection đầu vào (`exports`, `links`, annotation) được sao chép và đóng băng lúc tạo; sửa chúng sau đó không làm đổi declaration. `exports` là ranh giới sở hữu, không phải quyền truy cập; việc kiểm tra reference liên module được thực hiện ở pha Link. Đổi tên class, file hay bảng/cột vật lý không đổi identity, version hay key tra cứu; xem [hợp đồng definition identity](../../docs/official/design/definition-identity.md).
 
+## Interface structural và `implements`
+
+`Interface` là definition versioned chỉ pin shape field; nó không có `keyType`, `links`, method, handler, permission hay grant và không phải target hợp lệ của `Link`/`ObjectRef`. `Field(...)` pin exact logical type, `required`, `nullable` và `unit` (chuỗi do workload chọn; `utc` cho UTC instant). Không có default, coercion hay suy từ Python base/mixin.
+
+```python
+from datetime import datetime
+
+from codology.declarations import Field, Interface, ObjectType
+
+
+class Reviewable(Interface):
+    identity = "workflow.reviewable"
+    version = "1.0.0"
+    status = Field(str, required=True, nullable=False)
+    submitted_at = Field(datetime, required=True, nullable=False, unit="utc")
+
+
+class ExpenseRequest(ObjectType):
+    identity = "finance.expense_request"
+    version = "1.0.0"
+    keyType = "EX"
+    implements = (Reviewable,)  # hoặc "workflow.reviewable@1.0.0"
+    status = Field(str, required=True, nullable=False)
+    submitted_at = Field(datetime, required=True, nullable=False, unit="utc")
+    cost_center: str  # extra field, không tự vào shared projection
+```
+
+`implements` phải khai tường minh trên `ObjectType` và pin đúng identity/version của Interface; class cùng shape, base Python, mixin hay type được deploy thêm không tạo conformance. Ở pha Link, reference phải resolve và nằm trong `exports` của owner khi khác module, rồi từng field của Interface được so với `Field(...)` của concrete type: thiếu hoặc lệch type, requiredness, nullability, unit, hoặc field trùng tên với `Link` đều bị từ chối trước khi publish snapshot. Extra field vẫn hợp lệ nhưng không tự trở thành field chung. Interface không kế thừa hành vi hay quyền của implementer và ngược lại; hai `ObjectType` có thể implement cùng một Interface version mà không chia sẻ handler hay grant.
+
 ## Khai báo hành vi và governance
 
 `Action` khai báo `params` (annotation có kiểu), `reads`, `writes`, `permission` và `handler(self, ctx, ...)`; `Function` là view chỉ đọc có `result`, `reads` và `permission` riêng cho quyền gọi, được publish cùng cờ `exported` trong snapshot, chạy qua `call_function()` với input/output đã pin theo codec D1; handler đọc query/ref/traversal qua `FunctionContext` đúng dependency đã khai báo, field/edge grant live và session đóng cả khi lỗi hoặc cancel. Các nấc sau chỉ **thêm** thuộc tính: `calls` và `commitRequirement = CommitRequirement.ATOMIC` (liên module), rồi `approval` và `effects` (duyệt có điều kiện, effect sau commit). `Effect` khai `payload` (một `Value`) và `dedupKey` tùy chọn.

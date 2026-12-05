@@ -26,8 +26,10 @@ from codology.declarations import (
     Action,
     Declaration,
     Effect,
+    FieldSpec,
     Function,
     HandlerConventionError,
+    Interface,
     Link,
     ObjectRef,
     ObjectType,
@@ -71,6 +73,10 @@ class ObjectRefMismatch(LinkError):
 
 class HandlerMismatch(LinkError):
     """A handler's convention or parameters disagree with the declaration."""
+
+
+class InterfaceMismatch(LinkError):
+    """A concrete declaration does not exactly satisfy a declared interface."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +217,14 @@ def _link_definition(
                 )
             _check_export(target, item, loaded, field)
             _add_reference(references, item, field, contract, target)
+
+    for raw in cast(Sequence[object], getattr(declaration, "implements", ())):
+        field = "implements"
+        target = _resolve_interface_target(raw, item, field, namespace, ambiguous, owners, loaded)
+        _check_kind(target, (Interface,), item, field)
+        _check_export(target, item, loaded, field)
+        _add_reference(references, item, field, raw, target)
+        _check_interface_conformance(item, declaration, target, field)
 
     for field in ("reads", "writes"):
         for raw in cast(Sequence[object], getattr(declaration, field, ())):
@@ -454,3 +468,112 @@ def _label(item: LoadedDefinition) -> str:
 
 def _display(value: object) -> str:
     return getattr(value, "__qualname__", repr(value))
+
+
+def _resolve_interface_target(
+    raw: object,
+    item: LoadedDefinition,
+    field: str,
+    namespace: Mapping[str, object],
+    ambiguous: Mapping[str, tuple[str, ...]],
+    owners: Mapping[type[Declaration], LoadedDefinition],
+    loaded: LoadedDeclarations,
+) -> LoadedDefinition:
+    if isinstance(raw, str):
+        identity, separator, version = raw.partition("@")
+        if identity in ambiguous:
+            raise UnresolvedReference(
+                f"interface name {identity!r} is ambiguous "
+                f"({', '.join(ambiguous[identity])}); use an exact identity@version.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        if not separator or not version.strip():
+            raise UnresolvedReference(
+                f"interface reference {raw!r} must pin an exact version as identity@version.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        target = loaded.definitions.get(identity)
+        if target is None:
+            raise UnresolvedReference(
+                f"interface {raw!r} does not resolve in the composed link set.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        if target.version != version:
+            raise UnresolvedReference(
+                f"interface {identity!r} is loaded at version {target.version!r}, "
+                f"not {version!r}; there is no version fallback.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        return target
+    if isinstance(raw, type) and issubclass(raw, Declaration):
+        target = _resolve_target(raw, item, field, namespace, ambiguous, owners)
+        pinned = getattr(raw, "version", None)
+        if isinstance(pinned, str) and target.version != pinned:
+            raise UnresolvedReference(
+                f"interface version {pinned!r} is not the loaded version {target.version!r}.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        return target
+    raise WrongKind(
+        f"interface reference {raw!r} is neither an interface declaration nor an "
+        "identity@version name.",
+        module=item.owner,
+        identity=item.identity,
+        field=field,
+    )
+
+
+def _check_interface_conformance(
+    item: LoadedDefinition,
+    declaration: type[Declaration],
+    target: LoadedDefinition,
+    field: str,
+) -> None:
+    expected = cast(Mapping[str, FieldSpec], getattr(target.declaration, "fieldSpecs", {}))
+    actual = cast(Mapping[str, FieldSpec], getattr(declaration, "fieldSpecs", {}))
+    links = cast(Mapping[str, object], getattr(declaration, "links", {}))
+    for name, spec in expected.items():
+        if name in links:
+            raise InterfaceMismatch(
+                f"field {name!r} conflicts with a declared Link; an interface field cannot "
+                "be a relationship.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        found = actual.get(name)
+        if found is None:
+            raise InterfaceMismatch(
+                f"field {name!r} is not declared with exact type, requiredness, nullability "
+                f"and unit; interface pins {_display_spec(spec)}.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        if found != spec:
+            raise InterfaceMismatch(
+                f"field {name!r} is {_display_spec(found)}, interface pins "
+                f"{_display_spec(spec)}; exact type, requiredness, nullability and unit "
+                "must all match.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+
+
+def _display_spec(spec: FieldSpec) -> str:
+    logical_type = getattr(spec.logical_type, "__qualname__", repr(spec.logical_type))
+    return (
+        f"Field({logical_type}, required={spec.required}, nullable={spec.nullable}, "
+        f"unit={spec.unit!r})"
+    )

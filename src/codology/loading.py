@@ -19,7 +19,14 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, cast
 
-from codology.declarations import DECLARATION_FIELDS, Declaration, Link, Module
+from codology.declarations import (
+    DECLARATION_FIELDS,
+    Declaration,
+    FieldSpec,
+    Interface,
+    Link,
+    Module,
+)
 
 _ANONYMOUS: Final = "<anonymous>"
 
@@ -172,6 +179,8 @@ def load(*groups: ModuleDeclarations) -> LoadedDeclarations:
             identity = _declared_text(declaration, "identity")
             version = _declared_text(declaration, "version")
             _check_fields(declaration, module_identity, identity)
+            if issubclass(declaration, Interface):
+                _check_interface_fields(declaration, module_identity, identity)
 
             previous_owner = owners.get(declaration)
             if previous_owner is not None:
@@ -245,6 +254,8 @@ def _check_fields(declaration: type[Declaration], module: str, identity: str | N
             continue
         if isinstance(value, type) and issubclass(value, Link):
             continue
+        if isinstance(value, FieldSpec):
+            continue
         raise UnknownDeclarationKey(
             module=module,
             identity=identity,
@@ -258,3 +269,46 @@ def _declared_text(declaration: type[Declaration], field: str) -> str | None:
     if isinstance(value, str) and value.strip():
         return value
     return None
+
+
+_INTERFACE_BEHAVIOR_FIELDS: Final = frozenset(
+    {
+        "implements",
+        "keyType",
+        "params",
+        "links",
+        "reads",
+        "writes",
+        "calls",
+        "permission",
+        "commitRequirement",
+        "approval",
+        "effects",
+        "result",
+        "payload",
+        "dedupKey",
+    }
+)
+
+
+def _check_interface_fields(
+    declaration: type[Declaration], module: str, identity: str | None
+) -> None:
+    for name in declaration.__dict__:
+        if name in _INTERFACE_BEHAVIOR_FIELDS:
+            raise LoadError(
+                "an interface is structural only; behavior, authority, links, keys and defaults "
+                f"belong on concrete declarations, not on {name!r}.",
+                module=module,
+                identity=identity,
+                field=name,
+            )
+        if name.startswith("__") or name.startswith("_"):
+            continue
+        if inspect.isfunction(declaration.__dict__[name]):
+            raise LoadError(
+                "an interface carries field shapes only; methods and handlers are not inherited.",
+                module=module,
+                identity=identity,
+                field=name,
+            )
