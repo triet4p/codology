@@ -202,7 +202,13 @@ Giá trị sort/projection được decode thành kiểu logic rồi đưa qua c
 
 `codology.set_read_handoff.SetReadHandoff` nhận `AdmittedSetRead` và `QueryPage` từ driver, rồi dùng materializer/codec/key/proof do host bind để phát hành `TypedObject` cho từng row concrete. Values chỉ là projection mà live policy cho phép; ref lấy definition/key/revision và provenance tenant/scope từ đúng row đó, không nhận claim từ caller và không fetch field thiếu. `resolve(ref, expected_definition=...)` kiểm issued ref, grant/policy/tenant/scope hiện tại, rồi gọi exact lookup S13 (`ExactRowReader`) đúng một lần, materialize row vừa đọc và trả ref mới. Revision lệch là `CONFLICT` sau khi đã authorize; không refresh hay `latest`. Mất quyền, sai target/version, raw claim, canary và key chưa issued bị từ chối trước handler. Bề mặt này không phát durable locator và không thêm write Action dùng chung.
 
+### Pinned query và continuation công khai
 
+`codology.set_read_query.PinnedSetReadQuery` là bề mặt host-issued cho consumer Python: host bind một reference trong catalog tin cậy, root chính xác, deployments, deployment cố định và provider; consumer chỉ gọi `query(request)`. Mỗi lần gọi đều resolve lại đúng pin và chạy lại `admit_set_read()` trên một live authority snapshot, nên không có grant, tenant, principal hay mapping nào được lấy từ cursor hoặc từ caller.
+
+Page đầu trả `rows`, filtered `count`, `admission` và `next_cursor`; `next_cursor` là một envelope opaque có HMAC. Scope của nó bind exact closure (Composition, Interface, member set), principal/tenant/scope, grant/policy revision, projection/predicate/order/limit/count, cursor operation và mapping/comparator/capability của từng member. Page sau chỉ được phục vụ khi envelope còn integrity, đúng pin cũ và admission mới tính ra cùng scope; tamper kể cả global position, dùng lại với request/host authority khác, revoke, policy/member/Interface/closure/mapping/capability drift đều trả `CodologyError` tại `READ` trước provider fetch. Pin cũ còn trong catalog và quyền còn đúng thì tiếp tục đúng tập cũ; catalog mất closure trả `UNAVAILABLE` tại `PREFLIGHT`, không fallback sang bản mới.
+
+Cursor chỉ là con trỏ keyset, không phải snapshot hay authority token. Giữa các page, insert trước position có thể bị bỏ, insert sau position có thể xuất hiện, delete có thể biến mất và order update có thể làm row bị bỏ/lặp; count được tính lại trên read view của request đó. Provider phải trả một page hoàn chỉnh: thiếu count khi được yêu cầu, thừa row so với limit, cursor trên page chưa đầy hoặc lộ count khi không yêu cầu đều bị từ chối.
 
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 

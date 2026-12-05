@@ -27,7 +27,7 @@ from codology.query import AllOf, Comparison, OrderBy, QueryPage, QueryPredicate
 from codology.snapshot import DefinitionKey
 
 _MAX_NAME_LENGTH = 256
-_MAX_CURSOR_LENGTH = 512
+_MAX_CURSOR_LENGTH = 4096
 
 
 class SetReadCapability(StrEnum):
