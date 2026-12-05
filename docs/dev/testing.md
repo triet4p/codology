@@ -153,9 +153,9 @@ uv run pyright src/codology/authoring.py tests/test_authoring.py
 uv run ruff check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
 uv run ruff format --check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
 uv run pytest -q tests/test_author_inspection.py tests/test_authoring.py tests/test_snapshot.py tests/test_linking.py tests/test_host_policy.py tests/test_host_function_policy.py tests/test_host_link_policy.py
-uv run pyright src/codology/author_inspection.py tests/test_author_inspection.py
-uv run ruff check src/codology/author_inspection.py src/codology/__init__.py tests/test_author_inspection.py
-uv run ruff format --check src/codology/author_inspection.py src/codology/__init__.py tests/test_author_inspection.py
+uv run pyright src/codology/author_inspection.py src/codology/host_read_authority.py src/codology/__init__.py tests/test_author_inspection.py
+uv run ruff check src/codology/author_inspection.py src/codology/host_read_authority.py src/codology/__init__.py tests/test_author_inspection.py
+uv run ruff format --check src/codology/author_inspection.py src/codology/host_read_authority.py src/codology/__init__.py tests/test_author_inspection.py
 uv run pytest -q tests/test_author_testkit.py tests/test_authoring.py tests/test_author_inspection.py
 uv run pytest -q tests/test_author_testkit.py tests/test_function_call.py tests/test_atomic_approval_example.py tests/test_governed_read_example.py
 uv run pytest -q tests/test_governed_read_surface.py tests/test_author_inspection.py

@@ -25,6 +25,8 @@ Author cũng khai `Function` với `dependency` trỏ tới đúng một `Compos
 
 Host có thể pin một **read closure** đã Link bằng `pin_read_manifest()` trên root `Composition` hoặc `Function`; định dạng strict `codology.manifest/2` giữ exact Interface, Composition, member, Function và dependency, mỗi revision kèm digest SHA-256 của source module thật. `resolve_read_manifest()` chỉ nhận deployment bất biến khớp đúng version, closure, contract, kind và bytes; host catalog bind đúng root và không fallback sang `latest`. Định dạng `/1` của Action giữ nguyên; read closure không tự cấp grant, policy hay quyền đọc; xem [engine](docs/dev/engine.md).
 
+Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng identity/version của một definition cùng các field/member được nêu rõ; `inspect_model()` đọc grant live trên mỗi lời gọi và chỉ trả metadata có grant đó, gồm field spec của `Interface` và contract/member của `Composition`. Read grant, Link grant hay `exported` không thay metadata grant và ngược lại; item bị che và item absent cho cùng kết quả, không lộ tên, count, cạnh hay fingerprint của tập bị che; xem [validate/inspect theo quyền](docs/dev/author-validation.md).
+
 **Đi tiếp**
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).

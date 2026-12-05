@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from codology.author_inspection import (
     InspectionRefused,
+    InterfaceView,
     ModelInspection,
     describe_authored_model,
     inspect_model,
@@ -17,7 +20,12 @@ from codology.authoring import AuthorValidation, validate_modules
 from codology.declarations import (
     Action,
     CommitRequirement,
+    Composition,
+    Declaration,
+    DeclarationMeta,
+    Field,
     Function,
+    Interface,
     Link,
     Module,
     ObjectRef,
@@ -28,15 +36,18 @@ from codology.errors import ErrorCode, ErrorPhase
 from codology.host_authority import AuthorityStore
 from codology.host_login import LoginIdentity
 from codology.host_policy import HostPolicyAuthority
+from codology.host_principal import PrincipalBoundary
 from codology.host_read_authority import (
+    METADATA_OPERATION,
     HostFunctionGrant,
     HostLinkGrant,
+    HostMetadataGrant,
     HostReadAuthority,
     HostReadResource,
 )
 from codology.host_session import HostSession, SessionRegistry
 from codology.loading import ModuleDeclarations
-from codology.snapshot import DefinitionKey
+from codology.snapshot import DefinitionKey, composition_fingerprint
 
 CHILD = "inspect-child"
 CHANNEL = "inspect-channel"
@@ -51,6 +62,15 @@ AMOUNT = DefinitionKey("inspect.amount", "1.0.0")
 SUMMARY = DefinitionKey("inspect.member_summary", "1.0.0")
 ARCHIVE = DefinitionKey("inspect.archive", "1.0.0")
 SAMPLE = DefinitionKey("inspect.sample", "1.0.0")
+REVIEWABLE = DefinitionKey("inspect.reviewable", "1.0.0")
+ORDER = DefinitionKey("inspect.order", "1.0.0")
+EXTRA = DefinitionKey("inspect.extra", "1.0.0")
+INBOX = DefinitionKey("inspect.inbox", "1.0.0")
+
+STATUS = Field(str, required=True, nullable=False)
+SUBMITTED_AT = Field(datetime, required=True, nullable=False, unit="utc")
+DETAIL = Field(str, required=True, nullable=False)
+SPECS = {"status": STATUS, "submitted_at": SUBMITTED_AT, "detail": DETAIL}
 
 
 class Amount(Value):
@@ -131,6 +151,148 @@ class Clinic(Module):
     exports = (Sample,)
 
 
+def _interface(fields: tuple[str, ...]) -> type[Interface]:
+    attributes: dict[str, object] = {
+        "identity": REVIEWABLE.identity,
+        "version": REVIEWABLE.version,
+    }
+    attributes.update({name: SPECS[name] for name in fields})
+    return cast(type[Interface], DeclarationMeta("Reviewable", (Interface,), attributes))
+
+
+def _conformer(
+    key: DefinitionKey,
+    contract: type[Interface],
+    fields: tuple[str, ...],
+    class_name: str,
+) -> type[ObjectType]:
+    attributes: dict[str, object] = {
+        "identity": key.identity,
+        "version": key.version,
+        "keyType": class_name.upper(),
+        "implements": (contract,),
+    }
+    attributes.update({name: SPECS[name] for name in fields})
+    return cast(type[ObjectType], DeclarationMeta(class_name, (ObjectType,), attributes))
+
+
+def _composition(
+    members: tuple[type[ObjectType], ...], contract: type[Interface]
+) -> type[Composition]:
+    return cast(
+        type[Composition],
+        DeclarationMeta(
+            "Inbox",
+            (Composition,),
+            {
+                "identity": INBOX.identity,
+                "version": INBOX.version,
+                "contract": contract,
+                "members": members,
+            },
+        ),
+    )
+
+
+def _module(identity: str, exported: tuple[type[Declaration], ...]) -> type[Module]:
+    return cast(
+        type[Module],
+        DeclarationMeta(
+            "Owner",
+            (Module,),
+            {"identity": identity, "version": "1.0.0", "exports": exported},
+        ),
+    )
+
+
+def _structural_groups(
+    *,
+    fields: tuple[str, ...] = ("status", "submitted_at", "detail"),
+    members: tuple[str, ...] = ("order", "extra"),
+    include_composition: bool = True,
+) -> tuple[ModuleDeclarations, ...]:
+    contract = _interface(fields)
+    groups: list[ModuleDeclarations] = [
+        ModuleDeclarations(_module("inspect.contract", (contract,)), (contract,))
+    ]
+    conformers: list[type[ObjectType]] = []
+    for name in members:
+        key = ORDER if name == "order" else EXTRA
+        conformer = _conformer(key, contract, fields, name.title())
+        conformers.append(conformer)
+        groups.append(ModuleDeclarations(_module(f"inspect.{name}", (conformer,)), (conformer,)))
+    if include_composition:
+        membership = _composition(tuple(conformers), contract)
+        groups.append(ModuleDeclarations(_module("inspect.inbox", (membership,)), (membership,)))
+    return tuple(groups)
+
+
+def _structural_validation(
+    *,
+    fields: tuple[str, ...] = ("status", "submitted_at", "detail"),
+    members: tuple[str, ...] = ("order", "extra"),
+    include_composition: bool = True,
+) -> AuthorValidation:
+    result = validate_modules(
+        *_structural_groups(fields=fields, members=members, include_composition=include_composition)
+    )
+    assert result.ok
+    return result
+
+
+def _structural_authority(
+    *,
+    fields: tuple[str, ...] = ("status", "submitted_at"),
+    members: tuple[DefinitionKey, ...] = (ORDER,),
+    include_composition: bool = True,
+) -> HostReadAuthority:
+    grants = [
+        HostMetadataGrant(REVIEWABLE, (SCOPE,), fields),
+        *tuple(HostMetadataGrant(key, (SCOPE,), fields) for key in members),
+    ]
+    if include_composition:
+        grants.append(HostMetadataGrant(INBOX, (SCOPE,), (), members))
+    return HostReadAuthority(resources=(), links=(), metadata=tuple(grants))
+
+
+def _grant_structural(
+    authority: AuthorityStore,
+    *,
+    fields: tuple[str, ...] = ("status", "submitted_at"),
+    members: tuple[DefinitionKey, ...] = (ORDER,),
+) -> None:
+    field_actions = tuple(f"field:{name}" for name in fields)
+    entries = [(REVIEWABLE, ("inspect",) + field_actions)]
+    entries.extend((key, ("inspect",) + field_actions) for key in members)
+    entries.append(
+        (
+            INBOX,
+            ("inspect",) + tuple(f"member:{key.identity}@{key.version}" for key in members),
+        )
+    )
+    for key, actions in entries:
+        for action in actions:
+            authority.grant_permission(
+                SUBJECT, TENANT, METADATA_OPERATION, key.identity, action, SCOPE, actor="operator"
+            )
+
+
+def _structural_view(
+    path: Path,
+    validation: AuthorValidation,
+    *,
+    fields: tuple[str, ...] = ("status", "submitted_at"),
+    members: tuple[DefinitionKey, ...] = (ORDER,),
+    authority: HostReadAuthority | None = None,
+) -> ModelInspection:
+    store, _, ticket, policy = _live(path)
+    _grant_structural(store, fields=fields, members=members)
+    declared = (
+        _structural_authority(fields=fields, members=members) if authority is None else authority
+    )
+    return inspect_model(validation, declared, policy, ticket, child=CHILD, channel=CHANNEL)
+
+
 def _groups() -> tuple[ModuleDeclarations, ...]:
     return (
         ModuleDeclarations(Library, (Member, Loan, PrivateNote, Amount, MemberSummary, Archive)),
@@ -171,6 +333,12 @@ def _authority() -> HostReadAuthority:
         ),
         links=(HostLinkGrant(MEMBER, "loan", LOAN, (SCOPE,)),),
         functions=(HostFunctionGrant(SUMMARY, "inspect.summary.invoke", (SCOPE,)),),
+        metadata=(
+            HostMetadataGrant(MEMBER, (SCOPE,), ("label", "balance", "loan")),
+            HostMetadataGrant(LOAN, (SCOPE,), ("note",)),
+            HostMetadataGrant(SUMMARY, (SCOPE,), ("member",)),
+            HostMetadataGrant(ARCHIVE, (SCOPE,), ("member",)),
+        ),
     )
 
 
@@ -202,6 +370,16 @@ def _grant_all(authority: AuthorityStore) -> None:
     authority.grant_permission(
         SUBJECT, TENANT, "function", SUMMARY.identity, "invoke", SCOPE, actor="operator"
     )
+    for key, actions in (
+        (MEMBER, ("inspect", "field:label", "field:balance", "field:loan")),
+        (LOAN, ("inspect", "field:note")),
+        (SUMMARY, ("inspect", "field:member")),
+        (ARCHIVE, ("inspect", "field:member")),
+    ):
+        for action in actions:
+            authority.grant_permission(
+                SUBJECT, TENANT, METADATA_OPERATION, key.identity, action, SCOPE, actor="operator"
+            )
 
 
 def _live(path: Path) -> tuple[AuthorityStore, SessionRegistry, HostSession, HostPolicyAuthority]:
@@ -316,10 +494,10 @@ def test_denied_edge_target_and_field_stay_absent_when_grants_are_partial(tmp_pa
     path = tmp_path / "authority.sqlite3"
     authority, _, ticket, policy = _live(path)
     authority.revoke_permission(
-        SUBJECT, TENANT, "edge", MEMBER.identity, "loan", SCOPE, actor="operator"
+        SUBJECT, TENANT, METADATA_OPERATION, MEMBER.identity, "field:loan", SCOPE, actor="operator"
     )
     authority.revoke_permission(
-        SUBJECT, TENANT, "query", LOAN.identity, "read", SCOPE, actor="operator"
+        SUBJECT, TENANT, METADATA_OPERATION, LOAN.identity, "inspect", SCOPE, actor="operator"
     )
     partial = inspect_model(
         _validation(), _authority(), policy, ticket, child=CHILD, channel=CHANNEL
@@ -329,7 +507,7 @@ def test_denied_edge_target_and_field_stay_absent_when_grants_are_partial(tmp_pa
     assert LOAN not in {item.key for item in partial.definitions}
 
     authority.revoke_permission(
-        SUBJECT, TENANT, "function", SUMMARY.identity, "invoke", SCOPE, actor="operator"
+        SUBJECT, TENANT, METADATA_OPERATION, SUMMARY.identity, "inspect", SCOPE, actor="operator"
     )
     assert SUMMARY not in {
         item.key
@@ -342,7 +520,7 @@ def test_denied_edge_target_and_field_stay_absent_when_grants_are_partial(tmp_pa
 def test_revocation_and_unavailable_session_share_one_redacted_refusal(tmp_path: Path) -> None:
     authority, sessions, ticket, policy = _live(tmp_path / "authority.sqlite3")
     authority.revoke_permission(
-        SUBJECT, TENANT, "query", MEMBER.identity, "read", SCOPE, actor="operator"
+        SUBJECT, TENANT, METADATA_OPERATION, MEMBER.identity, "inspect", SCOPE, actor="operator"
     )
     revoked = inspect_model(
         _validation(), _authority(), policy, ticket, child=CHILD, channel=CHANNEL
@@ -385,7 +563,206 @@ def test_broad_declared_config_without_live_grants_reveals_nothing(tmp_path: Pat
                 {"projection": ("note",)},
             ),
         ),
+        metadata=_authority().metadata + (HostMetadataGrant(PRIVATE, (SCOPE,), ("note",)),),
     )
     view = inspect_model(_validation(), broad, policy, ticket, child=CHILD, channel=CHANNEL)
     assert PRIVATE not in {item.key for item in view.definitions}
     assert PRIVATE.identity not in repr(view)
+
+
+def test_author_view_reports_interface_specs_and_composition_membership() -> None:
+    view = describe_authored_model(_structural_validation())
+
+    assert view.diagnostics == ()
+    assert len(view.interfaces) == 1
+    interface = view.interfaces[0]
+    assert interface.key == REVIEWABLE
+    assert interface.owner == "inspect.contract"
+    assert interface.exported is True
+    assert [
+        (item.name, item.type, item.required, item.nullable, item.unit) for item in interface.fields
+    ] == [
+        ("status", "str", True, False, None),
+        ("submitted_at", "datetime", True, False, "utc"),
+        ("detail", "str", True, False, None),
+    ]
+
+    assert len(view.compositions) == 1
+    membership = view.compositions[0]
+    assert membership.key == INBOX
+    assert membership.owner == "inspect.inbox"
+    assert membership.exported is True
+    assert membership.contract == REVIEWABLE
+    assert membership.members == tuple(sorted((ORDER, EXTRA)))
+    assert membership.fingerprint == composition_fingerprint(INBOX, REVIEWABLE, membership.members)
+
+
+def test_author_view_reports_declaration_diagnostics_for_bad_shape_and_membership() -> None:
+    contract = _interface(("status", "submitted_at", "detail"))
+    short = _conformer(ORDER, contract, ("status", "submitted_at"), "ShortOrder")
+    broken_shape = validate_modules(
+        ModuleDeclarations(_module("inspect.contract", (contract,)), (contract,)),
+        ModuleDeclarations(_module("inspect.order", (short,)), (short,)),
+        ModuleDeclarations(_module("inspect.inbox", (_composition((short,), contract),)), ()),
+    )
+    shape = describe_authored_model(broken_shape)
+    assert not broken_shape.ok
+    assert any(
+        item.code == "interface_mismatch" and item.identity == ORDER.identity
+        for item in shape.diagnostics
+    )
+    assert shape.interfaces == () and shape.compositions == ()
+
+    good_contract = _interface(("status", "submitted_at"))
+    good = _conformer(ORDER, good_contract, ("status", "submitted_at"), "Order")
+    empty = _composition((), good_contract)
+    broken_membership = validate_modules(
+        ModuleDeclarations(_module("inspect.contract", (good_contract,)), (good_contract,)),
+        ModuleDeclarations(_module("inspect.order", (good,)), (good,)),
+        ModuleDeclarations(_module("inspect.inbox", (empty,)), (empty,)),
+    )
+    membership = describe_authored_model(broken_membership)
+    assert not broken_membership.ok
+    assert any(
+        item.code == "invalid_composition" and item.identity == INBOX.identity
+        for item in membership.diagnostics
+    )
+    assert membership.compositions == ()
+
+
+def test_caller_view_reports_exact_interface_and_composition_under_metadata_grants(
+    tmp_path: Path,
+) -> None:
+    view = _structural_view(
+        tmp_path / "authority.sqlite3",
+        _structural_validation(),
+        fields=("status", "submitted_at", "detail"),
+        members=(ORDER, EXTRA),
+    )
+    assert len(view.interfaces) == 1
+    assert isinstance(view.interfaces[0], InterfaceView)
+    interface = view.interfaces[0]
+    assert interface.key == REVIEWABLE
+    assert [(item.name, item.type) for item in interface.fields] == [
+        ("status", "str"),
+        ("submitted_at", "datetime"),
+        ("detail", "str"),
+    ]
+    assert len(view.compositions) == 1
+    membership = view.compositions[0]
+    assert membership.key == INBOX
+    assert membership.contract == REVIEWABLE
+    assert membership.members == tuple(sorted((ORDER, EXTRA)))
+    assert membership.fingerprint is None
+    assert not hasattr(membership, "count") and not hasattr(view, "total")
+    order = next(item for item in view.definitions if item.key == ORDER)
+    assert {item.target for item in order.dependencies} == {REVIEWABLE}
+
+
+def test_ungranted_member_matches_absent_inventory(tmp_path: Path) -> None:
+    hidden = _structural_view(
+        tmp_path / "hidden.sqlite3",
+        _structural_validation(members=("order", "extra")),
+        members=(ORDER,),
+    )
+    absent = _structural_view(
+        tmp_path / "absent.sqlite3",
+        _structural_validation(members=("order",)),
+        members=(ORDER,),
+    )
+    assert repr(hidden) == repr(absent)
+    assert EXTRA not in {item.key for item in hidden.definitions}
+    assert EXTRA not in hidden.compositions[0].members
+    assert all(
+        item.target != EXTRA
+        for definition in hidden.definitions
+        for item in definition.dependencies
+    )
+    assert EXTRA.identity not in repr(hidden)
+
+
+def test_ungranted_interface_field_matches_absent_field(tmp_path: Path) -> None:
+    hidden = _structural_view(
+        tmp_path / "hidden.sqlite3",
+        _structural_validation(fields=("status", "submitted_at", "detail")),
+    )
+    absent = _structural_view(
+        tmp_path / "absent.sqlite3",
+        _structural_validation(fields=("status", "submitted_at")),
+    )
+    assert repr(hidden) == repr(absent)
+    assert [item.name for item in hidden.interfaces[0].fields] == ["status", "submitted_at"]
+    assert "detail" not in repr(hidden)
+
+
+def test_missing_root_metadata_matches_absent_root(tmp_path: Path) -> None:
+    field_names = ("status", "submitted_at")
+    authority = HostReadAuthority(
+        resources=(),
+        links=(),
+        metadata=(
+            HostMetadataGrant(REVIEWABLE, (SCOPE,), field_names),
+            HostMetadataGrant(ORDER, (SCOPE,), field_names),
+        ),
+    )
+    hidden = _structural_view(
+        tmp_path / "hidden.sqlite3",
+        _structural_validation(members=("order",)),
+        authority=authority,
+    )
+    absent = _structural_view(
+        tmp_path / "absent.sqlite3",
+        _structural_validation(members=("order",), include_composition=False),
+        authority=authority,
+    )
+    assert repr(hidden) == repr(absent)
+    assert hidden.compositions == ()
+    assert INBOX.identity not in repr(hidden)
+
+
+def test_read_and_export_grants_do_not_replace_metadata_and_reverse(tmp_path: Path) -> None:
+    path = tmp_path / "authority.sqlite3"
+    authority, _, ticket, policy = _live(path)
+    for key in (MEMBER, LOAN, SUMMARY, ARCHIVE):
+        authority.revoke_permission(
+            SUBJECT, TENANT, METADATA_OPERATION, key.identity, "inspect", SCOPE, actor="operator"
+        )
+    read_only = inspect_model(
+        _validation(), _authority(), policy, ticket, child=CHILD, channel=CHANNEL
+    )
+    assert read_only.definitions == () and read_only.interfaces == ()
+    live = _authority().snapshot(
+        policy,
+        ticket,
+        child=CHILD,
+        channel=CHANNEL,
+        declared={},
+        boundary=PrincipalBoundary(policy),
+    )
+    assert live.read_grant(MEMBER) is not None
+    assert live.query_policy(MEMBER) is not None
+
+    authority.grant_permission(
+        SUBJECT, TENANT, METADATA_OPERATION, PRIVATE.identity, "inspect", SCOPE, actor="operator"
+    )
+    authority.grant_permission(
+        SUBJECT, TENANT, METADATA_OPERATION, PRIVATE.identity, "field:note", SCOPE, actor="operator"
+    )
+    metadata_only = HostReadAuthority(
+        resources=(), links=(), metadata=(HostMetadataGrant(PRIVATE, (SCOPE,), ("note",)),)
+    )
+    metadata_view = inspect_model(
+        _validation(), metadata_only, policy, ticket, child=CHILD, channel=CHANNEL
+    )
+    assert [item.key for item in metadata_view.definitions] == [PRIVATE]
+    assert next(iter(metadata_view.definitions)).exported is False
+    metadata_live = metadata_only.snapshot(
+        policy,
+        ticket,
+        child=CHILD,
+        channel=CHANNEL,
+        declared={},
+        boundary=PrincipalBoundary(policy),
+    )
+    assert metadata_live.read_grant(PRIVATE) is None
+    assert metadata_live.query_policy(PRIVATE) is None

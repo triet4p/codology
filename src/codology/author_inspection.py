@@ -3,9 +3,11 @@
 The author view is a trusted, in-process diagnostic of the declarations the
 author supplied. The caller view is authority-gated: it reads one live host
 grant snapshot through the host policy path and projects only permitted
-definitions, fields, directed Link edges, dependencies and behavior metadata.
-A denied, private or unavailable item is absent; no name, edge, physical
-mapping, count or existence indicator is emitted for it.
+definitions, Interface fields, Composition members, directed Link edges,
+dependencies and behavior metadata. Row and export grants never stand in for
+metadata permission. A denied, private or unavailable item is absent; no
+name, edge, physical mapping, count, digest or existence indicator is emitted
+for it.
 
 Both views are experimental embedded Python values. There is no CLI, wire
 format, serialization contract or stability promise, no handler execution, and
@@ -21,7 +23,15 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from codology.authoring import AuthorValidation, ValidationDiagnostic
-from codology.declarations import Action, Declaration, Function, ObjectRef, ObjectType, Value
+from codology.declarations import (
+    Action,
+    Declaration,
+    FieldSpec,
+    Function,
+    ObjectRef,
+    ObjectType,
+    Value,
+)
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
@@ -103,15 +113,52 @@ class DefinitionView:
 
 
 @dataclass(frozen=True, slots=True)
+class FieldSpecView:
+    """One permitted exact field shape declared by an Interface."""
+
+    name: str
+    type: str | None
+    required: bool
+    nullable: bool
+    unit: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class InterfaceView:
+    """Exact metadata of one permitted Interface revision."""
+
+    key: DefinitionKey
+    owner: str
+    exported: bool
+    fields: tuple[FieldSpecView, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CompositionView:
+    """Visible membership of one permitted Composition; no digest is exposed."""
+
+    key: DefinitionKey
+    owner: str
+    exported: bool
+    contract: DefinitionKey | None
+    members: tuple[DefinitionKey, ...]
+    fingerprint: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class AuthoredInspection:
     """Trusted author view: every definition plus the author's own diagnostics."""
 
     diagnostics: tuple[ValidationDiagnostic, ...]
     definitions: tuple[DefinitionView, ...]
+    interfaces: tuple[InterfaceView, ...] = ()
+    compositions: tuple[CompositionView, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
         object.__setattr__(self, "definitions", tuple(self.definitions))
+        object.__setattr__(self, "interfaces", tuple(self.interfaces))
+        object.__setattr__(self, "compositions", tuple(self.compositions))
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,9 +166,13 @@ class ModelInspection:
     """Caller view: only definitions the live host grant set permits."""
 
     definitions: tuple[DefinitionView, ...]
+    interfaces: tuple[InterfaceView, ...] = ()
+    compositions: tuple[CompositionView, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "definitions", tuple(self.definitions))
+        object.__setattr__(self, "interfaces", tuple(self.interfaces))
+        object.__setattr__(self, "compositions", tuple(self.compositions))
 
 
 class InspectionRefused(CodologyError):
@@ -136,8 +187,9 @@ class _Context:
     """Projection rules shared by the two views; never created by a caller."""
 
     permits: Callable[[DefinitionKey], bool]
+    permits_field: Callable[[DefinitionKey, str], bool]
+    permits_member: Callable[[DefinitionKey, DefinitionKey], bool]
     permits_link: Callable[[DefinitionKey, str, DefinitionKey], bool]
-    fields: Mapping[DefinitionKey, frozenset[str]]
     hints: Mapping[DefinitionKey, Mapping[str, object]] | None = None
     reveal_all: bool = False
 
@@ -145,7 +197,10 @@ class _Context:
         return self.reveal_all or self.permits(key)
 
     def field(self, key: DefinitionKey, name: str) -> bool:
-        return self.reveal_all or name in self.fields.get(key, ())
+        return self.reveal_all or self.permits_field(key, name)
+
+    def member(self, root: DefinitionKey, key: DefinitionKey) -> bool:
+        return self.reveal_all or self.permits_member(root, key)
 
     def edge(self, source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
         return self.reveal_all or self.permits_link(source, name, target)
@@ -174,6 +229,8 @@ def _type_name(value: object, context: _Context) -> str | None:
     if declared is None:
         if isinstance(value, type) and issubclass(value, _SCALAR_TYPES):
             return "None" if value is type(None) else value.__name__
+        if isinstance(value, type):
+            return value.__name__
         return None
     key = _key(getattr(declared, "identity", None), getattr(declared, "version", None))
     if key is None or not context.definition(key):
@@ -281,6 +338,8 @@ def _dependencies(
 ) -> tuple[DependencyView, ...]:
     found: list[DependencyView] = []
     for dependency in entry.dependencies:
+        if dependency.field in {"contract", "member"}:
+            continue
         target = _key(dependency.target_identity, dependency.target_version)
         if target is None or not context.definition(target):
             continue
@@ -347,6 +406,56 @@ def _definitions(validation: AuthorValidation, context: _Context) -> tuple[Defin
     return tuple(found)
 
 
+def _structural(
+    validation: AuthorValidation, context: _Context
+) -> tuple[tuple[InterfaceView, ...], tuple[CompositionView, ...]]:
+    """Project exact Interface fields and Composition membership by grant."""
+    if validation.snapshot is None or validation.linked is None:
+        return (), ()
+    interfaces: list[InterfaceView] = []
+    compositions: list[CompositionView] = []
+    entries = validation.snapshot.entries
+    for key in sorted(entries, key=lambda item: (item.identity, item.version)):
+        if not context.definition(key):
+            continue
+        linked = validation.linked.definitions.get(key.identity)
+        if linked is None or linked.definition.version != key.version:
+            continue
+        entry = entries[key]
+        if entry.kind == "Interface":
+            specs = cast(
+                Mapping[str, FieldSpec],
+                getattr(linked.definition.declaration, "fieldSpecs", {}),
+            )
+            fields = tuple(
+                FieldSpecView(
+                    name,
+                    _type_name(spec.logical_type, context),
+                    spec.required,
+                    spec.nullable,
+                    spec.unit,
+                )
+                for name, spec in specs.items()
+                if context.field(key, name)
+            )
+            interfaces.append(InterfaceView(key, entry.owner, entry.exported, fields))
+        elif entry.kind == "Composition" and entry.composition is not None:
+            membership = entry.composition
+            contract = membership.contract if context.definition(membership.contract) else None
+            members = tuple(member for member in membership.members if context.member(key, member))
+            compositions.append(
+                CompositionView(
+                    key,
+                    entry.owner,
+                    entry.exported,
+                    contract,
+                    members,
+                    membership.fingerprint if context.reveal_all else None,
+                )
+            )
+    return tuple(interfaces), tuple(compositions)
+
+
 def describe_authored_model(validation: AuthorValidation) -> AuthoredInspection:
     """Return the trusted author's full graph view plus author diagnostics.
 
@@ -358,48 +467,37 @@ def describe_authored_model(validation: AuthorValidation) -> AuthoredInspection:
         raise TypeError("describe_authored_model() expects an AuthorValidation result.")
     open_context = _Context(
         permits=lambda key: True,
+        permits_field=lambda key, name: True,
+        permits_member=lambda root, key: True,
         permits_link=lambda source, name, target: True,
-        fields={},
         reveal_all=True,
     )
-    return AuthoredInspection(validation.diagnostics, _definitions(validation, open_context))
-
-
-def _caller_context(
-    validation: AuthorValidation,
-    authority: HostReadAuthority,
-    live: HostReadSnapshot,
-) -> _Context:
-    fields: dict[DefinitionKey, frozenset[str]] = {}
-    for resource in authority.resources:
-        policy = live.query_policy(resource.definition)
-        names: frozenset[str] = (
-            frozenset(policy.fields.get("projection", ())) if policy is not None else frozenset()
-        )
-        fields[resource.definition] = names
-    if validation.linked is not None:
-        for item in validation.linked.all_definitions:
-            definition = item.definition
-            if not issubclass(definition.declaration, Action | Function):
-                continue
-            key = _key(definition.identity, definition.version)
-            if key is not None:
-                fields[key] = frozenset(definition.declaration.properties)
-    kinds = (
-        {key: entry.kind for key, entry in validation.snapshot.entries.items()}
-        if validation.snapshot is not None
-        else {}
+    interfaces, compositions = _structural(validation, open_context)
+    return AuthoredInspection(
+        validation.diagnostics, _definitions(validation, open_context), interfaces, compositions
     )
 
+
+def _caller_context(live: HostReadSnapshot) -> _Context:
+    """Project only items backed by live, independent metadata grants."""
+
     def permits(key: DefinitionKey) -> bool:
-        if live.permits_definition(key):
-            return True
-        return kinds.get(key) == "Function" and live.function_grant(key) is not None
+        return live.permits_metadata(key)
+
+    def permits_field(key: DefinitionKey, name: str) -> bool:
+        return live.permits_metadata_field(key, name)
+
+    def permits_member(root: DefinitionKey, member: DefinitionKey) -> bool:
+        return live.permits_metadata_member(root, member)
+
+    def permits_link(source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
+        return permits_field(source, name) and permits(target)
 
     return _Context(
         permits=permits,
-        permits_link=live.permits_link,
-        fields=fields,
+        permits_field=permits_field,
+        permits_member=permits_member,
+        permits_link=permits_link,
     )
 
 
@@ -441,14 +539,18 @@ def inspect_model(
         raise InspectionRefused() from None
     if not validation.ok or validation.snapshot is None or validation.linked is None:
         raise InspectionRefused()
-    context = _caller_context(validation, authority, live)
-    return ModelInspection(_definitions(validation, context))
+    context = _caller_context(live)
+    interfaces, compositions = _structural(validation, context)
+    return ModelInspection(_definitions(validation, context), interfaces, compositions)
 
 
 __all__ = [
     "AuthoredInspection",
     "BehaviorView",
     "DefinitionView",
+    "CompositionView",
+    "FieldSpecView",
+    "InterfaceView",
     "DependencyView",
     "FieldView",
     "InspectionRefused",

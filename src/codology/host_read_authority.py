@@ -12,6 +12,9 @@ operation tuple and, for an operation that names fields, the exact field tuple.
 A Link edge is a separate tuple from its target definition, so authority over
 one node or edge never implies another. A Function call has its own tuple and
 its dependency reads are checked again for every operation inside the call.
+Metadata inspection is a separate operation over one exact definition and its
+named fields/members; read, Link and Function grants never imply it, and it
+never implies a read grant.
 """
 
 from __future__ import annotations
@@ -35,6 +38,10 @@ READ_ACTION = "read"
 EDGE_OPERATION = "edge"
 FUNCTION_OPERATION = "function"
 FUNCTION_ACTION = "invoke"
+METADATA_OPERATION = "metadata"
+METADATA_ACTION = "inspect"
+FIELD_ACTION_PREFIX = "field:"
+MEMBER_ACTION_PREFIX = "member:"
 MAX_TEXT_LENGTH = 256
 
 
@@ -67,6 +74,15 @@ def _key(value: object, label: str) -> DefinitionKey:
     if type(value) is not DefinitionKey:
         raise TypeError(f"{label} must be a version-explicit DefinitionKey.")
     return value
+
+
+def _metadata_field_action(name: object) -> str:
+    return _text(f"{FIELD_ACTION_PREFIX}{_text(name, 'field name')}", "field action")
+
+
+def _metadata_member_action(member: object) -> str:
+    key = _key(member, "member")
+    return _text(f"{MEMBER_ACTION_PREFIX}{key.identity}@{key.version}", "member action")
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,23 +154,54 @@ class HostFunctionGrant:
 
 
 @dataclass(frozen=True, slots=True)
+class HostMetadataGrant:
+    """One exact metadata inspection grant for a declaration revision.
+
+    Only the named fields and members are visible, and each of them needs its
+    own live permission tuple; the root tuple alone reveals no inventory.
+    """
+
+    definition: DefinitionKey
+    scopes: tuple[str, ...]
+    fields: tuple[str, ...] = ()
+    members: tuple[DefinitionKey, ...] = ()
+
+    def __post_init__(self) -> None:
+        _key(self.definition, "definition")
+        scopes = _scopes(self.scopes, "scopes")
+        fields = tuple(_text(name, "field") for name in self.fields)
+        if len(set(fields)) != len(fields):
+            raise ValueError("metadata field names must be distinct.")
+        members = tuple(_key(member, "member") for member in self.members)
+        if len(set(members)) != len(members):
+            raise ValueError("metadata member keys must be distinct.")
+        object.__setattr__(self, "scopes", scopes)
+        object.__setattr__(self, "fields", fields)
+        object.__setattr__(self, "members", members)
+
+
+@dataclass(frozen=True, slots=True)
 class HostReadAuthority:
-    """Host-declared read resources, Link edges and Function call grants."""
+    """Host-declared read resources, Link edges, Function and metadata grants."""
 
     resources: tuple[HostReadResource, ...]
     links: tuple[HostLinkGrant, ...]
     functions: tuple[HostFunctionGrant, ...] = ()
+    metadata: tuple[HostMetadataGrant, ...] = ()
 
     def __post_init__(self) -> None:
         resources = tuple(self.resources)
         links = tuple(self.links)
         functions = tuple(self.functions)
+        metadata = tuple(self.metadata)
         if any(type(resource) is not HostReadResource for resource in resources):
             raise TypeError("resources must hold HostReadResource values.")
         if any(type(link) is not HostLinkGrant for link in links):
             raise TypeError("links must hold HostLinkGrant values.")
         if any(type(function) is not HostFunctionGrant for function in functions):
             raise TypeError("functions must hold HostFunctionGrant values.")
+        if any(type(grant) is not HostMetadataGrant for grant in metadata):
+            raise TypeError("metadata must hold HostMetadataGrant values.")
         identities = tuple(resource.definition.identity for resource in resources)
         if len(set(identities)) != len(identities):
             raise ValueError("each definition may be declared once.")
@@ -164,9 +211,13 @@ class HostReadAuthority:
         function_keys = tuple(function.function for function in functions)
         if len(set(function_keys)) != len(function_keys):
             raise ValueError("each Function may be declared once.")
+        metadata_keys = tuple(grant.definition for grant in metadata)
+        if len(set(metadata_keys)) != len(metadata_keys):
+            raise ValueError("each definition may have one metadata grant.")
         object.__setattr__(self, "resources", resources)
         object.__setattr__(self, "links", links)
         object.__setattr__(self, "functions", functions)
+        object.__setattr__(self, "metadata", metadata)
 
     def resource(self, definition: DefinitionKey) -> HostReadResource | None:
         """Return the exact declared resource for a definition, or ``None``."""
@@ -190,6 +241,15 @@ class HostReadAuthority:
             return None
         for grant in self.functions:
             if grant.function == function:
+                return grant
+        return None
+
+    def metadata_grant(self, definition: DefinitionKey) -> HostMetadataGrant | None:
+        """Return the exact declared metadata grant, or ``None``."""
+        if type(definition) is not DefinitionKey:
+            return None
+        for grant in self.metadata:
+            if grant.definition == definition:
                 return grant
         return None
 
@@ -343,6 +403,30 @@ class HostReadSnapshot:
             return None
         return grant
 
+    def _metadata_permits(self, definition: DefinitionKey, action: str) -> bool:
+        grant = self.config.metadata_grant(definition)
+        if grant is None:
+            return False
+        return self._permits(METADATA_OPERATION, definition, action, grant.scopes)
+
+    def permits_metadata(self, definition: DefinitionKey) -> bool:
+        """Whether the exact definition's metadata is currently inspectable."""
+        return self._metadata_permits(definition, METADATA_ACTION)
+
+    def permits_metadata_field(self, definition: DefinitionKey, name: str) -> bool:
+        """Whether one exact declared metadata field is currently visible."""
+        grant = self.config.metadata_grant(definition)
+        if grant is None or name not in grant.fields:
+            return False
+        return self._metadata_permits(definition, _metadata_field_action(name))
+
+    def permits_metadata_member(self, definition: DefinitionKey, member: DefinitionKey) -> bool:
+        """Whether one exact declared member is currently visible."""
+        grant = self.config.metadata_grant(definition)
+        if grant is None or member not in grant.members:
+            return False
+        return self._metadata_permits(definition, _metadata_member_action(member))
+
     def function_principal(
         self, function: DefinitionKey, *, dependencies: Sequence[DefinitionKey]
     ) -> Principal | None:
@@ -447,6 +531,9 @@ __all__ = [
     "HostFunctionGrant",
     "HostFunctionReadAuthority",
     "HostLinkGrant",
+    "HostMetadataGrant",
+    "METADATA_ACTION",
+    "METADATA_OPERATION",
     "HostReadAuthority",
     "HostReadAuthorityError",
     "HostReadResource",
