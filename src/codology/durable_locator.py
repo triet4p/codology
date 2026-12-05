@@ -29,6 +29,10 @@ class LocatorCommitUnknown(DurableLocatorError):
     """The write may have committed; reconcile before retrying or releasing it."""
 
 
+class LocatorScopeBlocked(LocatorCommitUnknown):
+    """An earlier unresolved issuance owns this scope; reconcile it first."""
+
+
 @dataclass(frozen=True, slots=True)
 class LocatorTarget:
     """Exact logical target; definition version and observed state revision differ."""
@@ -60,7 +64,17 @@ class DurableLocatorRecord:
 
 
 class DurableLocatorStore(Protocol):
-    """Host-level port with no database types or schema details."""
+    """Host-level port with no database types or schema details.
+
+    ``persist_batch`` must commit the ambiguity marker for every fresh
+    operation before it attempts any record write and verify it inside the
+    same write transaction that inserts records; only ``confirm_issuance``
+    may clear it. If the marker cannot be written, ``persist_batch`` must
+    refuse without committing a record. A crash or restart therefore never
+    exposes a record without a durable marker.
+    ``mark_ambiguous`` is the fallback a writer uses after losing its commit
+    answer; it is not a substitute for the precommit marker.
+    """
 
     def persist(self, record: DurableLocatorRecord, operation_id: str) -> str: ...
 
@@ -230,8 +244,8 @@ class SQLiteDurableLocatorStore:
                         (scope_key,),
                     ).fetchone()
                     if pending is not None:
-                        raise LocatorCommitUnknown(
-                            "locator persistence outcome unknown; reconcile before retry"
+                        raise LocatorScopeBlocked(
+                            "locator scope has an unresolved issuance; reconcile it first"
                         )
                 for record, operation_id, scope_key in prepared:
                     row = connection.execute(
@@ -302,6 +316,16 @@ class SQLiteDurableLocatorStore:
             connection = sqlite3.connect(self._path)
             try:
                 connection.execute("BEGIN IMMEDIATE")
+                for _, operation_id, scope_key in fresh:
+                    pending = connection.execute(
+                        "SELECT operation_id FROM durable_locator_pending "
+                        "WHERE scope_key = ? AND namespace_id = ?",
+                        (scope_key, self._namespace_id),
+                    ).fetchone()
+                    if pending is None or pending[0] != operation_id:
+                        raise LocatorCommitUnknown(
+                            "locator ambiguity marker is not durable"
+                        )
                 for record, operation_id, _ in fresh:
                     payload = _encode_record(record)
                     connection.execute(
@@ -331,6 +355,10 @@ class SQLiteDurableLocatorStore:
                         ),
                     )
                 connection.commit()
+            except DurableLocatorError:
+                with contextlib.suppress(sqlite3.Error):
+                    connection.rollback()
+                raise
             except sqlite3.Error:
                 with contextlib.suppress(sqlite3.Error):
                     connection.rollback()
@@ -432,33 +460,12 @@ class SQLiteDurableLocatorStore:
         for record, operation_id in entries:
             self._validate_record(record)
             _validate_identifier(operation_id, "operation_id")
-            prepared.append((record, operation_id, self._scope_key(record)))
+            prepared.append((record, operation_id, locator_scope_key(record)))
         if len({scope_key for _, _, scope_key in prepared}) != len(prepared):
             raise DurableLocatorError("durable locator already exists")
         if len({operation_id for _, operation_id, _ in prepared}) != len(prepared):
             raise DurableLocatorError("durable locator already exists")
         return prepared
-
-    def _scope_key(self, record: DurableLocatorRecord) -> str:
-        target = record.target
-        payload = json.dumps(
-            [
-                record.namespace_id,
-                record.lineage,
-                record.pin_reference,
-                target.kind,
-                target.definition_identity,
-                target.definition_version,
-                target.host_namespace,
-                target.tenant,
-                target.scope,
-                target.canonical_key,
-                target.observed_revision,
-            ],
-            separators=(",", ":"),
-            ensure_ascii=True,
-        ).encode("utf-8")
-        return "scope-" + hashlib.sha256(payload).hexdigest()
 
     def get(self, locator: str, *, namespace_id: str, audience: str) -> DurableLocatorRecord:
         _validate_identifier(locator, "locator")
@@ -602,6 +609,29 @@ class SQLiteDurableLocatorStore:
         return hmac.new(self._trust_root, message, hashlib.sha256).digest()
 
 
+def locator_scope_key(record: DurableLocatorRecord) -> str:
+    """Return the exact no-reissue scope: lineage, pin and full target revision."""
+    target = record.target
+    payload = json.dumps(
+        [
+            record.namespace_id,
+            record.lineage,
+            record.pin_reference,
+            target.kind,
+            target.definition_identity,
+            target.definition_version,
+            target.host_namespace,
+            target.tenant,
+            target.scope,
+            target.canonical_key,
+            target.observed_revision,
+        ],
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("utf-8")
+    return "scope-" + hashlib.sha256(payload).hexdigest()
+
+
 def new_locator_record(
     *, namespace_id: str, issuer_id: str, lineage: str, audience: str,
     target: LocatorTarget, pin_reference: str | None = None,
@@ -671,5 +701,6 @@ def _decode_record(payload: str, locator: str) -> DurableLocatorRecord:
 
 __all__ = [
     "DurableLocatorError", "DurableLocatorRecord", "DurableLocatorStore", "LocatorCommitUnknown",
-    "LocatorTarget", "SQLiteDurableLocatorStore", "new_locator_record",
+    "LocatorScopeBlocked", "LocatorTarget", "SQLiteDurableLocatorStore", "locator_scope_key",
+    "new_locator_record",
 ]

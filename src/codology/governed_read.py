@@ -55,10 +55,10 @@ class ReadRow:
 
 @dataclass(frozen=True, slots=True)
 class ReadPage:
-    """One governed page with its whole-set count and opaque cursor."""
+    """One governed page: whole-set count when requested, else ``None``."""
 
     rows: tuple[ReadRow, ...]
-    count: int
+    count: int | None
     next_cursor: str | None
 
 
@@ -71,10 +71,10 @@ class DurableRow:
 
 @dataclass(frozen=True, slots=True)
 class DurablePage:
-    """One page of locators with its whole-set count and opaque cursor."""
+    """One page of locators: whole-set count when requested, else ``None``."""
 
     rows: tuple[DurableRow, ...]
-    count: int
+    count: int | None
     next_cursor: str | None
 
 
@@ -169,14 +169,16 @@ def _row(value: object) -> ReadRow:
     )
 
 
-def _page(reply: ToolReply, *, durable: bool) -> ReadPage | DurablePage:
+def _page(
+    reply: ToolReply, *, durable: bool, count_requested: bool
+) -> ReadPage | DurablePage:
     payload = _payload(reply)
     raw_rows = payload.get("rows")
-    if (
-        isinstance(raw_rows, str | bytes)
-        or not isinstance(raw_rows, Sequence)
-        or not isinstance(payload.get("count"), int)
-    ):
+    if isinstance(raw_rows, str | bytes) or not isinstance(raw_rows, Sequence):
+        raise _refused(ErrorCode.UNAVAILABLE)
+    raw_count = payload.get("count")
+    count = None if raw_count is None else _count(raw_count)
+    if count_requested and count is None:
         raise _refused(ErrorCode.UNAVAILABLE)
     rows = tuple(cast(Sequence[object], raw_rows))
     cursor = payload.get("next_cursor")
@@ -185,12 +187,12 @@ def _page(reply: ToolReply, *, durable: bool) -> ReadPage | DurablePage:
     if durable:
         return DurablePage(
             tuple(DurableRow(_durable(item)) for item in rows),
-            _count(payload.get("count")),
+            count,
             cursor,
         )
     return ReadPage(
         tuple(_row(item) for item in rows),
-        _count(payload.get("count")),
+        count,
         cursor,
     )
 
@@ -257,12 +259,16 @@ class GovernedReader:
         count: bool = True,
         cursor: str | None = None,
     ) -> ReadPage:
-        """Read one explicit Link route or one unique discovered route."""
+        """Read one explicit Link route or one unique discovered route.
+
+        ``count=False`` returns ``count=None`` and does not compute the
+        whole-set count; the page still carries its rows and cursor.
+        """
         arguments = self._arguments(
             source, links=links, target=target, limit=limit, count=count, cursor=cursor
         )
         reply = self._call_query(arguments)
-        page = _page(reply, durable=False)
+        page = _page(reply, durable=False, count_requested=count)
         assert isinstance(page, ReadPage)
         return page
 
@@ -281,6 +287,8 @@ class GovernedReader:
 
         ``operation_ref`` identifies this issuance operation for the host
         workflow. Reuse it only when retrying the same operation.
+        ``count=False`` returns ``count=None`` and does not compute the
+        whole-set count.
         """
         if not _durable_issue(self._tools):
             raise _refused(ErrorCode.UNSUPPORTED)
@@ -289,7 +297,7 @@ class GovernedReader:
         )
         arguments["durable"] = True
         arguments["operation_ref"] = _operation_ref(operation_ref)
-        page = _page(self._call_query(arguments), durable=True)
+        page = _page(self._call_query(arguments), durable=True, count_requested=count)
         assert isinstance(page, DurablePage)
         return page
 

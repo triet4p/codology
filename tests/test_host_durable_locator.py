@@ -327,3 +327,56 @@ def test_failed_page_persists_nothing_and_the_same_operation_can_retry(
     assert len(json.loads(retry.texts[0])["rows"]) == 2
     with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+
+
+def test_lost_ambiguity_marker_still_blocks_reissue_until_reconcile(
+    tmp_path: Path,
+) -> None:
+    class LostMarker:
+        def __init__(self, delegate: SQLiteDurableLocatorStore) -> None:
+            self.delegate = delegate
+            self.first = True
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.delegate, name)
+
+        def persist_batch(
+            self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+        ) -> tuple[str, ...]:
+            locators = self.delegate.persist_batch(entries)
+            if self.first:
+                self.first = False
+                with sqlite3.connect(self.delegate._path) as connection:
+                    connection.execute("DELETE FROM durable_locator_pending")
+                    connection.commit()
+                raise LocatorCommitUnknown("acknowledgement and marker lost")
+            return locators
+
+        def mark_ambiguous(self, entries: object) -> None:
+            raise DurableLocatorError("marker store unavailable")
+
+    store_path, _, _, issuer, host = _issuer_setup(tmp_path, wrapper_factory=LostMarker)
+
+    first = _issue(host)
+    assert first.is_error
+    pending = issuer.pending_operations()
+    assert len(pending) == 2
+
+    blocked = _issue(host, operation_ref="issue-operation-2")
+    assert blocked.is_error
+    with sqlite3.connect(store_path) as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+        )
+
+    recovered = [issuer.reconcile(operation_id) for operation_id in pending]
+    assert all(locator is not None for locator in recovered)
+    assert issuer.pending_operations() == ()
+
+    minted = _issue(host, operation_ref="issue-operation-2")
+    assert not minted.is_error
+    assert len(json.loads(minted.texts[0])["rows"]) == 2
+    with sqlite3.connect(store_path) as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4
+        )

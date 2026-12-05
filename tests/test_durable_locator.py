@@ -306,3 +306,54 @@ def test_pending_without_a_committed_record_reconciles_and_allows_retry(
     assert reopened.pending_operations(namespace_id=NAMESPACE) == ()
     assert reopened.persist_batch([(issued, "op-uncertain")]) == (issued.record_id,)
     assert reopened.get(issued.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == issued
+
+
+
+def test_missing_durable_marker_prevents_any_record_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "locator.sqlite"
+    locator_store = store(database)
+    issued = record()
+    connect = sqlite3.connect
+    deleted = False
+
+    class MarkerThenDelete:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+
+        def execute(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
+            return self.connection.execute(*args, **kwargs)
+
+        def commit(self) -> None:
+            nonlocal deleted
+            self.connection.commit()
+            if not deleted:
+                deleted = True
+                with connect(database) as observer:
+                    observer.execute("DELETE FROM durable_locator_pending")
+                    observer.commit()
+
+        def rollback(self) -> None:
+            self.connection.rollback()
+
+        def close(self) -> None:
+            self.connection.close()
+
+    wrapped = False
+
+    def connect_after_marker_loss(*args: object, **kwargs: object) -> object:
+        nonlocal wrapped
+        connection = connect(*args, **kwargs)
+        if not wrapped:
+            wrapped = True
+            return MarkerThenDelete(connection)
+        return connection
+
+    monkeypatch.setattr("codology.durable_locator.sqlite3.connect", connect_after_marker_loss)
+    with pytest.raises(LocatorCommitUnknown):
+        locator_store.persist_batch([(issued, "op-1")])
+    with connect(database) as observer:
+        assert observer.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+    monkeypatch.undo()
+    assert locator_store.persist_batch([(issued, "op-1")]) == (issued.record_id,)

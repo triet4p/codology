@@ -442,3 +442,156 @@ def test_ambiguous_issuance_requires_reconciliation_before_any_reissue(
     )
     with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4
+
+
+def test_read_and_issue_without_a_count_report_none(tmp_path: Path) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+
+    page = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), count=False)
+    issued = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="no-count-issue",
+        links=("children", "target"),
+        count=False,
+    )
+    counted = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), count=True)
+
+    assert [row.key for row in page.rows] == ["C-2", "C-1"]
+    assert page.count is None
+    assert len(issued.rows) == 2
+    assert issued.count is None
+    assert counted.count == 2
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+
+
+def test_retired_target_is_counted_and_strands_later_pages_until_purge(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    reader, _ = _reader(env)
+    env.fixture.key_registry.retire(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+
+    first = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
+    assert [row.key for row in first.rows] == ["C-2"]
+    assert first.count == 2
+    assert first.next_cursor is not None
+
+    with pytest.raises(CodologyError) as read_tail:
+        reader.read(
+            ROUTE_SOURCE_KEY,
+            links=("children", "target"),
+            limit=1,
+            cursor=first.next_cursor,
+        )
+    assert (read_tail.value.code, read_tail.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+
+    issued = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="stranded-tail",
+        links=("children", "target"),
+        limit=1,
+    )
+    assert len(issued.rows) == 1
+    assert issued.count == 2
+    assert issued.next_cursor is not None
+    with pytest.raises(CodologyError) as issue_tail:
+        reader.issue(
+            ROUTE_SOURCE_KEY,
+            operation_ref="stranded-tail-2",
+            links=("children", "target"),
+            limit=1,
+            cursor=issued.next_cursor,
+        )
+    assert (issue_tail.value.code, issue_tail.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 1
+        )
+
+    env.fixture.key_registry.purge(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+    with pytest.raises(CodologyError) as dangling:
+        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
+    assert (dangling.value.code, dangling.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+
+    with sqlite3.connect(env.fixture.database) as connection:
+        connection.execute(
+            "UPDATE route_middles SET target_id = NULL WHERE target_id = ?", ("C-1",)
+        )
+        connection.commit()
+    recovered = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
+    assert [row.key for row in recovered.rows] == ["C-2"]
+    assert recovered.count == 1
+
+
+
+def test_confirmation_and_marker_write_failure_stays_blocked_after_restart(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+
+    class LostConfirmationAndMarker:
+        def __init__(self, delegate: SQLiteDurableLocatorStore) -> None:
+            self.delegate = delegate
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.delegate, name)
+
+        def confirm_issuance(self, entries: object) -> None:
+            raise DurableLocatorError("issuance acknowledgement lost")
+
+        def mark_ambiguous(self, entries: object) -> None:
+            raise DurableLocatorError("marker write unavailable")
+
+    env.store = LostConfirmationAndMarker(env.store)  # type: ignore[assignment]
+    first_reader, _ = _reader(env)
+    with pytest.raises(CodologyError) as first:
+        first_reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target")
+        )
+    assert (first.value.code, first.value.phase) == (
+        ErrorCode.OUTCOME_UNKNOWN,
+        ErrorPhase.READ,
+    )
+
+    restarted_store = SQLiteDurableLocatorStore(
+        tmp_path / "locators.sqlite3", namespace_id=NAMESPACE, trust_root=TRUST_ROOT
+    )
+    restarted_store.initialize()
+    restarted_issuer = HostDurableLocatorIssuer(
+        restarted_store,
+        env.trust,
+        namespace_id=NAMESPACE,
+        issuer_credential=ISSUER_CREDENTIAL,
+        host_namespace=HOST_NAMESPACE,
+        lineage="surface-workflow",
+        pin_reference=PIN,
+        clock=lambda: NOW,
+    )
+    restarted_reader = GovernedReader(
+        env.tools(issuer=restarted_issuer), env.session.grants
+    )
+
+    pending = restarted_store.pending_operations(namespace_id=NAMESPACE)
+    assert len(pending) == 2
+    assert restarted_issuer.pending_operations() == pending
+    with pytest.raises(CodologyError) as blocked:
+        restarted_reader.issue(
+            ROUTE_SOURCE_KEY, operation_ref="independent-issue", links=("children", "target")
+        )
+    assert blocked.value.code == ErrorCode.OUTCOME_UNKNOWN
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+
+    confirmed = [restarted_issuer.reconcile(operation_id) for operation_id in pending]
+    assert all(locator is not None for locator in confirmed)
+    assert restarted_issuer.pending_operations() == ()
+    issued = restarted_reader.issue(
+        ROUTE_SOURCE_KEY, operation_ref="independent-issue", links=("children", "target")
+    )
+    assert set(row.locator for row in issued.rows).isdisjoint(
+        locator for locator in confirmed if locator is not None
+    )
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4

@@ -37,10 +37,10 @@ class ReadRow:
 
 @dataclass(frozen=True, slots=True)
 class LinkPage:
-    """One governed page: authorized rows, whole-set count and opaque cursor."""
+    """One governed page: authorized rows, optional whole-set count, cursor."""
 
     rows: tuple[ReadRow, ...]
-    count: int
+    count: int | None
     next_cursor: str | None
 
 

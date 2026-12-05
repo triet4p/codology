@@ -5,12 +5,14 @@ reference identifies a retry, so a retried page never mints a second locator;
 a different reference is a distinct issuance operation. When a commit outcome
 is uncertain the issuer records the ambiguity durably, exposes no locator, and
 requires the host to reconcile the exact operation before any further issuance
-for the same row scope.
+for the same row scope. If the durable marker write itself fails, the issuer
+keeps those operation ids unresolved in-process, exposes them through
+``pending_operations()``, and still refuses every later issuance for the same
+scopes until ``reconcile()`` finishes.
 """
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import time
@@ -22,7 +24,9 @@ from codology.durable_locator import (
     DurableLocatorRecord,
     DurableLocatorStore,
     LocatorCommitUnknown,
+    LocatorScopeBlocked,
     LocatorTarget,
+    locator_scope_key,
     new_locator_record,
 )
 from codology.host_operation_pin import (
@@ -118,6 +122,9 @@ class HostDurableLocatorIssuer:
         self._pins = pins
         self._clock = clock
         self._origin_token: object | None = None
+        # Defense-in-depth only: the store's precommit marker is what survives a
+        # restart; this map keeps a non-conforming store from reissuing in-process.
+        self._unresolved: dict[str, str] = {}
 
     def bind_origin(self) -> object:
         """Bind this issuer to exactly one host read toolset."""
@@ -158,12 +165,15 @@ class HostDurableLocatorIssuer:
             raise DurableLocatorIssueRefused() from None
 
     def pending_operations(self) -> tuple[str, ...]:
-        """Return the host operation ids this store still needs to reconcile."""
-        return self._store.pending_operations(namespace_id=self._namespace_id)
+        """Return the host operation ids still needing reconciliation."""
+        durable = self._store.pending_operations(namespace_id=self._namespace_id)
+        return tuple(sorted(set(durable) | set(self._unresolved)))
 
     def reconcile(self, operation_id: str) -> str | None:
         """Resolve one uncertain issuance; the host owns this decision."""
-        return self._store.reconcile(operation_id, namespace_id=self._namespace_id)
+        locator = self._store.reconcile(operation_id, namespace_id=self._namespace_id)
+        self._unresolved.pop(operation_id, None)
+        return locator
 
     def _issue_page(
         self,
@@ -192,17 +202,22 @@ class HostDurableLocatorIssuer:
             tenant, scope = self._authorized_scope(row, snapshot)
             record = self._record(row, tenant, scope, issuer_id, audience)
             entries.append((record, self._operation_id(row, tenant, scope, reference)))
+        unresolved = set(self._unresolved.values())
+        if any(locator_scope_key(record) in unresolved for record, _ in entries):
+            raise DurableLocatorIssueUnknown()
         try:
             locators = self._store.persist_batch(entries)
+        except LocatorScopeBlocked:
+            raise DurableLocatorIssueUnknown() from None
         except LocatorCommitUnknown:
-            self._mark_ambiguous(entries)
+            self._remember_unresolved(entries)
             raise DurableLocatorIssueUnknown() from None
         except Exception:
             raise DurableLocatorError("persist refused") from None
         try:
             self._store.confirm_issuance(entries)
         except Exception:
-            self._mark_ambiguous(entries)
+            self._remember_unresolved(entries)
             raise DurableLocatorIssueUnknown() from None
         if len(locators) != len(entries) or any(not locator for locator in locators):
             raise DurableLocatorError("store returned an invalid locator")
@@ -262,11 +277,19 @@ class HostDurableLocatorIssuer:
             pin_reference=self._pin_reference,
         )
 
-    def _mark_ambiguous(
+    def _remember_unresolved(
         self, entries: Sequence[tuple[DurableLocatorRecord, str]]
     ) -> None:
-        with contextlib.suppress(Exception):
+        """Defense-in-depth refusal when a store cannot confirm its marker."""
+        for record, operation_id in entries:
+            self._unresolved[operation_id] = locator_scope_key(record)
+        try:  # noqa: SIM105 - the durable fallback is best effort by design.
             self._store.mark_ambiguous(entries)
+        except Exception:
+            # The durable marker could not be written. The in-memory guard above
+            # still exposes the operation ids and refuses every later issuance
+            # for these scopes until reconcile() resolves them.
+            pass
 
     def _operation_id(
         self, row: QueryRow[object], tenant: str, scope: str, operation_ref: str

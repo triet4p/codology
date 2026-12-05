@@ -157,6 +157,10 @@
 
 ### Fixed
 
+- Fixed `GovernedReader.read()`/`issue(count=False)` reporting `UNAVAILABLE`: the surface now returns `count=None` when the whole-set count was not requested, while `count=True` still requires an integer count.
+- Fixed durable issuance losing the object-ref no-reissue window when an ambiguity marker could not be confirmed: the store commits the scope marker before any record, refuses before writing a record when that marker is not durable, and a restarted host still refuses every later issuance for the same lineage/row-revision/pin scope until `reconcile()` resolves the operation ids from `pending_operations()`.
+- Documented the retirement pagination consequence: a clean page's whole-set count still includes retired targets, and pages after the first retired target stay unreachable until the host purges that key and repairs or removes any row still referencing it.
+
 - Fixed durable issuance committing part of a page before a later row failed: the page now commits atomically or not at all, and a durable ambiguity marker survives a crash at every commit boundary so no locator is exposed or reissued before explicit host reconciliation.
 - Fixed same-lineage reissuance being indistinguishable from a retry: an independent issuance operation now mints its own locator, while a retry of the same operation reuses the committed locator instead of adding a record.
 - Fixed a tombstoned durable locator still accepting a later revocation; the tombstone is terminal.
