@@ -167,4 +167,8 @@ uv run pytest -q tests/test_author_diff.py tests/test_shared_contract_diff.py
 uv run pyright src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py tests/diff_domains
 uv run ruff check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py src/codology/__init__.py tests/test_author_diff.py tests/test_shared_contract_diff.py tests/diff_domains docs/dev/semantic-diff.md
 uv run ruff format --check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py src/codology/__init__.py tests/test_author_diff.py tests/test_shared_contract_diff.py tests/diff_domains docs/dev/semantic-diff.md
+uv run pytest -q tests/test_set_read_admission.py
+uv run pyright src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py
+uv run ruff check src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py docs/dev/engine.md
+uv run ruff format --check src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py
 ```

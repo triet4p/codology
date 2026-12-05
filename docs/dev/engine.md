@@ -149,6 +149,47 @@ assert resolved.interface.definition.identity == "workflow.reviewable"
 
 `resolve_read_closure(reference, expected_root, catalog, deployments)` là cửa host-bound: manifest đến từ catalog tin cậy, root kỳ vọng đến từ host state, không nhận identity string của caller làm bằng chứng. Định dạng `/1` cho Action giữ nguyên roles/ý nghĩa. Read closure chỉ là metadata đã verify: nó không cấp grant, policy, mapping hay quyền đọc; các cổng authority/query/Function ở task sau vẫn phải kiểm sống.
 
+## Admission cho whole-set read
+
+Một read trên `Composition` exact không đọc từng member rồi merge ở caller. Host khai `SetReadDeployment` cố định cho từng concrete member: `SetMemberBinding.seal()` ghi physical column, logical type/unit, comparator, page bound và capability, rồi đóng gói tất cả thành một `revision`. Đây là deployment record, không phải grant; thay column/type/comparator/bound/capability mà giữ revision cũ bị coi là drift và từ chối.
+
+`admit_set_read()` nhận đúng closure đã resolve, deployment và request typed. Nó đọc **một** live host authority snapshot, suy ra `ReadGrant`/`QueryPolicy` cho từng member qua `HostReadAuthority`, rồi kiểm đồng thời:
+
+- mọi member exact thuộc root `Composition`, đúng `implements` contract và đúng field shape;
+- `projection`, `predicate`, `order`, `count`, `cursor` trên từng member, cùng field-level grant của contract field được dùng;
+- mapping, comparator, page bound và capability của từng member;
+- operand predicate khớp exact logical type/nullability của contract, order field là required/non-null.
+
+Gate chỉ trả `AdmittedSetRead` khi toàn bộ tập qua; provider không nhận `ReadGrant`, `QueryPolicy`, SQL hay connection. `SetReadProvider.fetch()` nhận request đã authorized, tenant/scope đã duyệt và phải thực thi đúng tập đó trong một logical operation, không tự quyết quyền theo row. Refusal là một `CodologyError` coarse tại `PREFLIGHT`: `DENIED` cho authority/field/operation, `UNSUPPORTED` cho mapping/comparator/bounds/capability hoặc root không phải Composition, `UNAVAILABLE` khi trusted pin không resolve được, `INVALID_INPUT` cho request/declared shape sai. `admit_pinned_set_read()` resolve catalog trước khi gọi cùng gate; provider chỉ được gọi sau khi admission thành công.
+
+```python
+from codology import Comparison, OrderBy, SetReadRequest
+from codology.set_read_gate import admit_set_read, read_set
+
+request = SetReadRequest(
+    projection=("status", "submitted_at"),
+    order=OrderBy("submitted_at", "asc"),
+    predicate=Comparison("status", "==", "PENDING_REVIEW"),
+    limit=20,
+    count_requested=True,
+)
+admitted = admit_set_read(
+    host=host,
+    closure=resolved,
+    deployment=deployment,
+    request=request,
+)
+page = read_set(
+    provider=provider,
+    host=host,
+    closure=resolved,
+    deployment=deployment,
+    request=request,
+)
+```
+
+`admit_set_read()` và `read_set()` không nhận grant/policy từ caller và không dùng `FieldQueryAuthority`. Provider execution toàn tập (SQLite pushdown, page/count/cursor) vẫn là phần tiếp theo; gate này chỉ chứng minh preflight và port trước business fetch.
+
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 
 Với declaration có `approval`, `invoke()` chạy handler trong một UoW preview rồi đánh giá `approval.when` trên các giá trị đã resolve. `ctx.require` rớt → `REJECTED` ngay, không ghi gì. Predicate đúng → hủy preview, ghi một bản ghi ledger duy nhất và trả `AWAITING_APPROVAL` với `execution_id`, manifest đã pin, `material_intent` và `required_approval`; không có write đơn/ngân sách/outbox và không giữ session hay lock. Predicate sai → đi tiếp đường nguyên tử, không cần approver.

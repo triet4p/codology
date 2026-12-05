@@ -103,6 +103,7 @@ Replay chỉ idempotent khi cùng `request_key` **và cùng intent**. Sau commit
 - `uv run pyright` toàn repo chưa sạch: 22 lỗi có từ trước nằm ở `src/codology/engine.py`, `money.py`, `outbox.py`, `uow.py` và `tests/resume_support.py`, `tests/test_outbox.py`. Gói bàn giao dùng lệnh Pyright giới hạn ở mục "Chạy kiểm tra" (0 errors); không sửa lõi để che lỗi cũ.
 - CLI query lại ref khi chạy `invoke`, nên sau commit cùng `request_key` mà intent đổi (version mới) trả `DENIED`/`KEY_MISUSE`; `reconcile --request-key` hoặc `--execution-id` mới là đường tra cứu sau commit. Xem chi tiết ở mục CLI và [ma trận bàn giao](#ma-trận-hỗ-trợ-đã-kiểm-chứng).
 
+- S14-T07 có gate admission cho whole-set read trên `Composition` exact: một live authority snapshot, grant/policy từng member, kiểm field/operation và mapping/comparator/bounds/capability trước business fetch; test dùng provider spy để chứng minh không fetch khi refuse. Đây là preflight/port evidence, không phải global execution đa member, page/count/cursor runtime hay Function read runtime.
 - Static validation không phát hiện truy cập ẩn trong thân handler (import lén, `getattr` động, đọc file/socket). Binding chỉ kiểm tra mapping khai báo; nó không phát hiện host code tự mở connection hoặc dùng credential ambient ngoài plan và không sandbox handler. Đó là rủi ro đã ghi nhận, xử lý bằng review và test.
 
 ## Baseline lịch sử Sprint 9 và evidence hiện tại Sprint 10
