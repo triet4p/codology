@@ -223,6 +223,14 @@ def _link_definition(
                     identity=item.identity,
                     field=field,
                 )
+            if issubclass(target.declaration, Interface | Composition):
+                raise WrongKind(
+                    f"parameter {name!r} names a {target.declaration.__name__} declaration; "
+                    "interfaces and compositions are not handler parameter targets.",
+                    module=item.owner,
+                    identity=item.identity,
+                    field=field,
+                )
             _check_export(target, item, loaded, field)
             _add_reference(references, item, field, contract, target)
 
@@ -236,6 +244,23 @@ def _link_definition(
         _check_export(target, item, loaded, field)
         _add_reference(references, item, field, raw, target)
         _check_interface_conformance(item, declaration, target, field)
+
+    if issubclass(declaration, Function):
+        raw_dependency = getattr(declaration, "dependency", None)
+        if raw_dependency is not None:
+            target = _resolve_pinned_target(
+                raw_dependency,
+                item,
+                "dependency",
+                namespace,
+                ambiguous,
+                owners,
+                loaded,
+                label="composition",
+            )
+            _check_kind(target, (Composition,), item, "dependency")
+            _check_export(target, item, loaded, "dependency")
+            _add_reference(references, item, "dependency", raw_dependency, target)
 
     for field in ("reads", "writes"):
         for raw in cast(Sequence[object], getattr(declaration, field, ())):
@@ -490,11 +515,28 @@ def _resolve_interface_target(
     owners: Mapping[type[Declaration], LoadedDefinition],
     loaded: LoadedDeclarations,
 ) -> LoadedDefinition:
+    """Resolve one exact interface pin for ``implements`` or ``contract``."""
+    return _resolve_pinned_target(
+        raw, item, field, namespace, ambiguous, owners, loaded, label="interface"
+    )
+
+
+def _resolve_pinned_target(
+    raw: object,
+    item: LoadedDefinition,
+    field: str,
+    namespace: Mapping[str, object],
+    ambiguous: Mapping[str, tuple[str, ...]],
+    owners: Mapping[type[Declaration], LoadedDefinition],
+    loaded: LoadedDeclarations,
+    *,
+    label: str,
+) -> LoadedDefinition:
     if isinstance(raw, str):
         identity, separator, version = raw.partition("@")
         if identity in ambiguous:
             raise UnresolvedReference(
-                f"interface name {identity!r} is ambiguous "
+                f"{label} name {identity!r} is ambiguous "
                 f"({', '.join(ambiguous[identity])}); use an exact identity@version.",
                 module=item.owner,
                 identity=item.identity,
@@ -502,7 +544,7 @@ def _resolve_interface_target(
             )
         if not separator or not version.strip():
             raise UnresolvedReference(
-                f"interface reference {raw!r} must pin an exact version as identity@version.",
+                f"{label} reference {raw!r} must pin an exact version as identity@version.",
                 module=item.owner,
                 identity=item.identity,
                 field=field,
@@ -510,14 +552,14 @@ def _resolve_interface_target(
         target = loaded.definitions.get(identity)
         if target is None:
             raise UnresolvedReference(
-                f"interface {raw!r} does not resolve in the composed link set.",
+                f"{label} {raw!r} does not resolve in the composed link set.",
                 module=item.owner,
                 identity=item.identity,
                 field=field,
             )
         if target.version != version:
             raise UnresolvedReference(
-                f"interface {identity!r} is loaded at version {target.version!r}, "
+                f"{label} {identity!r} is loaded at version {target.version!r}, "
                 f"not {version!r}; there is no version fallback.",
                 module=item.owner,
                 identity=item.identity,
@@ -529,15 +571,14 @@ def _resolve_interface_target(
         pinned = getattr(raw, "version", None)
         if isinstance(pinned, str) and target.version != pinned:
             raise UnresolvedReference(
-                f"interface version {pinned!r} is not the loaded version {target.version!r}.",
+                f"{label} version {pinned!r} is not the loaded version {target.version!r}.",
                 module=item.owner,
                 identity=item.identity,
                 field=field,
             )
         return target
     raise WrongKind(
-        f"interface reference {raw!r} is neither an interface declaration nor an "
-        "identity@version name.",
+        f"{label} reference {raw!r} is neither a {label} declaration nor an identity@version name.",
         module=item.owner,
         identity=item.identity,
         field=field,

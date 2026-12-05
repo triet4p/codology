@@ -449,14 +449,28 @@ class Effect(Declaration):
         cls._freeze(require_identity=True)
 
 
+def _pinned_dependency(value: object, label: str) -> type[Declaration] | str:
+    if isinstance(value, str):
+        identity, separator, version = value.partition("@")
+        if not identity.strip() or not separator or not version.strip():
+            raise DeclarationError(f"{label} must pin an exact identity@version.")
+        return value
+    if isinstance(value, type) and issubclass(value, Declaration):
+        return value
+    raise DeclarationError(
+        f"{label} must be one declaration or an identity@version name; found {value!r}."
+    )
+
+
 class Function(Declaration):
-    """Read-only derived view: typed params, result, reads and calls only."""
+    """Read-only derived view with an optional exact composition read pin."""
 
     params: Mapping[str, object] = MappingProxyType({})
     result: type | str | None = None
     reads: tuple[type[ObjectType] | str, ...] = ()
     calls: tuple[str, ...] = ()
     permission: str = ""
+    dependency: type[Declaration] | str | None = None
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -465,6 +479,13 @@ class Function(Declaration):
                 raise DeclarationError(
                     f"{cls.__qualname__} is read-only and cannot declare {forbidden}."
                 )
+        dependency: type[Declaration] | str | None
+        if "dependency" in cls.__dict__:
+            dependency = _pinned_dependency(
+                cls.__dict__["dependency"], f"{cls.__qualname__}.dependency"
+            )
+        else:
+            dependency = None
         cls._freeze(require_identity=True)
         result: object = getattr(cls, "result", None)
         checked_result: object = _require_result(result, f"{cls.__qualname__}.result")
@@ -475,6 +496,7 @@ class Function(Declaration):
         type.__setattr__(cls, "reads", reads)
         type.__setattr__(cls, "calls", calls)
         type.__setattr__(cls, "permission", permission)
+        type.__setattr__(cls, "dependency", dependency)
         type.__setattr__(cls, "params", cls.properties)
 
 

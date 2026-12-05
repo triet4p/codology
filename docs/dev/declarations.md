@@ -95,6 +95,26 @@ class Approvals(Module):
 
 Mỗi member phải khai `implements` đúng identity/version của Interface đã pin; type cùng shape nhưng không khai implements hoặc chỉ được deploy thêm vẫn nằm ngoài tập. Ở pha Link, contract và từng member phải resolve, đúng kind/version, nằm trong `exports` của owner khi khác module, không trùng DefinitionKey và không rỗng; nếu không, dừng trước snapshot. Snapshot publish cạnh `implements`, `contract`, `member` và `composition.fingerprint`: `sha256` của exact Composition key, Interface key và các member key đã sort, không gồm tên Python, mapping, dữ liệu hay grant. Đổi thứ tự khai giữ nguyên fingerprint; thêm/bớt/đổi version member tạo membership và revision khác. Composition không mang grant, query, mapping hay dữ liệu row.
 
+## Dependency Composition của Function
+
+`Function` có thể khai một `dependency` duy nhất, pin đúng một `Composition` theo class đã load hoặc chuỗi `identity@version`. Ở pha Link, reference phải resolve, đúng kind `Composition`, đúng version và nằm trong `exports` của owner khi khác module; snapshot ghi chính xác một cạnh `dependency` tới Composition đó. Cạnh này **không** sinh `reads`/`writes` trên từng member, không cấp quyền đọc row và không gọi query.
+
+```python
+from codology.declarations import Function, Module
+
+
+class PendingReviewInbox(Function):
+    identity = "consumer.pending_review_inbox"
+    version = "1.0.0"
+    result = str
+    permission = "inbox.read"
+    dependency = ApprovalInbox  # hoặc "approval.inbox@1.0.0"
+
+    def handler(self, ctx) -> None: ...
+```
+
+`Link[...]`, `ObjectRef[...]`, `reads`/`writes` và annotation tham số handler vẫn chỉ nhận `ObjectType`; khai `Interface` hay `Composition` ở những chỗ đó bị từ chối. Function khai sai kind/version, dependency không resolve/không export hoặc handler có tham số contract dừng ở Link, không publish snapshot và không chạy handler. Ranh giới này mới là pin tĩnh; query và Function runtime thuộc các bước sau.
+
 ## Khai báo hành vi và governance
 
 `Action` khai báo `params` (annotation có kiểu), `reads`, `writes`, `permission` và `handler(self, ctx, ...)`; `Function` là view chỉ đọc có `result`, `reads` và `permission` riêng cho quyền gọi, được publish cùng cờ `exported` trong snapshot, chạy qua `call_function()` với input/output đã pin theo codec D1; handler đọc query/ref/traversal qua `FunctionContext` đúng dependency đã khai báo, field/edge grant live và session đóng cả khi lỗi hoặc cancel. Các nấc sau chỉ **thêm** thuộc tính: `calls` và `commitRequirement = CommitRequirement.ATOMIC` (liên module), rồi `approval` và `effects` (duyệt có điều kiện, effect sau commit). `Effect` khai `payload` (một `Value`) và `dedupKey` tùy chọn.

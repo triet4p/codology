@@ -59,6 +59,7 @@ def check(
 `implements` sai version/export hoặc field shape lệch dừng ở `link` với code `interface_mismatch` (lỗi reference dùng `unresolved_reference`, `not_exported` hoặc `wrong_kind`); `validate_modules()` không publish snapshot trong các ca đó.
 
 `Composition` rỗng, member trùng, contract/member không resolve, sai kind/version, không export hoặc member không khai `implements` đúng contract dừng ở `link` với code `invalid_composition` (lỗi reference dùng `unresolved_reference`, `not_exported` hoặc `wrong_kind`); `validate_modules()` không publish snapshot. Snapshot ghi cạnh `contract`, `member`, `implements` và fingerprint canonical của exact membership; đổi thứ tự khai không đổi fingerprint.
+`Function.dependency` pin đúng một `Composition` được Link kiểm identity/version, kind và export rồi publish như một cạnh `dependency` riêng trong snapshot. Cạnh đó không sinh `reads`/`writes` theo member, không chạy handler và không cấp quyền đọc row. Sai kind/version, reference không resolve hoặc không export, và annotation handler là `Interface`/`Composition`, dừng ở `link` với code `wrong_kind`, `unresolved_reference` hoặc `not_exported`; `validate_modules()` không publish snapshot.
 
 Snapshot độc lập class/file/table/column Python; đổi tên class hay cột vật lý không tự đổi identity. Static layer **không đọc thân handler**, không import lén, không biết policy/host, không mở DB và không chạy handler. Nó cũng không tự chứng minh rằng mọi Python tùy ý được phân tích hết.
 

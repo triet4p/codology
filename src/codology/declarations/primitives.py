@@ -82,6 +82,7 @@ DECLARATION_FIELDS: Final = frozenset(
         "result",
         "payload",
         "dedupKey",
+        "dependency",
     }
 )
 

@@ -24,6 +24,7 @@ from codology.declarations import (
     Composition,
     Declaration,
     FieldSpec,
+    Function,
     Interface,
     Link,
     Module,
@@ -180,6 +181,13 @@ def load(*groups: ModuleDeclarations) -> LoadedDeclarations:
             identity = _declared_text(declaration, "identity")
             version = _declared_text(declaration, "version")
             _check_fields(declaration, module_identity, identity)
+            if "dependency" in declaration.__dict__ and not issubclass(declaration, Function):
+                raise LoadError(
+                    "only a function may pin one composition dependency.",
+                    module=module_identity,
+                    identity=identity,
+                    field="dependency",
+                )
             if issubclass(declaration, Interface):
                 _check_interface_fields(declaration, module_identity, identity)
             elif issubclass(declaration, Composition):
@@ -290,6 +298,7 @@ _INTERFACE_BEHAVIOR_FIELDS: Final = frozenset(
         "result",
         "payload",
         "dedupKey",
+        "dependency",
     }
 )
 

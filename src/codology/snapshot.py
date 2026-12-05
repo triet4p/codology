@@ -9,7 +9,8 @@ only read path; there is no ``latest`` and no identity-only fallback. The
 versions available for an identity are listed explicitly by ``versions_of``.
 Dependencies and approval expressions are normalized into frozen value objects
 so a consumer can compare, for example, ``>`` with ``>=`` without consulting a
-declaration class.
+declaration class. A function's exact composition read pin is one such edge,
+recorded as ``dependency``; it never expands into member reads or writes.
 
 No handler digest is published. The exact bytes and the scope a digest would
 cover are not defined by this static layer, so no ad-hoc hash is presented as a

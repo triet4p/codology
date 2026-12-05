@@ -21,6 +21,7 @@ Host có thể phát hành durable locator ngay từ governed Link query và res
 Author có thể khai `Interface` structural versioned với `Field(...)` pin exact type, requiredness, nullability và unit rồi khai `implements` tường minh trên từng `ObjectType`; Load/Link kiểm exact version, export và field shape trước khi publish. Interface không mang hành vi, quyền, Link hay default, và shape trùng tên hay Python inheritance không tự tạo conformance; xem [khai báo](docs/dev/declarations.md).
 
 Author cũng khai `Composition` có identity/version/owner và export riêng, pin một `Interface` exact cùng tập `members` tường minh, không rỗng. Load/Link từ chối member trùng, chưa resolve, sai kind/version, không export hoặc không khai `implements` đúng contract; snapshot ghi cạnh `contract`/`member` và fingerprint canonical của tập member, không đổi khi đảo thứ tự khai báo. Composition không cấp quyền đọc, mapping hay query đa type; xem [khai báo](docs/dev/declarations.md).
+Author cũng khai `Function` với `dependency` trỏ tới đúng một `Composition` đã export ở identity/version cụ thể (class đã load hoặc `"identity@version"`). Load/Link ghi một cạnh `dependency` riêng trong snapshot, không biến member thành `reads`/`writes`; sai kind/version, dependency không resolve/không export hay annotation handler là `Interface`/`Composition` bị từ chối trước khi publish. Đây là pin tĩnh, chưa phải Function read runtime; xem [khai báo](docs/dev/declarations.md).
 
 **Đi tiếp**
 
