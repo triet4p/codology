@@ -175,4 +175,9 @@ uv run pytest -q tests/test_set_read_sqlite.py
 uv run pyright src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
 uv run ruff check src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
 uv run ruff format --check src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
+uv run pytest -q tests/test_set_read_handoff.py
+uv run pytest -q tests/test_set_read_handoff_scope.py
+uv run pyright src/codology/set_read_handoff.py tests/test_set_read_handoff.py tests/test_set_read_handoff_scope.py
+uv run ruff check src/codology/set_read_handoff.py tests/test_set_read_handoff.py tests/test_set_read_handoff_scope.py
+uv run ruff format --check src/codology/set_read_handoff.py tests/test_set_read_handoff.py tests/test_set_read_handoff_scope.py
 ```

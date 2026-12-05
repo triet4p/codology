@@ -198,6 +198,11 @@ Một lần `fetch()` chạy đúng một câu SQL có `UNION ALL` trên **mọi
 
 Giá trị sort/projection được decode thành kiểu logic rồi đưa qua comparator đã khai (`codology.set_read_compare` cho String, UTC instant và canonical key) trong function/collation tường minh; collation mặc định hay `NOCASE` của cột không quyết định thứ tự. Connection thiếu read view/file đúng, cancel trước hoặc giữa câu, vượt `max_steps`, dữ liệu sort/key hỏng, cursor sai scope/tamper hoặc mapping drift đều trả `CodologyError` tại `READ`, không trả rows/count/cursor một phần. `QueryRow` vẫn mang `DefinitionKey`, key, revision và provenance tenant/scope của row concrete.
 
+### Bàn giao row/ref cụ thể
+
+`codology.set_read_handoff.SetReadHandoff` nhận `AdmittedSetRead` và `QueryPage` từ driver, rồi dùng materializer/codec/key/proof do host bind để phát hành `TypedObject` cho từng row concrete. Values chỉ là projection mà live policy cho phép; ref lấy definition/key/revision và provenance tenant/scope từ đúng row đó, không nhận claim từ caller và không fetch field thiếu. `resolve(ref, expected_definition=...)` kiểm issued ref, grant/policy/tenant/scope hiện tại, rồi gọi exact lookup S13 (`ExactRowReader`) đúng một lần, materialize row vừa đọc và trả ref mới. Revision lệch là `CONFLICT` sau khi đã authorize; không refresh hay `latest`. Mất quyền, sai target/version, raw claim, canary và key chưa issued bị từ chối trước handler. Bề mặt này không phát durable locator và không thêm write Action dùng chung.
+
+
 
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 
