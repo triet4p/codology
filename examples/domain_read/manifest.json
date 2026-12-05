@@ -1,0 +1,147 @@
+{
+  "schema": "domain-read-fixture/1",
+  "interface": {"identity": "queue.reviewable", "version": "1.0.0"},
+  "layouts": ["standard", "field_remap"],
+  "domains": {
+    "procurement_finance": {
+      "label": "Procurement-Finance",
+      "subject": "pf-queue-reader",
+      "tenant": "pf-tenant",
+      "other_tenant": "pf-other-tenant",
+      "scope": "pf-review",
+      "other_scope": "pf-audit",
+      "read_permission": "pf.queue.read",
+      "child": "pf-queue-app",
+      "channel": "pf-queue-channel",
+      "composition_pin": "pf-queue-composition-pin",
+      "function_pin": "pf-queue-function-pin",
+      "members": [
+        {"identity": "procurement_fixture.purchase_order", "version": "1.0.0", "prefix": "PO"},
+        {"identity": "finance_fixture.expense_request", "version": "1.0.0", "prefix": "EX"}
+      ],
+      "layouts": {
+        "standard": {
+          "tables": {
+            "procurement_fixture.purchase_order": {
+              "table": "fixture_purchase_order", "status": "status_text",
+              "submitted_at": "submitted_at", "key": "id", "revision": "revision",
+              "tenant": "tenant", "scope": "scope"
+            },
+            "finance_fixture.expense_request": {
+              "table": "fixture_expense_request", "status": "status_text",
+              "submitted_at": "submitted_at", "key": "id", "revision": "revision",
+              "tenant": "tenant", "scope": "scope"
+            }
+          },
+          "shape_twin": "fixture_shape_only_purchase"
+        },
+        "field_remap": {
+          "tables": {
+            "procurement_fixture.purchase_order": {
+              "table": "po_entry_v2", "status": "po_state_code",
+              "submitted_at": "po_submitted_utc", "key": "entry_id",
+              "revision": "entry_revision", "tenant": "tenant_code", "scope": "scope_code"
+            },
+            "finance_fixture.expense_request": {
+              "table": "ex_entry_v2", "status": "ex_status_code",
+              "submitted_at": "ex_created_utc", "key": "entry_id",
+              "revision": "entry_revision", "tenant": "tenant_code", "scope": "scope_code"
+            }
+          },
+          "shape_twin": "shape_only_purchase_v2"
+        }
+      },
+      "rows": [
+        {"member": "procurement_fixture.purchase_order", "key": "PO-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1},
+        {"member": "finance_fixture.expense_request", "key": "EX-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:05:00Z", "revision": 1},
+        {"member": "procurement_fixture.purchase_order", "key": "PO-2", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:05:00Z", "revision": 1},
+        {"member": "procurement_fixture.purchase_order", "key": "PO-3", "status": "APPROVED", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "procurement_fixture.purchase_order", "key": "PO-4", "status": "APPROVED", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "finance_fixture.expense_request", "key": "PO-1", "status": "CROSS_TYPE_CANARY", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "procurement_fixture.purchase_order", "key": "PO-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1, "tenant": "pf-other-tenant"},
+        {"member": "procurement_fixture.purchase_order", "key": "PO-5", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T08:00:00Z", "revision": 1, "scope": "pf-audit"}
+      ],
+      "shape_rows": [
+        {"key": "PO-SHAPE", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1}
+      ],
+      "expected": {
+        "first_page": ["PO-1", "EX-1"],
+        "second_page": ["PO-2"],
+        "count": 3,
+        "tie_status": "APPROVED",
+        "tie_page": ["PO-3", "PO-4"],
+        "tie_count": 2
+      }
+    },
+    "library": {
+      "label": "Library",
+      "subject": "lib-queue-reader",
+      "tenant": "lib-tenant",
+      "other_tenant": "lib-other-tenant",
+      "scope": "lib-review",
+      "other_scope": "lib-audit",
+      "read_permission": "lib.queue.read",
+      "child": "lib-queue-app",
+      "channel": "lib-queue-channel",
+      "composition_pin": "lib-queue-composition-pin",
+      "function_pin": "lib-queue-function-pin",
+      "members": [
+        {"identity": "library_fixture.book_reservation", "version": "1.0.0", "prefix": "BR"},
+        {"identity": "library_fixture.interlibrary_loan", "version": "1.0.0", "prefix": "ILL"}
+      ],
+      "layouts": {
+        "standard": {
+          "tables": {
+            "library_fixture.book_reservation": {
+              "table": "fixture_book_reservation", "status": "status_text",
+              "submitted_at": "submitted_at", "key": "id", "revision": "revision",
+              "tenant": "tenant", "scope": "scope"
+            },
+            "library_fixture.interlibrary_loan": {
+              "table": "fixture_interlibrary_loan", "status": "status_text",
+              "submitted_at": "submitted_at", "key": "id", "revision": "revision",
+              "tenant": "tenant", "scope": "scope"
+            }
+          },
+          "shape_twin": "fixture_shape_only_reservation"
+        },
+        "field_remap": {
+          "tables": {
+            "library_fixture.book_reservation": {
+              "table": "reservation_record_v2", "status": "res_state_code",
+              "submitted_at": "res_created_utc", "key": "record_no",
+              "revision": "record_version", "tenant": "tenant_id", "scope": "scope_id"
+            },
+            "library_fixture.interlibrary_loan": {
+              "table": "loan_record_v2", "status": "loan_state_code",
+              "submitted_at": "loan_submitted_utc", "key": "record_no",
+              "revision": "record_version", "tenant": "tenant_id", "scope": "scope_id"
+            }
+          },
+          "shape_twin": "shape_only_reservation_v2"
+        }
+      },
+      "rows": [
+        {"member": "library_fixture.book_reservation", "key": "BR-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1},
+        {"member": "library_fixture.interlibrary_loan", "key": "ILL-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:05:00Z", "revision": 1},
+        {"member": "library_fixture.book_reservation", "key": "BR-2", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:05:00Z", "revision": 1},
+        {"member": "library_fixture.book_reservation", "key": "BR-3", "status": "APPROVED", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "library_fixture.book_reservation", "key": "BR-4", "status": "APPROVED", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "library_fixture.interlibrary_loan", "key": "BR-1", "status": "CROSS_TYPE_CANARY", "submitted_at": "2026-01-01T09:10:00Z", "revision": 1},
+        {"member": "library_fixture.book_reservation", "key": "BR-1", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1, "tenant": "lib-other-tenant"},
+        {"member": "library_fixture.book_reservation", "key": "BR-5", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T08:00:00Z", "revision": 1, "scope": "lib-audit"}
+      ],
+      "shape_rows": [
+        {"key": "BR-SHAPE", "status": "PENDING_REVIEW", "submitted_at": "2026-01-01T09:00:00Z", "revision": 1}
+      ],
+      "expected": {
+        "first_page": ["BR-1", "BR-2"],
+        "second_page": ["ILL-1"],
+        "count": 3,
+        "tie_status": "APPROVED",
+        "tie_page": ["BR-3", "BR-4"],
+        "tie_count": 2
+      }
+    }
+  }
+}
