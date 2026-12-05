@@ -188,7 +188,16 @@ page = read_set(
 )
 ```
 
-`admit_set_read()` và `read_set()` không nhận grant/policy từ caller và không dùng `FieldQueryAuthority`. Provider execution toàn tập (SQLite pushdown, page/count/cursor) vẫn là phần tiếp theo; gate này chỉ chứng minh preflight và port trước business fetch.
+`admit_set_read()` và `read_set()` không nhận grant/policy từ caller và không dùng `FieldQueryAuthority`. Gate này chỉ chứng minh preflight và port trước business fetch; phần thực thi toàn tập nằm ở mục dưới.
+
+### Thực thi global trên SQLite
+
+`codology.set_read_sqlite.SQLiteSetReadDriver` là provider thật cho cổng ở trên: host bind một file-backed `sqlite3.Connection` duy nhất, bật `query_only` và khai `SetReadTableBinding` cho bảng/key/revision/tenant/scope của từng member cùng `SetMemberBinding` đã seal. `SQLiteSetReadBinding.seal()` đóng toàn bộ physical binding và work bound (`max_steps`), không lấy work bound từ `limit` của page.
+
+Một lần `fetch()` chạy đúng một câu SQL có `UNION ALL` trên **mọi** member đã admit: tenant/scope, predicate, projection, thứ tự `(order, exact type/version, canonical key)`, keyset, `limit + 1` và filtered count được đẩy xuống SQLite. Count lấy từ tập đã lọc trước keyset trong cùng câu với page, nên page/count dùng chung một read view; cursor opaque mang HMAC và scope gắn admission, physical binding, comparator và request shape. Không có fan-out từng member, không nạp toàn bộ member rồi merge ở client.
+
+Giá trị sort/projection được decode thành kiểu logic rồi đưa qua comparator đã khai (`codology.set_read_compare` cho String, UTC instant và canonical key) trong function/collation tường minh; collation mặc định hay `NOCASE` của cột không quyết định thứ tự. Connection thiếu read view/file đúng, cancel trước hoặc giữa câu, vượt `max_steps`, dữ liệu sort/key hỏng, cursor sai scope/tamper hoặc mapping drift đều trả `CodologyError` tại `READ`, không trả rows/count/cursor một phần. `QueryRow` vẫn mang `DefinitionKey`, key, revision và provenance tenant/scope của row concrete.
+
 
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 

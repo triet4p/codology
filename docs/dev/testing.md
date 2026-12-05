@@ -171,4 +171,8 @@ uv run pytest -q tests/test_set_read_admission.py
 uv run pyright src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py
 uv run ruff check src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py docs/dev/engine.md
 uv run ruff format --check src/codology/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py
+uv run pytest -q tests/test_set_read_sqlite.py
+uv run pyright src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
+uv run ruff check src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
+uv run ruff format --check src/codology/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
 ```
