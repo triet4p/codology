@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-**Đang thực hiện.** Hoàn thành lát cắt đọc C09 của [M2](../PLAN.md#milestones-tiep-theo): author khai shared shape và exact membership; host bind đúng closure, mapping và quyền; consumer Python gọi một Inbox xen kẽ toàn cục có page/count/cursor hoặc gọi Function read-only qua cùng gate. Dùng cùng engine/consumer với Procurement–Finance và Library trên SQLite file-backed. Đây là nghiệm thu triển khai M2 của đường đọc, không phải nghiệm thu toàn M2, M3 hay sản phẩm phát hành.
+**Hoàn tất theo profile SQLite lab đã kiểm.** Lát cắt đọc C09 của [M2](../PLAN.md#milestones-tiep-theo): author khai shared shape và exact membership; host bind đúng closure, mapping và quyền; consumer Python gọi một Inbox xen kẽ toàn cục có page/count/cursor hoặc gọi Function read-only qua cùng gate. Cùng engine/consumer chạy Procurement–Finance và Library trên SQLite file-backed. [Deep review PASS](../../artifacts/sprint-14/reviews/S14-deep-review-R2.md). Đây không phải nghiệm thu toàn M2, M3 hay sản phẩm phát hành.
 
 [Sáng kiến gốc §23](../research/init.md#L2013-L2041) và [meta-model §23](../official/05-ontology-meta-model.md#sec-23) đặt mục tiêu nhiều ObjectTypes dùng chung một semantic contract; minh họa inheritance và Actions nhóm không phải lựa chọn đã chốt ([câu hỏi §68](../official/14-research-questions.md#sec-68)). [D12-04](sprint-12.md#owner-decisions) và [C09 §§3–7](../official/design/interface-polymorphism.md#recommendation) chọn structural Interface, exact version-pinned Composition, global Inbox, read-only Function và refs/Actions concrete. Giữ quyết định đó; không dùng kiểu Python, grouped pages, client merge hay hoãn đợi pilot để thay contract. Các đề xuất thuật ngữ/format trong design không tự trở thành public API ổn định.
 
