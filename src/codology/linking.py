@@ -24,6 +24,7 @@ import codology.declarations as declarations
 from codology.declarations import (
     HANDLER_NAME,
     Action,
+    Composition,
     Declaration,
     Effect,
     FieldSpec,
@@ -79,6 +80,10 @@ class InterfaceMismatch(LinkError):
     """A concrete declaration does not exactly satisfy a declared interface."""
 
 
+class InvalidComposition(LinkError):
+    """A composition's explicit member set is invalid under the pinned contract."""
+
+
 @dataclass(frozen=True, slots=True)
 class ResolvedReference:
     """One checked edge from a definition to a loaded target."""
@@ -131,14 +136,17 @@ def link(loaded: LoadedDeclarations) -> LinkedDeclarations:
     owners = _owners(loaded)
     definitions: dict[str, LinkedDefinition] = {}
     all_definitions: list[LinkedDefinition] = []
+    linked_by_definition: dict[LoadedDefinition, LinkedDefinition] = {}
     references: list[ResolvedReference] = []
     for module in loaded.modules.values():
         for item in module.definitions:
             linked = _link_definition(item, loaded, namespace, ambiguous, owners)
+            linked_by_definition[item] = linked
             all_definitions.append(linked)
             references.extend(linked.references)
             if item.identity is not None:
                 definitions[item.identity] = linked
+    _check_composition_members(linked_by_definition)
     return LinkedDeclarations(
         source=loaded,
         definitions=definitions,
@@ -217,6 +225,9 @@ def _link_definition(
                 )
             _check_export(target, item, loaded, field)
             _add_reference(references, item, field, contract, target)
+
+    if issubclass(declaration, Composition):
+        _link_composition(item, declaration, references, namespace, ambiguous, owners, loaded)
 
     for raw in cast(Sequence[object], getattr(declaration, "implements", ())):
         field = "implements"
@@ -577,3 +588,143 @@ def _display_spec(spec: FieldSpec) -> str:
         f"Field({logical_type}, required={spec.required}, nullable={spec.nullable}, "
         f"unit={spec.unit!r})"
     )
+
+
+def _link_composition(
+    item: LoadedDefinition,
+    declaration: type[Composition],
+    references: list[ResolvedReference],
+    namespace: Mapping[str, object],
+    ambiguous: Mapping[str, tuple[str, ...]],
+    owners: Mapping[type[Declaration], LoadedDefinition],
+    loaded: LoadedDeclarations,
+) -> None:
+    field = "contract"
+    raw_contract = declaration.contract
+    contract = _resolve_interface_target(
+        raw_contract, item, field, namespace, ambiguous, owners, loaded
+    )
+    _check_kind(contract, (Interface,), item, field)
+    _check_export(contract, item, loaded, field)
+    _add_reference(references, item, field, raw_contract, contract)
+
+    field = "member"
+    members = declaration.members
+    if not members:
+        raise InvalidComposition(
+            "a composition must declare a non-empty explicit member set.",
+            module=item.owner,
+            identity=item.identity,
+            field=field,
+        )
+    seen: set[tuple[str | None, str | None]] = set()
+    for raw in members:
+        target = _resolve_member_target(raw, item, field, namespace, ambiguous, owners, loaded)
+        _check_kind(target, (ObjectType,), item, field)
+        _check_export(target, item, loaded, field)
+        key = (target.identity, target.version)
+        if key in seen:
+            raise InvalidComposition(
+                f"member {_label(target)} is declared twice; a composition pins an exact "
+                "set of definitions.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        seen.add(key)
+        _add_reference(references, item, field, raw, target)
+
+
+def _resolve_member_target(
+    raw: object,
+    item: LoadedDefinition,
+    field: str,
+    namespace: Mapping[str, object],
+    ambiguous: Mapping[str, tuple[str, ...]],
+    owners: Mapping[type[Declaration], LoadedDefinition],
+    loaded: LoadedDeclarations,
+) -> LoadedDefinition:
+    if isinstance(raw, str):
+        identity, separator, version = raw.partition("@")
+        if identity in ambiguous:
+            raise UnresolvedReference(
+                f"member name {identity!r} is ambiguous ({', '.join(ambiguous[identity])}); "
+                "use the full identity@version.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        if not separator or not version.strip():
+            raise UnresolvedReference(
+                f"member reference {raw!r} must pin an exact version as identity@version.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        target = loaded.definitions.get(identity)
+        if target is None:
+            raise UnresolvedReference(
+                f"member {raw!r} does not resolve in the composed link set.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        if target.version != version:
+            raise UnresolvedReference(
+                f"member {identity!r} is loaded at version {target.version!r}, "
+                f"not {version!r}; there is no version fallback.",
+                module=item.owner,
+                identity=item.identity,
+                field=field,
+            )
+        return target
+    if isinstance(raw, type) and issubclass(raw, Declaration):
+        return _resolve_target(raw, item, field, namespace, ambiguous, owners)
+    raise WrongKind(
+        f"member reference {raw!r} is neither an object type declaration nor an "
+        "identity@version name.",
+        module=item.owner,
+        identity=item.identity,
+        field=field,
+    )
+
+
+def _check_composition_members(
+    linked_by_definition: Mapping[LoadedDefinition, LinkedDefinition],
+) -> None:
+    for item, linked in linked_by_definition.items():
+        if not issubclass(item.declaration, Composition):
+            continue
+        contracts = [edge.target for edge in linked.references if edge.field == "contract"]
+        members = [edge.target for edge in linked.references if edge.field == "member"]
+        if len(contracts) != 1 or not members:
+            raise InvalidComposition(
+                "a composition needs one pinned interface and at least one member.",
+                module=item.owner,
+                identity=item.identity,
+                field="members",
+            )
+        contract = contracts[0]
+        contract_key = (contract.identity, contract.version)
+        for target in members:
+            member = linked_by_definition.get(target)
+            if member is None:
+                raise InvalidComposition(
+                    f"member {_label(target)} has no linked definition.",
+                    module=item.owner,
+                    identity=item.identity,
+                    field="member",
+                )
+            implemented = {
+                (edge.target.identity, edge.target.version)
+                for edge in member.references
+                if edge.field == "implements"
+            }
+            if contract_key not in implemented:
+                raise InvalidComposition(
+                    f"member {_label(target)} does not declare implements for "
+                    f"{_label(contract)}; membership is never inferred from field shape.",
+                    module=item.owner,
+                    identity=item.identity,
+                    field="member",
+                )

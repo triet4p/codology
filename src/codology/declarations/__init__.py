@@ -33,6 +33,7 @@ from codology.declarations.handler import (
 )
 from codology.declarations.primitives import (
     DECLARATION_FIELDS,
+    Composition,
     Declaration,
     DeclarationError,
     DeclarationMeta,
@@ -52,6 +53,7 @@ __all__ = [
     "AnyOf",
     "Approval",
     "CommitRequirement",
+    "Composition",
     "Comparison",
     "DECLARATION_FIELDS",
     "Declaration",

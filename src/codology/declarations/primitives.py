@@ -69,6 +69,8 @@ DECLARATION_FIELDS: Final = frozenset(
         "links",
         "implements",
         "fieldSpecs",
+        "contract",
+        "members",
         "params",
         "reads",
         "writes",
@@ -283,6 +285,55 @@ class Interface(Declaration):
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
         type.__setattr__(cls, "fieldSpecs", _collect_field_specs(cls))
+        cls._freeze(require_identity=True)
+
+
+def _pinned_name(value: str) -> bool:
+    identity, separator, version = value.partition("@")
+    return bool(identity.strip() and separator and version.strip())
+
+
+class Composition(Declaration):
+    """A versioned, exact member set pinned to one structural interface."""
+
+    contract: object = None
+    members: tuple[object, ...] = ()
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        raw_contract: object = cls.__dict__.get("contract")
+        if isinstance(raw_contract, str):
+            if not _pinned_name(raw_contract):
+                raise DeclarationError(
+                    f"{cls.__qualname__}.contract must pin an exact identity@version."
+                )
+        elif not isinstance(raw_contract, type) or not issubclass(raw_contract, Declaration):
+            raise DeclarationError(
+                f"{cls.__qualname__}.contract must be an interface declaration "
+                "or an identity@version name."
+            )
+        raw_members: object = cls.__dict__.get("members", ())
+        if isinstance(raw_members, (str, bytes)) or not isinstance(raw_members, Sequence):
+            raise DeclarationError(
+                f"{cls.__qualname__}.members must be a sequence of ObjectType declarations "
+                "or identity@version names."
+            )
+        members: list[object] = []
+        for entry in cast(Sequence[object], raw_members):
+            if isinstance(entry, str):
+                if not _pinned_name(entry):
+                    raise DeclarationError(
+                        f"{cls.__qualname__}.members name {entry!r} must pin an exact "
+                        "version as identity@version."
+                    )
+            elif not isinstance(entry, type) or not issubclass(entry, ObjectType):
+                raise DeclarationError(
+                    f"{cls.__qualname__}.members may only contain ObjectType declarations "
+                    f"or identity@version names; found {entry!r}."
+                )
+            members.append(entry)
+        type.__setattr__(cls, "contract", raw_contract)
+        type.__setattr__(cls, "members", tuple(members))
         cls._freeze(require_identity=True)
 
 

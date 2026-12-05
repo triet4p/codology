@@ -18,6 +18,8 @@ publish digest.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -30,10 +32,12 @@ from codology.declarations import (
     Approval,
     CommitRequirement,
     Comparison,
+    Composition,
     Declaration,
     Effect,
     FieldRef,
     Function,
+    Interface,
     Literal,
     Module,
     Negate,
@@ -114,6 +118,15 @@ class Dependency:
 
 
 @dataclass(frozen=True, slots=True)
+class CompositionView:
+    """Published exact membership of one composition, with an order-free digest."""
+
+    contract: DefinitionKey
+    members: tuple[DefinitionKey, ...]
+    fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
 class SnapshotEntry:
     """One definition as published, with no link back to the author's class."""
 
@@ -126,6 +139,7 @@ class SnapshotEntry:
     permission: str | None
     commit_requirement: str | None
     exported: bool
+    composition: CompositionView | None = None
 
 
 class UnknownDefinition(LookupError):
@@ -194,6 +208,9 @@ def snapshot(linked: LinkedDeclarations) -> Snapshot:
 
 def _entry(item: LinkedDefinition, identity: str, version: str, exported: bool) -> SnapshotEntry:
     declaration = item.definition.declaration
+    membership = (
+        _composition_view(item, identity, version) if issubclass(declaration, Composition) else None
+    )
     return SnapshotEntry(
         identity=identity,
         version=version,
@@ -204,6 +221,7 @@ def _entry(item: LinkedDefinition, identity: str, version: str, exported: bool) 
         permission=_text(getattr(declaration, "permission", None)),
         commit_requirement=_commit(getattr(declaration, "commitRequirement", None)),
         exported=exported,
+        composition=membership,
     )
 
 
@@ -227,7 +245,7 @@ def _dependency(reference: ResolvedReference) -> Dependency:
 
 def definition_kind(declaration: type[Declaration]) -> str:
     """Classify a declaration for version-explicit snapshot and manifest views."""
-    for kind in (Module, ObjectType, Value, Action, Function, Effect):
+    for kind in (Module, ObjectType, Interface, Composition, Value, Action, Function, Effect):
         if issubclass(declaration, kind):
             return kind.__name__
     return "Declaration"
@@ -278,3 +296,43 @@ def _text(value: object) -> str | None:
 
 def _commit(value: object) -> str | None:
     return value.value if isinstance(value, CommitRequirement) else None
+
+
+def composition_fingerprint(
+    composition: DefinitionKey,
+    contract: DefinitionKey,
+    members: Sequence[DefinitionKey],
+) -> str:
+    """Hash one exact membership; declaration order and Python names do not matter."""
+    parts: list[list[str]] = [
+        ["composition", composition.identity, composition.version],
+        ["contract", contract.identity, contract.version],
+    ]
+    parts.extend(["member", key.identity, key.version] for key in sorted(members))
+    encoded = json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _composition_view(item: LinkedDefinition, identity: str, version: str) -> CompositionView:
+    contract: DefinitionKey | None = None
+    members: list[DefinitionKey] = []
+    for reference in item.references:
+        if reference.field == "contract":
+            contract = _reference_key(reference)
+        elif reference.field == "member":
+            members.append(_reference_key(reference))
+    if contract is None:
+        raise ValueError("a composition has no pinned contract in its linked edges")
+    ordered = tuple(sorted(members))
+    return CompositionView(
+        contract=contract,
+        members=ordered,
+        fingerprint=composition_fingerprint(DefinitionKey(identity, version), contract, ordered),
+    )
+
+
+def _reference_key(reference: ResolvedReference) -> DefinitionKey:
+    return DefinitionKey(
+        cast(str, reference.target.identity),
+        cast(str, reference.target.version),
+    )

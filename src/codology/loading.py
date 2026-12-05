@@ -21,6 +21,7 @@ from typing import Final, cast
 
 from codology.declarations import (
     DECLARATION_FIELDS,
+    Composition,
     Declaration,
     FieldSpec,
     Interface,
@@ -181,6 +182,8 @@ def load(*groups: ModuleDeclarations) -> LoadedDeclarations:
             _check_fields(declaration, module_identity, identity)
             if issubclass(declaration, Interface):
                 _check_interface_fields(declaration, module_identity, identity)
+            elif issubclass(declaration, Composition):
+                _check_composition_fields(declaration, module_identity, identity)
 
             previous_owner = owners.get(declaration)
             if previous_owner is not None:
@@ -308,6 +311,39 @@ def _check_interface_fields(
         if inspect.isfunction(declaration.__dict__[name]):
             raise LoadError(
                 "an interface carries field shapes only; methods and handlers are not inherited.",
+                module=module,
+                identity=identity,
+                field=name,
+            )
+
+
+def _check_composition_fields(
+    declaration: type[Declaration], module: str, identity: str | None
+) -> None:
+    annotations = cast(Mapping[str, object], getattr(declaration, "__annotations__", {}))
+    for name in annotations:
+        if name not in ("contract", "members"):
+            raise LoadError(
+                "a composition pins a contract and an exact member set; it carries no "
+                f"field, behavior or authority, not {name!r}.",
+                module=module,
+                identity=identity,
+                field=name,
+            )
+    for name, value in declaration.__dict__.items():
+        if name in _INTERFACE_BEHAVIOR_FIELDS or name in ("exports", "fieldSpecs"):
+            raise LoadError(
+                "a composition pins references only; behavior, authority, links, keys "
+                f"and fields belong on concrete declarations, not {name!r}.",
+                module=module,
+                identity=identity,
+                field=name,
+            )
+        if name.startswith("_"):
+            continue
+        if inspect.isfunction(value):
+            raise LoadError(
+                "a composition carries no methods or handlers; membership is metadata.",
                 module=module,
                 identity=identity,
                 field=name,

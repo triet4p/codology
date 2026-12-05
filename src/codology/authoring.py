@@ -32,6 +32,7 @@ from codology.link_graph import BoundLinkGraph, bind_link_graph
 from codology.linking import (
     HandlerMismatch,
     InterfaceMismatch,
+    InvalidComposition,
     LinkedDeclarations,
     LinkError,
     NotExported,
@@ -114,6 +115,7 @@ _LOAD_CODES: tuple[tuple[type[Exception], str], ...] = (
 _LINK_CODES: tuple[tuple[type[Exception], str], ...] = (
     (UnresolvedReference, "unresolved_reference"),
     (InterfaceMismatch, "interface_mismatch"),
+    (InvalidComposition, "invalid_composition"),
     (NotExported, "not_exported"),
     (WrongKind, "wrong_kind"),
     (ObjectRefMismatch, "object_ref_mismatch"),

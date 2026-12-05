@@ -51,12 +51,14 @@ def check(
 
 | Pha | Lỗi được gán đúng pha |
 | --- | --- |
-| `load` | Identity logic trùng, hai module cùng nhận một declaration, field lạ trong thân khai báo, module thiếu identity/version, Interface khai behavior/authority/link/default. |
-| `link` | Reference không resolve, tên ambiguous, đích không export, sai kind, dependency/calls sai, chữ ký handler sai, annotation `ObjectRef[T]` không khớp; `implements` sai identity/version, chưa export, field shape lệch hoặc xung đột field/Link. |
+| `load` | Identity logic trùng, hai module cùng nhận một declaration, field lạ trong thân khai báo, module thiếu identity/version, Interface khai behavior/authority/link/default, Composition thiếu identity hoặc khai field/behavior/authority. |
+| `link` | Reference không resolve, tên ambiguous, đích không export, sai kind, dependency/calls sai, chữ ký handler sai, annotation `ObjectRef[T]` không khớp; `implements` sai identity/version, chưa export, field shape lệch hoặc xung đột field/Link; Composition rỗng/trùng member, contract/member sai kind/version, member không `implements` đúng Interface. |
 | `snapshot` | Lỗi đóng băng graph thành `(identity, version)`; lookup sau đó chỉ theo cặp chính xác, không `latest`. |
 | `preflight` | Chỉ các lỗi do host scope, mapping, schema/key/FK/tenant/capability hoặc điều kiện chưa validate tĩnh. |
 
 `implements` sai version/export hoặc field shape lệch dừng ở `link` với code `interface_mismatch` (lỗi reference dùng `unresolved_reference`, `not_exported` hoặc `wrong_kind`); `validate_modules()` không publish snapshot trong các ca đó.
+
+`Composition` rỗng, member trùng, contract/member không resolve, sai kind/version, không export hoặc member không khai `implements` đúng contract dừng ở `link` với code `invalid_composition` (lỗi reference dùng `unresolved_reference`, `not_exported` hoặc `wrong_kind`); `validate_modules()` không publish snapshot. Snapshot ghi cạnh `contract`, `member`, `implements` và fingerprint canonical của exact membership; đổi thứ tự khai không đổi fingerprint.
 
 Snapshot độc lập class/file/table/column Python; đổi tên class hay cột vật lý không tự đổi identity. Static layer **không đọc thân handler**, không import lén, không biết policy/host, không mở DB và không chạy handler. Nó cũng không tự chứng minh rằng mọi Python tùy ý được phân tích hết.
 
