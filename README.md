@@ -31,6 +31,8 @@ Host cũng có thể cấp `PinnedSetReadQuery` như bề mặt query host-issue
 
 Host cũng có thể cấp một Function read-only có `dependency` trỏ đúng một `Composition` đã pin: `call_function(..., set_reads=...)` kiểm live `Function.invoke` và quyền đọc mọi member trước handler, rồi gọi lại cùng cổng `PinnedSetReadQuery` cho từng page. Context chỉ trả `FunctionSetPage` typed với row concrete, count và continuation có HMAC riêng của Function; raw request, cursor của query trực tiếp, revoke giữa entry/read, provider refusal hay cancellation bị từ chối không trả kết quả một phần, và quyền Function không mở Action/write. Xem [engine](docs/dev/engine.md).
 
+Hai fixture độc lập [`examples/domain_read/`](examples/domain_read/) chạy cùng một consumer Python trên Procurement–Finance và Library: cùng `Interface@version`, ý nghĩa `status`/UTC instant và logical projection, nhưng Composition, grant, pin và layout vật lý riêng (chuẩn và FIELD-remap). Query, Function read-only và concrete ref đi chung một đường; membership chỉ từ `implements` đã khai, shape trùng không tự gia nhập, và cursor/Function token không dùng chéo giữa hai miền. Đây là bằng chứng local SQLite, không phải runner một lệnh hay support claim mới.
+
 Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng identity/version của một definition cùng các field/member được nêu rõ; `inspect_model()` đọc grant live trên mỗi lời gọi và chỉ trả metadata có grant đó, gồm field spec của `Interface` và contract/member của `Composition`. Read grant, Link grant hay `exported` không thay metadata grant và ngược lại; item bị che và item absent cho cùng kết quả, không lộ tên, count, cạnh hay fingerprint của tập bị che; xem [validate/inspect theo quyền](docs/dev/author-validation.md).
 
 **Đi tiếp**

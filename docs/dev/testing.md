@@ -24,6 +24,15 @@ uv run ruff format --check .
 
 Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller. Fixture canonical (`conformance/canonical.py`) đổi thêm tên cột key, seed cùng key ở tenant/type khác và có biến thể DDL không unique để kiểm từ chối trùng trước page/count/ref cùng provenance của ref.
 
+### Hai fixture miền độc lập
+
+```bash
+uv run pytest -q tests/test_domain_read_matrix.py
+uv run ruff check examples/domain_read tests/test_domain_read_matrix.py
+```
+
+Bộ test dựng authority và SQLite file-backed riêng cho bốn tổ hợp `(procurement_finance|library) × (standard|field_remap)` rồi dọn trong `finally`; không prompt, credential ambient hay provider thay thế.
+
 ### Durable locator process lane
 
 Run the M2 SQLite lane and its focused typed-read, Link traversal, durable trust and pin-refusal suites without prompts or external credentials:
