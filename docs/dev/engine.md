@@ -108,6 +108,47 @@ assert resolved.root.definition.version == "2.0.0"
 Đây là pin local trên graph đã link: không có registry, build artifact hay publish pipeline, và manifest không tự cấp quyền chạy logic. Approval có nhánh chờ ở cửa invoke, cửa quyết định và cửa resume; effect đã khai báo được ghi vào outbox trong commit của resume hoặc invoke dưới ngưỡng.
 
 
+### Read closure manifest: Interface, Composition và Function
+
+`pin_read_manifest(linked, root)` pin một read closure từ đúng graph đã Link, với `root` là `DefinitionKey` của một `Composition` hoặc `Function`. Định dạng strict `codology.manifest/2` có các nhóm:
+
+- `root`: Composition hoặc Function gốc.
+- `interfaces`: mọi Interface reachable, gồm Interface contract của root.
+- `compositions`: mọi Composition reachable ngoài root, gồm dependency Composition của Function.
+- `members`: mọi ObjectType được khai là `member` của một Composition đã pin.
+- `functions`: mọi Function reachable qua `calls`, không gồm root.
+- `ontology`: ObjectType/Value có identity còn lại.
+
+Manifest giữ thêm `contract` là exact `DefinitionKey` của Interface contract. Mỗi revision có digest SHA-256 trên bytes source module thực sự định nghĩa declaration, chuẩn hóa LF; handler phải nằm cùng module với declaration Function/Action. Pin từ chối root không phải Composition/Function, kind ngoài read closure (ví dụ Action/Effect), Composition rỗng member hoặc Function không có đúng một dependency Composition.
+
+```python
+from codology import (
+    DefinitionKey,
+    decode_read_manifest,
+    encode_read_manifest,
+    pin_read_manifest,
+    resolve_read_manifest,
+)
+
+manifest = pin_read_manifest(
+    linked, DefinitionKey("approval.inbox", "1.0.0")
+)
+payload = encode_read_manifest(manifest)
+restored = decode_read_manifest(payload)
+
+# Host giữ old/new trong hai deployment bất biến riêng.
+resolved = resolve_read_manifest(restored, (linked_new, linked_old))
+assert [item.definition.identity for item in resolved.members] == [
+    "finance.expense_request",
+    "procurement.purchase_order",
+]
+assert resolved.interface.definition.identity == "workflow.reviewable"
+```
+
+`resolve_read_manifest()` không có default/latest. Nó chỉ nhận deployment nạp đúng mọi revision/version đã pin, có closure và root contract khớp chính xác graph Link, kind khớp và digest tính lại từ bytes thật khớp manifest. Thiếu entry/root, byte đổi, duplicate, kind sai hoặc format không hỗ trợ đều raise `MissingArtifact`, `DigestMismatch`, `InvalidManifest` hay `UnsupportedArtifact` trước handler/provider. Nếu host chỉ còn deployment mới, pin cũ refuse; không có fallback.
+
+`resolve_read_closure(reference, expected_root, catalog, deployments)` là cửa host-bound: manifest đến từ catalog tin cậy, root kỳ vọng đến từ host state, không nhận identity string của caller làm bằng chứng. Định dạng `/1` cho Action giữ nguyên roles/ý nghĩa. Read closure chỉ là metadata đã verify: nó không cấp grant, policy, mapping hay quyền đọc; các cổng authority/query/Function ở task sau vẫn phải kiểm sống.
+
 ## Invoke chờ duyệt: ghi trạng thái bền, không giữ transaction
 
 Với declaration có `approval`, `invoke()` chạy handler trong một UoW preview rồi đánh giá `approval.when` trên các giá trị đã resolve. `ctx.require` rớt → `REJECTED` ngay, không ghi gì. Predicate đúng → hủy preview, ghi một bản ghi ledger duy nhất và trả `AWAITING_APPROVAL` với `execution_id`, manifest đã pin, `material_intent` và `required_approval`; không có write đơn/ngân sách/outbox và không giữ session hay lock. Predicate sai → đi tiếp đường nguyên tử, không cần approver.
