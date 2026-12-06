@@ -28,7 +28,9 @@ from codology.read.query import Principal, ReadGrant
 
 MAX_TEXT_LENGTH = 256
 APPROVAL_OPERATION = "approval"
-SUPPORTED_OPERATIONS: frozenset[str] = frozenset({"query", "invoke", "record", APPROVAL_OPERATION})
+SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
+    {"query", "invoke", "record", "function", APPROVAL_OPERATION}
+)
 
 PolicyReason = Literal[
     "unknown",

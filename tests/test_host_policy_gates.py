@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -41,6 +41,17 @@ from host_approval_support import (
 from host_approval_support import (
     provision as provision_break_glass,
 )
+from host_s9_support import (
+    CHANNEL as ROUTE_CHANNEL,
+    CHILD as ROUTE_CHILD,
+    FUNCTION_KEY,
+    ROUTE_MIDDLE_KEY,
+    ROUTE_SOURCE_KEY,
+    ROUTE_TARGET_KEY,
+    ROUTE_TENANT,
+    SCOPE as ROUTE_SCOPE,
+    build as build_route_fixture,
+)
 
 from codology import EXECUTION_READ_PERMISSION, link, load
 from codology.actions.binding import bind_action
@@ -58,8 +69,14 @@ from codology.host.invoke import INVOKE_TOOL_NAME, HostInvokeToolset, InvokeCont
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.read.function import FUNCTION_TOOL_NAME, HostFunctionToolset
 from codology.host.rpc import HostToolCall, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.session import (
+    IDLE_TIMEOUT_SECONDS,
+    HostSession,
+    SessionGrantSet,
+    SessionRegistry,
+)
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
@@ -303,12 +320,13 @@ def bind_gates(
     tenant: str = TENANT_A,
     authority: AuthorityStore | None = None,
     business: Path | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> Gates:
     from conformance.fixtures import build_database
 
     authority = authority if authority is not None else provision(root)
     business = business if business is not None else build_database(root / "business.sqlite3")
-    registry = SessionRegistry(authority)
+    registry = SessionRegistry(authority, clock=clock) if clock is not None else SessionRegistry(authority)
     ticket = registry.open(LoginIdentity(subject, 1), tenant=tenant, child=CHILD, channel=CHANNEL)
     grants = registry.authorize(ticket, child=CHILD, channel=CHANNEL)
     policy = HostPolicyAuthority(registry)
@@ -583,3 +601,117 @@ def test_approver_loss_after_decision_blocks_resume(root: Path) -> None:
         0,
     )
     assert read_state(fixture.business)[3:] == (0, 1, 1, 0, 0, 0)
+
+
+def test_function_and_action_share_live_authority_source(root: Path) -> None:
+    now = [10.0]
+    clock = lambda: now[0]
+    gates = bind_gates(root, clock=clock)
+    function_root = root / "function"
+    function_root.mkdir()
+    function_fixture = build_route_fixture(function_root)
+    route_definitions = (ROUTE_SOURCE_KEY, ROUTE_MIDDLE_KEY, ROUTE_TARGET_KEY)
+    route_permissions = [
+        ("function", FUNCTION_KEY.identity, "invoke"),
+        *[("query", definition.identity, "read") for definition in route_definitions],
+        *[("projection", definition.identity, "projection") for definition in route_definitions],
+        ("projection", ROUTE_SOURCE_KEY.identity, "label"),
+        ("projection", ROUTE_MIDDLE_KEY.identity, "label"),
+        ("projection", ROUTE_TARGET_KEY.identity, "label"),
+        ("projection", ROUTE_TARGET_KEY.identity, "rank"),
+        ("predicate", ROUTE_TARGET_KEY.identity, "predicate"),
+        ("order", ROUTE_TARGET_KEY.identity, "order"),
+        ("order", ROUTE_TARGET_KEY.identity, "rank"),
+        ("count", ROUTE_TARGET_KEY.identity, "count"),
+        ("cursor", ROUTE_TARGET_KEY.identity, "cursor"),
+        ("edge", ROUTE_SOURCE_KEY.identity, "children"),
+        ("edge", ROUTE_MIDDLE_KEY.identity, "target"),
+    ]
+    gates.authority.create_tenant(ROUTE_TENANT, "Function tenant", actor="operator")
+    gates.authority.add_membership(SUBJECT, ROUTE_TENANT, actor="operator")
+    for operation, definition, action in route_permissions:
+        gates.authority.grant_permission(
+            SUBJECT, ROUTE_TENANT, operation, definition, action, ROUTE_SCOPE, actor="operator"
+        )
+
+    function_registry = SessionRegistry(gates.authority, clock=clock)
+    function_ticket = function_registry.open(
+        LoginIdentity(SUBJECT, 1),
+        tenant=ROUTE_TENANT,
+        child=ROUTE_CHILD,
+        channel=ROUTE_CHANNEL,
+    )
+    function_grants = function_registry.authorize(
+        function_ticket, child=ROUTE_CHILD, channel=ROUTE_CHANNEL
+    )
+    function_tools = HostFunctionToolset(function_fixture.function_contract)
+    function_tools.bind(
+        function_ticket,
+        child=ROUTE_CHILD,
+        channel=ROUTE_CHANNEL,
+        policy=HostPolicyAuthority(function_registry),
+    )
+    function_call = HostToolCall(
+        "call-function",
+        "toolu-function",
+        FUNCTION_TOOL_NAME,
+        {"arguments": {}},
+    )
+    assert tuple(item.name for item in function_tools.definitions()) == (FUNCTION_TOOL_NAME,)
+    order_handle, budget_handle = handles(gates)
+
+    def call_function() -> ToolReply:
+        return function_tools.dispatch(function_call, function_grants)
+
+    assert body(call_function())["result"] == 6
+    function_observed = function_fixture.observer.snapshot()
+    assert body(gates.invoke(order_handle, budget_handle))["status"] == "COMMITTED"
+    action_observed = list(gates.observed)
+    root_handlers = HANDLER_COUNTS["root"]
+
+    gates.authority.revoke_permission(
+        SUBJECT, ROUTE_TENANT, "function", FUNCTION_KEY.identity, "invoke", ROUTE_SCOPE, actor="operator"
+    )
+    refused(call_function(), "function call refused")
+    assert function_fixture.observer.snapshot() == function_observed
+    gates.authority.grant_permission(
+        SUBJECT, ROUTE_TENANT, "function", FUNCTION_KEY.identity, "invoke", ROUTE_SCOPE, actor="operator"
+    )
+
+    gates.authority.revoke_permission(
+        SUBJECT,
+        ROUTE_TENANT,
+        "query",
+        ROUTE_TARGET_KEY.identity,
+        "read",
+        ROUTE_SCOPE,
+        actor="operator",
+    )
+    refused(call_function(), "function call refused")
+    assert function_fixture.observer.snapshot() == function_observed
+    gates.authority.grant_permission(
+        SUBJECT,
+        ROUTE_TENANT,
+        "query",
+        ROUTE_TARGET_KEY.identity,
+        "read",
+        ROUTE_SCOPE,
+        actor="operator",
+    )
+
+    gates.authority.revoke_permission(
+        SUBJECT, TENANT_A, "query", ORDER_KEY.identity, "read", SCOPE_A, actor="operator"
+    )
+    refused(gates.invoke(order_handle, budget_handle), "invoke refused")
+    assert HANDLER_COUNTS["root"] == root_handlers
+    assert gates.observed == action_observed
+    gates.authority.grant_permission(
+        SUBJECT, TENANT_A, "query", ORDER_KEY.identity, "read", SCOPE_A, actor="operator"
+    )
+
+    now[0] += IDLE_TIMEOUT_SECONDS + 1
+    refused(call_function(), "function call refused")
+    refused(gates.invoke(order_handle, budget_handle), "invoke refused")
+    assert function_fixture.observer.snapshot() == function_observed
+    assert HANDLER_COUNTS["root"] == root_handlers
+    assert gates.observed == action_observed

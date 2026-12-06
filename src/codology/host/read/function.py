@@ -30,9 +30,20 @@ from codology.host.read.function_call import (
     call_function,
 )
 from codology.host.read.function_set_read import FunctionSetPage, FunctionSetReads
-from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
+from codology.host.authority.policy import (
+    HostPolicyAuthority,
+    OperationTarget,
+    PermissionClaim,
+    PolicyRefused,
+)
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.read.authority import HostFunctionReadAuthority, HostReadAuthority
+from codology.host.read.authority import (
+    FUNCTION_ACTION,
+    FUNCTION_OPERATION,
+    HostFunctionReadAuthority,
+    HostReadAuthority,
+)
+from codology.read.query import Principal
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.model.linking import LinkedDeclarations
@@ -270,13 +281,67 @@ class HostFunctionToolset:
             raise FunctionToolRefused("authority") from None
         if snapshot.live.subject != grants.subject or snapshot.live.tenant != grants.tenant:
             raise FunctionToolRefused("binding")
-        if contract.set_reads is None:
-            principal = snapshot.function_principal(
-                contract.bound.function, dependencies=contract.bound.dependencies
+        function_grant = contract.authority.function(contract.bound.function)
+        if function_grant is None or function_grant.permission != contract.bound.permission:
+            raise FunctionToolRefused("authority")
+        try:
+            root = self._boundary.decide(
+                self._ticket,
+                child=self._child,
+                channel=self._channel,
+                target=OperationTarget(
+                    operation=FUNCTION_OPERATION,
+                    definition=contract.bound.function,
+                    claims=(
+                        PermissionClaim(
+                            contract.bound.function.identity,
+                            FUNCTION_ACTION,
+                            function_grant.permission,
+                        ),
+                    ),
+                    scopes=function_grant.scopes,
+                ),
+                declared=call.arguments,
+                grants=grants,
             )
-        else:
-            principal = contract.set_reads.principal(snapshot)
-        if principal is None or contract.bound.permission not in principal.permissions:
+            permissions = {function_grant.permission}
+            for dependency in contract.bound.dependencies:
+                resource = contract.authority.resource(dependency)
+                if resource is None:
+                    raise FunctionToolRefused("authority")
+                decision = self._boundary.decide(
+                    self._ticket,
+                    child=self._child,
+                    channel=self._channel,
+                    target=OperationTarget(
+                        operation="query",
+                        definition=dependency,
+                        claims=(
+                            PermissionClaim(dependency.identity, "read", resource.read_permission),
+                        ),
+                        scopes=resource.scopes,
+                    ),
+                    declared=call.arguments,
+                    grants=grants,
+                )
+                permissions.update(decision.authority.principal.permissions)
+            principal = Principal(
+                identity=root.authority.principal.identity,
+                tenant=root.authority.principal.tenant,
+                permissions=frozenset(permissions),
+            )
+        except (BoundaryRefused, PolicyRefused, TypeError, ValueError):
+            raise FunctionToolRefused("authority") from None
+        if contract.set_reads is not None:
+            set_principal = contract.set_reads.principal(snapshot)
+            if set_principal is None:
+                raise FunctionToolRefused("authority")
+            principal = Principal(
+                identity=principal.identity,
+                tenant=principal.tenant,
+                permissions=principal.permissions | set_principal.permissions,
+            )
+        if function_grant.permission not in principal.permissions:
             raise FunctionToolRefused("authority")
 
         authority = HostFunctionReadAuthority(
