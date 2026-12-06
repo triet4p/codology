@@ -21,6 +21,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
+from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.query_policy import (
     QueryPolicy,
@@ -573,7 +574,6 @@ def _validate_typed_predicate(
     predicate: QueryPredicate, provider: object, definition: DefinitionKey
 ) -> None:
     """Refuse typed operands without an exact codec, before any provider work."""
-    from codology.value_codec import LogicalType  # local import avoids a module cycle
 
     codec: _CodecView | None = None
     for comparison in _comparisons(predicate):

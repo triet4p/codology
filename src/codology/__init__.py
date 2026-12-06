@@ -207,6 +207,7 @@ from codology.manifest import (
     pin_manifest,
     resolve_manifest,
 )
+from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.outbox import (
     EffectEnvelope,
@@ -366,7 +367,6 @@ from codology.value_codec import (
     DecimalSpec,
     DecimalUnit,
     FieldCodec,
-    LogicalType,
     MoneySpec,
     StorageProfile,
     TypedProvider,

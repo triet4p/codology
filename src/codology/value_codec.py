@@ -26,6 +26,7 @@ from typing import Protocol, cast
 
 from codology.binding import SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
+from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.ports import ApplyResult, Assignment, Condition, GuardedWrite, UnitOfWork
 from codology.query import (
@@ -74,19 +75,6 @@ _BAD_DURATION = "a duration input is not an exact signed 64-bit microsecond coun
 
 class CodecBindingError(SchemaError):
     """Trusted-host binding, revision or DDL drift; no read or write may start."""
-
-
-class LogicalType(StrEnum):
-    """Exact Python types a bound field may carry."""
-
-    TEXT = "str"
-    INTEGER = "int"
-    BOOLEAN = "bool"
-    DECIMAL = "decimal"
-    MONEY = "money"
-    DATE = "date"
-    INSTANT = "instant"
-    DURATION = "duration"
 
 
 class StorageProfile(StrEnum):
