@@ -10,6 +10,9 @@ Cây nguồn và vai trò từng module từ README trước.
 src/codology/
   __init__.py
   py.typed
+  model/
+    __init__.py
+    value_types.py   # LogicalType: kiểu giá trị logic dùng chung bởi query và codec
   loading.py        # Load: thu thập definition, kiểm tra identity và field
   linking.py        # Link: resolve reference, export, kind và chữ ký handler
   snapshot.py       # Snapshot: graph đã link bất biến, lookup identity/version

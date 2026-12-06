@@ -37,6 +37,8 @@ Một lệnh không tương tác `uv run python -m conformance.queue_read_matrix
 
 Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng identity/version của một definition cùng các field/member được nêu rõ; `inspect_model()` đọc grant live trên mỗi lời gọi và chỉ trả metadata có grant đó, gồm field spec của `Interface` và contract/member của `Composition`. Read grant, Link grant hay `exported` không thay metadata grant và ngược lại; item bị che và item absent cho cùng kết quả, không lộ tên, count, cạnh hay fingerprint của tập bị che; xem [validate/inspect theo quyền](docs/dev/author-validation.md).
 
+**Lưu ý migration import:** định nghĩa `LogicalType` chuyển sang `codology.model.value_types`; caller import trực tiếp `from codology.value_codec import LogicalType` phải đổi sang `from codology.model.value_types import LogicalType`. `from codology import LogicalType` và encodings của codec giữ nguyên; đây là đổi đường một lần, không phải alias tương thích.
+
 **Đi tiếp**
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).

@@ -158,6 +158,7 @@
 - Added a delivery guide at `docs/author-extension-guide.md` with a clean-environment reproduction path, links to the independent approval CLI, and a README support matrix that separates verified behavior from non-claims.
 
 ### Changed
+- Moved the `LogicalType` definition to `codology.model.value_types`; direct imports from `codology.value_codec` now use the new path. The root `codology.LogicalType` alias and codec encodings are unchanged.
 - `GovernedReader.issue()` now requires the host workflow's `operation_ref`: reusing it retries the same issuance and returns the same locators, a new reference is a distinct operation, and an unconfirmed commit reports `OUTCOME_UNKNOWN`/`read` with no locator until the host reconciles the recorded operation.
 - Retiring a host key now refuses governed Link reads, traversal, handle resolve and durable issuance for that exact target, and a page containing a retired target is refused whole without writing a record.
 
