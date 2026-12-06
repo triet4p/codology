@@ -20,7 +20,6 @@ from types import MappingProxyType
 from typing import cast
 
 from codology.declarations import Function, ObjectRef, ObjectType, Value
-from codology.function_read import (
     FunctionReadRejected,
     FunctionReads,
     FunctionReadSession,
@@ -32,7 +31,6 @@ from codology.function_set_read import (
     FunctionSetReadSession,
 )
 from codology.gate_support import ref_target
-from codology.link_traversal import LinkTraversalResult
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import (
     DefinitionKey,
@@ -43,7 +41,7 @@ from codology.model.snapshot import (
 )
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
-from codology.query import (
+from codology.read.query import (
     OrderBy,
     Principal,
     QueryPage,
@@ -53,7 +51,7 @@ from codology.query import (
     is_issued_ref,
     issued_provenance,
 )
-from codology.schema import FieldValueRejected
+from codology.read.schema import FieldValueRejected
 from codology.value_codec import FieldCodec, StorageProfile
 
 FUNCTION_CALL_REVISION = 1

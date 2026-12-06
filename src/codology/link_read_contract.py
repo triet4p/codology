@@ -11,16 +11,16 @@ from dataclasses import dataclass
 from typing import Protocol, cast
 
 from codology.host_read_authority import HostReadAuthority
-from codology.link_discovery import LinkRouteDiscoveryLimits
-from codology.link_graph import BoundLinkGraph
-from codology.link_query import RouteValueCodec
-from codology.link_traversal import (
+from codology.read.link_discovery import LinkRouteDiscoveryLimits
+from codology.read.link_graph import BoundLinkGraph
+from codology.read.link_query import RouteValueCodec
+from codology.read.link_traversal import (
     LinkTraversalAdapter,
     LinkTraversalLimits,
     LinkTraversalObserver,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import OrderBy, QueryRow, ReadGrant, VersionedRef
+from codology.read.query import OrderBy, QueryRow, ReadGrant, VersionedRef
 from codology.typed_object import KeyAuthority
 
 _MAX_NAME_LENGTH = 256

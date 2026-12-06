@@ -15,9 +15,6 @@ from contextlib import suppress
 from time import monotonic
 from typing import Literal, Protocol, cast
 
-from codology.link_graph import BoundLink, BoundLinkGraph, BoundResource
-from codology.link_plan import LinkRoutePlan
-from codology.link_traversal import (
     LinkTraversalCancelled,
     LinkTraversalCorruption,
     LinkTraversalLimitExceeded,
@@ -41,8 +38,8 @@ from codology.postgres_binding import (
     recheck,
     session_facts,
 )
-from codology.query import QueryRow, authorize_read, issue_provenance
-from codology.query_policy import authorize_query_policy
+from codology.read.query import QueryRow, authorize_read, issue_provenance
+from codology.read.query_policy import authorize_query_policy
 
 _REJECTED = "the selected Link route is not available."
 _LIMIT = "the Link route exceeded its execution budget."

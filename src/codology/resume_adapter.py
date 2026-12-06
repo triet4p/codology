@@ -15,7 +15,6 @@ from contextlib import closing
 from codology.adapter import (
     _DECISION_COLUMNS,  # pyright: ignore[reportPrivateUsage]
     _LEDGER_SELECT,  # pyright: ignore[reportPrivateUsage]
-    ResourceBinding,
     SQLiteDecisionUnit,
     SQLiteProvider,
     _encode,  # pyright: ignore[reportPrivateUsage]
@@ -35,7 +34,8 @@ from codology.ports import (
     TransactionUnavailable,
     UnitOfWork,
 )
-from codology.query import QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
+from codology.read.mapping import ResourceBinding
+from codology.read.query import QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
 from codology.resume import ResumeOutcome, stored_outcome
 
 _RESUME_COLUMNS = ("callback_key", "execution_id", "outcome", "detail", "recorded_at")

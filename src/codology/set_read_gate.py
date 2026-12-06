@@ -40,7 +40,7 @@ from codology.model.read_manifest import (
     resolve_read_closure,
 )
 from codology.model.snapshot import DefinitionKey, definition_kind
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     QueryPage,
@@ -49,8 +49,8 @@ from codology.query import (
     _canonical_predicate,
     authorize_read,
 )
-from codology.query_policy import authorize_query_policy, predicate_field_names
-from codology.set_read_contract import (
+from codology.read.query_policy import authorize_query_policy, predicate_field_names
+from codology.read.set_read_contract import (
     AdmittedMember,
     AdmittedSetRead,
     SetComparator,

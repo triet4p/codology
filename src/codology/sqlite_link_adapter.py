@@ -11,8 +11,8 @@ from typing import Literal, cast
 
 from codology.adapter import SQLiteProvider
 from codology.link_execution import LinkMappingProof
-from codology.link_plan import LinkRoutePlan
-from codology.link_traversal import (
+from codology.read.link_plan import LinkRoutePlan
+from codology.read.link_traversal import (
     LinkTraversalCancelled,
     LinkTraversalCorruption,
     LinkTraversalLimitExceeded,
@@ -21,8 +21,8 @@ from codology.link_traversal import (
     LinkTraversalRejected,
     _AuthorizedRouteRequest,
 )
-from codology.query import QueryRow, authorize_read, issue_provenance
-from codology.query_policy import authorize_query_policy
+from codology.read.query import QueryRow, authorize_read, issue_provenance
+from codology.read.query_policy import authorize_query_policy
 
 _REJECTED = "the selected Link route is not available."
 _LIMIT = "the Link route exceeded its execution budget."

@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from codology.adapter import ResourceBinding
 from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.binding import Provider
 from codology.model.loading import ModuleDeclarations

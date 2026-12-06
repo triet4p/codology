@@ -29,7 +29,6 @@ from codology.function_call import (
     FunctionUnavailable,
     call_function,
 )
-from codology.function_read import (
     FunctionReadObserver,
     FunctionReadProvider,
     FunctionReadRejected,
@@ -41,12 +40,10 @@ from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostFunctionReadAuthority, HostReadAuthority
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
-from codology.link_graph import BoundLinkGraph
-from codology.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
-from codology.query import ReadDenied
-from codology.schema import FieldValueRejected
+from codology.read.query import ReadDenied
+from codology.read.schema import FieldValueRejected
 
 FUNCTION_TOOL_NAME = "host_function_call"
 MAX_ARGUMENT_BYTES = 64 * 1024

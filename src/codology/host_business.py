@@ -45,7 +45,7 @@ from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.query import (
     InvalidCursor,
     OrderBy,
     QueryPage,

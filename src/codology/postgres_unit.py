@@ -45,7 +45,7 @@ from codology.postgres_binding import (
     recheck,
     session_facts,
 )
-from codology.query import QueryRow, ReadGrant, VersionedRef
+from codology.read.query import QueryRow, ReadGrant, VersionedRef
 
 _PROVIDER = "codology.postgres"
 _COMPARE = {

@@ -34,7 +34,7 @@ from codology.host_operation_pin import (
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.host_resolver_trust import ResolverTrustRefused, ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
-from codology.query import QueryRow, VersionedRef, issued_provenance
+from codology.read.query import QueryRow, VersionedRef, issued_provenance
 from codology.typed_object import KeyAuthority
 
 RevisionPolicy = Literal["exact", "current"]

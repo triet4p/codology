@@ -30,8 +30,8 @@ from codology.host_policy import HostGrantSnapshot, HostPolicyAuthority, PolicyR
 from codology.host_principal import PrincipalBoundary
 from codology.host_session import HostSession
 from codology.model.snapshot import DefinitionKey
-from codology.query import Principal, ReadGrant
-from codology.query_policy import QUERY_OPERATIONS, QueryPolicy
+from codology.read.query import Principal, ReadGrant
+from codology.read.query_policy import QUERY_OPERATIONS, QueryPolicy
 
 READ_OPERATION = "query"
 READ_ACTION = "read"

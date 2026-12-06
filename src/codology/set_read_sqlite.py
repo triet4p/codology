@@ -21,7 +21,7 @@ from typing import cast
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     QueryPage,
@@ -29,7 +29,7 @@ from codology.query import (
     QueryRow,
     issue_provenance,
 )
-from codology.set_read_compare import (
+from codology.read.set_read_compare import (
     CanonicalKeyComparator,
     decode_canonical_key,
     decode_utc_instant,
@@ -37,7 +37,7 @@ from codology.set_read_compare import (
     encode_utc_instant,
     require_canonical_key,
 )
-from codology.set_read_contract import (
+from codology.read.set_read_contract import (
     AdmittedMember,
     AdmittedSetRead,
     SetComparator,

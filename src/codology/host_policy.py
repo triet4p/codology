@@ -24,7 +24,7 @@ from codology.decision import ApprovalAuthority, RequiredApproval
 from codology.host_authority_records import PermissionGrant, RoleGrant
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused, SessionRegistry
 from codology.model.snapshot import DefinitionKey
-from codology.query import Principal, ReadGrant
+from codology.read.query import Principal, ReadGrant
 
 MAX_TEXT_LENGTH = 256
 APPROVAL_OPERATION = "approval"

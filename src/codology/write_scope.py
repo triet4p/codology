@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from codology.gate_support import InvokeDenied
 from codology.ports import Assignment, Condition, GuardedWrite
-from codology.query import ReadGrant, VersionedRef, issued_provenance
+from codology.read.query import ReadGrant, VersionedRef, issued_provenance
 
 
 def scoped_write(

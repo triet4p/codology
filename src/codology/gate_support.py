@@ -17,7 +17,7 @@ from codology.ledger import RequestScope
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
 from codology.model.snapshot import DefinitionKey
 from codology.ports import UnitOfWork
-from codology.query import Principal
+from codology.read.query import Principal
 
 
 class InvokeDenied(ValueError):

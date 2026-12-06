@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.adapter import ResourceBinding
 from codology.binding import Capability, Provider
 from codology.declarations import Action, CommitRequirement
 from codology.link_execution import (
@@ -24,7 +23,6 @@ from codology.link_execution import (
     LinkMappingProof,
     issue_link_mapping_proof,
 )
-from codology.link_graph import BoundLinkGraph, bind_link_graph
 from codology.model.linking import LinkedDeclarations
 from codology.model.validation import (
     AuthorValidation,

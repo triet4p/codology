@@ -41,23 +41,23 @@ from codology.host_read_authority import (
 )
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
-from codology.link_discovery import (
+from codology.read.link_discovery import (
     discover_link_route,
 )
-from codology.link_graph import BoundLink
-from codology.link_plan import LinkRoutePlan, plan_link_route
-from codology.link_query import LinkRoutePage, query_link_route
+from codology.read.link_graph import BoundLink
+from codology.read.link_plan import LinkRoutePlan, plan_link_route
+from codology.read.link_query import LinkRoutePage, query_link_route
 from codology.link_read_contract import LinkReadContract, LinkReadResource, RowResolver
-from codology.link_traversal import (
+from codology.read.link_traversal import (
     execute_link_route,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.query import (
     QueryRow,
     ReadGrant,
     issued_provenance,
 )
-from codology.query_policy import QueryPolicy
+from codology.read.query_policy import QueryPolicy
 
 LINK_QUERY_TOOL_NAME = "host_link_query"
 LINK_RESOLVE_TOOL_NAME = "host_link_resolve"

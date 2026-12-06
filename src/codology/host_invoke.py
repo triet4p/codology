@@ -43,7 +43,7 @@ from codology.host_session import HostSession, SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
-from codology.query import Principal, ReadDenied, ReadGrant
+from codology.read.query import Principal, ReadDenied, ReadGrant
 
 INVOKE_TOOL_NAME = "host_business_invoke"
 

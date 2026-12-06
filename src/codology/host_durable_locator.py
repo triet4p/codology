@@ -37,7 +37,7 @@ from codology.host_operation_pin import (
 )
 from codology.host_read_authority import HostReadSnapshot
 from codology.host_resolver_trust import ResolverTrustStore
-from codology.query import QueryRow, is_issued_ref, issued_provenance
+from codology.read.query import QueryRow, is_issued_ref, issued_provenance
 
 _MAX_OPERATION_REFERENCE = 256
 

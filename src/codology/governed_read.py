@@ -34,7 +34,7 @@ from codology.host_link_read import (
 from codology.host_rpc import ToolReply
 from codology.host_session import SessionGrantSet
 from codology.model.snapshot import DefinitionKey
-from codology.query import VersionedRef
+from codology.read.query import VersionedRef
 
 _MAX_HANDLE_LENGTH = 256
 _MAX_LOCATOR_LENGTH = 512

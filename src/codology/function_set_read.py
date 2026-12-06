@@ -27,7 +27,6 @@ from json import dumps, loads
 from typing import Literal, cast, final
 
 from codology.errors import CodologyError
-from codology.function_read import FunctionReadObserver, FunctionReadRejected
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import (
@@ -36,9 +35,9 @@ from codology.model.read_manifest import (
     resolve_read_closure,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import Principal, QueryRow, issued_provenance
-from codology.schema import FieldValueRejected
-from codology.set_read_contract import (
+from codology.read.query import Principal, QueryRow, issued_provenance
+from codology.read.schema import FieldValueRejected
+from codology.read.set_read_contract import (
     SetReadDeployment,
     SetReadProvider,
     SetReadRequest,

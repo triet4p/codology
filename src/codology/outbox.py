@@ -19,7 +19,7 @@ from codology.ledger import UnsupportedIntent, canonicalize, serialize
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.ports import UnitOfWork
-from codology.query import Principal
+from codology.read.query import Principal
 
 
 class OutboxError(ValueError):

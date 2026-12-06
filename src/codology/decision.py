@@ -16,7 +16,7 @@ from typing import Literal, Protocol, cast
 
 from codology.ledger import DuplicateRequest, RequestScope, deserialize, serialize
 from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
-from codology.query import Principal
+from codology.read.query import Principal
 from codology.results import (
     ActionResult,
     AttemptOutcome,

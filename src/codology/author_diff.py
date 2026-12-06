@@ -24,7 +24,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from codology.adapter import ResourceBinding
 from codology.author_diff_model import (
     MAX_PATH_EXPANSIONS,
     DefinitionState,
@@ -44,7 +43,7 @@ from codology.author_diff_types import (
     VersionWarning,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import LinkBinding
+from codology.read.query import LinkBinding
 
 _BINDING_KINDS: frozenset[ChangeKind] = frozenset(
     {

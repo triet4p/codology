@@ -17,8 +17,6 @@ from hashlib import sha256
 from typing import cast
 
 from codology.binding import SessionPlan
-from codology.link_graph import BoundLinkGraph
-from codology.link_traversal import LinkTraversalAdapter
 from codology.model.snapshot import DefinitionKey
 from codology.ports import (
     SessionMismatch,
@@ -42,7 +40,7 @@ from codology.postgres_binding import (
 )
 from codology.postgres_binding import preflight as preflight_binding
 from codology.postgres_unit import PostgresProvider, PostgresUnit
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     OrderBy,

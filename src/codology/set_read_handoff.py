@@ -20,7 +20,7 @@ from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader
 from codology.host_read_authority import HostReadSnapshot
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.query import (
     Issuance,
     QueryPage,
     QueryRow,
@@ -28,9 +28,9 @@ from codology.query import (
     is_issued_ref,
     issued_provenance,
 )
-from codology.schema import LogicalSchema
-from codology.set_read_compare import require_canonical_key
-from codology.set_read_contract import AdmittedMember, AdmittedSetRead
+from codology.read.schema import LogicalSchema
+from codology.read.set_read_compare import require_canonical_key
+from codology.read.set_read_contract import AdmittedMember, AdmittedSetRead
 from codology.set_read_gate import SetReadHost
 from codology.typed_object import (
     KeyAuthority,

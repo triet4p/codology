@@ -30,7 +30,7 @@ from codology.ports import (
     SetOp,
     TransactionUnavailable,
 )
-from codology.query import Principal
+from codology.read.query import Principal
 from codology.waiting import MaterialIntent, RequiredApproval, decode_awaiting
 
 InvokeCode = Literal["COMMITTED", "AWAITING_APPROVAL", "DENIED", "REJECTED", "StalePlan", "UNKNOWN"]

@@ -59,7 +59,7 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
-from codology.query import Principal, ReadGrant
+from codology.read.query import Principal, ReadGrant
 from codology.results import (
     UNKNOWN_DETAIL,
     ActionResult,

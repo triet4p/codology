@@ -70,7 +70,7 @@ from codology.ports import (
     TransactionUnavailable,
     UnitOfWork,
 )
-from codology.query import (
+from codology.read.query import (
     Principal,
     QueryRow,
     ReadGrant,

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from codology.query import Principal
+from codology.read.query import Principal
 
 EffectStatus = Literal["PENDING", "PENDING_RETRY", "DELIVERED", "FAILED"]
 DeliveryStatus = Literal["DELIVERED", "PENDING_RETRY", "FAILED"]

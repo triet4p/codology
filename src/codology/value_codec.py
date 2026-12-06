@@ -30,7 +30,7 @@ from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.ports import ApplyResult, Assignment, Condition, GuardedWrite, UnitOfWork
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     QueryPage,
@@ -42,7 +42,7 @@ from codology.query import (
     VersionedRef,
     issued_provenance,
 )
-from codology.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
+from codology.read.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
 from codology.storage import StorageBinding
 
 CODEC_REVISION = 1

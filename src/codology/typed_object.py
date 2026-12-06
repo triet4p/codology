@@ -41,7 +41,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
 
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     DefinitionKey,
@@ -56,7 +56,7 @@ from codology.query import (
     authorize_read,
     issued_provenance,
 )
-from codology.schema import (
+from codology.read.schema import (
     FieldAuthority,
     LogicalSchema,
     ReadProjection,

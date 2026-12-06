@@ -20,11 +20,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, cast
 
-from codology.adapter import DuplicateKey, ResourceBinding
-from codology.link_graph import BoundLink, BoundLinkGraph
-from codology.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
+from codology.adapter import DuplicateKey
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.link_graph import BoundLink, BoundLinkGraph
+from codology.read.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
+from codology.read.query import (
     Comparison,
     OrderBy,
     Principal,

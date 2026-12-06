@@ -46,7 +46,7 @@ from codology.ledger import EXECUTION_READ_PERMISSION, decode_result
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
-from codology.query import Principal, ReadDenied, ReadGrant
+from codology.read.query import Principal, ReadDenied, ReadGrant
 from codology.resume import ResumeProvider
 from codology.resume import resume as resume_execution
 from codology.waiting import AwaitingExecution, RequiredApproval, decode_awaiting

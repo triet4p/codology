@@ -36,8 +36,8 @@ from codology.model.read_manifest import (
     resolve_read_closure,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import QueryPage, QueryRow, _canonical_predicate
-from codology.set_read_contract import (
+from codology.read.query import QueryPage, QueryRow, _canonical_predicate
+from codology.read.set_read_contract import (
     AdmittedSetRead,
     SetReadDeployment,
     SetReadProvider,

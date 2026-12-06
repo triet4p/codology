@@ -15,7 +15,6 @@ from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 
-from codology.adapter import ResourceBinding
 from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.migration_plan import resource_plans
 from codology.migration_support import (
