@@ -30,6 +30,8 @@ from typing import Literal, cast, final
 
 from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
+from codology.actions.ports import GuardedWrite
+
 from codology.host.business import HostReadToolset, ReadRefused
 from codology.host.authority.policy import (
     HostAuthorityDecision,
@@ -333,6 +335,56 @@ class HostInvokeToolset:
                 raise PermissionError("field write denied.")
             for field_name in fields:
                 self._authorize_write(definition, by_field[field_name], grants)
+
+        def authorize_plan(writes: tuple[GuardedWrite, ...]) -> None:
+            expected = {
+                contract.order.identity: (
+                    contract.order,
+                    order_ref.key,
+                    order_ref.instance_version,
+                ),
+                contract.budget.identity: (
+                    contract.budget,
+                    budget_ref.key,
+                    budget_ref.instance_version,
+                ),
+            }
+            if len(writes) != len(expected):
+                raise PermissionError("field write denied.")
+            observed: set[str] = set()
+            try:
+                self._authorize_invoke(call.arguments, grants)
+                self._authorize_read(
+                    contract.order, contract.read_claims[contract.order], grants
+                )
+                self._authorize_read(
+                    contract.budget, contract.read_claims[contract.budget], grants
+                )
+                for write in writes:
+                    target = expected.get(write.resource)
+                    if (
+                        target is None
+                        or write.resource in observed
+                        or (write.key, write.expected_version) != target[1:]
+                        or write.tenant != principal.tenant
+                        or set(write.scopes) != set(contract.scopes)
+                    ):
+                        raise PermissionError("field write denied.")
+                    observed.add(write.resource)
+                    by_field = {
+                        claim.action: claim
+                        for claim in contract.write_claims[target[0]]
+                    }
+                    fields = {assignment.column for assignment in write.changes}
+                    if not fields or not fields <= by_field.keys():
+                        raise PermissionError("field write denied.")
+                    for field_name in fields:
+                        self._authorize_write(
+                            target[0], by_field[field_name], grants
+                        )
+            except (BoundaryRefused, PolicyRefused):
+                raise PermissionError("field write denied.") from None
+
         result = invoke(
             linked=contract.linked,
             action=contract.action,
@@ -343,6 +395,7 @@ class HostInvokeToolset:
             parameters=parameters,
             request_key=request_key,
             write_authorizer=authorize_write,
+            authorize_plan=authorize_plan,
         )
         self._authorize_display(grants, principal)
         if result.attempt.code != "COMMITTED" or result.execution is None:

@@ -470,21 +470,28 @@ scope; chỉ field thực tế handler đăng ký mới được kiểm qua auth
 không suy quyền ghi từ read hay cột được map. Sau đó host lấy ref đã lưu từ
 `HostReadToolset.ref_for()` (không dựng ref từ JSON) và gọi `engine.invoke` với
 `DefinitionKey` ghim. Ref/rows vẫn nằm trong parent.
-Engine chạy handler gốc và child đã khai báo trong một transaction, ghi cả đơn
-hàng và ngân sách với guard tenant/scope/key/revision và claim request key vào
-sổ yêu cầu cùng transaction. Gọi lại cùng key trả execution đã lưu thay vì chạy
-lại handler; intent đổi dưới cùng key bị từ chối. Kết quả chỉ trả sau khi quyền
-`execution.read` riêng còn hiệu lực; mọi từ chối trả đúng một câu `invoke refused`,
-không kèm chi tiết backend, không retry mù và không có API đi tắt engine.
+Engine chạy handler gốc và child đã khai báo; trước khi commit, business writes,
+request ledger và outbox intents đều được enlist trong cùng transaction. Ngay
+sau khi exact guarded plan được áp dụng, host đọc lại authority live cho invoke
+của Action và dependency, từng dependency read và đúng logical fields của plan,
+đối chiếu resource/key/revision/tenant/scope với refs concrete đã cấp. Caller
+không truyền grant cho gate này. Revoke hoặc authority unavailable tại gate
+cuối làm rollback toàn bộ business/ledger/outbox UoW; policy store vẫn tách DB
+nghiệp vụ, nên đây không phải atomic commit xuyên hai store. Gọi lại cùng key
+trả execution đã lưu thay vì chạy lại handler; intent đổi dưới cùng key bị từ
+chối. Kết quả chỉ trả sau khi quyền `execution.read` riêng còn hiệu lực; mọi từ
+chối trả đúng một câu `invoke refused`, không kèm chi tiết backend, không retry
+mù và không có API đi tắt engine.
 
 Bằng chứng: `tests/test_host_invoke.py` (commit xuyên module với observer câu
 `UPDATE` có tenant/scope/version, tenant khác trùng key không đổi, replay không
-chạy lại handler, thiếu claim invoke/đọc/field/display, field grant bị thu hồi,
+chạy lại handler, thiếu claim invoke/đọc/field/display, revoke invoke/read/write
+sau planning, authority unavailable tại gate cuối, rollback ledger/outbox,
 sai scope, ref stale, handle giả, input tự khai và đóng phiên). Lượt OMP thật
 nằm ở `tests/test_host_invoke_live.py` (chỉ chạy với
 `CODOLOGY_HOST_INVOKE_LIVE=1`): login host, child OMP thật sinh query đơn hàng,
 query ngân sách, invoke và replay cùng key; observer SQLite độc lập đối chiếu
-state. T03 vẫn sở hữu reauthorization của guarded plan sát physical commit.
+state.
 
 Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
 một session; chưa có approval/reconcile, chưa phải T13 hay support matrix, và

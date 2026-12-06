@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import cast
 
 from codology.actions.binding import BoundAction, SessionPlan
@@ -29,13 +29,13 @@ def commit_guarded_writes(
     unit: UnitOfWork | None = None,
     effects: Sequence[EffectEnvelope] = (),
     bound: BoundAction | None = None,
+    before_commit: Callable[[], None] | None = None,
 ) -> tuple[ApplyResult, ...]:
-    """Apply every write, ledger entry and outbox intent, then commit exactly once.
+    """Apply business, ledger and outbox writes before one gated physical commit.
 
-    The caller receives only results; neither commit nor rollback is exposed to
-    a handler. Any failure before commit rolls the whole unit back. A caller may
-    hand over an already opened unit so the ledger can be claimed before a
-    handler runs. Outbox intents use that same unit, never a separate session.
+    The optional callback runs after every enlisted value has been staged in
+    the unit and immediately before commit. Any failure at that gate rolls the
+    complete unit back.
     """
     intents = tuple(effects)
     if intents:
@@ -69,6 +69,8 @@ def commit_guarded_writes(
             ledger.record(entry)
         for intent in intents:
             cast(OutboxUnitOfWork, active).record_effect(intent)
+        if before_commit is not None:
+            before_commit()
         active.commit()
         return results
     except BaseException as exc:

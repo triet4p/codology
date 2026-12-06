@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import replace
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, cast
 
@@ -49,7 +50,7 @@ from codology import (
 )
 from codology.actions.decision import approve, reject
 from codology.actions.engine import HandlerCtx, invoke
-from codology.actions.ports import SessionPlan, TransactionUnavailable
+from codology.actions.ports import GuardedWrite, SessionPlan, TransactionUnavailable
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value
 from codology.declarations.behavior import Approval, Param
@@ -192,7 +193,11 @@ def _gate_deployment() -> Deployment:
     )
 
 
-def _gate_invoke(path: Path, bound: Deployment | None = None):
+def _gate_invoke(
+    path: Path,
+    bound: Deployment | None = None,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
+):
     pro = sqlite(path)
     return invoke(
         linked=GATE_GRAPH,
@@ -203,6 +208,7 @@ def _gate_invoke(path: Path, bound: Deployment | None = None):
         grants={_ORDER_KEY: grants()[_ORDER_KEY]},
         parameters={"order": parameters(pro)["order"], "reason": "ship it"},
         request_key="tenant-a:alice:gate:PO-1:001",
+        authorize_plan=authorize_plan,
     )
 
 
@@ -466,6 +472,39 @@ def test_outbox_failure_before_commit_rolls_back_every_write(tmp_path: Path) -> 
         ("PENDING", 1)
     ]
     assert _rows(path, "SELECT * FROM request_ledger") == []
+
+def test_commit_gate_denial_rolls_back_business_ledger_and_outbox(
+    tmp_path: Path,
+) -> None:
+    path = database(tmp_path, amount=50_000)
+    calls: list[tuple[GuardedWrite, ...]] = []
+
+    def deny_at_commit(writes: tuple[GuardedWrite, ...]) -> None:
+        calls.append(writes)
+        assert len(writes) == 1
+        write = writes[0]
+        assert (write.resource, write.key, write.expected_version) == (
+            _ORDER_KEY.identity,
+            "PO-1",
+            1,
+        )
+        assert {assignment.column for assignment in write.changes} == {"status"}
+        assert _rows(path, "SELECT status, version FROM purchase_orders WHERE id = 'PO-1'") == [
+            ("PENDING", 1)
+        ]
+        assert _rows(path, "SELECT * FROM request_ledger") == []
+        assert _outbox(path) == []
+        raise PermissionError("commit authority changed")
+
+    result = _gate_invoke(path, authorize_plan=deny_at_commit)
+
+    assert result.attempt.code == "DENIED"
+    assert len(calls) == 1
+    assert _rows(path, "SELECT status, version FROM purchase_orders WHERE id = 'PO-1'") == [
+        ("PENDING", 1)
+    ]
+    assert _rows(path, "SELECT * FROM request_ledger") == []
+    assert _outbox(path) == []
 
 
 def test_valid_typed_enqueue_commits_without_delivering(tmp_path: Path) -> None:

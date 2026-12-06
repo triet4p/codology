@@ -463,8 +463,6 @@ def invoke(
             )
             for item in registrations
         )
-        if authorize_plan is not None:
-            authorize_plan(writes)
         record = ExecutionRecord(
             execution_id, "COMMITTED", action, principal, changes, tuple(execution.children)
         )
@@ -492,6 +490,7 @@ def invoke(
             unit=unit,
             effects=envelopes,
             bound=bound,
+            before_commit=(lambda: authorize_plan(writes)) if authorize_plan is not None else None,
         )
 
     except BusinessRejected as exc:
@@ -506,7 +505,6 @@ def invoke(
             intent_fingerprint=fingerprint,
         )
     except DuplicateRequest:
-        discard_unit(unit)
         return _duplicate_outcome(provider, scope, request_key, fingerprint)
 
     except (InvokeDenied, UnboundWriteAttempt, ValueError, PermissionError) as exc:

@@ -239,6 +239,7 @@ class Session:
     toolset: HostBusinessToolset
     business: Path
     observed: list[WriteStatement]
+    provider: SQLiteProvider
 
     def grants(self) -> SessionGrantSet:
         return self.registry.authorize(self.ticket, child=CHILD, channel=CHANNEL)
@@ -309,7 +310,7 @@ def bind_session(root: Path) -> Session:
     read = HostReadToolset(provider, resources())
     toolset = HostBusinessToolset(read, HostInvokeToolset(read, contract(provider)))
     toolset.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
-    return Session(registry, authority, ticket, toolset, business, observed)
+    return Session(registry, authority, ticket, toolset, business, observed, provider)
 
 
 def body(reply: ToolReply) -> dict[str, object]:
@@ -349,6 +350,17 @@ def ledger_rows(business: Path) -> list[tuple[object, ...]]:
     with sqlite3.connect(business) as connection:
         return connection.execute(
             "SELECT tenant, principal, action, request_key, status FROM request_ledger"
+        ).fetchall()
+
+def _outbox_rows(business: Path) -> list[tuple[object, ...]]:
+    with sqlite3.connect(business) as connection:
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'outbox'"
+        ).fetchone()
+        if table is None:
+            return []
+        return connection.execute(
+            "SELECT id, dedup_id, payload, status FROM outbox ORDER BY id"
         ).fetchall()
 
 
@@ -524,6 +536,88 @@ def test_missing_live_field_write_grant_refuses_without_mutation(root: Path) -> 
     assert (state(session.business), budget_state(session.business)) == before
     assert session.observed == []
     assert ledger_rows(session.business) == []
+
+@pytest.mark.parametrize(
+    ("operation", "definition", "action"),
+    (
+        ("invoke", APPROVE_KEY.identity, "approve"),
+        ("query", BUDGET_KEY.identity, "read"),
+        ("write", ORDER_KEY.identity, "approved_amount"),
+    ),
+)
+def test_revocation_after_planning_rolls_back_the_full_unit(
+    root: Path, operation: str, definition: str, action: str
+) -> None:
+    session = bind_session(root)
+    order_handle, budget_handle = session.handles()
+    before = (
+        state(session.business),
+        budget_state(session.business),
+        ledger_rows(session.business),
+        _outbox_rows(session.business),
+    )
+
+    def observe(statement: WriteStatement) -> None:
+        session.observed.append(statement)
+        if len(session.observed) == 2:
+            session.authority.revoke_permission(
+                SUBJECT_A,
+                TENANT_A,
+                operation,
+                definition,
+                action,
+                SCOPE,
+                actor="operator",
+            )
+
+    session.provider.write_observer = observe
+    reply = session.invoke(order_handle, budget_handle)
+
+    refused(reply)
+    assert state(session.business) == before[0]
+    assert budget_state(session.business) == before[1]
+    assert ledger_rows(session.business) == before[2] == []
+    assert _outbox_rows(session.business) == before[3] == []
+    assert len(session.observed) == 2
+    assert all(
+        secret not in " ".join(reply.texts)
+        for secret in ("PO-1", TENANT_A, "approved_amount")
+    )
+
+
+def test_unavailable_authority_after_planning_rolls_back_the_full_unit(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = bind_session(root)
+    order_handle, budget_handle = session.handles()
+    before = (
+        state(session.business),
+        budget_state(session.business),
+        ledger_rows(session.business),
+        _outbox_rows(session.business),
+    )
+
+    def unavailable(subject: str, tenant: str) -> None:
+        raise sqlite3.OperationalError("authority store unavailable")
+
+    def observe(statement: WriteStatement) -> None:
+        session.observed.append(statement)
+        if len(session.observed) == 2:
+            monkeypatch.setattr(session.authority, "authority_for", unavailable)
+
+    session.provider.write_observer = observe
+    reply = session.invoke(order_handle, budget_handle)
+
+    refused(reply)
+    assert state(session.business) == before[0]
+    assert budget_state(session.business) == before[1]
+    assert ledger_rows(session.business) == before[2] == []
+    assert _outbox_rows(session.business) == before[3] == []
+    assert len(session.observed) == 2
+    assert all(
+        secret not in " ".join(reply.texts)
+        for secret in ("PO-1", TENANT_A, "approved_amount")
+    )
 
 def test_closed_session_cannot_invoke(root: Path) -> None:
     session = bind_session(root)
