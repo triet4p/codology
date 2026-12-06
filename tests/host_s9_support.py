@@ -10,7 +10,7 @@ from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Function, Module
-from codology.function_call import (
+from codology.host.read.function_call import (
     BoundFunction,
     FunctionContext,
     FunctionContract,
@@ -18,12 +18,12 @@ from codology.function_call import (
     bind_function_contract,
 )
 from codology.host.authority.store import AuthorityStore
-from codology.host_function_read import HostFunctionReadContract
+from codology.host.read.function import HostFunctionReadContract
 from codology.host.authority.keys import HostKeyRegistry
-from codology.host_link_read import LinkReadContract, LinkReadResource
+from codology.host.read.link import LinkReadContract, LinkReadResource
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,

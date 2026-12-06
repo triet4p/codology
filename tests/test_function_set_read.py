@@ -67,20 +67,20 @@ from codology.adapters.sqlite.set_read import (
 from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Action, Function, Module
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.function_call import (
+from codology.host.read.function_call import (
     FunctionCallDenied,
     FunctionContext,
     bind_function,
     bind_function_contract,
     call_function,
 )
-from codology.function_set_read import (
+from codology.host.read.function_set_read import (
     FunctionPageContract,
     FunctionSetPage,
     FunctionSetReadDenied,
     FunctionSetReads,
 )
-from codology.host_read_authority import HostFunctionGrant, HostReadAuthority
+from codology.host.read.authority import HostFunctionGrant, HostReadAuthority
 from codology.host.authority.session import SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
@@ -94,8 +94,8 @@ from codology.read.query import (
     VersionedRef,
 )
 from codology.read.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
-from codology.set_read_gate import SetReadHost
-from codology.set_read_query import PinnedSetReadQuery
+from codology.host.read.set_read_gate import SetReadHost
+from codology.host.read.set_read_query import PinnedSetReadQuery
 
 FUNCTION_KEY = DefinitionKey("approval.inbox_view", "1.0.0")
 INVOKE_PERMISSION = "approval.inbox_view.invoke"
@@ -707,7 +707,7 @@ def test_host_function_tool_returns_validated_typed_page_and_refuses_revoke(
 ) -> None:
     from json import loads
 
-    from codology.host_function_read import (
+    from codology.host.read.function import (
         FUNCTION_TOOL_NAME,
         HostFunctionReadContract,
         HostFunctionToolset,

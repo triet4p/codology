@@ -13,7 +13,7 @@ from set_read_model import groups
 from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host_read_authority import HostReadAuthority, HostReadResource
+from codology.host.read.authority import HostReadAuthority, HostReadResource
 from codology.host.authority.session import HostSession, SessionRegistry
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import load
@@ -34,7 +34,7 @@ from codology.read.set_read_contract import (
     SetReadDeployment,
     SetReadRequest,
 )
-from codology.set_read_gate import SetReadHost
+from codology.host.read.set_read_gate import SetReadHost
 
 SUBJECT = "set-reader"
 STRANGER = "set-stranger"

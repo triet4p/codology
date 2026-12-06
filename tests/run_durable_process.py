@@ -39,15 +39,15 @@ from host_s9_support import (
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.errors import CodologyError
-from codology.governed_read import GovernedReader
-from codology.host_durable_locator import HostDurableLocatorIssuer
-from codology.host_durable_resolve import (
+from codology.host.read.governed_read import GovernedReader
+from codology.host.read.durable_issuer import HostDurableLocatorIssuer
+from codology.host.read.durable_resolver import (
     DurableResolveContract,
     DurableResolveResource,
     HostDurableLocatorResolver,
 )
-from codology.host_link_read import HostLinkReadToolset
-from codology.host_operation_pin import (
+from codology.host.read.link import HostLinkReadToolset
+from codology.host.read.operation_pin import (
     DependencyPin,
     OperationIdentity,
     TrustedOperationPin,

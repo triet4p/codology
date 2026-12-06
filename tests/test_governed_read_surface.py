@@ -12,14 +12,14 @@ from host_s9_support import CHANNEL, CHILD, Fixture, build, open_session, revoke
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.governed_read import GovernedReader, ReadPage, ResolvedRow
-from codology.host_durable_locator import HostDurableLocatorIssuer
-from codology.host_durable_resolve import (
+from codology.host.read.governed_read import GovernedReader, ReadPage, ResolvedRow
+from codology.host.read.durable_issuer import HostDurableLocatorIssuer
+from codology.host.read.durable_resolver import (
     DurableResolveContract,
     DurableResolveResource,
     HostDurableLocatorResolver,
 )
-from codology.host_link_read import HostLinkReadToolset
+from codology.host.read.link import HostLinkReadToolset
 from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.rpc import ToolReply
 from codology.model.snapshot import DefinitionKey

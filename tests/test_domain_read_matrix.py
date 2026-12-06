@@ -20,7 +20,7 @@ import pytest
 
 from codology import link, load
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.function_call import FunctionCallDenied
+from codology.host.read.function_call import FunctionCallDenied
 from codology.model.linking import InvalidComposition
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.read.query import QueryPage

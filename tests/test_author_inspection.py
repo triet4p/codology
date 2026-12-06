@@ -9,13 +9,7 @@ from typing import cast
 
 import pytest
 
-from codology.author_inspection import (
-    InspectionRefused,
-    InterfaceView,
-    ModelInspection,
-    describe_authored_model,
-    inspect_model,
-)
+from codology.author.inspection import InterfaceView, ModelInspection, describe_authored_model
 from codology.declarations import (
     Action,
     CommitRequirement,
@@ -36,7 +30,7 @@ from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.principal import PrincipalBoundary
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     METADATA_OPERATION,
     HostFunctionGrant,
     HostLinkGrant,
@@ -44,6 +38,7 @@ from codology.host_read_authority import (
     HostReadAuthority,
     HostReadResource,
 )
+from codology.host.read.inspection import InspectionRefused, inspect_model
 from codology.host.authority.session import HostSession, SessionRegistry
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey, composition_fingerprint

@@ -34,7 +34,7 @@ from codology import (
 )
 from codology.adapters.value_codec import DecimalSpec, DecimalUnit, MoneySpec
 from codology.declarations import Action, Function, Module, ObjectRef, ObjectType, Value
-from codology.function_call import FunctionContext
+from codology.host.read.function_call import FunctionContext
 from codology.read.query import OrderBy, QueryRow, ReadGrant, issue_provenance, query
 from conformance.canonical import build_canonical_database, canonical_provider
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A

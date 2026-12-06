@@ -63,7 +63,7 @@ from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.typed_provider import TypedProvider
 from codology.adapters.value_codec import DecimalSpec, DecimalUnit
 from codology.declarations import Action, Function, Link, Module, ObjectRef, ObjectType
-from codology.function_call import BoundFunction, FunctionContract
+from codology.host.read.function_call import BoundFunction, FunctionContract
 from codology.model.validation import AuthorValidation
 from codology.read.function_read import FunctionReads
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
