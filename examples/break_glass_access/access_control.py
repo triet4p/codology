@@ -107,12 +107,57 @@ class GrantAccess(Action):
         )
 
 
+class GrantAccessNext(GrantAccess):
+    """A later default revision retained separately from pinned executions."""
+
+    identity = "access_control.grant_access"
+    version = "2.0.0"
+    request: ObjectRef[GrantRequest]
+    session: ObjectRef[AuditSession]
+    reason: str
+
+    reads = (GrantRequest, "security_audit.session")
+    writes = (GrantRequest,)
+    calls = ("security_audit.record_session",)
+    permission = "access.grant"
+    commitRequirement = CommitRequirement.ATOMIC
+    effects = (NotifyLocalSink,)
+    approval = GrantAccess.approval
+    def handler(
+        self,
+        ctx: HandlerCtx,
+        request: GrantRequest,
+        session: AuditSession,
+        reason: str,
+    ) -> None:
+        ctx.require(request.status == "PENDING", reason="request_not_pending")
+        ctx.require(bool(reason.strip()), reason="reason_required")
+        ctx.call("security_audit.record_session", session=session, reason=reason)
+        ctx.uow.register_mutation(request, status="GRANTED_NEXT", expectedVersion=request.version)
+        ctx.uow.enqueue_effect(
+            NotifyLocalSink,
+            payload=payload_of(
+                NotificationPayload,
+                request=cast(ResolvedObject[GrantRequest], request).ref,
+                session=cast(ResolvedObject[object], session).ref,
+                duration_minutes=request.duration_minutes,
+            ),
+        )
+
 class AccessControl(Module):
     """Ownership boundary for the access-control definitions above."""
 
     identity = "access_control"
     version = "1.0.0"
     exports = (GrantRequest, GrantAccess, NotificationPayload, NotifyLocalSink)
+
+
+class AccessControlNext(Module):
+    """Ownership boundary for the later access-control revision."""
+
+    identity = "access_control"
+    version = "2.0.0"
+    exports = (GrantRequest, GrantAccessNext, NotificationPayload, NotifyLocalSink)
 
 
 DEFINITIONS: tuple[type[Declaration], ...] = (
@@ -122,11 +167,22 @@ DEFINITIONS: tuple[type[Declaration], ...] = (
     NotifyLocalSink,
 )
 
+NEXT_DEFINITIONS: tuple[type[Declaration], ...] = (
+    GrantRequest,
+    GrantAccessNext,
+    NotificationPayload,
+    NotifyLocalSink,
+)
+
 __all__ = [
     "DEFINITIONS",
+    "NEXT_DEFINITIONS",
     "AccessControl",
+    "AccessControlNext",
     "GrantAccess",
+    "GrantAccessNext",
     "GrantRequest",
     "NotificationPayload",
     "NotifyLocalSink",
 ]
+

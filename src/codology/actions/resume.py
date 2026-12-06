@@ -215,6 +215,7 @@ class _Context:
     verdict: AuthorityVerdict
     moment: datetime
 
+    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None
     @property
     def action(self) -> DefinitionKey:
         return self.resolved.manifest.root.key
@@ -371,10 +372,11 @@ def _commit_body(ctx: _Context, unit: ResumeUnitOfWork, state: _UnitState) -> Ac
             state,
             "the approval has expired." if verdict.expired else "the approval was revoked.",
         )
-
     writes = guard_recomputed(
         ctx.plan.registrations, ctx.bound, ctx.provider, ctx.principal, ctx.grants
     )
+    if ctx.authorize_commit is not None:
+        ctx.authorize_commit(writes)
     changes = tuple(
         CommittedChange(
             item.target.definition.identity,
@@ -545,6 +547,8 @@ def _transact(
         return _stale()
     except OutboxError as exc:
         return _denied(str(exc))
+    except PermissionError:
+        return _denied(_DENIED_DETAIL)
 
     except _Raced:
         snapshot = provider.find_execution(execution_id)
@@ -572,6 +576,7 @@ def _preflight(
     authority_provider: ApprovalAuthorityProvider,
     now: datetime | None,
     approval_expires_at: str | None,
+    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None,
 ) -> _Context | ActionResult:
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     snapshot = provider.find_execution(execution_id)
@@ -706,6 +711,7 @@ def _preflight(
         intent=intent,
         verdict=verdict,
         moment=moment,
+        authorize_commit=authorize_commit,
     )
 
 
@@ -721,6 +727,7 @@ def resume(
     authority_provider: ApprovalAuthorityProvider,
     now: datetime | None = None,
     approval_expires_at: str | None = None,
+    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
 ) -> ActionResult:
     """Finish one approved execution on current data, or return a safe retry outcome.
 
@@ -740,6 +747,7 @@ def resume(
         authority_provider=authority_provider,
         now=now,
         approval_expires_at=approval_expires_at,
+        authorize_commit=authorize_commit,
     )
     if isinstance(result, ActionResult):
         return result

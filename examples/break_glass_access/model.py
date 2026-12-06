@@ -15,12 +15,16 @@ from codology import (
 from examples.break_glass_access.access_control import (
     DEFINITIONS as ACCESS_CONTROL_DEFINITIONS,
 )
-from examples.break_glass_access.access_control import AccessControl
+from examples.break_glass_access.access_control import AccessControl, AccessControlNext
 from examples.break_glass_access.security_audit import DEFINITIONS as AUDIT_DEFINITIONS
 from examples.break_glass_access.security_audit import SecurityAudit
+from examples.break_glass_access.access_control import (
+    NEXT_DEFINITIONS as NEXT_ACCESS_CONTROL_DEFINITIONS,
+)
 
 ACCESS_GROUP = ModuleDeclarations(AccessControl, ACCESS_CONTROL_DEFINITIONS)
 AUDIT_GROUP = ModuleDeclarations(SecurityAudit, AUDIT_DEFINITIONS)
+NEXT_ACCESS_GROUP = ModuleDeclarations(AccessControlNext, NEXT_ACCESS_CONTROL_DEFINITIONS)
 
 GRANT_ACCESS_KEY = DefinitionKey("access_control.grant_access", "1.0.0")
 RECORD_SESSION_KEY = DefinitionKey("security_audit.record_session", "1.0.0")
@@ -34,6 +38,10 @@ def load_model() -> LoadedDeclarations:
 def link_model() -> LinkedDeclarations:
     """Resolve references, export boundaries, and handler shapes."""
     return link(load_model())
+def link_next_model() -> LinkedDeclarations:
+    """Link a later default with the same logical Action identity."""
+    return link(load(NEXT_ACCESS_GROUP, AUDIT_GROUP))
+
 
 
 def build_snapshot() -> Snapshot:
@@ -44,6 +52,8 @@ def build_snapshot() -> Snapshot:
 __all__ = [
     "ACCESS_GROUP",
     "AUDIT_GROUP",
+    "NEXT_ACCESS_GROUP",
+    "link_next_model",
     "GRANT_ACCESS_KEY",
     "RECORD_SESSION_KEY",
     "build_snapshot",

@@ -22,15 +22,15 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal, cast, final
 
 from codology.actions.binding import BoundAction
 from codology.actions.decision import DecisionRecord, ExecutionSnapshot
 from codology.actions.engine import invoke
 from codology.actions.ledger import EXECUTION_READ_PERMISSION, decode_result
-from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
-from codology.actions.resume import ResumeProvider
+from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
 from codology.actions.resume import resume as resume_execution
 from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 from codology.host.approval import RecordedApprovalAuthority
@@ -46,6 +46,8 @@ from codology.host.authority.policy import (
 )
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
+from codology.host.write_gate import authorize_approval_wait, authorize_resume_plan
+from codology.host.pin_gate import pin_catalog
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
@@ -92,9 +94,12 @@ class BreakGlassSurface:
     provider: ResumeProvider
     claims: tuple[PermissionClaim, ...]
     read_claims: Mapping[DefinitionKey, PermissionClaim]
+    write_claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]]
     record_claim: PermissionClaim
     scopes: tuple[str, ...]
     action_name: str = "approve"
+    pinned_revisions: tuple[LinkedDeclarations, ...] = ()
+    pinned_bindings: Mapping[DefinitionKey, BoundAction] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for key in (self.action, self.request, self.session):
@@ -102,8 +107,6 @@ class BreakGlassSurface:
                 raise TypeError("break-glass keys must be version-explicit.")
         if not isinstance(cast(object, self.bound), BoundAction):
             raise TypeError("bound must be the pinned break-glass action binding.")
-        if self.bound.action != self.action:
-            raise ValueError("the binding must name the pinned break-glass action.")
         for method in ("find_execution", "read_decision"):
             if not callable(getattr(self.provider, method, None)):
                 raise TypeError("the resume provider must expose its stored records.")
@@ -130,6 +133,28 @@ class BreakGlassSurface:
                 raise TypeError("read claims must be keyed by pinned definitions.")
             if claim.definition != key.identity or claim.action != "read":
                 raise ValueError("a read claim must name its own definition and read action.")
+        writes = {key: tuple(items) for key, items in self.write_claims.items()}
+        if set(writes) != set(self.bound.session.writes):
+            raise ValueError("field-write claims must cover exactly the enlisted write set.")
+        for key, claims_for_resource in writes.items():
+            resource = self.provider.resources.get(key.identity)
+            if (
+                type(key) is not DefinitionKey
+                or not claims_for_resource
+                or len(set(claims_for_resource)) != len(claims_for_resource)
+                or any(type(claim) is not PermissionClaim for claim in claims_for_resource)
+                or any(claim.definition != key.identity for claim in claims_for_resource)
+                or resource is None
+                or any(claim.action not in resource.columns for claim in claims_for_resource)
+            ):
+                raise ValueError("field-write claims must name mapped logical fields.")
+        revisions, bindings = pin_catalog(
+            self.action,
+            self.bound,
+            self.linked,
+            self.pinned_revisions,
+            self.pinned_bindings,
+        )
         scopes = tuple(self.scopes)
         if not scopes or len(set(scopes)) != len(scopes):
             raise ValueError("scopes must hold distinct, explicit scope names.")
@@ -143,6 +168,9 @@ class BreakGlassSurface:
             raise ValueError("action_name must be one bounded value.")
         object.__setattr__(self, "claims", claims)
         object.__setattr__(self, "read_claims", reads)
+        object.__setattr__(self, "pinned_revisions", revisions)
+        object.__setattr__(self, "pinned_bindings", bindings)
+        object.__setattr__(self, "write_claims", MappingProxyType(writes))
         object.__setattr__(self, "scopes", scopes)
 
 
@@ -301,6 +329,20 @@ class _RequesterGate:
             ),
             grants,
         )
+    def requester_authority(
+        self, grants: SessionGrantSet
+    ) -> tuple[Principal, dict[DefinitionKey, ReadGrant]]:
+        surface = self._surface
+        root = self.invoke_decision(grants)
+        request = self.read_decision(surface.request, surface.read_claims[surface.request], grants)
+        session = self.read_decision(surface.session, surface.read_claims[surface.session], grants)
+        record = self.record_decision(grants)
+        principal = _union(root, request, session, record)
+        read_grants = {
+            surface.request: _checked_grant(surface.request, request, surface.scopes),
+            surface.session: _checked_grant(surface.session, session, surface.scopes),
+        }
+        return principal, read_grants
 
 
 @final
@@ -388,17 +430,18 @@ class HostBreakGlassInvokeToolset(_RequesterGate):
         request_key = _text(call.arguments["request_key"], "request_key", MAX_REQUEST_KEY_LENGTH)
 
         surface = self._surface
-        root = self.invoke_decision(grants)
-        request = self.read_decision(surface.request, surface.read_claims[surface.request], grants)
-        session = self.read_decision(surface.session, surface.read_claims[surface.session], grants)
+        principal, read_grants = self.requester_authority(grants)
         request_ref = self._read.ref_for(request_handle, surface.request, grants)
         session_ref = self._read.ref_for(session_handle, surface.session, grants)
-        record = self.record_decision(grants)
-        principal = _union(root, request, session, record)
-        read_grants = {
-            surface.request: _checked_grant(surface.request, request, surface.scopes),
-            surface.session: _checked_grant(surface.session, session, surface.scopes),
-        }
+        def authorize_pending(waiting: AwaitingExecution) -> None:
+            authorize_approval_wait(
+                waiting=waiting,
+                action=surface.action,
+                requester=principal,
+                scopes=surface.scopes,
+                reauthorize=lambda: self.requester_authority(grants)[0],
+            )
+
         result = invoke(
             linked=surface.linked,
             action=surface.action,
@@ -412,6 +455,7 @@ class HostBreakGlassInvokeToolset(_RequesterGate):
                 "reason": reason,
             },
             request_key=request_key,
+            authorize_pending=authorize_pending,
         )
         execution = result.execution
         if execution is None:
@@ -520,24 +564,19 @@ class HostBreakGlassResumeToolset(_RequesterGate):
         execution_id = _text(call.arguments["execution_id"], "execution_id")
         surface = self._surface
         snapshot = self._stored(execution_id)
-        root = self.invoke_decision(grants)
-        request = self.read_decision(surface.request, surface.read_claims[surface.request], grants)
-        session = self.read_decision(surface.session, surface.read_claims[surface.session], grants)
-        record = self.record_decision(grants)
-        principal = _union(root, request, session, record)
+        principal, read_grants = self.requester_authority(grants)
         if (
             principal.identity != snapshot.scope.principal
             or principal.tenant != snapshot.scope.tenant
             or snapshot.scope.action != surface.action.identity
         ):
             raise BreakGlassRefused("scope")
-        read_grants = {
-            surface.request: _checked_grant(surface.request, request, surface.scopes),
-            surface.session: _checked_grant(surface.session, session, surface.scopes),
-        }
         if snapshot.status == "COMMITTED":
             return self._replayed(snapshot, principal)
         waiting = self._waiting(snapshot.payload, execution_id)
+        resume_bound = surface.pinned_bindings.get(waiting.action)
+        if resume_bound is None:
+            raise BreakGlassRefused("definition")
         approval = waiting.required_approval
         if set(approval.scope) != set(surface.scopes):
             raise BreakGlassRefused("scope")
@@ -551,17 +590,34 @@ class HostBreakGlassResumeToolset(_RequesterGate):
         if principal.identity != decision.approval.requester.identity:
             raise BreakGlassRefused("scope")
         recorded = RecordedApprovalAuthority(
-            self._contract.authority, surface.action, surface.action_name
+            self._contract.authority, waiting.action, surface.action_name
         )
+        def authorize_commit(writes: tuple[GuardedWrite, ...]) -> None:
+            if self._boundary is None or self._ticket is None:
+                raise PermissionError("resume authority denied.")
+            authorize_resume_plan(
+                boundary=self._boundary,
+                ticket=self._ticket,
+                child=self._child,
+                channel=self._channel,
+                grants=grants,
+                claims=surface.write_claims,
+                writes=writes,
+                scopes=surface.scopes,
+                waiting=waiting,
+                reauthorize=lambda: self.requester_authority(grants)[0],
+            )
+
         result = resume_execution(
             provider=surface.provider,
-            revisions=(surface.linked,),
-            bound=surface.bound,
+            revisions=surface.pinned_revisions,
+            bound=resume_bound,
             principal=principal,
             grants=read_grants,
             execution_id=execution_id,
             callback_key=approval.callback_key,
             authority_provider=recorded,
+            authorize_commit=authorize_commit,
         )
         code = result.attempt.code
         if code == "COMMITTED" and result.execution is not None:
@@ -629,7 +685,10 @@ class HostBreakGlassResumeToolset(_RequesterGate):
         waiting = decode_awaiting(payload)
         if waiting is None or waiting.execution_id != execution_id:
             raise BreakGlassRefused("state")
-        if waiting.action != self._surface.action:
+        if (
+            waiting.action.identity != self._surface.action.identity
+            or waiting.action not in self._surface.pinned_bindings
+        ):
             raise BreakGlassRefused("definition")
         approval = waiting.required_approval
         if (

@@ -83,6 +83,8 @@ def provision(
         ("record", wiring.ROOT_KEY.identity, "approve"),
     ):
         grant(authority, REQUESTER, operation, definition, action)
+    for definition in (wiring.GRANT_KEY, wiring.AUDIT_KEY):
+        grant(authority, REQUESTER, "write", definition.identity, "status")
     grant(authority, APPROVER, "approval", wiring.ROOT_KEY.identity, "approve")
     authority.grant_role(APPROVER, TENANT, wiring.APPROVAL_ROLE, SCOPE, actor="operator")
     provider = ResumeSQLiteProvider(wiring.sqlite_provider(business))
@@ -97,6 +99,14 @@ def provision(
             PermissionClaim(wiring.ROOT_KEY.identity, "approve", wiring.GRANT_PERMISSION),
             PermissionClaim(wiring.CHILD_KEY.identity, "record", wiring.SESSION_PERMISSION),
         ),
+        write_claims={
+            wiring.GRANT_KEY: (
+                PermissionClaim(wiring.GRANT_KEY.identity, "status", "field.write"),
+            ),
+            wiring.AUDIT_KEY: (
+                PermissionClaim(wiring.AUDIT_KEY.identity, "status", "field.write"),
+            ),
+        },
         read_claims={
             wiring.GRANT_KEY: PermissionClaim(wiring.GRANT_KEY.identity, "read", wiring.GRANT_READ),
             wiring.AUDIT_KEY: PermissionClaim(wiring.AUDIT_KEY.identity, "read", wiring.AUDIT_READ),

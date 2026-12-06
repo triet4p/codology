@@ -63,6 +63,8 @@ CHILD_CLAIM = PermissionClaim(CHILD_ACTION.identity, "record", wiring.SESSION_PE
 GRANT_CLAIM = PermissionClaim(GRANT_REQUEST.identity, "read", wiring.GRANT_READ)
 AUDIT_CLAIM = PermissionClaim(AUDIT_SESSION.identity, "read", wiring.AUDIT_READ)
 RECORD_CLAIM = PermissionClaim(ACTION.identity, "approve", EXECUTION_READ_PERMISSION)
+GRANT_WRITE = PermissionClaim(GRANT_REQUEST.identity, "status", "field.write")
+AUDIT_WRITE = PermissionClaim(AUDIT_SESSION.identity, "status", "field.write")
 
 
 @dataclass(slots=True)
@@ -117,6 +119,10 @@ def provision(root: Path, *, approver_rows: str = "full") -> Fixture:
         ("record", ACTION.identity, "approve"),
     ):
         grant_permission(authority, REQUESTER, TENANT, operation, definition, action, SCOPE)
+    for definition in (GRANT_REQUEST, AUDIT_SESSION):
+        grant_permission(
+            authority, REQUESTER, TENANT, "write", definition.identity, "status", SCOPE
+        )
     if approver_rows in ("full", "no_role", "no_permission"):
         if approver_rows != "no_permission":
             grant_permission(
@@ -163,6 +169,10 @@ def provision(root: Path, *, approver_rows: str = "full") -> Fixture:
         provider=provider,
         claims=(ROOT_CLAIM, CHILD_CLAIM),
         read_claims={GRANT_REQUEST: GRANT_CLAIM, AUDIT_SESSION: AUDIT_CLAIM},
+        write_claims={
+            GRANT_REQUEST: (GRANT_WRITE,),
+            AUDIT_SESSION: (AUDIT_WRITE,),
+        },
         record_claim=RECORD_CLAIM,
         scopes=(SCOPE,),
     )

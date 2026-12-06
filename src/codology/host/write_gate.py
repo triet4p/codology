@@ -1,0 +1,130 @@
+"""Live host authorization for one exact guarded Action write plan."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+
+from codology.actions.ports import GuardedWrite
+from codology.host.authority.policy import (
+    HostPolicyAuthority,
+    OperationTarget,
+    PermissionClaim,
+    PolicyRefused,
+)
+from codology.host.authority.principal import BoundaryRefused
+from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.model.snapshot import DefinitionKey
+
+from codology.actions.waiting import AwaitingExecution
+from codology.read.query import Principal
+
+def authorize_approval_wait(
+    *,
+    waiting: AwaitingExecution,
+    action: DefinitionKey,
+    requester: Principal,
+    scopes: tuple[str, ...],
+    reauthorize: Callable[[], Principal],
+) -> None:
+    """Recheck the requester before persisting one exact approval wait."""
+    approval = waiting.required_approval
+    if (
+        waiting.action != action
+        or waiting.requester.identity != requester.identity
+        or waiting.requester.tenant != requester.tenant
+        or approval.tenant != requester.tenant
+        or set(approval.scope) != set(scopes)
+    ):
+        raise PermissionError("approval wait authority denied.")
+    refreshed = reauthorize()
+    if (refreshed.identity, refreshed.tenant) != (requester.identity, requester.tenant):
+        raise PermissionError("approval wait authority denied.")
+
+def authorize_guarded_writes(
+    *,
+    boundary: HostPolicyAuthority,
+    ticket: HostSession,
+    child: str,
+    channel: str,
+    grants: SessionGrantSet,
+    claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]],
+    writes: tuple[GuardedWrite, ...],
+    expected_versions: Mapping[tuple[str, str], int],
+    tenant: str,
+    scopes: tuple[str, ...],
+) -> None:
+    """Authorize each actual field only when the exact guarded targets match."""
+    if len(writes) != len(claims):
+        raise PermissionError("resume authority denied.")
+    observed: set[str] = set()
+    for write in writes:
+        definition = next((key for key in claims if key.identity == write.resource), None)
+        if (
+            definition is None
+            or write.resource in observed
+            or (write.resource, write.key) not in expected_versions
+            or expected_versions[(write.resource, write.key)] != write.expected_version
+            or write.tenant != tenant
+            or set(write.scopes) != set(scopes)
+        ):
+            raise PermissionError("resume authority denied.")
+        observed.add(write.resource)
+        by_field = {claim.action: claim for claim in claims[definition]}
+        fields = {assignment.column for assignment in write.changes}
+        if not fields or not fields <= by_field.keys():
+            raise PermissionError("field write denied.")
+        for field in fields:
+            try:
+                boundary.decide(
+                    ticket,
+                    child=child,
+                    channel=channel,
+                    target=OperationTarget(
+                        operation="write",
+                        definition=definition,
+                        claims=(by_field[field],),
+                        scopes=scopes,
+                    ),
+                    declared={},
+                    grants=grants,
+                )
+            except (BoundaryRefused, PolicyRefused):
+                raise PermissionError("field write denied.") from None
+def authorize_resume_plan(
+    *,
+    boundary: HostPolicyAuthority,
+    ticket: HostSession,
+    child: str,
+    channel: str,
+    grants: SessionGrantSet,
+    claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]],
+    writes: tuple[GuardedWrite, ...],
+    scopes: tuple[str, ...],
+    waiting: AwaitingExecution,
+    reauthorize: Callable[[], Principal],
+) -> None:
+    """Recheck the requester and authorize the recomputed plan for one resume."""
+    requester = reauthorize()
+    approval = waiting.required_approval
+    if (
+        requester.identity != waiting.requester.identity
+        or requester.tenant != waiting.requester.tenant
+        or requester.tenant != approval.tenant
+        or set(approval.scope) != set(scopes)
+    ):
+        raise PermissionError("resume authority denied.")
+    expected_versions = {
+        (item.identity, item.key): item.version for item in waiting.material_intent.object_versions
+    }
+    authorize_guarded_writes(
+        boundary=boundary,
+        ticket=ticket,
+        child=child,
+        channel=channel,
+        grants=grants,
+        claims=claims,
+        writes=writes,
+        expected_versions=expected_versions,
+        tenant=waiting.requester.tenant,
+        scopes=approval.scope,
+    )

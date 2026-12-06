@@ -95,7 +95,12 @@ from codology.actions.results import (
 )
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.actions.uow_context import ResolvedObject, ScopedUoW, _Registration, _SEAL, _Stale
-from codology.actions.waiting import ObjectVersion, build_awaiting, claim_awaiting_key
+from codology.actions.waiting import (
+    AwaitingExecution,
+    ObjectVersion,
+    build_awaiting,
+    claim_awaiting_key,
+)
 from codology.actions.write_scope import scoped_write
 from codology.declarations import Action, ObjectRef
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
@@ -335,6 +340,7 @@ def invoke(
     approval_expires_at: str | None = None,
     write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None,
     authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
+    authorize_pending: Callable[[AwaitingExecution], None] | None = None,
 ) -> ActionResult:
     """Run one declared handler and its declared children, committing at most once."""
     execution: _Execution | None = None
@@ -425,6 +431,8 @@ def invoke(
             if awaiting is not None:
                 if scope is None or request_key is None or fingerprint is None:
                     raise InvokeDenied("an approval wait needs a scoped request key.")
+                if authorize_pending is not None:
+                    authorize_pending(awaiting)
                 existing = claim_awaiting_key(
                     provider,
                     bound_session(bound),

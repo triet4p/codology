@@ -5,7 +5,7 @@ Codology (Ontology as Code) là framework Python để định nghĩa thực th�
 **Dành cho ai**
 
 - Developer và author nghiệp vụ cần định nghĩa luật một lần rồi dùng lại cho ứng dụng, automation và AI consumer.
-- Host ứng dụng cần policy, tenant/scope, approval và giao dịch bền ngay tại cửa thực thi, không chép luật vào từng caller.
+- Host ứng dụng cần policy tenant/scope, approval và giao dịch bền ngay tại cửa thực thi; quyền invoke/read được kiểm lại trước khi lưu pending, còn field-write của requester và grant riêng của approver được kiểm lại trước commit resume.
 - Người tích hợp muốn đổi mapping vật lý hoặc backend mà không sửa contract nghiệp vụ.
 
 **Vấn đề được giải quyết**

@@ -67,12 +67,17 @@ REASON = "incident INC-42 needs privileged access"
 GRANT_KEY = DefinitionKey(cast(str, GrantRequest.identity), cast(str, GrantRequest.version))
 AUDIT_KEY = DefinitionKey(cast(str, AuditSession.identity), cast(str, AuditSession.version))
 ROOT_KEY = DefinitionKey(cast(str, GrantAccess.identity), cast(str, GrantAccess.version))
+ROOT_NEXT_KEY = DefinitionKey(ROOT_KEY.identity, "2.0.0")
 CHILD_KEY = DefinitionKey(cast(str, RecordSession.identity), cast(str, RecordSession.version))
 
 
 def current_graph() -> LinkedDeclarations:
     """The revision set every scenario binds and invokes."""
     return model.link_model()
+def next_graph() -> LinkedDeclarations:
+    """Return the later default revision after a host restart."""
+    return model.link_next_model()
+
 
 
 def published_snapshot(graph: LinkedDeclarations | None = None) -> Snapshot:
@@ -138,6 +143,10 @@ def split_deployment() -> Deployment:
 def bound_root(graph: LinkedDeclarations | None = None) -> BoundAction:
     """Bind the root action against the shared-session plan."""
     return bind_action(published_snapshot(graph), deployment(), ROOT_KEY)
+def bound_next(graph: LinkedDeclarations | None = None) -> BoundAction:
+    """Bind the later default action against the shared-session plan."""
+    return bind_action(snapshot(graph or next_graph()), deployment(), ROOT_NEXT_KEY)
+
 
 
 def sqlite_provider(path: Path) -> SQLiteProvider:
@@ -289,12 +298,15 @@ __all__ = [
     "REQUESTER",
     "ROOT_KEY",
     "SESSION",
+    "ROOT_NEXT_KEY",
     "SESSION_PERMISSION",
     "SCOPE",
     "TENANT",
     "approver",
     "bound_root",
+    "bound_next",
     "current_graph",
+    "next_graph",
     "deployment",
     "grants",
     "install",

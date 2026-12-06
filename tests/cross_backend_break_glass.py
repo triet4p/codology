@@ -44,7 +44,7 @@ from codology.host.break_glass import (
 )
 from codology.host.business import HostReadToolset
 from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from conformance.guarded_writes import WriteStatementLog
 from conformance.postgres import load_config
@@ -114,6 +114,10 @@ def provision(
             provider=provider,
             claims=(ROOT_CLAIM, CHILD_CLAIM),
             read_claims={GRANT_REQUEST: GRANT_CLAIM, AUDIT_SESSION: AUDIT_CLAIM},
+            write_claims={
+                GRANT_REQUEST: (PermissionClaim(GRANT_REQUEST.identity, "status", "field.write"),),
+                AUDIT_SESSION: (PermissionClaim(AUDIT_SESSION.identity, "status", "field.write"),),
+            },
             record_claim=RECORD_CLAIM,
             scopes=(SCOPE,),
         )
@@ -142,6 +146,10 @@ def provision(
             bound=cast(BoundAction, bound_root()),
             provider=provider,
             claims=(ROOT_CLAIM, CHILD_CLAIM),
+            write_claims={
+                GRANT_REQUEST: (PermissionClaim(GRANT_REQUEST.identity, "status", "field.write"),),
+                AUDIT_SESSION: (PermissionClaim(AUDIT_SESSION.identity, "status", "field.write"),),
+            },
             read_claims={GRANT_REQUEST: GRANT_CLAIM, AUDIT_SESSION: AUDIT_CLAIM},
             record_claim=RECORD_CLAIM,
             scopes=(SCOPE,),
@@ -185,6 +193,10 @@ def _authority(root: Path, credential_hashes: Mapping[str, str] | None) -> Autho
         ("record", ACTION.identity, "approve"),
     ):
         grant_permission(authority, REQUESTER, TENANT, operation, definition, action, SCOPE)
+    for definition in (GRANT_REQUEST, AUDIT_SESSION):
+        grant_permission(
+            authority, REQUESTER, TENANT, "write", definition.identity, "status", SCOPE
+        )
     grant_permission(authority, APPROVER, TENANT, "approval", ACTION.identity, "approve", SCOPE)
     authority.grant_role(APPROVER, TENANT, wiring.APPROVAL_ROLE, SCOPE, actor="operator")
     return authority
