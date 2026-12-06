@@ -25,9 +25,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast, final
 
-from codology.binding import BoundAction
-from codology.decision import DecisionRecord, ExecutionSnapshot
-from codology.engine import invoke
+from codology.actions.binding import BoundAction
+from codology.actions.decision import DecisionRecord, ExecutionSnapshot
+from codology.actions.engine import invoke
+from codology.actions.ledger import EXECUTION_READ_PERMISSION, decode_result
+from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
+from codology.actions.resume import ResumeProvider
+from codology.actions.resume import resume as resume_execution
+from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 from codology.host_approval import RecordedApprovalAuthority
 from codology.host_authority import AuthorityStore
 from codology.host_authority_schema import AuthorityStoreError
@@ -42,14 +47,9 @@ from codology.host_policy import (
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused
-from codology.ledger import EXECUTION_READ_PERMISSION, decode_result
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
-from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.read.query import Principal, ReadDenied, ReadGrant
-from codology.resume import ResumeProvider
-from codology.resume import resume as resume_execution
-from codology.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 
 INVOKE_TOOL_NAME = "host_break_glass_invoke"
 RESUME_TOOL_NAME = "host_break_glass_resume"

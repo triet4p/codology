@@ -27,8 +27,8 @@ from codology import (
     call_function,
     query,
 )
+from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.adapter import SQLiteProvider
-from codology.engine import ScopedEngineProvider, invoke
 from codology.function_call import FunctionCallDenied
 from codology.read.function_read import FunctionReads
 from codology.read.query import VersionedRef

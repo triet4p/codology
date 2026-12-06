@@ -10,12 +10,12 @@ request key.
 from __future__ import annotations
 
 from codology import QueryPage, QueryRow
-from codology.decision import DecisionResult
-from codology.engine import ActionResult
+from codology.actions.decision import DecisionResult
+from codology.actions.engine import ActionResult
+from codology.actions.relay import Delivery, EffectState
+from codology.actions.results import CommittedChange, ExecutionRecord
+from codology.actions.waiting import RequiredApproval
 from codology.model.snapshot import DefinitionKey
-from codology.relay import Delivery, EffectState
-from codology.results import CommittedChange, ExecutionRecord
-from codology.waiting import RequiredApproval
 
 
 def action_document(definition: DefinitionKey) -> dict[str, str]:

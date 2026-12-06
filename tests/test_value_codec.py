@@ -18,11 +18,11 @@ from pathlib import Path
 
 import pytest
 
-from codology.binding import Capability, SessionPlan
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.guarded_sql import WriteStatement
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
-from codology.ports import Assignment, Condition, GuardedWrite
 from codology.read.query import Comparison, OrderBy, query
 from codology.read.schema import (
     FieldGrant,

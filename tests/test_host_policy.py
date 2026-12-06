@@ -11,7 +11,8 @@ from uuid import uuid4
 
 import pytest
 
-from codology.decision import authority_verdict, live_authority
+from codology.actions.decision import authority_verdict, live_authority
+from codology.actions.waiting import RequiredApproval
 from codology.host_authority import AuthorityStore
 from codology.host_authority_schema import AuthorityStoreError
 from codology.host_login import LoginIdentity
@@ -24,7 +25,6 @@ from codology.host_policy import (
 from codology.host_session import SessionRegistry
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, authorize_read
-from codology.waiting import RequiredApproval
 
 CHILD = "child-1"
 CHANNEL = "pipe-1"

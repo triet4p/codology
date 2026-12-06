@@ -141,7 +141,7 @@ class PostgresBreakGlassResumeProvider(PostgresApprovalProvider):
 
 def bound_root() -> object:
     """Bind the shipped break-glass root action to the PostgreSQL deployment."""
-    from codology.binding import bind_action
+    from codology.actions.binding import bind_action
     from conformance.postgres_outbox import deployment
 
     return bind_action(wiring.published_snapshot(), deployment(), wiring.ROOT_KEY)

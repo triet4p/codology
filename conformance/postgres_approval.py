@@ -21,7 +21,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.binding import (
+from codology.actions.binding import (
     OUTBOX_RESOURCE,
     BoundAction,
     Capability,

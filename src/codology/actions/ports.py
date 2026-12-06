@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
-from codology.binding import SessionPlan
+from codology.actions.binding import SessionPlan
 
 SetOp = Literal["set", "add"]
 CompareOp = Literal["==", "!=", ">", ">=", "<", "<="]

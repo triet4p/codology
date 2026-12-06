@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from codology import DefinitionKey, Principal
-from codology.decision import DecisionResult
-from codology.engine import ActionResult
-from codology.relay import EffectReadDenied, PermanentDelivery, TransientDelivery
+from codology.actions.decision import DecisionResult
+from codology.actions.engine import ActionResult
+from codology.actions.relay import EffectReadDenied, PermanentDelivery, TransientDelivery
 from examples.conditional_approval import consumer, database, wiring
 from examples.conditional_approval import declarations as d
 from examples.conditional_approval.__main__ import main

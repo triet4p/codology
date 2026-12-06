@@ -22,13 +22,13 @@ from codology import (
     VersionedRef,
     query,
 )
-from codology.decision import DecisionResult, approve, reject
-from codology.engine import ActionResult, ScopedEngineProvider, invoke, reconcile
-from codology.ledger import LedgerProvider
-from codology.relay import Delivery, EffectState, deliver_committed, read_effect_status
-from codology.resume import ResumeProvider, resume
-from codology.resume import reconcile_execution as reconcile_execution_port
-from codology.waiting import RequiredApproval
+from codology.actions.decision import DecisionResult, approve, reject
+from codology.actions.engine import ActionResult, ScopedEngineProvider, invoke, reconcile
+from codology.actions.ledger import LedgerProvider
+from codology.actions.relay import Delivery, EffectState, deliver_committed, read_effect_status
+from codology.actions.resume import ResumeProvider, resume
+from codology.actions.resume import reconcile_execution as reconcile_execution_port
+from codology.actions.waiting import RequiredApproval
 from examples.conditional_approval import declarations as d
 from examples.conditional_approval.wiring import BUDGET_KEY, ROOT_KEY, ROOT_NEXT_KEY, Host
 

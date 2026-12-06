@@ -16,9 +16,9 @@ from typing import cast
 
 import pytest
 
-from codology.binding import Capability, SessionPlan
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.guarded_sql import WriteStatement
-from codology.ports import Assignment, Condition, GuardedWrite
 from codology.read.query import OrderBy
 from codology.read.schema import (
     FieldGrant,

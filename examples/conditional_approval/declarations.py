@@ -12,9 +12,9 @@ from __future__ import annotations
 from typing import cast
 
 from codology import payload_of
+from codology.actions.engine import HandlerCtx, ResolvedObject
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value, all_of
 from codology.declarations.behavior import Approval, Param
-from codology.engine import HandlerCtx, ResolvedObject
 
 ORDER = "procurement.purchase_order"
 BUDGET = "finance.budget"

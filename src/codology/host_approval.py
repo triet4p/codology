@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol, cast, final
 
-from codology.decision import (
+from codology.actions.decision import (
     ApprovalAuthority,
     DecisionRecord,
     DecisionUnitOfWork,
@@ -33,6 +33,8 @@ from codology.decision import (
     authority_verdict,
     reject,
 )
+from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
+from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 from codology.host_authority import AuthorityStore
 from codology.host_authority_schema import AuthorityStoreError
 from codology.host_policy import (
@@ -46,9 +48,7 @@ from codology.host_policy import (
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused
 from codology.model.snapshot import DefinitionKey
-from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.read.query import Principal
-from codology.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 
 PENDING_TOOL_NAME = "host_approval_pending"
 DECIDE_TOOL_NAME = "host_approval_decide"

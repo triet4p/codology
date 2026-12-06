@@ -68,7 +68,7 @@ from codology.declarations import (
     any_of,
 )
 from codology.declarations.behavior import Approval, Param
-from codology.engine import HandlerCtx, ResolvedObject
+from codology.actions.engine import HandlerCtx, ResolvedObject
 ```
 
 Mẫu dưới đây là **hình dạng** cho miền giả lập (thời lượng là `int` phút, role và ngưỡng là literal của miền, effect chỉ ghi sink local). Thay identity/tên/field bằng nghiệp vụ của bạn; đừng import module Procurement/Finance hay copy handler của chúng.
@@ -290,22 +290,22 @@ Chữ ký thật (đối chiếu trực tiếp bằng `inspect.signature`, xem m
 query(*, provider, principal, grant, from_, target, order, predicate=None,
       cursor=None, limit=20, count_requested=False, traverse=None) -> QueryPage[T]
 
-# codology.engine
+# codology.actions.engine
 invoke(*, linked, action, bound, provider, principal, grants, parameters,
        request_key=None, intent_fingerprint=None, approval_expires_at=None) -> ActionResult
 reconcile(*, provider, principal, action, request_key) -> ActionResult
 
-# codology.decision
+# codology.actions.decision
 approve(*, provider, authority_provider, principal, execution_id, callback_key,
         expected_intent_fingerprint, reason="", now=None) -> DecisionResult
 reject(*, ...)  # cùng chữ ký approve
 
-# codology.resume
+# codology.actions.resume
 resume(*, provider, revisions, bound, principal, grants, execution_id, callback_key,
        authority_provider, now=None, approval_expires_at=None) -> ActionResult
 reconcile_execution(*, provider, principal, execution_id) -> ActionResult
 
-# codology.relay
+# codology.actions.relay
 deliver_committed(store, receiver, *, limit=20) -> tuple[Delivery, ...]
 read_effect_status(store, principal, execution_id) -> tuple[EffectState, ...]
 ```
@@ -314,10 +314,10 @@ read_effect_status(store, principal, execution_id) -> tuple[EffectState, ...]
 
 ```python
 from codology import Comparison, OrderBy, Principal, ReadGrant, query
-from codology.decision import approve
-from codology.engine import invoke, reconcile
-from codology.resume import resume
-from codology.relay import deliver_committed, read_effect_status
+from codology.actions.decision import approve
+from codology.actions.engine import invoke, reconcile
+from codology.actions.resume import resume
+from codology.actions.relay import deliver_committed, read_effect_status
 
 page = query(
     provider=host.provider, principal=requester, grant=grants[GRANT_KEY],
@@ -361,7 +361,7 @@ Diễn giải kết quả:
 | `UNKNOWN` + `reason == "NOT_COMMITTED"` | Adapter xác nhận chưa thử COMMIT; unit này không commit. Chỉ retry tường minh với `request_key` gốc. |
 | `UNKNOWN` khác | Kết quả commit chưa xác nhận; đối soát bằng key/id gốc trước khi retry, không suy ra rollback hoặc tạo key mới. |
 
-`approve` chỉ ghi decision + audit và trả attempt `APPROVED` kèm `DecisionResult.decision`; nó **không** ghi business/outbox. `reject` hợp lệ là terminal `REJECTED`, không ghi nghiệp vụ. `resume` chạy lại handler trên logic đã ghim, dữ liệu hiện tại; nếu material intent đổi hoặc approval hết hạn/bị thu hồi thì trả `AWAITING_APPROVAL` kèm key/fingerprint mới. Relay `deliver_committed` chỉ lấy outbox đã commit; replay cùng dedup ID không gửi lại nghiệp vụ. `reconcile` cần `execution.read`, `read_effect_status` cần `effect.read` (`EXECUTION_READ_PERMISSION`, `EFFECT_READ_PERMISSION` ở `codology.ledger`/`codology.relay`).
+`approve` chỉ ghi decision + audit và trả attempt `APPROVED` kèm `DecisionResult.decision`; nó **không** ghi business/outbox. `reject` hợp lệ là terminal `REJECTED`, không ghi nghiệp vụ. `resume` chạy lại handler trên logic đã ghim, dữ liệu hiện tại; nếu material intent đổi hoặc approval hết hạn/bị thu hồi thì trả `AWAITING_APPROVAL` kèm key/fingerprint mới. Relay `deliver_committed` chỉ lấy outbox đã commit; replay cùng dedup ID không gửi lại nghiệp vụ. `reconcile` cần `execution.read`, `read_effect_status` cần `effect.read` (`EXECUTION_READ_PERMISSION`, `EFFECT_READ_PERMISSION` ở `codology.actions.ledger`/`codology.actions.relay`).
 
 Replay chỉ idempotent khi dữ liệu intent không đổi, kể cả instance version của mọi ref. Sau commit, caller tự query lại sẽ nhận ref version mới nên `invoke` cùng key bị từ chối; `reconcile`/`reconcile_execution` với key/id gốc vẫn trả execution đã lưu. `examples/break_glass_access/consumer.py` giữ ref gốc để chứng minh replay; CLI ở đoạn dưới không làm vậy, nên sau commit phải dùng `reconcile`.
 
@@ -423,10 +423,10 @@ uv run ruff format --check .
 uv run python - <<'PY'
 import inspect
 from codology import query
-from codology.binding import bind_action
-from codology.decision import approve
-from codology.engine import invoke
-from codology.resume import resume
+from codology.actions.binding import bind_action
+from codology.actions.decision import approve
+from codology.actions.engine import invoke
+from codology.actions.resume import resume
 for fn in (query, invoke, approve, resume, bind_action):
     print(fn.__module__ + "." + fn.__name__, inspect.signature(fn))
 PY

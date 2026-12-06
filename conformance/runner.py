@@ -21,7 +21,7 @@ from codology import (
     bind_action,
     query,
 )
-from codology.engine import reconcile
+from codology.actions.engine import reconcile
 from conformance.backends import MissingPrecondition
 from conformance.fixtures import AMOUNT, REQUEST_KEY, as_values
 from conformance.topology import Topology, target_topologies

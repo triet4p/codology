@@ -19,14 +19,14 @@ from typing import Literal
 
 import psycopg
 
-from codology.postgres_relay import Claim, PostgresRelayStore, deliver_claimed
-from codology.relay import (
+from codology.actions.relay import (
     DeliveryStatus,
     OutboxMessage,
     PermanentDelivery,
     Receipt,
     TransientDelivery,
 )
+from codology.postgres_relay import Claim, PostgresRelayStore, deliver_claimed
 
 Role = Literal[
     "hold",
@@ -176,7 +176,7 @@ def _run_deliver_http(write: Callable[..., None], store: PostgresRelayStore, arg
         nonlocal action_handler_calls
         if (
             event == "call"
-            and frame.f_globals.get("__name__") == "codology.engine"
+            and frame.f_globals.get("__name__") == "codology.actions.engine"
             and frame.f_code.co_name == "invoke"
         ):
             action_handler_calls += 1

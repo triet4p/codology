@@ -18,8 +18,14 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Protocol, cast
 
-from codology.binding import BoundAction, BoundCall, BoundDelegation, BoundEffect, SessionPlan
-from codology.decision import (
+from codology.actions.binding import (
+    BoundAction,
+    BoundCall,
+    BoundDelegation,
+    BoundEffect,
+    SessionPlan,
+)
+from codology.actions.decision import (
     ApprovalAuthority,
     ApprovalAuthorityProvider,
     DecisionProvider,
@@ -27,8 +33,7 @@ from codology.decision import (
     approve,
     reject,
 )
-from codology.declarations import Action, ObjectRef
-from codology.gate_support import (
+from codology.actions.gate_support import (
     InvokeDenied,
     WriteNotDeclared,
     bound_session,
@@ -40,7 +45,7 @@ from codology.gate_support import (
     request_scope,
     require_writes,
 )
-from codology.ledger import (
+from codology.actions.ledger import (
     DuplicateRequest,
     LedgerEntry,
     LedgerUnitOfWork,
@@ -48,11 +53,8 @@ from codology.ledger import (
     canonicalize,
     encode_result,
 )
-from codology.ledger import intent_fingerprint as compute_intent_fingerprint
-from codology.model.linking import LinkedDeclarations, LinkedDefinition
-from codology.model.snapshot import DefinitionKey
-from codology.money import MinorMoney
-from codology.outbox import (
+from codology.actions.ledger import intent_fingerprint as compute_intent_fingerprint
+from codology.actions.outbox import (
     DeclaredEffect,
     EffectIntent,
     OutboxError,
@@ -61,7 +63,7 @@ from codology.outbox import (
     envelope,
     require_outbox_binding,
 )
-from codology.ports import (
+from codology.actions.ports import (
     Assignment,
     CommitOutcomeUnknown,
     Condition,
@@ -70,6 +72,38 @@ from codology.ports import (
     TransactionUnavailable,
     UnitOfWork,
 )
+from codology.actions.results import (
+    KEY_MISUSE_DETAIL as _KEY_MISUSE_DETAIL,
+)
+from codology.actions.results import (
+    ActionResult,
+    AttemptOutcome,
+    CommittedChange,
+    ExecutionRecord,
+    reconcile,
+)
+from codology.actions.results import (
+    duplicate_outcome as _duplicate_outcome,
+)
+from codology.actions.results import (
+    outcome as _outcome,
+)
+from codology.actions.results import (
+    replay as _replay,
+)
+from codology.actions.results import (
+    stored_replay as _stored_replay,
+)
+from codology.actions.results import (
+    stored_result as _stored_result,
+)
+from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
+from codology.actions.waiting import ObjectVersion, build_awaiting, claim_awaiting_key
+from codology.actions.write_scope import scoped_write
+from codology.declarations import Action, ObjectRef
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.snapshot import DefinitionKey
+from codology.money import MinorMoney
 from codology.read.query import (
     Principal,
     QueryRow,
@@ -79,34 +113,6 @@ from codology.read.query import (
     is_issued_ref,
     issued_provenance,
 )
-from codology.results import (
-    KEY_MISUSE_DETAIL as _KEY_MISUSE_DETAIL,
-)
-from codology.results import (
-    ActionResult,
-    AttemptOutcome,
-    CommittedChange,
-    ExecutionRecord,
-    reconcile,
-)
-from codology.results import (
-    duplicate_outcome as _duplicate_outcome,
-)
-from codology.results import (
-    outcome as _outcome,
-)
-from codology.results import (
-    replay as _replay,
-)
-from codology.results import (
-    stored_replay as _stored_replay,
-)
-from codology.results import (
-    stored_result as _stored_result,
-)
-from codology.uow import UnboundWriteAttempt, commit_guarded_writes
-from codology.waiting import ObjectVersion, build_awaiting, claim_awaiting_key
-from codology.write_scope import scoped_write
 
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."

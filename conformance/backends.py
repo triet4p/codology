@@ -15,7 +15,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from codology.engine import ScopedEngineProvider
+from codology.actions.engine import ScopedEngineProvider
 from codology.read.query import SecureQueryProvider
 
 POSTGRES_DRIVER = "psycopg"

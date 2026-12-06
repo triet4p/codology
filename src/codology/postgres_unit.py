@@ -18,11 +18,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from codology.binding import Capability, SessionPlan
-from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
-from codology.model.snapshot import DefinitionKey
-from codology.outbox import EffectConflict, EffectEnvelope, EffectNotBound
-from codology.ports import (
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.actions.outbox import EffectConflict, EffectEnvelope, EffectNotBound
+from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
     GuardedWrite,
@@ -30,6 +29,7 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.postgres_binding import (
     CapabilityUnavailable,
     ConnectionLike,

@@ -15,8 +15,8 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal, Protocol, cast
 
-from codology.binding import BoundAction
-from codology.decision import (
+from codology.actions.binding import BoundAction
+from codology.actions.decision import (
     ApprovalAuthorityProvider,
     AuthorityUnavailable,
     AuthorityVerdict,
@@ -25,8 +25,7 @@ from codology.decision import (
     authority_verdict,
     live_authority,
 )
-from codology.declarations import Action
-from codology.engine import (
+from codology.actions.engine import (
     BusinessRejected,
     InvokeDenied,
     RecomputedPlan,
@@ -35,32 +34,22 @@ from codology.engine import (
     guard_recomputed,
     recompute_action,
 )
-from codology.ledger import (
+from codology.actions.ledger import (
     EXECUTION_READ_PERMISSION,
     LedgerEntry,
     LedgerStatus,
     encode_result,
 )
-from codology.model.linking import LinkedDeclarations
-from codology.model.manifest import (
-    ManifestError,
-    ResolvedManifest,
-    decode_manifest,
-    manifest_digest,
-    resolve_manifest,
-)
-from codology.model.snapshot import DefinitionKey
-from codology.outbox import EffectEnvelope, OutboxError
-from codology.outbox import envelope as effect_envelope
-from codology.ports import (
+from codology.actions.outbox import EffectEnvelope, OutboxError
+from codology.actions.outbox import envelope as effect_envelope
+from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
     GuardedWrite,
     StalePlan,
     TransactionUnavailable,
 )
-from codology.read.query import Principal, ReadGrant
-from codology.results import (
+from codology.actions.results import (
     UNKNOWN_DETAIL,
     ActionResult,
     AttemptOutcome,
@@ -70,7 +59,7 @@ from codology.results import (
     replay,
     stored_result,
 )
-from codology.waiting import (
+from codology.actions.waiting import (
     AwaitingExecution,
     ComparisonValue,
     MaterialIntent,
@@ -82,6 +71,17 @@ from codology.waiting import (
     evaluate_predicate,
     new_approval,
 )
+from codology.declarations import Action
+from codology.model.linking import LinkedDeclarations
+from codology.model.manifest import (
+    ManifestError,
+    ResolvedManifest,
+    decode_manifest,
+    manifest_digest,
+    resolve_manifest,
+)
+from codology.model.snapshot import DefinitionKey
+from codology.read.query import Principal, ReadGrant
 
 ResumeOutcomeCode = Literal["COMMITTED", "REAPPROVAL", "REJECTED"]
 

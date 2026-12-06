@@ -26,7 +26,7 @@ from codology import (
     bind_action,
     query,
 )
-from codology.engine import reconcile
+from codology.actions.engine import reconcile
 from examples.atomic_approval import consumer
 from examples.atomic_approval.database import build_database
 from examples.atomic_approval.wiring import (

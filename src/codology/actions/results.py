@@ -13,8 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
-from codology.gate_support import request_scope
-from codology.ledger import (
+from codology.actions.gate_support import request_scope
+from codology.actions.ledger import (
     EXECUTION_READ_PERMISSION,
     LedgerEntry,
     LedgerProvider,
@@ -23,15 +23,15 @@ from codology.ledger import (
     StoredResult,
     decode_result,
 )
-from codology.model.snapshot import DefinitionKey
-from codology.ports import (
+from codology.actions.ports import (
     ApplyResult,
     Assignment,
     SetOp,
     TransactionUnavailable,
 )
+from codology.actions.waiting import MaterialIntent, RequiredApproval, decode_awaiting
+from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal
-from codology.waiting import MaterialIntent, RequiredApproval, decode_awaiting
 
 InvokeCode = Literal["COMMITTED", "AWAITING_APPROVAL", "DENIED", "REJECTED", "StalePlan", "UNKNOWN"]
 ExecutionStatus = Literal["COMMITTED", "REJECTED", "AWAITING_APPROVAL"]

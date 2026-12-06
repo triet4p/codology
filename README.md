@@ -45,6 +45,9 @@ Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng id
 
 **Lưu ý migration import tiếp theo:** record/key typed và cổng đọc chuyển sang `codology.read.typed_object`, `codology.read.exact_read` và `codology.read.durable_locator`; phần SQLite (identity file/key proof, materializer/gate, exact reader và durable store) chuyển sang `codology.adapters.sqlite.*`. Caller trực tiếp dùng `codology.adapters.sqlite.typed_provider`, `codology.adapters.sqlite.exact_read`, `codology.adapters.sqlite.durable_store` và `codology.adapters.sqlite.storage`; root `codology` giữ alias symbol, encoding durable và transaction/commit boundary giữ nguyên. Đây là đổi đường một lần, không phải alias tương thích.
 
+**Lưu ý migration import tiếp theo:** runtime Action/workflow chuyển sang gói `codology.actions`; caller import trực tiếp dùng `codology.actions.binding`, `codology.actions.ports`, `codology.actions.engine`, `codology.actions.uow`, `codology.actions.gate_support`, `codology.actions.write_scope`, `codology.actions.ledger`, `codology.actions.results`, `codology.actions.waiting`, `codology.actions.decision`, `codology.actions.resume`, `codology.actions.outbox` và `codology.actions.relay`. Root `codology` giữ alias symbol, transaction/approval/resume, idempotency request, outbox và relay giữ nguyên nghĩa; provider SQLite/PostgreSQL ở lại lane riêng. Đây là đổi đường một lần, không phải alias tương thích.
+
+
 
 **Đi tiếp**
 

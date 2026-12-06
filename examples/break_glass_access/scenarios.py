@@ -10,8 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from codology import ModuleDeclarations, NotExported, link, load, snapshot
+from codology.actions.engine import HandlerCtx
 from codology.declarations import Action, Module, ObjectRef
-from codology.engine import HandlerCtx
 from examples.break_glass_access.access_control import (
     DEFINITIONS as ACCESS_CONTROL_DEFINITIONS,
 )

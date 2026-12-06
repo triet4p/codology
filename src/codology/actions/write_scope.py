@@ -8,8 +8,8 @@ write is refused before any statement is built.
 
 from __future__ import annotations
 
-from codology.gate_support import InvokeDenied
-from codology.ports import Assignment, Condition, GuardedWrite
+from codology.actions.gate_support import InvokeDenied
+from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.read.query import ReadGrant, VersionedRef, issued_provenance
 
 

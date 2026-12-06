@@ -8,6 +8,7 @@ namespace.
 
 from __future__ import annotations
 
+from codology.actions.engine import HandlerCtx
 from codology.declarations import (
     Action,
     Declaration,
@@ -15,7 +16,6 @@ from codology.declarations import (
     ObjectRef,
     ObjectType,
 )
-from codology.engine import HandlerCtx
 
 
 class AuditSession(ObjectType):

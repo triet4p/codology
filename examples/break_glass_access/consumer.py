@@ -22,9 +22,9 @@ from codology import (
     deliver_committed,
     query,
 )
-from codology.decision import DecisionResult
-from codology.engine import ActionResult, invoke
-from codology.resume import resume
+from codology.actions.decision import DecisionResult
+from codology.actions.engine import ActionResult, invoke
+from codology.actions.resume import resume
 from examples.break_glass_access.access_control import GrantRequest
 from examples.break_glass_access.security_audit import AuditSession
 from examples.break_glass_access.wiring import AUDIT_KEY, GRANT_KEY, REASON, ROOT_KEY, Host

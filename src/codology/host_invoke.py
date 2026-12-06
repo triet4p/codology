@@ -27,8 +27,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast, final
 
-from codology.binding import BoundAction
-from codology.engine import ScopedEngineProvider, invoke
+from codology.actions.binding import BoundAction
+from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.host_business import HostReadToolset, ReadRefused
 from codology.host_policy import (
     HostAuthorityDecision,

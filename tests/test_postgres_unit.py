@@ -16,7 +16,7 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from codology.binding import (
+from codology.actions.binding import (
     BoundAction,
     Capability,
     Deployment,
@@ -28,8 +28,8 @@ from codology.binding import (
     SessionPlan,
     bind_action,
 )
-from codology.engine import ActionResult, invoke
-from codology.ports import (
+from codology.actions.engine import ActionResult, invoke
+from codology.actions.ports import (
     Assignment,
     Condition,
     GuardedWrite,
@@ -37,7 +37,7 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
-from codology.uow import commit_guarded_writes
+from codology.actions.uow import commit_guarded_writes
 from conformance.fixtures import AMOUNT, PENDING, SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.guarded_writes import WriteStatementLog
 from conformance.postgres import (

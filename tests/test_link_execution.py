@@ -17,9 +17,11 @@ from typing import cast
 
 import pytest
 
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ports import Assignment, GuardedWrite
+from codology.actions.uow import commit_guarded_writes
 from codology.adapter import ConstraintViolation
 from codology.adapters.sqlite.storage import StorageIdentity
-from codology.binding import Capability, SessionPlan
 from codology.link_execution import (
     _SEAL,
     LinkEdgeResult,
@@ -32,7 +34,6 @@ from codology.link_execution import (
     execute_link_edge,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.ports import Assignment, GuardedWrite
 from codology.read.link_graph import BoundLink, bind_link_graph
 from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.query import (
@@ -45,7 +46,6 @@ from codology.read.query import (
     is_issued_ref,
     query,
 )
-from codology.uow import commit_guarded_writes
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.links import (
     ACCOUNT_KEY,

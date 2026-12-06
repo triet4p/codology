@@ -63,10 +63,10 @@ from codology import (
     resolve_manifest,
     snapshot,
 )
-from codology.decision import decode_principal, encode_principal
+from codology.actions.decision import decode_principal, encode_principal
+from codology.actions.engine import ActionResult, AttemptOutcome
+from codology.actions.resume import ResumeOutcome, ResumeProvider, reconcile_execution, resume
 from codology.declarations import ObjectRef
-from codology.engine import ActionResult, AttemptOutcome
-from codology.resume import ResumeOutcome, ResumeProvider, reconcile_execution, resume
 from examples.procurement_finance.finance import Budget
 from examples.procurement_finance.model import FINANCE_GROUP, PROCUREMENT_GROUP
 from examples.procurement_finance.procurement import ApprovePurchaseOrder

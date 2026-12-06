@@ -14,9 +14,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
+from codology.actions.ports import UnitOfWork
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
-from codology.ports import UnitOfWork
 from codology.read.query import Principal, VersionedRef, issue_provenance, issued_provenance
 
 LedgerStatus = Literal["COMMITTED", "AWAITING_APPROVAL", "REJECTED"]

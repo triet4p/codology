@@ -23,9 +23,9 @@ from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 from codology import EXECUTION_READ_PERMISSION, link, load
-from codology.binding import Capability, bind_action
+from codology.actions.binding import Capability, bind_action
+from codology.actions.engine import HandlerCtx
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
-from codology.engine import HandlerCtx
 from codology.host_authority import AuthorityStore
 from codology.host_business import (
     QUERY_TOOL_NAME,

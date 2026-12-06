@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from codology import payload_of
+from codology.actions.engine import HandlerCtx, ResolvedObject
 from codology.declarations import (
     Action,
     CommitRequirement,
@@ -22,7 +23,6 @@ from codology.declarations import (
     any_of,
 )
 from codology.declarations.behavior import Approval, Param
-from codology.engine import HandlerCtx, ResolvedObject
 
 if TYPE_CHECKING:
     from examples.break_glass_access.security_audit import AuditSession

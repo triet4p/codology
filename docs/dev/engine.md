@@ -260,7 +260,7 @@ Decision được ghi dưới khóa callback riêng trong cùng transaction vớ
 `resume()` nhận `execution_id`, `callback_key` của decision `APPROVE` đã lưu, principal requester đang có quyền, read grant do host phát, bound plan của revision đã ghim và các revision set host đang nạp. Engine phân giải manifest đã pin, chạy lại handler root/child trên dữ liệu hiện tại, kiểm lại authority, scope, hạn/thu hồi và so `material_intent` trước khi viết. Chỉ khi mọi thứ khớp, một transaction áp dụng guarded write, chuyển ledger sang `COMMITTED` và lưu outcome của decision; guard lệch trả `StalePlan` với rollback sạch, mất ack trả `UNKNOWN` rồi đối soát bằng `reconcile()` hoặc `reconcile_execution()`.
 
 ```python
-from codology.resume import reconcile_execution, resume
+from codology.actions.resume import reconcile_execution, resume
 from codology.resume_adapter import ResumeSQLiteProvider
 
 provider = ResumeSQLiteProvider(sqlite_provider)
@@ -413,9 +413,9 @@ from decimal import Decimal
 from codology import bind_action  # plan = SessionPlan từ bind_action()
 from codology.adapter import SQLiteProvider
 from codology.money import MinorMoney
-from codology.ports import Assignment, Condition, GuardedWrite
+from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.read.mapping import ResourceBinding
-from codology.uow import commit_guarded_writes
+from codology.actions.uow import commit_guarded_writes
 
 amount = MinorMoney.from_decimal(Decimal("40000"), "VND")
 provider = SQLiteProvider(
@@ -664,7 +664,7 @@ order.ref                # handle có kiểu; resolve vẫn kiểm grant live
 
 ```python
 from codology import DefinitionKey, bind_action
-from codology.engine import invoke
+from codology.actions.engine import invoke
 
 definition = DefinitionKey("procurement.purchase_order", "1.0.0")
 ref = page.rows[0].as_ref()  # từ query() đã authorize ở trên

@@ -40,10 +40,10 @@ from codology import (
     QueryRow,
     query,
 )
-from codology.decision import approve
-from codology.engine import invoke, reconcile
-from codology.relay import deliver_committed, read_effect_status
-from codology.resume import ResumeProvider, reconcile_execution, resume
+from codology.actions.decision import approve
+from codology.actions.engine import invoke, reconcile
+from codology.actions.relay import deliver_committed, read_effect_status
+from codology.actions.resume import ResumeProvider, reconcile_execution, resume
 from examples.conditional_approval import wiring
 from examples.purchase_order_cli import envelopes
 from examples.purchase_order_cli.host import CALLERS, Caller, CliHost, install, open_host

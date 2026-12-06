@@ -42,9 +42,9 @@ from codology import (
     run_author_fixture,
     static_scenarios,
 )
+from codology.actions.engine import ActionResult
 from codology.adapter import SQLiteProvider
 from codology.declarations import Function, Module, ObjectType
-from codology.engine import ActionResult
 from codology.function_call import bind_function, bind_function_contract, call_function
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot

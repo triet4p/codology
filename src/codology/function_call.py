@@ -19,6 +19,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import cast
 
+from codology.actions.gate_support import ref_target
 from codology.declarations import Function, ObjectRef, ObjectType, Value
 from codology.function_set_read import (
     FunctionPageContract,
@@ -26,7 +27,6 @@ from codology.function_set_read import (
     FunctionSetReads,
     FunctionSetReadSession,
 )
-from codology.gate_support import ref_target
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import (
     DefinitionKey,

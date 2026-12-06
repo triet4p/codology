@@ -33,14 +33,14 @@ from codology import (
     load,
     snapshot,
 )
+from codology.actions.decision import ApprovalAuthority
+from codology.actions.ports import CommitOutcomeUnknown
+from codology.actions.relay import LocalReceiver, RelayStore
+from codology.actions.waiting import RequiredApproval
 from codology.adapter import SQLiteProvider
-from codology.decision import ApprovalAuthority
-from codology.ports import CommitOutcomeUnknown
 from codology.read.mapping import ResourceBinding
-from codology.relay import LocalReceiver, RelayStore
 from codology.relay_adapter import SQLiteLocalReceiver, SQLiteRelayStore, create_relay_schema
 from codology.resume_adapter import ResumeSQLiteProvider, ResumeSQLiteUnit
-from codology.waiting import RequiredApproval
 from examples.conditional_approval import declarations as d
 from examples.conditional_approval.database import SCOPE, TENANT, build_database
 

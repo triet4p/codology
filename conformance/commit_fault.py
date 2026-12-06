@@ -14,7 +14,7 @@ from typing import Literal, Protocol
 
 import psycopg
 
-from codology.ports import TransactionUnavailable
+from codology.actions.ports import TransactionUnavailable
 
 CommitBoundary = Literal["before_commit", "after_commit"]
 

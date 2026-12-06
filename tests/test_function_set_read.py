@@ -57,9 +57,9 @@ from codology import (
     load,
     snapshot,
 )
-from codology.binding import Deployment
+from codology.actions.binding import Deployment
+from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.declarations import Action, Function, Module
-from codology.engine import ScopedEngineProvider, invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.function_call import (
     FunctionCallDenied,

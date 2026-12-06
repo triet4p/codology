@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from codology.binding import Capability, SessionPlan
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ports import SessionMismatch
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
-from codology.ports import SessionMismatch
 from codology.postgres_adapter import BoundPostgres
 from codology.postgres_binding import (
     CapabilityUnavailable,

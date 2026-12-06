@@ -55,9 +55,10 @@ from codology import (
     snapshot,
     validate_modules,
 )
+from codology.actions.engine import BoundAction, HandlerCtx
+from codology.actions.results import ActionResult
 from codology.adapter import SQLiteProvider
 from codology.declarations import Action, Function, Link, Module, ObjectRef, ObjectType
-from codology.engine import BoundAction, HandlerCtx
 from codology.function_call import BoundFunction, FunctionContract
 from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
 from codology.model.validation import AuthorValidation
@@ -67,7 +68,6 @@ from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.link_query import LinkRoutePage, query_link_route
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryPage, QueryRow, VersionedRef
-from codology.results import ActionResult
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider
 

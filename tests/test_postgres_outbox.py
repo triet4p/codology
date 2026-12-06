@@ -17,7 +17,7 @@ from typing import cast
 
 import pytest
 
-from codology.binding import (
+from codology.actions.binding import (
     BoundAction,
     Capability,
     EffectSessionMismatch,
@@ -25,10 +25,9 @@ from codology.binding import (
     SessionPlan,
     bind_action,
 )
-from codology.engine import ActionResult, invoke
-from codology.ledger import LedgerEntry, RequestScope, serialize
-from codology.model.snapshot import snapshot
-from codology.outbox import (
+from codology.actions.engine import ActionResult, invoke
+from codology.actions.ledger import LedgerEntry, RequestScope, serialize
+from codology.actions.outbox import (
     EffectConflict,
     EffectEnvelope,
     declared_effects,
@@ -36,7 +35,8 @@ from codology.outbox import (
     envelope,
     payload_of,
 )
-from codology.ports import Assignment, Condition, GuardedWrite
+from codology.actions.ports import Assignment, Condition, GuardedWrite
+from codology.model.snapshot import snapshot
 from conformance.postgres import PostgresConfig, PostgresReadProvider, load_config
 from conformance.postgres_outbox import (
     FAULT_OUTBOX_DDL,

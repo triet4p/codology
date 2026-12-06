@@ -31,7 +31,7 @@ from host_approval_support import (
     read_resources,
 )
 
-from codology.binding import BoundAction
+from codology.actions.binding import BoundAction
 from codology.host_approval import ApprovalContract, HostApprovalToolset
 from codology.host_authority import AuthorityStore
 from codology.host_break_glass import (

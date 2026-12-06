@@ -49,11 +49,11 @@ from codology import (
     load,
     snapshot,
 )
+from codology.actions.engine import invoke
 from codology.adapter import SQLiteProvider
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.adapters.sqlite.typed_provider import inspect_unique_key
 from codology.declarations import Action, Module, ObjectRef, ObjectType
-from codology.engine import invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.model.value_types import LogicalType
 from codology.read.exact_read import ExactRowReader

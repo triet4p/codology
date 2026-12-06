@@ -28,7 +28,7 @@ from cross_backend_support import (
 )
 from psycopg import sql
 
-from codology.binding import MissingCapability
+from codology.actions.binding import MissingCapability
 from codology.host_login import LoginIdentity
 from codology.host_rpc import HostToolCall
 from conformance.postgres import load_config

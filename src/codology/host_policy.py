@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal, cast, final
 
-from codology.decision import ApprovalAuthority, RequiredApproval
+from codology.actions.decision import ApprovalAuthority, RequiredApproval
 from codology.host_authority_records import PermissionGrant, RoleGrant
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused, SessionRegistry
 from codology.model.snapshot import DefinitionKey

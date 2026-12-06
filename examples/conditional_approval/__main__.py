@@ -16,8 +16,8 @@ import threading
 from pathlib import Path
 
 from codology import DefinitionKey
-from codology.engine import ActionResult
-from codology.relay import PermanentDelivery, TransientDelivery
+from codology.actions.engine import ActionResult
+from codology.actions.relay import PermanentDelivery, TransientDelivery
 from examples.conditional_approval import consumer, database, wiring
 from examples.conditional_approval import declarations as d
 

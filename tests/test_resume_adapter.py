@@ -20,9 +20,9 @@ from resume_support import (
     update,
 )
 
-from codology.engine import ActionResult, reconcile
-from codology.ledger import deserialize, serialize
-from codology.resume import reconcile_execution
+from codology.actions.engine import ActionResult, reconcile
+from codology.actions.ledger import deserialize, serialize
+from codology.actions.resume import reconcile_execution
 
 
 def test_budget_race_yields_stale_plan_and_retry_commits(tmp_path: Path) -> None:

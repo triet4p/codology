@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from codology import NoSharedTransaction, bind_action
-from codology.engine import ActionResult
-from codology.waiting import RequiredApproval
+from codology.actions.engine import ActionResult
+from codology.actions.waiting import RequiredApproval
 from examples.break_glass_access import consumer, database, wiring
 from examples.break_glass_access.__main__ import main
 

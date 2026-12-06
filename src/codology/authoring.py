@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.binding import Capability, Provider
+from codology.actions.binding import Capability, Provider
 from codology.declarations import Action, CommitRequirement
 from codology.link_execution import (
     LinkExecutionRejected,

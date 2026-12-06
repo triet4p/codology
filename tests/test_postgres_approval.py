@@ -18,13 +18,13 @@ from typing import cast
 
 import pytest
 
-from codology.binding import BoundAction
-from codology.decision import DecisionResult, approve, reject
-from codology.engine import ActionResult, invoke
+from codology.actions.binding import BoundAction
+from codology.actions.decision import DecisionResult, approve, reject
+from codology.actions.engine import ActionResult, invoke
+from codology.actions.resume import resume
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, ReadGrant
-from codology.resume import resume
 from conformance.postgres import PostgresConfig, PostgresReadProvider, load_config
 from conformance.postgres_approval import (
     MAPS,

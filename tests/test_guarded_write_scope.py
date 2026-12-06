@@ -17,12 +17,12 @@ from pathlib import Path
 import pytest
 
 from codology import Principal
+from codology.actions.binding import Capability, SessionPlan
+from codology.actions.ports import Assignment, Condition, GuardedWrite, StalePlan
+from codology.actions.uow import commit_guarded_writes
 from codology.adapter import SQLiteProvider
-from codology.binding import Capability, SessionPlan
 from codology.guarded_sql import UnscopedWrite
-from codology.ports import Assignment, Condition, GuardedWrite, StalePlan
 from codology.read.mapping import ResourceBinding
-from codology.uow import commit_guarded_writes
 from conformance.field_fixture import BUDGET_FIELDS, ORDER_FIELDS
 from conformance.fixtures import AMOUNT, SCOPE_TEAM_1, SCOPE_TEAM_2, TENANT_A, TENANT_B
 from conformance.guarded_writes import (

@@ -29,9 +29,9 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 import codology
-from codology.ledger import serialize
+from codology.actions.ledger import serialize
+from codology.actions.outbox import EffectEnvelope, EffectIntent
 from codology.model.snapshot import DefinitionKey
-from codology.outbox import EffectEnvelope, EffectIntent
 from codology.postgres_containment import (
     BackupReference,
     PostgresRewindContainment,

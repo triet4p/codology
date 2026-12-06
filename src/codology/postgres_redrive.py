@@ -12,11 +12,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
-from codology.ledger import deserialize
+from codology.actions.ledger import deserialize
 from codology.postgres_relay import (
     APPLICATION_PREFIX,
-    _Connection,
     _connect,
+    _Connection,
     _identifier,
     _qualified,
     _rollback,

@@ -32,7 +32,7 @@ from codology import (
     VersionedRef,
     query,
 )
-from codology.engine import ActionResult, ScopedEngineProvider, invoke
+from codology.actions.engine import ActionResult, ScopedEngineProvider, invoke
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     BUDGET_KEY,

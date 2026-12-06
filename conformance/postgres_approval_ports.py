@@ -18,17 +18,17 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.decision import (
+from codology.actions.decision import (
     DecisionAttempt,
     DecisionRecord,
     ExecutionSnapshot,
     encode_principal,
     stored_decision,
 )
-from codology.ledger import RequestScope
-from codology.ports import TransactionUnavailable
-from codology.resume import ResumeOutcome, stored_outcome
-from codology.waiting import encode_approval
+from codology.actions.ledger import RequestScope
+from codology.actions.ports import TransactionUnavailable
+from codology.actions.resume import ResumeOutcome, stored_outcome
+from codology.actions.waiting import encode_approval
 from conformance.fieldmap import FieldMap
 from conformance.postgres import PostgresConfig
 from conformance.postgres_approval import (

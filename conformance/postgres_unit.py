@@ -20,8 +20,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.adapter import ConstraintViolation, InvalidColumn, UnknownResource
-from codology.binding import (
+from codology.actions.binding import (
     BoundAction,
     Capability,
     Deployment,
@@ -30,10 +29,9 @@ from codology.binding import (
     SessionPlan,
     bind_action,
 )
-from codology.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
-from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
-from codology.outbox import EffectConflict, EffectEnvelope
-from codology.ports import (
+from codology.actions.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.actions.outbox import EffectConflict, EffectEnvelope
+from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
     CompareOp,
@@ -42,6 +40,8 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
+from codology.adapter import ConstraintViolation, InvalidColumn, UnknownResource
+from codology.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, ReadGrant, VersionedRef
 from conformance.commit_fault import CommitProbe

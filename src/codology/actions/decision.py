@@ -14,10 +14,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol, cast
 
-from codology.ledger import DuplicateRequest, RequestScope, deserialize, serialize
-from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
-from codology.read.query import Principal
-from codology.results import (
+from codology.actions.ledger import DuplicateRequest, RequestScope, deserialize, serialize
+from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
+from codology.actions.results import (
     ActionResult,
     AttemptOutcome,
     ExecutionRecord,
@@ -25,12 +24,13 @@ from codology.results import (
     key_misuse,
     outcome,
 )
-from codology.waiting import (
+from codology.actions.waiting import (
     AwaitingExecution,
     RequiredApproval,
     decode_approval,
     decode_awaiting,
 )
+from codology.read.query import Principal
 
 DecisionKind = Literal["APPROVE", "REJECT"]
 DecisionCode = Literal["AWAITING_APPROVAL", "REJECTED", "DENIED", "UNKNOWN"]

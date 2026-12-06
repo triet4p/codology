@@ -36,19 +36,25 @@ src/codology/
     typed_object.py # TypedObject/LogicalKey/KeyLedger và issuance, không file/proof
     exact_read.py   # Port exact-row cho durable resolve, không SQLite
     durable_locator.py # Record/port locator và encoding cross-process, không store
+  actions/
+    __init__.py
+    binding.py        # Deployment binding: capability, write set, enlistment plan
+    ports.py          # Transaction/unit contracts và guarded write intent
+    uow.py            # Guarded write commit boundary và unresolved write attempt
+    gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
+    write_scope.py    # Scope write theo session đã bound cho invoke
+    ledger.py         # Request ledger, idempotency và serialize canonical
+    results.py        # Attempt/execution record, replay có quyền và reconcile
+    waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
+    decision.py       # Cửa quyết định: authority live, callback key, audit, terminal reject
+    resume.py         # Resume: recompute pinned, live checks, guarded finish, reapproval
+    outbox.py         # Effect intent: typed snapshot, stable dedup, bound session
+    relay.py          # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
   authoring.py      # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
-  waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
-  gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
-  decision.py       # Cửa quyết định: authority live, callback key, audit, terminal reject
-  resume.py        # Resume: recompute pinned, live checks, guarded finish, reapproval
-  outbox.py        # Effect intent: typed snapshot, stable dedup, bound session
-  relay.py         # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
   relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
   postgres_relay.py # Claim/lease thử nghiệm cho outbox PostgreSQL đã commit, fencing, poison
   postgres_redrive.py # Redrive có host authorization và kiểm receipt (thử nghiệm)
   postgres_containment.py # Quarantine/reconcile effect sau restore và dry-run retention (thử nghiệm)
-  results.py        # Attempt/execution record, replay có quyền và reconcile
-  binding.py        # Deployment binding: capability, write set, enlistment plan
   host_authority.py       # Kho authority host-local: mutation quản trị và audit
   host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
   host_authority_records.py # Record bất biến account/tenant/membership/grant
@@ -187,4 +193,4 @@ Check dependency hiện hành áp dụng cho mười một module: `ledger`, `re
 
 Đây là các cấm cụ thể theo module, không phải allowlist toàn package hay yêu cầu đồ thị import không có chu kỳ. `engine → outbox`, `relay_adapter → relay`, `postgres_relay → relay` và các cạnh cùng backend `postgres_redrive → postgres_relay`, `postgres_containment → postgres_relay` được phép và có test. `postgres_relay` cũng được phép dùng codec `ledger`; SCC `ledger/query/schema/value_codec` cũ đã được cắt và `query`/`schema` hiện ở `read/`, không tạo chu kỳ mới. Mọi cạnh ngoài tập/module và quy tắc trên không được check này cưỡng chế. Không có ngoại lệ package-wide. Hai composition private cùng backend đang được giữ ngoài phạm vi check là `resume_adapter → adapter` và `postgres_approval → postgres_unit`; chúng không phải API công khai hay giấy phép cho cạnh mới.
 
-Đường import public được xác định bởi [ma trận tương thích](profile-compatibility.md#profile-matrix), không suy ra từ việc module nằm trong package hoặc tên xuất hiện trong `__all__`. Test biên xác nhận một số import hiện hành: các tên relay local ở `codology` root, `codology.engine.invoke`/`reconcile`, `codology.results.reconcile`, và `codology.resume.resume`/`reconcile_execution`. Đây không phải cam kết cho helper/private path khác; dùng hợp đồng và profile đã công bố để phân loại. Không mô tả implementation nội bộ như API được hỗ trợ.
+Đường import public được xác định bởi [ma trận tương thích](profile-compatibility.md#profile-matrix), không suy ra từ việc module nằm trong package hoặc tên xuất hiện trong `__all__`. Test biên xác nhận một số import hiện hành: các tên relay local ở `codology` root, `codology.actions.engine.invoke`/`reconcile`, `codology.actions.results.reconcile`, và `codology.actions.resume.resume`/`reconcile_execution`. Đây không phải cam kết cho helper/private path khác; dùng hợp đồng và profile đã công bố để phân loại. Không mô tả implementation nội bộ như API được hỗ trợ.

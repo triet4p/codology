@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from codology import AnyOfExpr, ComparisonExpr, FieldPath, LiteralValue, RequiredApproval
-from codology.engine import ActionResult
+from codology.actions.engine import ActionResult
 from codology.model.linking import LinkError
 from codology.model.loading import LoadError
 from examples.break_glass_access import consumer, database, wiring

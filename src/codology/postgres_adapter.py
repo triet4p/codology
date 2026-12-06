@@ -16,12 +16,12 @@ from collections.abc import Callable, Mapping, Sequence
 from hashlib import sha256
 from typing import cast
 
-from codology.binding import SessionPlan
-from codology.model.snapshot import DefinitionKey
-from codology.ports import (
+from codology.actions.binding import SessionPlan
+from codology.actions.ports import (
     SessionMismatch,
     TransactionUnavailable,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.postgres_approval import PostgresApprovalProvider
 from codology.postgres_binding import (
     CapabilityUnavailable,

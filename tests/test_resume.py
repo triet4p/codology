@@ -19,7 +19,7 @@ from resume_support import (
 )
 
 from codology import decode_manifest
-from codology.decision import approve
+from codology.actions.decision import approve
 
 
 def test_resume_commits_once_with_pinned_revisions_and_decision_outcome(tmp_path: Path) -> None:

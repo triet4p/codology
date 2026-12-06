@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from codology.ports import CompareOp, GuardedWrite
+from codology.actions.ports import CompareOp, GuardedWrite
 
 _COMPARE_SQL: dict[CompareOp, str] = {
     "==": "=",

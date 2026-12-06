@@ -5,15 +5,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import cast
 
-from codology.binding import BoundAction, SessionPlan
-from codology.ledger import DuplicateRequest, LedgerEntry, LedgerUnitOfWork
-from codology.outbox import (
+from codology.actions.binding import BoundAction, SessionPlan
+from codology.actions.ledger import DuplicateRequest, LedgerEntry, LedgerUnitOfWork
+from codology.actions.outbox import (
     EffectEnvelope,
     EffectNotBound,
     OutboxUnitOfWork,
     require_envelopes_bound,
 )
-from codology.ports import ApplyResult, GuardedWrite, TransactionProvider, UnitOfWork
+from codology.actions.ports import ApplyResult, GuardedWrite, TransactionProvider, UnitOfWork
 
 
 class UnboundWriteAttempt(ValueError):

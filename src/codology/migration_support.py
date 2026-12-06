@@ -20,7 +20,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
-from codology.binding import Provider
+from codology.actions.binding import Provider
 from codology.model.validation import AuthorValidation
 from codology.read.mapping import ResourceBinding
 from codology.representation import (

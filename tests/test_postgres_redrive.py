@@ -20,16 +20,16 @@ import psycopg
 import pytest
 
 import codology
-from codology.ledger import serialize
+from codology.actions.ledger import serialize
+from codology.actions.outbox import EffectEnvelope, EffectIntent
+from codology.actions.relay import OutboxMessage, PermanentDelivery, Receipt, TransientDelivery
 from codology.model.snapshot import DefinitionKey
-from codology.outbox import EffectEnvelope, EffectIntent
 from codology.postgres_redrive import (
     PostgresRedrive,
     RedriveDenied,
     create_redrive_schema,
 )
 from codology.postgres_relay import PostgresRelayStore, create_relay_schema, deliver_claimed
-from codology.relay import OutboxMessage, PermanentDelivery, Receipt, TransientDelivery
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"
@@ -269,7 +269,7 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
 
     def count_invocations(frame: Any, event: str, arg: object) -> None:
         nonlocal handler_calls
-        if event == "call" and frame.f_globals.get("__name__") == "codology.engine" and frame.f_code.co_name == "invoke":
+        if event == "call" and frame.f_globals.get("__name__") == "codology.actions.engine" and frame.f_code.co_name == "invoke":
             handler_calls += 1
 
     sys.setprofile(count_invocations)

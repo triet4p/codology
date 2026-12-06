@@ -13,8 +13,9 @@ from uuid import uuid4
 import pytest
 
 from codology import EXECUTION_READ_PERMISSION
-from codology.decision import ExecutionSnapshot
-from codology.engine import invoke
+from codology.actions.decision import ExecutionSnapshot
+from codology.actions.engine import invoke
+from codology.actions.waiting import RequiredApproval, decode_awaiting
 from codology.host_approval import (
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
@@ -38,7 +39,6 @@ from codology.host_rpc import HostToolCall, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy, Principal, ReadGrant, query
 from codology.resume_adapter import ResumeSQLiteProvider
-from codology.waiting import RequiredApproval, decode_awaiting
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest
 from examples.break_glass_access.security_audit import AuditSession
