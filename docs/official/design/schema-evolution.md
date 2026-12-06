@@ -57,7 +57,7 @@ Không có mục nào trong tài liệu này được **owner duyệt**. Toàn b
 
 | Trục | Cơ chế hiện có | Bằng chứng | Điều chưa có |
 | --- | --- | --- | --- |
-| Definition | `Declaration.identity`/`version` frozen; `DefinitionKey(identity, version)`; lookup không `latest` | **Static:** `_require_text`/`DefinitionKey` ([primitives.py](../../../src/codology/declarations/primitives.py), [snapshot.py:145-169](../../../src/codology/snapshot.py#L145-L169)); **Local:** host rename giữ lookup (`tests/test_snapshot.py`) | Grammar/SemVer validation, publish registry, alias/tombstone, hai version đồng thời |
+| Definition | `Declaration.identity`/`version` frozen; `DefinitionKey(identity, version)`; lookup không `latest` | **Static:** `_require_text`/`DefinitionKey` ([primitives.py](../../../src/codology/declarations/primitives.py), [snapshot.py:145-169](../../../src/codology/model/snapshot.py#L145-L169)); **Local:** host rename giữ lookup (`tests/test_snapshot.py`) | Grammar/SemVer validation, publish registry, alias/tombstone, hai version đồng thời |
 | Ref | `VersionedRef` mang `definition` (identity + version), canonical key, instance revision | **Static/Local:** [object-ref §2.2](object-ref.md#22-versionedref-handle-runtime-do-row-phát-hành); ref không cấp quyền | Wire codec/schema version, migrate ref cũ sang definition version mới |
 | Artifact | `pin_manifest` ghi identity/version/kind/SHA-256 module cho root, children, effects, ontology; `manifest_digest` định danh pin | **Local:** [test_manifest.py:261-352](../../../tests/test_manifest.py#L261-L352), digest bytes/line endings [test_manifest.py:529-555](../../../tests/test_manifest.py#L529-L555) | Build wheel/sdist, registry, signing, retention, pin provider/mapping/dependency |
 | Data | Bảng SQLite của example/adapter; instance revision tăng `+1`; DDL/seed cục bộ | **Local:** `ResourceBinding`/`apply` ([adapter.py:176-341](../../../src/codology/adapter.py#L176-L341)), DDL example | Schema version, migration/backfill/verify/rollback, data audit |
@@ -65,10 +65,10 @@ Không có mục nào trong tài liệu này được **owner duyệt**. Toàn b
 
 ### 2.2 Artifact pin hôm nay pin đúng cái gì
 
-`pin_manifest` đi theo closure `calls`/`reads`/`writes` đã khai từ root Action và ghi một `ArtifactRevision` cho từng revision có identity bền ([manifest.py:293-318](../../../src/codology/manifest.py#L293-L318)). Digest là SHA-256 trên **bytes source module** đã chuẩn hóa line ending, và handler của Action/Function phải nằm trong chính module đó ([manifest.py:473-515](../../../src/codology/manifest.py#L473-L515)). Các thuộc tính quan trọng:
+`pin_manifest` đi theo closure `calls`/`reads`/`writes` đã khai từ root Action và ghi một `ArtifactRevision` cho từng revision có identity bền ([manifest.py:293-318](../../../src/codology/model/manifest.py#L293-L318)). Digest là SHA-256 trên **bytes source module** đã chuẩn hóa line ending, và handler của Action/Function phải nằm trong chính module đó ([manifest.py:473-515](../../../src/codology/model/manifest.py#L473-L515)). Các thuộc tính quan trọng:
 
-- `resolve_manifest` chọn đúng revision set, kiểm kind, closure, digest, và fail closed trước khi logic chạy ([manifest.py:319-404](../../../src/codology/manifest.py#L319-L404)).
-- Manifest được mã hóa canonical JSON, chỉ chấp nhận format `codology.manifest/1` và từ chối field lạ/thiếu ([manifest.py:238-286](../../../src/codology/manifest.py#L238-L286)).
+- `resolve_manifest` chọn đúng revision set, kiểm kind, closure, digest, và fail closed trước khi logic chạy ([manifest.py:319-404](../../../src/codology/model/manifest.py#L319-L404)).
+- Manifest được mã hóa canonical JSON, chỉ chấp nhận format `codology.manifest/1` và từ chối field lạ/thiếu ([manifest.py:238-286](../../../src/codology/model/manifest.py#L238-L286)).
 - Pending execution lưu nguyên manifest và material intent; resume decode lại, kiểm `manifest_digest`, rồi resolve với revision sets hiện có ([waiting.py:267-347](../../../src/codology/waiting.py#L267-L347), [resume.py:563-631](../../../src/codology/resume.py#L563-L631)).
 - Artifact pin **không** bao gồm `ResourceBinding`, DDL, dữ liệu, driver, dependency Python, grant hay cấu hình host. Đây là giới hạn trung tâm của mọi kết luận "đã pin".
 
@@ -133,7 +133,7 @@ Module version không phải trục compat: nó là version của nhóm sở h�
 
 ### 4.1 Diff nhìn thấy gì hôm nay
 
-`snapshot()` là IR tĩnh bất biến nhưng **hẹp hơn** contract đầy đủ. Nó công bố identity/version/owner/kind, dependency edges, biểu thức approval đã chuẩn hóa, `permission` và `commitRequirement` ([snapshot.py:117-176](../../../src/codology/snapshot.py#L117-L176)). Nó không công bố:
+`snapshot()` là IR tĩnh bất biến nhưng **hẹp hơn** contract đầy đủ. Nó công bố identity/version/owner/kind, dependency edges, biểu thức approval đã chuẩn hóa, `permission` và `commitRequirement` ([snapshot.py:117-176](../../../src/codology/model/snapshot.py#L117-L176)). Nó không công bố:
 
 - annotation property, required/nullable/default, unit, sensitivity, derivation;
 - `Link` cardinality/visibility/inverse và export set;

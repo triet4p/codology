@@ -220,7 +220,7 @@ entry = published.lookup(GRANT_KEY.identity, GRANT_KEY.version)
 
 - `load(*groups)` thu thập definition theo ownership; identity trùng hoặc field lạ → `DuplicateIdentity` / `UnknownDeclarationKey`. `link(loaded)` resolve annotation và kiểm reference; lỗi `UnresolvedReference`, `WrongKind`, `NotExported`, `ObjectRefMismatch`, `HandlerMismatch` đều kèm module/identity/field. `snapshot(linked)` là view bất biến, keyed bởi cặp `(identity, version)`; không có `latest`, không gọi handler, không mở DB.
 - `DefinitionKey(identity, version)` luôn tường minh; `lookup` với version sai ném `UnknownDefinition`. `snapshot` không công bố digest handler.
-- Khi có `approval`, engine ghim logic qua manifest: `pin_manifest(graph, action_key)` và `resolve_manifest(manifest, graph_or_revision_sets)` (`codology.manifest`). `resume` dùng manifest đã ghim, không lấy default version mới. Không tự dựng hash hay bỏ qua bước này.
+- Khi có `approval`, engine ghim logic qua manifest: `pin_manifest(graph, action_key)` và `resolve_manifest(manifest, graph_or_revision_sets)` (`codology.model.manifest`). `resume` dùng manifest đã ghim, không lấy default version mới. Không tự dựng hash hay bỏ qua bước này.
 - Muốn xem nhanh đường tĩnh và sáu lỗi mẫu: `uv run python -m examples.procurement_finance` (không cần backend; handler trong ví dụ đó chỉ raise để chứng minh không ai gọi).
 
 ## 6. Pha 4 — schema, binding và delegation (phía host)

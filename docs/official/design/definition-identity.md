@@ -65,7 +65,7 @@ Definition identity là khái niệm **M1** (author khai báo), khác primitive 
 
 ### 2.2 Owner và export: đọc theo identity, không theo class/file
 
-- **Owner** là `Module` identity trong nhóm `ModuleDeclarations`, không phải import path, không phải tên file, không phải tên class. Docstring của [`loading.py`](../../../src/codology/loading.py) nói rõ: *"Ownership comes from the explicit groups supplied by the author, never from a Python import path or a host class name."*
+- **Owner** là `Module` identity trong nhóm `ModuleDeclarations`, không phải import path, không phải tên file, không phải tên class. Docstring của [`loading.py`](../../../src/codology/model/loading.py) nói rõ: *"Ownership comes from the explicit groups supplied by the author, never from a Python import path or a host class name."*
 - Mỗi definition thuộc **đúng một** module: cùng một class được khai trong hai nhóm → `LoadError` với `field="owner"`; hai class `Module` khác nhau dùng cùng module identity → `DuplicateIdentity`; nhóm lặp cho cùng một class module được merge.
 - `Module.exports` là tuple **class declaration**, nhưng `Module.__init_subclass__` từ chối entry không phải declaration hoặc không có `identity` chuỗi. `Module.is_exported` so sánh **identity** của entry với identity của target, không so class.
 - Vì Load đã chặn identity trùng toàn bộ load set, câu "cùng identity ở module khác được coi là cùng definition" trong author guide **không đạt tới được**: identity trong một load set ánh xạ tới đúng một owner.
@@ -85,18 +85,18 @@ Bảng dưới trả lời trực tiếp yêu cầu "độc lập với class/fi
 
 | Sản phẩm consumer thấy | Khóa bằng | Ghi chú hiện trạng |
 | --- | --- | --- |
-| `Snapshot.lookup(identity, version)` | `DefinitionKey(identity, version)` | Không có `latest`, không fallback theo identity; `versions_of(identity)` liệt kê version đã publish ([`snapshot.py`](../../../src/codology/snapshot.py)) |
+| `Snapshot.lookup(identity, version)` | `DefinitionKey(identity, version)` | Không có `latest`, không fallback theo identity; `versions_of(identity)` liệt kê version đã publish ([`snapshot.py`](../../../src/codology/model/snapshot.py)) |
 | `SnapshotEntry` | `identity` + `version` + `owner` + `kind` | Không giữ class; `dependencies` mang `target_identity`/`target_version`/`target_owner`/`target_kind`; `exported` là kết quả tra `Module.exports` theo identity lúc publish, không phải quyền gọi |
 | `UnknownDefinition` | cặp identity + version | Mang `available` là tuple version của identity đó (rỗng nếu identity chưa từng publish) |
 | `ReadGrant.definition` | `DefinitionKey` | `ReadGrant` từ chối definition không phải `DefinitionKey`; `_authorize` so cả identity và version ([`query.py`](../../../src/codology/query.py)) |
 | `VersionedRef.definition` | `DefinitionKey` | Ref mang type identity + definition version + key + instance revision; không cấp quyền |
 | `SQLiteProvider.resources` | `identity` | `ResourceBinding` giữ identity/version/table/columns; provider từ chối map trùng identity và kiểm `binding.version == request.definition.version` khi fetch/resolve ([`adapter.py`](../../../src/codology/adapter.py)) |
 | `bind_action(published, deployment, DefinitionKey)` | cặp identity + version | Tra `published.lookup(action.identity, action.version)`; `Enlistment.resource`, `DelegationGrant.caller`/`call` là **chuỗi identity** ([`binding.py`](../../../src/codology/binding.py)) |
-| `ArtifactRevision` | identity + version + kind + digest | Digest SHA-256 trên bytes source module; `Value` anonymous không có identity bền nên không được pin ([`manifest.py`](../../../src/codology/manifest.py)) |
+| `ArtifactRevision` | identity + version + kind + digest | Digest SHA-256 trên bytes source module; `Value` anonymous không có identity bền nên không được pin ([`manifest.py`](../../../src/codology/model/manifest.py)) |
 
 Hệ quả: mọi thứ consumer dùng để tra cứu và tham chiếu đều bám `identity`/`version`, không bám class. Nhưng có **ba chỗ** còn phụ thuộc host name, cần nêu đúng thay vì tuyên bố tuyệt đối:
 
-1. Namespace của Link dựng từ `declaration.__name__` **và** từ identity; annotation forward dạng chuỗi `"Budget"` phụ thuộc tên class, còn `"finance.budget"` phụ thuộc identity ([`linking.py`](../../../src/codology/linking.py)).
+1. Namespace của Link dựng từ `declaration.__name__` **và** từ identity; annotation forward dạng chuỗi `"Budget"` phụ thuộc tên class, còn `"finance.budget"` phụ thuộc identity ([`linking.py`](../../../src/codology/model/linking.py)).
 2. Thông điệp lỗi Load/Link dùng `__qualname__` của declaration; đổi tên class đổi text lỗi nhưng không đổi mã lỗi hay field.
 3. `Module.exports` khai bằng class; đổi tên class phải cập nhật danh sách export, dù identity không đổi.
 
@@ -313,6 +313,6 @@ Phần còn lại của §4 vẫn là đặc tả hoặc hợp đồng chưa ch�
 - [Sprint 7](../../sprint-plans/sprint-7.md) · [Roadmap](../../PLAN.md) · [Ma trận sẵn sàng F/C](../../product-readiness.md#ma-tran-core-ontology)
 - [Profile sản phẩm](product-scope-profile.md) · [Mô hình tin cậy](trust-model.md) · [Object model](object-model.md) · [Property/type/metadata](property-metadata-model.md) · [Chính sách chất lượng](quality-compatibility-policy.md)
 - [Meta-model §§19–20](../05-ontology-meta-model.md#sec-19) · [Developer Contract §2.1–2.3](developer-contract.md) · [Consumer Contract §2](consumer-contract.md) · [Evolution & Cross-Domain §2](evolution-and-cross-domain.md#2-hợp-đồng-tiến-hóa-và-versioning)
-- Source: [primitives](../../../src/codology/declarations/primitives.py) · [behavior](../../../src/codology/declarations/behavior.py) · [loading](../../../src/codology/loading.py) · [linking](../../../src/codology/linking.py) · [snapshot](../../../src/codology/snapshot.py) · [query](../../../src/codology/query.py) · [adapter](../../../src/codology/adapter.py) · [binding](../../../src/codology/binding.py) · [manifest](../../../src/codology/manifest.py)
+- Source: [primitives](../../../src/codology/declarations/primitives.py) · [behavior](../../../src/codology/declarations/behavior.py) · [loading](../../../src/codology/model/loading.py) · [linking](../../../src/codology/model/linking.py) · [snapshot](../../../src/codology/model/snapshot.py) · [query](../../../src/codology/query.py) · [adapter](../../../src/codology/adapter.py) · [binding](../../../src/codology/binding.py) · [manifest](../../../src/codology/model/manifest.py)
 - Test: [loading](../../../tests/test_loading.py) · [linking](../../../tests/test_linking.py) · [snapshot](../../../tests/test_snapshot.py) · [integration](../../../tests/test_procurement_finance_integration.py) · [manifest](../../../tests/test_manifest.py)
 - Ví dụ: [wiring SQLite](../../../examples/atomic_approval/wiring.py) · Worker record: [S7-T10](../../../artifacts/sprint-7/s7-t10-worker.md)

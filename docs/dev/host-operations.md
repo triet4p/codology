@@ -221,7 +221,7 @@ Giới hạn thực tế: đây là trạng thái trong một process, không ph
 
 ```python
 from codology.host_policy import HostPolicyAuthority, OperationTarget, PermissionClaim
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 
 policy = HostPolicyAuthority(sessions)
 definition = DefinitionKey("purchase_order", "1.0.0")

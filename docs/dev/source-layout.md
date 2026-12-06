@@ -13,10 +13,13 @@ src/codology/
   model/
     __init__.py
     value_types.py   # LogicalType: kiểu giá trị logic dùng chung bởi query và codec
-  loading.py        # Load: thu thập definition, kiểm tra identity và field
-  linking.py        # Link: resolve reference, export, kind và chữ ký handler
-  snapshot.py       # Snapshot: graph đã link bất biến, lookup identity/version
-  manifest.py       # Manifest ghim: digest artifact, resolve revision chính xác
+    loading.py       # Load: thu thập definition, kiểm tra identity và field
+    linking.py       # Link: resolve reference, export, kind và chữ ký handler
+    snapshot.py      # Snapshot: graph đã link bất biến, lookup identity/version
+    validation.py    # Validate tĩnh thuần: Load -> Link -> Snapshot, không mở DB
+    manifest.py      # Manifest Action ghim: digest artifact, resolve revision chính xác
+    read_manifest.py # Read closure ghim: digest/closure đọc chính xác
+  authoring.py      # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
   waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
   gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
   decision.py       # Cửa quyết định: authority live, callback key, audit, terminal reject

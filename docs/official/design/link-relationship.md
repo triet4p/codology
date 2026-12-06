@@ -62,7 +62,7 @@ Ba nguyên tắc đọc bắt buộc:
 
 ### 2.2 Pha Link kiểm graph tĩnh, không kiểm dữ liệu
 
-[`linking.py`](../../../src/codology/linking.py#L228-L235) resolve `spec.target`, yêu cầu target là `ObjectType`, phải export được, rồi thêm reference `links.<name>`. Vì vậy pha Link bắt được:
+[`linking.py`](../../../src/codology/model/linking.py#L228-L235) resolve `spec.target`, yêu cầu target là `ObjectType`, phải export được, rồi thêm reference `links.<name>`. Vì vậy pha Link bắt được:
 
 - target không phân giải, sai kind hoặc không export (`UnresolvedReference`, `WrongKind`, `NotExported`);
 - reference graph dùng cho snapshot/manifest/diagnostics.

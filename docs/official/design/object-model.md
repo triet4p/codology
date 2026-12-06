@@ -409,5 +409,5 @@ The host owns key issuance and non-reuse, retirement/purge and their relationshi
 - [Profile sản phẩm](product-scope-profile.md) · [Mô hình tin cậy](trust-model.md) · [Đối chứng adapter](adapter-contrast.md) · [Chính sách chất lượng](quality-compatibility-policy.md)
 - [Meta-model §§17, 19, 20](../05-ontology-meta-model.md#sec-17) · [Architecture Direction](architecture-direction.md) · [Implementation Baseline](implementation-baseline.md)
 - [Developer Contract §2, §5](developer-contract.md) · [Consumer Contract §2](consumer-contract.md)
-- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapter.py) · [snapshot/DefinitionKey](../../../src/codology/snapshot.py) · [uow](../../../src/codology/uow.py)
+- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapter.py) · [snapshot/DefinitionKey](../../../src/codology/model/snapshot.py) · [uow](../../../src/codology/uow.py)
 - Test: [query](../../../tests/test_query.py) · [invoke](../../../tests/test_invoke.py)
