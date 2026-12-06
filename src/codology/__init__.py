@@ -138,6 +138,20 @@ from codology.adapters.value_codec import (
     ValueCodec,
     ValueSpec,
 )
+from codology.author.inspection import (
+    AuthoredInspection,
+    BehaviorView,
+    CompositionView,
+    DefinitionView,
+    DependencyView,
+    FieldSpecView,
+    FieldView,
+    InterfaceView,
+    LinkView,
+    ModelInspection,
+    ValueView,
+    describe_authored_model,
+)
 from codology.author_diff import (
     Change,
     ChangeKind,
@@ -149,22 +163,6 @@ from codology.author_diff import (
     VersionChange,
     VersionWarning,
     diff_revisions,
-)
-from codology.author_inspection import (
-    AuthoredInspection,
-    BehaviorView,
-    CompositionView,
-    DefinitionView,
-    DependencyView,
-    FieldSpecView,
-    FieldView,
-    InspectionRefused,
-    InterfaceView,
-    LinkView,
-    ModelInspection,
-    ValueView,
-    describe_authored_model,
-    inspect_model,
 )
 from codology.author_testkit import (
     RUNTIME_SCENARIOS,
@@ -187,7 +185,7 @@ from codology.author_testkit import (
     run_author_fixture,
     static_scenarios,
 )
-from codology.function_call import (
+from codology.host.read.function_call import (
     FUNCTION_CALL_REVISION,
     BoundFunction,
     FunctionCallDenied,
@@ -203,6 +201,7 @@ from codology.function_call import (
     bind_function_contract,
     call_function,
 )
+from codology.host.read.inspection import InspectionRefused, inspect_model
 from codology.model.linking import (
     HandlerMismatch,
     LinkedDeclarations,
