@@ -78,8 +78,8 @@ from codology.read.typed_object import (
     KeyLedger,
     LogicalKey,
 )
-from codology.set_read_gate import admit_set_read
-from codology.set_read_handoff import (
+from codology.host.read.set_read_gate import admit_set_read
+from codology.host.read.set_read_handoff import (
     HandoffBinding,
     HandoffResource,
     ResolvedHandoff,

@@ -20,7 +20,7 @@ from host_s9_support import (
     revoke,
 )
 
-from codology.host_link_read import (
+from codology.host.read.link import (
     LINK_QUERY_TOOL_NAME,
     LINK_RESOLVE_TOOL_NAME,
     HostLinkReadToolset,

@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from codology.host_operation_pin import (
+from codology.host.read.operation_pin import (
     DependencyPin,
     OperationIdentity,
     OperationPinRefused,

@@ -47,7 +47,7 @@ from codology.adapters.sqlite.typed_provider import inspect_unique_key
 from codology.adapters.value_codec import ValueCodec
 from codology.declarations import ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.host_read_authority import HostReadAuthority
+from codology.host.read.authority import HostReadAuthority
 from codology.model.value_types import LogicalType
 from codology.read.exact_read import ExactRowReader
 from codology.read.mapping import ResourceBinding
@@ -60,8 +60,8 @@ from codology.read.typed_object import (
     KeyLedger,
     LogicalKey,
 )
-from codology.set_read_gate import SetReadHost, admit_set_read
-from codology.set_read_handoff import HandoffBinding, HandoffResource, SetReadHandoff
+from codology.host.read.set_read_gate import SetReadHost, admit_set_read
+from codology.host.read.set_read_handoff import HandoffBinding, HandoffResource, SetReadHandoff
 
 SESSION = "sqlite:scope-handoff"
 PROJECTED = ("status", "submitted_at")

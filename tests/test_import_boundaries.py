@@ -41,7 +41,6 @@ def _host_or_fixture(target: str) -> bool:
     module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
     return (
         module == "host"
-        or module.startswith("host_")
         or target.split(".", maxsplit=1)[0] in {"examples", "conformance"}
     )
 

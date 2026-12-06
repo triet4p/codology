@@ -26,7 +26,7 @@ from host_link_negatives_support import (
 )
 
 from codology import DefinitionKey, LinkRouteDiscoveryLimits, LinkTraversalLimits
-from codology.host_link_read import LINK_QUERY_TOOL_NAME
+from codology.host.read.link import LINK_QUERY_TOOL_NAME
 from codology.host.rpc import HostToolCall
 
 REFUSED = "link read refused"
