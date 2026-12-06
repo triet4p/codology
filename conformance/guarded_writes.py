@@ -19,7 +19,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.guarded_sql import WriteStatement
 from conformance.field_fixture import BUDGET_FIELDS, FIELD_LEDGER_TABLE, FIELD_SCHEMA, ORDER_FIELDS
 from conformance.fieldmap import FieldMap, FieldMappedProvider

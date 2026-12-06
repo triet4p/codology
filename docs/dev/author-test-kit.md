@@ -28,8 +28,9 @@ from codology import (
     fixture_runner,
     query,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import Module, ObjectType
+from codology.read.mapping import ResourceBinding
 
 SAMPLE = DefinitionKey("guide.sample", "1.0.0")
 PERMISSION = "guide.sample.read"

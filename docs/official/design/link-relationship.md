@@ -71,7 +71,7 @@ Pha Link **không** bắt được: thiếu target row, target ngoài tenant/sco
 
 ### 2.3 `LinkBinding` là cấu hình host, chưa nối với declaration
 
-[`LinkBinding`](../../../src/codology/query.py#L142-L155) có `name`, `target: DefinitionKey`, `traversal`, `foreign_key`. Nó nằm trong `ResourceBinding.links` ([adapter.py:177–217](../../../src/codology/adapter.py#L177-L217)) và chỉ được kiểm:
+[`LinkBinding`](../../../src/codology/read/query.py#L142-L155) có `name`, `target: DefinitionKey`, `traversal`, `foreign_key`. Nó nằm trong `ResourceBinding.links` ([adapter.py:177–217](../../../src/codology/adapter.py#L177-L217)) và chỉ được kiểm:
 
 - `name`/`foreign_key` là text và là SQL identifier;
 - không trùng `name` trong cùng resource.
@@ -141,7 +141,7 @@ Preflight cũng từ chối tenant, scope hoặc key bị trùng cột hay nulla
 
 Preflight chỉ chứng minh mapping/DDL, không cấp authority. `SQLiteProvider.fetch(traverse=...)` tiếp tục từ chối generic traversal; `SQLiteLinkRouteAdapter` là capability riêng cho route đã plan, bound và proven trên file hiện tại. S9-T13 chạy multi-hop bằng một câu JOIN duy nhất, kiểm tenant/scope tại từng hop và đọc trong một SQLite statement snapshot; đây không phải claim PostgreSQL hay backend khác. T10 binding evidence: [worker](../../../artifacts/sprint-9/workers/S9-T10-A2.md), [review](../../../artifacts/sprint-9/reviews/S9-T10-C1.md).
 
-S9-T11 bổ sung `LinkRoutePlan`, một chuỗi có thứ tự gồm các cạnh đã bind và có version; plan giữ nguyên cardinality, optionality và mapping của từng `Link`. Caller phải cung cấp chính xác tuyến cùng giới hạn hop; planner từ chối gián đoạn identity/version, định nghĩa lặp/chu trình, hướng chưa bind hoặc `internal`, policy node/edge bị từ chối và capability gate không hỗ trợ toàn tuyến. Đây chỉ là plan tĩnh: không đọc row, chứng minh RI hay bổ sung traversal, discovery hoặc inverse tự sinh. Xem [`link_plan.py`](../../../src/codology/link_plan.py) và [`test_link_plan.py`](../../../tests/test_link_plan.py).
+S9-T11 bổ sung `LinkRoutePlan`, một chuỗi có thứ tự gồm các cạnh đã bind và có version; plan giữ nguyên cardinality, optionality và mapping của từng `Link`. Caller phải cung cấp chính xác tuyến cùng giới hạn hop; planner từ chối gián đoạn identity/version, định nghĩa lặp/chu trình, hướng chưa bind hoặc `internal`, policy node/edge bị từ chối và capability gate không hỗ trợ toàn tuyến. Đây chỉ là plan tĩnh: không đọc row, chứng minh RI hay bổ sung traversal, discovery hoặc inverse tự sinh. Xem [`link_plan.py`](../../../src/codology/read/link_plan.py) và [`test_link_plan.py`](../../../tests/test_link_plan.py).
 
 S9 bổ sung `execute_link_edge()` cho đúng một cạnh đã plan và đã preflight: row đích thật được phát hành qua cửa query đã authorize, với RI-1 (đúng `DefinitionKey`), RI-2/RI-3 (`one` tối đa một, optional 0..1) và RI-4 (không `.fetchone()` bỏ đích thứ hai, không biến violation thành page rỗng hay count 0). FK null optional là absence; dangling, duplicate to-one và thiếu required là corruption có thông báo tách biệt nhưng không mang key hay giá trị đích. `unique_target` tiếp tục do DDL và preflight bảo đảm; executor không suy inverse, không cascade và không thực thi nhiều hop. Xem [`link_execution.py`](../../../src/codology/link_execution.py) và [`test_link_execution.py`](../../../tests/test_link_execution.py).
 

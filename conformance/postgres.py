@@ -25,7 +25,7 @@ from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 from codology.adapter import DuplicateKey
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     OrderBy,

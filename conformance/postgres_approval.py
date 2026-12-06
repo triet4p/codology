@@ -33,7 +33,7 @@ from codology.binding import (
     bind_action,
 )
 from codology.model.snapshot import DefinitionKey, snapshot
-from codology.query import (
+from codology.read.query import (
     Comparison,
     OrderBy,
     Principal,

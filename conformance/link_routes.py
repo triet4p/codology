@@ -9,14 +9,13 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
-from codology.query import LinkBinding
-from codology.schema import FieldSpec, LogicalSchema
+from codology.read.query import LinkBinding
+from codology.read.schema import FieldSpec, LogicalSchema
 from codology.value_codec import StorageProfile, ValueCodec
 
 ROUTE_SESSION = "sqlite:link-routes"

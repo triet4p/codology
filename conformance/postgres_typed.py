@@ -21,7 +21,7 @@ from psycopg.rows import DictRow, dict_row
 
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
-from codology.query import (
+from codology.read.query import (
     QueryPage,
     QueryRequest,
     QueryRow,

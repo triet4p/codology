@@ -232,7 +232,8 @@ from codology import (
     OUTBOX_RESOURCE, Capability, DelegationGrant, DelegationPrincipal,
     Deployment, Enlistment, Provider, bind_action,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
+from codology.read.mapping import ResourceBinding
 
 SESSION = "sqlite:access-control"
 

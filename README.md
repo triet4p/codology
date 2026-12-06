@@ -41,6 +41,9 @@ Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng id
 
 **Lưu ý migration import tiếp theo:** Load/Link/Snapshot, validate tĩnh và manifest chuyển sang gói `codology.model`; caller import trực tiếp dùng `codology.model.loading`, `codology.model.linking`, `codology.model.snapshot`, `codology.model.validation` và `codology.model.manifest`/`codology.model.read_manifest`. `preflight_binding()` vẫn ở `codology.authoring` cho tới lát cắt SQLite; root `codology` và định dạng `codology.manifest/1`, `codology.manifest/2` giữ nguyên. Đây là đổi đường một lần, không phải alias tương thích.
 
+**Lưu ý migration import tiếp theo:** query, query_policy, schema, function_read, set read contract/compare và Link graph/plan/discovery/query/traversal chuyển sang gói `codology.read`; caller import trực tiếp dùng `codology.read.<tên>` thay vì `codology.<tên>`. Record `ResourceBinding` chuyển từ `codology.adapter` sang `codology.read.mapping`; provider SQLite vẫn dùng record đó nhưng không còn định nghĩa nó. `execute_link_edge`/proof vẫn ở lane SQLite và `execute_link_route` không đổi; root `codology` cùng alias symbol giữ nguyên. Đây là đổi đường một lần, không phải alias tương thích.
+
+
 **Đi tiếp**
 
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).

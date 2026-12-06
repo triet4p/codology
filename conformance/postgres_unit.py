@@ -20,7 +20,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.adapter import ConstraintViolation, InvalidColumn, ResourceBinding, UnknownResource
+from codology.adapter import ConstraintViolation, InvalidColumn, UnknownResource
 from codology.binding import (
     BoundAction,
     Capability,
@@ -42,7 +42,7 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
-from codology.query import QueryRow, ReadGrant, VersionedRef
+from codology.read.query import QueryRow, ReadGrant, VersionedRef
 from conformance.commit_fault import CommitProbe
 from conformance.field_fixture import FIELD_LEDGER_TABLE, FIELD_MAPS
 from conformance.fieldmap import FieldMap

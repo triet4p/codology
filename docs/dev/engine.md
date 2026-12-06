@@ -196,7 +196,7 @@ page = read_set(
 
 Một lần `fetch()` chạy đúng một câu SQL có `UNION ALL` trên **mọi** member đã admit: tenant/scope, predicate, projection, thứ tự `(order, exact type/version, canonical key)`, keyset, `limit + 1` và filtered count được đẩy xuống SQLite. Count lấy từ tập đã lọc trước keyset trong cùng câu với page, nên page/count dùng chung một read view; cursor opaque mang HMAC và scope gắn admission, physical binding, comparator và request shape. Không có fan-out từng member, không nạp toàn bộ member rồi merge ở client.
 
-Giá trị sort/projection được decode thành kiểu logic rồi đưa qua comparator đã khai (`codology.set_read_compare` cho String, UTC instant và canonical key) trong function/collation tường minh; collation mặc định hay `NOCASE` của cột không quyết định thứ tự. Connection thiếu read view/file đúng, cancel trước hoặc giữa câu, vượt `max_steps`, dữ liệu sort/key hỏng, cursor sai scope/tamper hoặc mapping drift đều trả `CodologyError` tại `READ`, không trả rows/count/cursor một phần. `QueryRow` vẫn mang `DefinitionKey`, key, revision và provenance tenant/scope của row concrete.
+Giá trị sort/projection được decode thành kiểu logic rồi đưa qua comparator đã khai (`codology.read.set_read_compare` cho String, UTC instant và canonical key) trong function/collation tường minh; collation mặc định hay `NOCASE` của cột không quyết định thứ tự. Connection thiếu read view/file đúng, cancel trước hoặc giữa câu, vượt `max_steps`, dữ liệu sort/key hỏng, cursor sai scope/tamper hoặc mapping drift đều trả `CodologyError` tại `READ`, không trả rows/count/cursor một phần. `QueryRow` vẫn mang `DefinitionKey`, key, revision và provenance tenant/scope của row concrete.
 
 ### Bàn giao row/ref cụ thể
 
@@ -411,9 +411,10 @@ Binding kiểm tra năm điều:
 from decimal import Decimal
 
 from codology import bind_action  # plan = SessionPlan từ bind_action()
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.money import MinorMoney
 from codology.ports import Assignment, Condition, GuardedWrite
+from codology.read.mapping import ResourceBinding
 from codology.uow import commit_guarded_writes
 
 amount = MinorMoney.from_decimal(Decimal("40000"), "VND")
@@ -488,7 +489,8 @@ from codology import (
     ReadGrant,
     query,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
+from codology.read.mapping import ResourceBinding
 from examples.procurement_finance.procurement import PurchaseOrder
 
 definition = DefinitionKey("procurement.purchase_order", "1.0.0")

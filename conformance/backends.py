@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Protocol
 
 from codology.engine import ScopedEngineProvider
-from codology.query import SecureQueryProvider
+from codology.read.query import SecureQueryProvider
 
 POSTGRES_DRIVER = "psycopg"
 POSTGRES_DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"

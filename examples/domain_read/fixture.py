@@ -26,7 +26,7 @@ from codology import (
     load,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.exact_read import SQLiteExactReader
 from codology.function_call import (
@@ -59,14 +59,14 @@ from codology.model.read_manifest import (
     resolve_read_closure,
 )
 from codology.model.value_types import LogicalType
-from codology.query import QueryPage
-from codology.schema import FieldSpec, LogicalSchema
-from codology.set_read_compare import (
+from codology.read.query import QueryPage
+from codology.read.schema import FieldSpec, LogicalSchema
+from codology.read.set_read_compare import (
     ExactStringComparator,
     UtcInstantComparator,
     decode_utc_instant,
 )
-from codology.set_read_contract import (
+from codology.read.set_read_contract import (
     AdmittedSetRead,
     SetBounds,
     SetFieldBinding,

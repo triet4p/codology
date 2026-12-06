@@ -33,7 +33,7 @@ from codology import (
     load,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.decision import ApprovalAuthority
 from codology.ports import CommitOutcomeUnknown
 from codology.relay import LocalReceiver, RelayStore

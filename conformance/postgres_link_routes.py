@@ -36,8 +36,8 @@ from codology.link_traversal import (
     _AuthorizedRouteRequest,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import QueryRow, authorize_read, issue_provenance
-from codology.query_policy import authorize_query_policy
+from codology.read.query import QueryRow, authorize_read, issue_provenance
+from codology.read.query_policy import authorize_query_policy
 from conformance.postgres import PostgresConfig, schema_for
 
 _REJECTED = "the selected Link route is not available."

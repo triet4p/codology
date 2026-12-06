@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from codology.function_call import FunctionContext
 from codology.function_set_read import FunctionSetPage
-from codology.query import Comparison, OrderBy
-from codology.set_read_contract import SetReadRequest
+from codology.read.query import Comparison, OrderBy
+from codology.read.set_read_contract import SetReadRequest
 
 PROJECTION = ("status", "submitted_at")
 PENDING = "PENDING_REVIEW"

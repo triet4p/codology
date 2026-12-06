@@ -11,8 +11,8 @@ from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 
-from codology.adapter import ResourceBinding
-from codology.query import LinkBinding
+from codology.read.mapping import ResourceBinding
+from codology.read.query import LinkBinding
 from examples.governed_read.model import (
     ALIQUOT,
     BOOK,

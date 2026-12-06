@@ -19,7 +19,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.query import QueryPage, QueryRequest
+from codology.read.query import QueryPage, QueryRequest
 from conformance.guarded_writes import WriteStatementLog
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for
 from conformance.postgres_approval_ports import PostgresApprovalProvider

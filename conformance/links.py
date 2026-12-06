@@ -17,19 +17,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
 from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
-from codology.link_graph import (
+from codology.read.link_graph import (
     BoundLink,
     BoundLinkGraph,
     bind_link_graph,
 )
-from codology.link_graph import LinkMappingDrift as _LinkMappingDrift
+from codology.read.link_graph import LinkMappingDrift as _LinkMappingDrift
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
-from codology.query import LinkBinding
+from codology.read.query import LinkBinding
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from examples.atomic_approval.wiring import BUDGET_KEY, ORDER_KEY
 

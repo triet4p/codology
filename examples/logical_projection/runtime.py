@@ -29,7 +29,7 @@ from codology import (
     project_resolved,
     query_projection,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.binding import BoundAction, bind_action
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.engine import HandlerCtx, ResolvedObject, invoke

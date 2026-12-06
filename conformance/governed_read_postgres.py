@@ -44,7 +44,6 @@ from codology.host_read_authority import (
     HostReadResource,
 )
 from codology.host_session import SessionGrantSet, SessionRegistry
-from codology.link_graph import BoundLinkGraph, bind_link_graph
 from codology.model.snapshot import DefinitionKey as _DefinitionKey
 from codology.value_codec import StorageProfile
 from conformance.fieldmap import FieldMap

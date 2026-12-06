@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from codology.query import (
+from codology.read.query import (
     Comparison,
     OrderBy,
     QueryPredicate,

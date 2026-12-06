@@ -39,10 +39,10 @@ from codology import (
     load,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.host_keys import HostKeyRegistry
 from codology.model.value_types import LogicalType
-from codology.schema import FieldSpec, LogicalSchema
+from codology.read.schema import FieldSpec, LogicalSchema
 from codology.storage import StorageBoundProvider
 from codology.value_codec import (
     DecimalSpec,

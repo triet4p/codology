@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from codology.guarded_sql import WriteStatement
-from codology.query import QueryPage, QueryRequest
+from codology.read.query import QueryPage, QueryRequest
 from conformance.commit_fault import CommitProbe
 from conformance.field_fixture import FIELD_MAPS
 from conformance.fieldmap import FieldMap

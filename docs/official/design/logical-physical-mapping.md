@@ -199,7 +199,7 @@ Ref không mang tenant/scope/cột; quyền đọc lại kiểm từ grant hiệ
 | `Decimal`/`float` | từ chối | từ chối | Không dùng `Decimal` làm kiểu lưu trữ |
 | `bool`, date/time, JSON | từ chối | từ chối | Deferred có trigger (`T18-D2`) |
 
-Ba codec nội bộ (adapter, ledger/outbox, cursor) **không** phải public wire; cursor chỉ nhận order value `str`/`int`, nên cột order kiểu timestamp phải map sang epoch int hoặc bị từ chối ([query.py:308-316](../../../src/codology/query.py#L308-L316)). Decode có kiểu tại cửa đọc là điều kiện để "typed read" ở §4.2; hiện `QueryRow.values` trả raw record ([adapter.py:769-777](../../../src/codology/adapter.py#L769-L777)).
+Ba codec nội bộ (adapter, ledger/outbox, cursor) **không** phải public wire; cursor chỉ nhận order value `str`/`int`, nên cột order kiểu timestamp phải map sang epoch int hoặc bị từ chối ([query.py:308-316](../../../src/codology/read/query.py#L308-L316)). Decode có kiểu tại cửa đọc là điều kiện để "typed read" ở §4.2; hiện `QueryRow.values` trả raw record ([adapter.py:769-777](../../../src/codology/adapter.py#L769-L777)).
 
 ### 3.6 Capability layer
 
@@ -369,7 +369,7 @@ Các quyết định T2/T4 (backend/support matrix), T3-D1/D6, T8-D3, T9-D1/D5/D
 - Không tuyên bố thay DB, typed read, field remap, traversal, multi-source, multi-version hay tương đương SQLite ↔ backend đối chứng.
 - Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt nào được dùng để đánh fail task khác; không sửa status plan, không đánh PASS cho C12/F01/F03/F10, runtime, production hay release.
 
-**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C12](../../product-readiness.md#ma-tran-core-ontology) · [Adapter contrast](adapter-contrast.md) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Definition identity](definition-identity.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Value model](value-model.md) · [Link relationship](link-relationship.md) · [Link visibility](link-visibility-traversal.md) · [ObjectSet/query](objectset-query.md) · [Trust model](trust-model.md) · [Consumer contract §2](consumer-contract.md) · Source: [adapter](../../../src/codology/adapter.py) · [query](../../../src/codology/query.py) · [engine](../../../src/codology/engine.py) · [binding](../../../src/codology/binding.py) · [uow](../../../src/codology/uow.py) · Example: [wiring](../../../examples/atomic_approval/wiring.py) · [database](../../../examples/atomic_approval/database.py)
+**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C12](../../product-readiness.md#ma-tran-core-ontology) · [Adapter contrast](adapter-contrast.md) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Definition identity](definition-identity.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Value model](value-model.md) · [Link relationship](link-relationship.md) · [Link visibility](link-visibility-traversal.md) · [ObjectSet/query](objectset-query.md) · [Trust model](trust-model.md) · [Consumer contract §2](consumer-contract.md) · Source: [adapter](../../../src/codology/adapter.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [binding](../../../src/codology/binding.py) · [uow](../../../src/codology/uow.py) · Example: [wiring](../../../examples/atomic_approval/wiring.py) · [database](../../../examples/atomic_approval/database.py)
 ## 7. S12-T12 — Mapping and provider contract (C12)
 
 <a id="s12-t12-contract"></a>

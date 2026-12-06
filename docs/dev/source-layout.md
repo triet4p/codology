@@ -19,6 +19,20 @@ src/codology/
     validation.py    # Validate tĩnh thuần: Load -> Link -> Snapshot, không mở DB
     manifest.py      # Manifest Action ghim: digest artifact, resolve revision chính xác
     read_manifest.py # Read closure ghim: digest/closure đọc chính xác
+  read/
+    __init__.py
+    mapping.py       # ResourceBinding: mapping table/key/version/tenant/scope, không connection/DDL
+    query.py         # Đọc có policy: authorize, pushdown, cursor, count, typed ref
+    query_policy.py  # Policy và field authority cho predicate/cursor
+    schema.py        # Logical schema, projection và kiểm giá trị
+    function_read.py # Function read primitive, page và cursor riêng
+    set_read_contract.py # Hợp đồng đọc toàn tập: member, mapping, capability
+    set_read_compare.py  # So sánh typed toàn tập, không nhập host
+    link_graph.py    # Graph Link đã bind từ declaration/snapshot
+    link_plan.py     # Lập route tường minh/duy nhất, capability và limit
+    link_discovery.py # Discovery tuyến duy nhất theo graph đã bind
+    link_query.py    # Traverse route theo page, codec và observer
+    link_traversal.py # Executor route portable dùng cung ứng read-only
   authoring.py      # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
   waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
   gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
@@ -59,7 +73,6 @@ src/codology/
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
   uow.py            # Biên commit do engine/port sở hữu
-  query.py          # Đọc có policy: authorize, pushdown, cursor, count, typed ref
   engine.py         # Invoke: authorize, scoped resolve, HandlerCtx, scoped UoW
   guarded_sql.py    # Dựng predicate UPDATE: key/version/tenant/scope/business guard
   write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
@@ -161,6 +174,6 @@ Check dependency hiện hành áp dụng cho mười một module: `ledger`, `re
 - `engine`, `resume`, `decision` phụ thuộc vào `relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
 - `postgres_relay`, `postgres_redrive`, `postgres_containment` phụ thuộc vào `outbox`, `engine`, `resume`, `decision`, `relay_adapter` hoặc wiring host/example/conformance. Các module PostgreSQL này không phụ thuộc provider cụ thể khác; ngoại lệ cạnh cùng backend được nêu dưới đây.
 
-Đây là các cấm cụ thể theo module, không phải allowlist toàn package hay yêu cầu đồ thị import không có chu kỳ. `engine → outbox`, `relay_adapter → relay`, `postgres_relay → relay` và các cạnh cùng backend `postgres_redrive → postgres_relay`, `postgres_containment → postgres_relay` được phép và có test. `postgres_relay` cũng được phép dùng codec `ledger`; SCC `ledger/query/schema/value_codec` hiện hữu không nằm trong tập nguồn được quét. Mọi cạnh ngoài tập/module và quy tắc trên không được check này cưỡng chế. Không có ngoại lệ package-wide. Hai composition private cùng backend đang được giữ ngoài phạm vi check là `resume_adapter → adapter` và `postgres_approval → postgres_unit`; chúng không phải API công khai hay giấy phép cho cạnh mới.
+Đây là các cấm cụ thể theo module, không phải allowlist toàn package hay yêu cầu đồ thị import không có chu kỳ. `engine → outbox`, `relay_adapter → relay`, `postgres_relay → relay` và các cạnh cùng backend `postgres_redrive → postgres_relay`, `postgres_containment → postgres_relay` được phép và có test. `postgres_relay` cũng được phép dùng codec `ledger`; SCC `ledger/query/schema/value_codec` cũ đã được cắt và `query`/`schema` hiện ở `read/`, không tạo chu kỳ mới. Mọi cạnh ngoài tập/module và quy tắc trên không được check này cưỡng chế. Không có ngoại lệ package-wide. Hai composition private cùng backend đang được giữ ngoài phạm vi check là `resume_adapter → adapter` và `postgres_approval → postgres_unit`; chúng không phải API công khai hay giấy phép cho cạnh mới.
 
 Đường import public được xác định bởi [ma trận tương thích](profile-compatibility.md#profile-matrix), không suy ra từ việc module nằm trong package hoặc tên xuất hiện trong `__all__`. Test biên xác nhận một số import hiện hành: các tên relay local ở `codology` root, `codology.engine.invoke`/`reconcile`, `codology.results.reconcile`, và `codology.resume.resume`/`reconcile_execution`. Đây không phải cam kết cho helper/private path khác; dùng hợp đồng và profile đã công bố để phân loại. Không mô tả implementation nội bộ như API được hỗ trợ.

@@ -57,8 +57,8 @@ Ràng buộc kế thừa từ [profile sản phẩm](product-scope-profile.md): 
 | M1 — Definition | `class PurchaseOrder(ObjectType)` với `identity`, `version`, `keyType`, properties và links | Author của domain | Definition có identity/version tường minh, được freeze và lookup bằng `DefinitionKey` | Tên class Python, tên file, tên bảng hay object đang sống |
 | M1 — Metadata instance | `declaration()` mà engine truyền làm `self` cho handler ([`engine.py`](../../../src/codology/engine.py)) | Engine | Vật mang metadata cho một class declaration; không có state execution | Domain object, instance nghiệp vụ hay nơi chứa dữ liệu |
 | M0 — Physical row | Row/column trong bảng SQLite, ánh xạ bởi `ResourceBinding` ([`adapter.py`](../../../src/codology/adapter.py)) | Adapter/host | Sự thật vật lý tại một thời điểm, kèm tenant/scope/version | Public contract, `ObjectType`, object đã authorize |
-| M0 — Authorized read | `QueryRow` ([`query.py`](../../../src/codology/query.py)) | Engine/adapter | Một row đã qua policy, mang key + instance version + values | Object có kiểu, quyền, hay handle bền |
-| M0 — Reference | `VersionedRef` ([`query.py`](../../../src/codology/query.py)) | Engine | Handle có kiểu tới `(definition, key, instance_version)` | Quyền truy cập, object đã resolve, hay chữ ký tin cậy |
+| M0 — Authorized read | `QueryRow` ([`query.py`](../../../src/codology/read/query.py)) | Engine/adapter | Một row đã qua policy, mang key + instance version + values | Object có kiểu, quyền, hay handle bền |
+| M0 — Reference | `VersionedRef` ([`query.py`](../../../src/codology/read/query.py)) | Engine | Handle có kiểu tới `(definition, key, instance_version)` | Quyền truy cập, object đã resolve, hay chữ ký tin cậy |
 | M0 — Resolved object | `ResolvedObject` ([`engine.py`](../../../src/codology/engine.py)) | Engine | Handle đã resolve trong một execution, mang definition/key/version/values | Entity bền, mutable object, table row API hoặc instance của class declaration |
 
 ### 2.2 Ba quy tắc phân tầng
@@ -127,7 +127,7 @@ Các điểm cần nhớ:
 
 ### 4.2 `QueryRow`
 
-`QueryRow` là một row đã authorize, do adapter phát hành qua `QueryRow.issue` ([`query.py`](../../../src/codology/query.py)):
+`QueryRow` là một row đã authorize, do adapter phát hành qua `QueryRow.issue` ([`query.py`](../../../src/codology/read/query.py)):
 
 | Field | Kiểu / nguồn | Ý nghĩa | Không được suy ra |
 | --- | --- | --- | --- |
@@ -141,7 +141,7 @@ Các điểm cần nhớ:
 
 ### 4.3 `VersionedRef`
 
-`VersionedRef` mang `definition`, `key`, `instance_version`, seal và một dấu vân tay nội tiến trình ([`query.py`](../../../src/codology/query.py)). Ref là handle có kiểu, không cấp quyền. Bề mặt consumer trong profile này là `row.as_ref()` rồi đưa ref vào `resolve`/`invoke`; `issue()` là cửa dựng trong process cho adapter/host, không phải cách consumer tự cấp quyền:
+`VersionedRef` mang `definition`, `key`, `instance_version`, seal và một dấu vân tay nội tiến trình ([`query.py`](../../../src/codology/read/query.py)). Ref là handle có kiểu, không cấp quyền. Bề mặt consumer trong profile này là `row.as_ref()` rồi đưa ref vào `resolve`/`invoke`; `issue()` là cửa dựng trong process cho adapter/host, không phải cách consumer tự cấp quyền:
 
 - `ctx.resolve(ref)` kiểm `is_issued_ref`, kiểm definition nằm trong `reads`, rồi authorize lại grant hiện hành và resolve lại row. Ref không mang grant. `is_issued_ref` yêu cầu đúng `type(ref) is VersionedRef`, provenance có tenant/scope không rỗng và dấu vân tay khớp đúng `(definition, key, instance_version, tenant, scopes)` của seal.
 - `invoke` nhận tham số `ObjectRef[T]`, kiểm ref đã issued, kiểm definition khớp target, rồi resolve dưới grant hiện tại ([`engine.py`](../../../src/codology/engine.py)); definition version và state revision là hai trục riêng.
@@ -184,7 +184,7 @@ Wire shape, serialization và version của ref nằm ngoài C01; xem C07/T12.
 
 ### 5.1 Thứ tự kiểm soát
 
-1. **Authorize**: `_authorize` yêu cầu grant khớp principal, tenant, `DefinitionKey` và permission nằm trong `principal.permissions` ([`query.py`](../../../src/codology/query.py)).
+1. **Authorize**: `_authorize` yêu cầu grant khớp principal, tenant, `DefinitionKey` và permission nằm trong `principal.permissions` ([`query.py`](../../../src/codology/read/query.py)).
 2. **Target type check**: `target.identity/version` phải khớp `from_`; sai → `UnsupportedSecureQuery` trước khi gọi adapter.
 3. **Predicate/cursor validation**: predicate chỉ gồm phép so sánh có pushdown; cursor được bind vào definition, grant, predicate, order và traverse; cursor khác scope → `InvalidCursor`.
 4. **Adapter fetch**: provider từ chối resource không map/không đúng version, thiếu tenant/scope, link `internal` và cả link `navigable` khi chưa có pushdown đạt conformance; không trả page thay thế.
@@ -409,5 +409,5 @@ The host owns key issuance and non-reuse, retirement/purge and their relationshi
 - [Profile sản phẩm](product-scope-profile.md) · [Mô hình tin cậy](trust-model.md) · [Đối chứng adapter](adapter-contrast.md) · [Chính sách chất lượng](quality-compatibility-policy.md)
 - [Meta-model §§17, 19, 20](../05-ontology-meta-model.md#sec-17) · [Architecture Direction](architecture-direction.md) · [Implementation Baseline](implementation-baseline.md)
 - [Developer Contract §2, §5](developer-contract.md) · [Consumer Contract §2](consumer-contract.md)
-- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapter.py) · [snapshot/DefinitionKey](../../../src/codology/model/snapshot.py) · [uow](../../../src/codology/uow.py)
+- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapter.py) · [snapshot/DefinitionKey](../../../src/codology/model/snapshot.py) · [uow](../../../src/codology/uow.py)
 - Test: [query](../../../tests/test_query.py) · [invoke](../../../tests/test_invoke.py)

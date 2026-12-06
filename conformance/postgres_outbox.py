@@ -32,7 +32,7 @@ from codology.binding import (
     bind_action,
 )
 from codology.model.snapshot import DefinitionKey, snapshot
-from codology.query import Comparison, OrderBy, QueryPage, ReadGrant, VersionedRef, query
+from codology.read.query import Comparison, OrderBy, QueryPage, ReadGrant, VersionedRef, query
 from conformance.fieldmap import FieldMap
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for
 from conformance.postgres_unit import PostgresWriteProvider

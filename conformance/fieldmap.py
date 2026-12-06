@@ -20,14 +20,14 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
 
-from codology.adapter import ResourceBinding, SQLiteDecisionUnit, SQLiteProvider
+from codology.adapter import SQLiteDecisionUnit, SQLiteProvider
 from codology.binding import SessionPlan
 from codology.guarded_sql import WriteObserver
 from codology.ledger import LedgerEntry, RequestScope
 from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope
 from codology.ports import ApplyResult, GuardedWrite, UnitOfWork
-from codology.query import (
+from codology.read.query import (
     AllOf,
     Comparison,
     OrderBy,
