@@ -43,7 +43,8 @@ from codology import (
     static_scenarios,
 )
 from codology.actions.engine import ActionResult
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.value_codec import StorageProfile
 from codology.declarations import Function, Module, ObjectType
 from codology.function_call import bind_function, bind_function_contract, call_function
 from codology.model.linking import LinkedDeclarations
@@ -51,7 +52,6 @@ from codology.model.snapshot import Snapshot
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding
 from codology.read.query import OrderBy, query
-from codology.value_codec import StorageProfile
 from conformance.fixtures import build_database
 from examples.atomic_approval import consumer
 from examples.atomic_approval.wiring import (

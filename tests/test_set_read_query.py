@@ -47,6 +47,11 @@ from set_read_support import (
     revoke,
 )
 
+from codology.adapters.sqlite.set_read import (
+    SetReadTableBinding,
+    SQLiteSetReadBinding,
+    SQLiteSetReadDriver,
+)
 from codology.declarations import (
     Composition,
     Field,
@@ -80,11 +85,6 @@ from codology.read.set_read_contract import (
 )
 from codology.set_read_gate import SetReadHost
 from codology.set_read_query import PinnedSetReadQuery
-from codology.set_read_sqlite import (
-    SetReadTableBinding,
-    SQLiteSetReadBinding,
-    SQLiteSetReadDriver,
-)
 
 PENDING = "PENDING_REVIEW"
 ROW = tuple[str, str, str, str, str, str]

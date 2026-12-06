@@ -25,12 +25,12 @@ from codology import (
     ReadGrant,
     execute_link_route,
 )
-from codology.adapter import SQLiteProvider
-from codology.link_execution import LinkMappingProof
+from codology.adapters.sqlite.link_execution import LinkMappingProof
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_plan import InvalidLinkRoute, LinkRoutePlan, plan_link_route
 from codology.read.query import QueryPage, QueryRequest
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.link_routes import (
     ROUTE_BINDINGS,
     ROUTE_MIDDLE_KEY,

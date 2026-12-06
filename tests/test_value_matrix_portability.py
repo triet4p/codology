@@ -13,10 +13,10 @@ import pytest
 from psycopg import sql
 
 from codology import OrderBy, QueryPage, UnsupportedSecureQuery, aggregate, query
+from codology.adapters.value_codec import CodecBindingError
 from codology.money import MinorMoney
 from codology.read.query import Comparison
 from codology.read.schema import FieldValueRejected
-from codology.value_codec import CodecBindingError
 from conformance.postgres import PostgresConfig, load_config
 from conformance.postgres_typed import validate_codec_storage
 from conformance.postgres_value_matrix import (

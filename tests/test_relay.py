@@ -37,7 +37,7 @@ from codology import (
 from codology.actions.engine import invoke
 from codology.actions.ledger import serialize
 from codology.actions.relay import OutboxMessage
-from codology.relay_adapter import (
+from codology.adapters.sqlite.relay import (
     SQLiteLocalReceiver,
     SQLiteRelayStore,
     create_relay_schema,

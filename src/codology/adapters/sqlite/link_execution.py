@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, cast
 
-from codology.adapter import DuplicateKey
+from codology.adapters.sqlite.provider import DuplicateKey
 from codology.adapters.sqlite.storage import (
     StorageBinding,
     StorageIdentity,

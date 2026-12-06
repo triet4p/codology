@@ -157,20 +157,20 @@ uv run pyright examples/break_glass_access examples/purchase_order_cli \
 
 uv run pytest -q tests/test_authoring.py tests/test_loading.py tests/test_linking.py tests/test_snapshot.py
 uv run pytest -q tests/test_structural_interface.py tests/test_declarations.py tests/test_loading.py tests/test_linking.py tests/test_authoring.py
-uv run pyright src/codology/declarations/primitives.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/validation.py src/codology/authoring.py tests/test_structural_interface.py
+uv run pyright src/codology/declarations/primitives.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/validation.py src/codology/adapters/sqlite/preflight.py tests/test_structural_interface.py
 uv run pytest -q tests/test_exact_composition.py tests/test_structural_interface.py tests/test_declarations.py tests/test_loading.py tests/test_linking.py tests/test_authoring.py tests/test_snapshot.py
-uv run pyright src/codology/declarations/primitives.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py src/codology/model/validation.py src/codology/authoring.py tests/test_exact_composition.py
+uv run pyright src/codology/declarations/primitives.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py src/codology/model/validation.py src/codology/adapters/sqlite/preflight.py tests/test_exact_composition.py
 uv run pytest -q tests/test_function_dependency.py tests/test_exact_composition.py tests/test_structural_interface.py tests/test_declarations.py tests/test_loading.py tests/test_linking.py tests/test_snapshot.py
-uv run pyright src/codology/declarations/primitives.py src/codology/declarations/behavior.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py src/codology/model/validation.py src/codology/authoring.py tests/test_function_dependency.py
+uv run pyright src/codology/declarations/primitives.py src/codology/declarations/behavior.py src/codology/declarations/__init__.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py src/codology/model/validation.py src/codology/adapters/sqlite/preflight.py tests/test_function_dependency.py
 uv run ruff check src/codology/declarations/primitives.py src/codology/declarations/behavior.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py tests/test_function_dependency.py
 uv run ruff format --check src/codology/declarations/primitives.py src/codology/declarations/behavior.py src/codology/model/loading.py src/codology/model/linking.py src/codology/model/snapshot.py tests/test_function_dependency.py
 uv run pytest -q tests/test_read_manifest.py tests/test_manifest.py tests/test_snapshot.py tests/test_exact_composition.py tests/test_function_dependency.py
 uv run pyright src/codology/model/read_manifest.py src/codology/__init__.py tests/test_read_manifest.py
 uv run ruff check src/codology/model/read_manifest.py src/codology/__init__.py tests/test_read_manifest.py
 uv run ruff format --check src/codology/model/read_manifest.py src/codology/__init__.py tests/test_read_manifest.py
-uv run pyright src/codology/authoring.py tests/test_authoring.py
-uv run ruff check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
-uv run ruff format --check src/codology/authoring.py src/codology/__init__.py tests/test_authoring.py
+uv run pyright src/codology/adapters/sqlite/preflight.py tests/test_authoring.py
+uv run ruff check src/codology/adapters/sqlite/preflight.py src/codology/__init__.py tests/test_authoring.py
+uv run ruff format --check src/codology/adapters/sqlite/preflight.py src/codology/__init__.py tests/test_authoring.py
 uv run pytest -q tests/test_author_inspection.py tests/test_authoring.py tests/test_snapshot.py tests/test_linking.py tests/test_host_policy.py tests/test_host_function_policy.py tests/test_host_link_policy.py
 uv run pyright src/codology/author_inspection.py src/codology/host_read_authority.py src/codology/__init__.py tests/test_author_inspection.py
 uv run ruff check src/codology/author_inspection.py src/codology/host_read_authority.py src/codology/__init__.py tests/test_author_inspection.py
@@ -191,9 +191,9 @@ uv run pyright src/codology/read/set_read_contract.py src/codology/set_read_gate
 uv run ruff check src/codology/read/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py docs/dev/engine.md
 uv run ruff format --check src/codology/read/set_read_contract.py src/codology/set_read_gate.py src/codology/__init__.py tests/test_set_read_admission.py tests/set_read_support.py tests/set_read_model.py
 uv run pytest -q tests/test_set_read_sqlite.py
-uv run pyright src/codology/read/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
-uv run ruff check src/codology/read/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
-uv run ruff format --check src/codology/read/set_read_compare.py src/codology/set_read_sqlite.py tests/test_set_read_sqlite.py
+uv run pyright src/codology/read/set_read_compare.py src/codology/adapters/sqlite/set_read.py tests/test_set_read_sqlite.py
+uv run ruff check src/codology/read/set_read_compare.py src/codology/adapters/sqlite/set_read.py tests/test_set_read_sqlite.py
+uv run ruff format --check src/codology/read/set_read_compare.py src/codology/adapters/sqlite/set_read.py tests/test_set_read_sqlite.py
 uv run pytest -q tests/test_set_read_handoff.py
 uv run pytest -q tests/test_set_read_handoff_scope.py
 uv run pyright src/codology/set_read_handoff.py tests/test_set_read_handoff.py tests/test_set_read_handoff_scope.py

@@ -32,6 +32,7 @@ from codology import (
     bind_function_contract,
     snapshot,
 )
+from codology.adapters.value_codec import StorageProfile
 from codology.host_authority import AuthorityStore
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
 from codology.host_link_read import HostLinkReadToolset, LinkReadContract, LinkReadResource
@@ -46,7 +47,6 @@ from codology.host_read_authority import (
 from codology.host_session import SessionGrantSet, SessionRegistry
 from codology.model.snapshot import DefinitionKey as _DefinitionKey
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
-from codology.value_codec import StorageProfile
 from conformance.fieldmap import FieldMap
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for
 from conformance.postgres_link_routes import PostgresLinkRouteAdapter

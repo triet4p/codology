@@ -192,7 +192,7 @@ page = read_set(
 
 ### Thực thi global trên SQLite
 
-`codology.set_read_sqlite.SQLiteSetReadDriver` là provider thật cho cổng ở trên: host bind một file-backed `sqlite3.Connection` duy nhất, bật `query_only` và khai `SetReadTableBinding` cho bảng/key/revision/tenant/scope của từng member cùng `SetMemberBinding` đã seal. `SQLiteSetReadBinding.seal()` đóng toàn bộ physical binding và work bound (`max_steps`), không lấy work bound từ `limit` của page.
+`codology.adapters.sqlite.set_read.SQLiteSetReadDriver` là provider thật cho cổng ở trên: host bind một file-backed `sqlite3.Connection` duy nhất, bật `query_only` và khai `SetReadTableBinding` cho bảng/key/revision/tenant/scope của từng member cùng `SetMemberBinding` đã seal. `SQLiteSetReadBinding.seal()` đóng toàn bộ physical binding và work bound (`max_steps`), không lấy work bound từ `limit` của page.
 
 Một lần `fetch()` chạy đúng một câu SQL có `UNION ALL` trên **mọi** member đã admit: tenant/scope, predicate, projection, thứ tự `(order, exact type/version, canonical key)`, keyset, `limit + 1` và filtered count được đẩy xuống SQLite. Count lấy từ tập đã lọc trước keyset trong cùng câu với page, nên page/count dùng chung một read view; cursor opaque mang HMAC và scope gắn admission, physical binding, comparator và request shape. Không có fan-out từng member, không nạp toàn bộ member rồi merge ở client.
 
@@ -261,7 +261,7 @@ Decision được ghi dưới khóa callback riêng trong cùng transaction vớ
 
 ```python
 from codology.actions.resume import reconcile_execution, resume
-from codology.resume_adapter import ResumeSQLiteProvider
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 
 provider = ResumeSQLiteProvider(sqlite_provider)
 result = resume(
@@ -309,7 +309,7 @@ Adapter SQLite lưu row với `id` ổn định theo execution + effect, `dedup_
 
 ```python
 from codology import EFFECT_READ_PERMISSION, deliver_committed, read_effect_status
-from codology.relay_adapter import (
+from codology.adapters.sqlite.relay import (
     SQLiteLocalReceiver,
     SQLiteRelayStore,
     create_relay_schema,
@@ -411,7 +411,7 @@ Binding kiểm tra năm điều:
 from decimal import Decimal
 
 from codology import bind_action  # plan = SessionPlan từ bind_action()
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.money import MinorMoney
 from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.read.mapping import ResourceBinding
@@ -489,7 +489,7 @@ from codology import (
     ReadGrant,
     query,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.read.mapping import ResourceBinding
 from examples.procurement_finance.procurement import PurchaseOrder
 

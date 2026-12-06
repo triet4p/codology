@@ -40,7 +40,7 @@ from codology import (
 )
 from codology.actions.engine import ActionResult, ResourceSpec, ScopedEngineProvider, reconcile
 from codology.actions.ledger import LedgerUnitOfWork
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.money import MinorMoney
 from examples.atomic_approval import consumer
 from examples.atomic_approval.__main__ import main

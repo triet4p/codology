@@ -1,11 +1,13 @@
-"""SQLite-backed typed object materialization at the authorized read boundary.
+"""SQLite-backed typed object materialization and typed provider wrapper.
 
-The logical object and key records live in :mod:`codology.read.typed_object`.
+The logical object and key records live in :mod:`codology.read.typed_object`;
+the shared physical encodings live in :mod:`codology.adapters.value_codec`.
 This module owns the parts that require an exact sealed SQLite proof: file
-identity and DDL inspection for ``(tenant, key)`` uniqueness, and the
+identity and DDL inspection for ``(tenant, key)`` uniqueness, the
 materializer/gate that binds a provider to that proof before any object is
-issued. Uniqueness across pages, requests and processes comes from the proven
-database constraint, not from an in-process set or a caller-supplied path.
+issued, and the SQLite-specific typed provider wrapper and storage preflight.
+Uniqueness across pages, requests and processes comes from the proven database
+constraint, not from an in-process set or a caller-supplied path.
 """
 
 from __future__ import annotations
@@ -16,16 +18,30 @@ import re
 import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast
+from typing import Protocol, cast
 
+from codology.actions.binding import SessionPlan
+from codology.actions.ledger import LedgerEntry, RequestScope
+from codology.actions.ports import ApplyResult, GuardedWrite, UnitOfWork
 from codology.adapters.sqlite.storage import (
     StorageBinding,
     StorageIdentity,
     StorageIdentityError,
 )
+from codology.adapters.value_codec import (
+    _BAD_STORED_TYPE,  # pyright: ignore[reportPrivateUsage]
+    _CONFLICTING_PIN,  # pyright: ignore[reportPrivateUsage]
+    _UNKNOWN_FIELD,  # pyright: ignore[reportPrivateUsage]
+    CodecBindingError,
+    DecimalSpec,
+    MoneySpec,
+    StorageProfile,
+    ValueCodec,
+)
+from codology.model.value_types import LogicalType
 from codology.read.query import (
     AllOf,
     Comparison,
@@ -33,16 +49,20 @@ from codology.read.query import (
     Issuance,
     OrderBy,
     Principal,
+    QueryPage,
     QueryPredicate,
+    QueryRequest,
     QueryRow,
     ReadGrant,
     SecureQueryProvider,
+    UnsupportedSecureQuery,
     VersionedRef,
     authorize_read,
     issued_provenance,
 )
 from codology.read.schema import (
     FieldAuthority,
+    FieldValueRejected,
     LogicalSchema,
     ReadProjection,
     ReadRequest,
@@ -53,12 +73,11 @@ from codology.read.typed_object import (
     KeyAuthority,
     LogicalKey,
     ObjectMaterializationError,
+    ResolvedView,
     TypedObject,
     TypedPage,
-    ResolvedView,
     issue_typed_object,
 )
-from codology.value_codec import ValueCodec
 
 _PROOF_SEAL: object = object()
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -550,9 +569,223 @@ class ObjectReadGate:
         )
 
 
+_SQLITE_STORAGE: dict[LogicalType, str] = {
+    LogicalType.TEXT: "TEXT",
+    LogicalType.INTEGER: "INTEGER",
+    LogicalType.BOOLEAN: "INTEGER",
+    LogicalType.DECIMAL: "INTEGER",
+    LogicalType.MONEY: "INTEGER",
+    LogicalType.DATE: "INTEGER",
+    LogicalType.INSTANT: "INTEGER",
+    LogicalType.DURATION: "INTEGER",
+}
+
+
+def validate_codec_storage(codec: ValueCodec, database: Path) -> None:
+    """Preflight table, columns, storage types and nullability before any work."""
+    if codec.storage is not StorageProfile.SQLITE:
+        raise CodecBindingError("this codec binding preflights SQLite storage only.")
+    with closing(sqlite3.connect(database)) as connection:
+        found = connection.execute(f"PRAGMA table_info({codec.table})").fetchall()
+    columns = {str(row[1]): (str(row[2]).upper(), bool(row[3])) for row in found}
+    if not columns:
+        raise CodecBindingError("the bound table is absent from storage.")
+    for name, field_codec in codec.fields.items():
+        info = columns.get(codec.columns[name])
+        if info is None:
+            raise CodecBindingError("a bound column is absent from storage.")
+        if info[0] != _SQLITE_STORAGE[field_codec.logical_type]:
+            raise CodecBindingError("a bound column has the wrong storage type.")
+        if info[1] is field_codec.nullable:
+            raise CodecBindingError("a bound column has the wrong nullability.")
+
+
+class _Provider(Protocol):
+    """The configured provider surface the typed boundary composes with."""
+
+    resources: Mapping[str, object]
+
+    def fetch(self, request: QueryRequest) -> QueryPage[object]: ...
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None: ...
+
+    def begin(self, plan: SessionPlan) -> UnitOfWork: ...
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None: ...
+
+    def decision_unit(self) -> object: ...
+
+
+class TypedProvider:
+    """Apply bound codecs to reads and guarded writes of a configured provider."""
+
+    def __init__(self, inner: object, codecs: Sequence[ValueCodec], *, database: Path) -> None:
+        if not isinstance(cast(object, codecs), Sequence):
+            raise CodecBindingError("codec bindings must be a sequence.")
+        by_identity: dict[str, ValueCodec] = {}
+        for codec in codecs:
+            if type(codec) is not ValueCodec:
+                raise CodecBindingError("every binding must be a ValueCodec.")
+            if codec.storage is not StorageProfile.SQLITE:
+                raise CodecBindingError("this provider only hosts SQLite codec bindings.")
+            validate_codec_storage(codec, database)
+            identity = codec.definition.identity
+            if identity in by_identity:
+                raise CodecBindingError("one definition cannot have two codec bindings.")
+            by_identity[identity] = codec
+        money_pins: dict[str, int] = {}
+        for codec in by_identity.values():
+            for field_codec in codec.fields.values():
+                if field_codec.logical_type is not LogicalType.MONEY:
+                    continue
+                money_spec = cast(MoneySpec, field_codec.spec)
+                pinned = money_pins.get(money_spec.currency)
+                if pinned is not None and pinned != money_spec.exponent:
+                    raise CodecBindingError(_CONFLICTING_PIN)
+                money_pins[money_spec.currency] = money_spec.exponent
+        raw: object = getattr(inner, "resources", None)
+        resources: Mapping[str, object] | None = (
+            cast(Mapping[str, object], raw) if isinstance(raw, Mapping) else None
+        )
+        if resources is not None:
+            for identity, codec in by_identity.items():
+                binding = resources.get(identity)
+                if binding is None or getattr(binding, "version", None) != codec.definition.version:
+                    raise CodecBindingError("a codec does not match the provider's pinned version.")
+        self._inner = cast(_Provider, inner)
+        self._codecs = by_identity
+        self.resources: Mapping[str, object] = (
+            resources if resources is not None else MappingProxyType({})
+        )
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        """Delegate the exact storage binding to the wrapped real provider."""
+        method = getattr(self._inner, "storage_binding", None)
+        if not callable(method) or type(definition) is not DefinitionKey:
+            return None
+        try:
+            binding = method(definition)
+        except Exception:
+            return None
+        return binding if type(binding) is StorageBinding else None
+
+    def codec_for(self, definition: DefinitionKey) -> ValueCodec | None:
+        codec = self._codecs.get(definition.identity) if type(definition) is DefinitionKey else None
+        return codec if codec is not None and codec.definition == definition else None
+
+    def query_binding_fingerprint(self, definition: DefinitionKey) -> str | None:
+        """Prove the codec and inner field map behind one logical query."""
+        codec = self.codec_for(definition)
+        if codec is None:
+            return None
+        inner = getattr(self._inner, "query_binding_fingerprint", None)
+        inner_scope = inner(definition) if callable(inner) else None
+        fields: list[list[object]] = []
+        for name, field_codec in codec.fields.items():
+            spec = field_codec.spec
+            pin: object = None
+            if isinstance(spec, DecimalSpec):
+                pin = ["decimal", spec.scale, spec.unit.value]
+            elif isinstance(spec, MoneySpec):
+                pin = ["money", spec.currency, spec.exponent]
+            fields.append(
+                [
+                    name,
+                    field_codec.logical_type.value,
+                    pin,
+                    codec.columns[name],
+                    field_codec.nullable,
+                ]
+            )
+        payload = json.dumps(
+            [
+                [definition.identity, definition.version],
+                codec.revision,
+                codec.storage.value,
+                codec.table,
+                fields,
+                sorted(codec.passthrough),
+                inner_scope,
+            ],
+            separators=(",", ":"),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+    def _codec(self, definition: DefinitionKey) -> ValueCodec:
+        codec = self.codec_for(definition)
+        if codec is None:
+            raise UnsupportedSecureQuery("no exact typed codec binding for this request.")
+        return codec
+
+    def _row(self, codec: ValueCodec, row: QueryRow[object]) -> QueryRow[object]:
+        if type(row) is not QueryRow or row.definition != codec.definition:
+            raise FieldValueRejected(_BAD_STORED_TYPE)
+        values = codec.decode_values(row.values)
+        return QueryRow.issue(
+            row.definition,
+            row.key,
+            row.instance_version,
+            values,
+            provenance=issued_provenance(row),
+        )
+
+    def fetch(self, request: QueryRequest) -> QueryPage[object]:
+        codec = self._codec(request.definition)
+        predicate = None if request.predicate is None else codec.encode_predicate(request.predicate)
+        page = self._inner.fetch(replace(request, predicate=predicate))
+        rows = tuple(self._row(codec, row) for row in page.rows)
+        return QueryPage(rows=rows, count=page.count, next_cursor=page.next_cursor)
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        codec = self._codec(ref.definition)
+        row = self._inner.resolve(ref, grant)
+        return None if row is None else self._row(codec, row)
+
+    def begin(self, plan: SessionPlan) -> UnitOfWork:
+        return TypedUnit(self._inner.begin(plan), self._codecs)
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return self._inner.lookup(scope, request_key)
+
+    def decision_unit(self) -> object:
+        return self._inner.decision_unit()
+
+
+class TypedUnit:
+    """One open transaction whose values pass through the bound codec."""
+
+    def __init__(self, inner: UnitOfWork, codecs: Mapping[str, ValueCodec]) -> None:
+        self._inner = inner
+        self._codecs = codecs
+
+    @property
+    def transaction(self) -> str:
+        return self._inner.transaction
+
+    def apply(self, write: GuardedWrite) -> ApplyResult:
+        codec = self._codecs.get(write.resource)
+        if codec is None:
+            raise FieldValueRejected(_UNKNOWN_FIELD)
+        return self._inner.apply(codec.encode_write(write))
+
+    def commit(self) -> None:
+        self._inner.commit()
+
+    def rollback(self) -> None:
+        self._inner.rollback()
+
+    def close(self) -> None:
+        self._inner.close()
+
+
 __all__ = [
     "KeyUniquenessProof",
     "ObjectMaterializer",
     "ObjectReadGate",
+    "TypedProvider",
+    "TypedUnit",
     "inspect_unique_key",
+    "validate_codec_storage",
 ]

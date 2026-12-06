@@ -74,7 +74,7 @@ Hệ quả: một câu như `amount: Money = ...` cho thấy **tên** kiểu, kh
 | `Comparison.__post_init__`, `_validate_predicate` ([query.py](../../../src/codology/read/query.py)) | `op` thuộc sáu phép so sánh; value là `None`/`str`/`int`/`MinorMoney`, loại `bool`; sai → `UnsupportedSecureQuery` | Không so với kiểu property đã khai; không biết required/nullable/units của field |
 | `_is_scalar` | Kiểu của **giá trị predicate**, không phải kiểu cột hay kiểu declaration | `bytes` bị loại dù adapter `_encode` chấp nhận ở cửa write; không có kiểu domain tổng quát |
 | `OrderBy.__post_init__` | `field` là text không rỗng, `direction` là `asc`/`desc` | Không kiểm field có khai báo hay field có được phép đọc; sai cột để lỗi driver thoát ra |
-| `_pushdown_predicate`, `_encode` ([adapter.py](../../../src/codology/adapter.py)) | Field phải nằm trong `readable` (tập cột được SELECT); op có map SQL; write nhận `int/str/bytes/None/MinorMoney`, chặn `bool`, khóa currency bằng `CurrencyMismatch` | Không có policy theo field; không validate mọi cột đọc được |
+| `_pushdown_predicate`, `_encode` ([adapter.py](../../../src/codology/adapters/sqlite/provider.py)) | Field phải nằm trong `readable` (tập cột được SELECT); op có map SQL; write nhận `int/str/bytes/None/MinorMoney`, chặn `bool`, khóa currency bằng `CurrencyMismatch` | Không có policy theo field; không validate mọi cột đọc được |
 | `SQL` fetch | Tenant/scope và predicate đi vào `WHERE` trước page và `COUNT(*)`; order column được SELECT và là tie-break cùng key; cursor gắn definition/grant/predicate/order/traverse | `QueryRow.values` chứa cả cột tenant/scope/order và mọi `binding.columns`; field hạn chế không bị loại |
 | `QueryRow.issue` | Seal nội tiến trình; `key` ép `str`, `instance_version` ép `int`; values là mapping chỉ đọc | Values lấy nguyên record của SQLite, không ép theo annotation; `issue()` là classmethod public |
 | Ghi qua UoW | Field phải nằm trong cột adapter đã map; guard + version trong một `UPDATE`; `rowcount` sai → `StalePlan` | Không phân biệt field read-only/writable; `expectedVersion` là state revision, không phải freshness |
@@ -83,7 +83,7 @@ Kết luận quan trọng: `MinorMoney` và `_is_scalar` là **kiểu của giá
 
 ### 2.3 Đường field từ declaration tới physical row
 
-`ResourceBinding` ([adapter.py](../../../src/codology/adapter.py)) giữ `identity`, `version`, `table`, `columns`, `key_column`, `version_column`, `currency`, `tenant_column`, `scope_column` và `links`. `fetch`:
+`ResourceBinding` ([adapter.py](../../../src/codology/adapters/sqlite/provider.py)) giữ `identity`, `version`, `table`, `columns`, `key_column`, `version_column`, `currency`, `tenant_column`, `scope_column` và `links`. `fetch`:
 
 1. Chọn `binding` theo identity + version; sai hoặc thiếu → `UnsupportedSecureQuery`.
 2. Từ chối mọi `traverse`: link không map, link `internal`, và cả link `navigable` vì không có pushdown đạt conformance — [test query](../../../tests/test_query.py) kỳ vọng refusal, đây là hồi quy an toàn.
@@ -299,7 +299,7 @@ This is a selected design rule, not a new field metadata/API, runtime computatio
 - [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận sẵn sàng F/C](../../product-readiness.md#ma-tran-core-ontology)
 - [Profile sản phẩm](product-scope-profile.md) · [Mô hình tin cậy](trust-model.md) · [Object model](object-model.md) · [Đối chứng adapter](adapter-contrast.md) · [Chính sách chất lượng](quality-compatibility-policy.md)
 - [Meta-model §§19, 21](../05-ontology-meta-model.md#sec-19) · [Developer Contract §2.2](developer-contract.md) · [Consumer Contract §2](consumer-contract.md)
-- Source: [primitives](../../../src/codology/declarations/primitives.py) · [annotations](../../../src/codology/declarations/annotations.py) · [query](../../../src/codology/read/query.py) · [adapter](../../../src/codology/adapter.py) · [money](../../../src/codology/money.py)
+- Source: [primitives](../../../src/codology/declarations/primitives.py) · [annotations](../../../src/codology/declarations/annotations.py) · [query](../../../src/codology/read/query.py) · [adapter](../../../src/codology/adapters/sqlite/provider.py) · [money](../../../src/codology/money.py)
 - Test: [declarations](../../../tests/test_declarations.py) · [query](../../../tests/test_query.py)
 - Lát cắt schema đọc đã có bằng chứng Local: [schema](../../../src/codology/read/schema.py) · [test](../../../tests/test_logical_schema.py) · [consumer query/handler trên SQLite](../../../tests/test_logical_schema_integration.py) và [runtime consumer](../../../examples/logical_projection/runtime.py); [quyết định gốc](../../../.agents/memory/decisions.md). Không thay thế policy field tại query gate (T07) hay live authority của host (T18).
 - Worker record: [S7-T9](../../../artifacts/sprint-7/s7-t9-worker.md)

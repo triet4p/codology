@@ -36,10 +36,14 @@ from codology import (
     snapshot,
 )
 from codology.actions.waiting import RequiredApproval
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.relay import (
+    SQLiteLocalReceiver,
+    SQLiteRelayStore,
+    create_relay_schema,
+)
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.read.mapping import ResourceBinding
-from codology.relay_adapter import SQLiteLocalReceiver, SQLiteRelayStore, create_relay_schema
-from codology.resume_adapter import ResumeSQLiteProvider
 from examples.break_glass_access import model
 from examples.break_glass_access.access_control import GrantAccess, GrantRequest
 from examples.break_glass_access.database import SCOPE, TENANT, build_database

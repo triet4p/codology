@@ -76,7 +76,7 @@ Bằng chứng **Local**: wiring của ví dụ thật khai hai `ResourceBinding
 
 ### 2.2 `ResourceBinding` — bảng mapping thực tế
 
-`ResourceBinding` là frozen dataclass, validate identifier ngay khi khởi tạo ([adapter.py:176-217](../../../src/codology/adapter.py#L176-L217)).
+`ResourceBinding` là frozen dataclass, validate identifier ngay khi khởi tạo ([adapter.py:176-217](../../../src/codology/adapters/sqlite/provider.py#L176-L217)).
 
 | Trường | Ý nghĩa logical | Vị trí vật lý | Được đọc ở đâu | Giới hạn hiện tại |
 | --- | --- | --- | --- | --- |
@@ -90,14 +90,14 @@ Bằng chứng **Local**: wiring của ví dụ thật khai hai `ResourceBinding
 | `scope_column` | Ranh giới scope | Cột scope | `fetch`/`resolve` `WHERE scope IN (...)` | Bắt buộc cho read; không có trong câu write |
 | `links` (`LinkBinding`) | Cạnh được author khai | FK nguồn và target trong mapping | query đọc `traversal`; preflight SQLite kiểm declaration, exact version, tenant FK/key, cardinality/optionality và DDL | Mapping/preflight không phải grant hay traversal capability |
 
-Bảng ledger/decision/audit/outbox là tham số constructor của `SQLiteProvider`, không nằm trong binding ([adapter.py:568-600](../../../src/codology/adapter.py#L568-L600)); tên cột của các bảng này hardcode theo hằng số module, nên S8 chỉ đổi được **tên bảng**, không đổi được tên cột ledger/outbox.
+Bảng ledger/decision/audit/outbox là tham số constructor của `SQLiteProvider`, không nằm trong binding ([adapter.py:568-600](../../../src/codology/adapters/sqlite/provider.py#L568-L600)); tên cột của các bảng này hardcode theo hằng số module, nên S8 chỉ đổi được **tên bảng**, không đổi được tên cột ledger/outbox.
 
 ### 2.3 Sáu giới hạn của mapping một lớp
 
-1. **Field logic trùng tên cột.** `fetch` trả `{name: record[index]}` theo `selected`, và `selected` lấy từ `binding.columns` ([adapter.py:741-785](../../../src/codology/adapter.py#L741-L785)). Vì vậy `QueryRow.values`/`ResolvedObject.values` mang đúng tên cột vật lý; handler `order.approved_amount` phụ thuộc trực tiếp vào tên cột. Đây là giới hạn đã ghi ở [C12 matrix](../../product-readiness.md#ma-tran-core-ontology) và [adapter contrast §5](adapter-contrast.md#5-fixture-chung--nguyên-declaration-và-handler-khác-mapping-vật-lý), không phải tính năng đã hỗ trợ.
-2. **`values` chứa cả cột policy.** `fetch` thêm tenant/scope/order vào `selected` và trả tất cả trong `values`, nên consumer thấy cột không phải declared property ([adapter.py:741-777](../../../src/codology/adapter.py#L741-L777)). `resolve` thì không chọn tenant/scope ([adapter.py:787-827](../../../src/codology/adapter.py#L787-L827)), nên hai đường đọc trả tập key khác nhau.
+1. **Field logic trùng tên cột.** `fetch` trả `{name: record[index]}` theo `selected`, và `selected` lấy từ `binding.columns` ([adapter.py:741-785](../../../src/codology/adapters/sqlite/provider.py#L741-L785)). Vì vậy `QueryRow.values`/`ResolvedObject.values` mang đúng tên cột vật lý; handler `order.approved_amount` phụ thuộc trực tiếp vào tên cột. Đây là giới hạn đã ghi ở [C12 matrix](../../product-readiness.md#ma-tran-core-ontology) và [adapter contrast §5](adapter-contrast.md#5-fixture-chung--nguyên-declaration-và-handler-khác-mapping-vật-lý), không phải tính năng đã hỗ trợ.
+2. **`values` chứa cả cột policy.** `fetch` thêm tenant/scope/order vào `selected` và trả tất cả trong `values`, nên consumer thấy cột không phải declared property ([adapter.py:741-777](../../../src/codology/adapters/sqlite/provider.py#L741-L777)). `resolve` thì không chọn tenant/scope ([adapter.py:787-827](../../../src/codology/adapters/sqlite/provider.py#L787-L827)), nên hai đường đọc trả tập key khác nhau.
 3. **Link mapping có preflight tường minh.** `LinkBinding` tự chỉ validate cấu trúc; `bind_link_graph()`/SQLite `validate_link_bindings()` kiểm name, target/version, visibility, hướng đã khai, optionality/cardinality, mapped columns, FK/unique tenant DDL. Preflight không được gọi tự động bởi `query()` hay mở traversal.
-4. **Write không có tenant/scope.** `apply` dựng `WHERE key = ? AND version = ? AND <guards>` ([adapter.py:289-341](../../../src/codology/adapter.py#L289-L341)); guards lấy từ giá trị các cột đã map, không gồm tenant/scope. Nếu DDL cho phép cùng key ở hai tenant (`PRIMARY KEY (tenant, key)`), câu UPDATE theo key trần có thể khớp hai row; `rowcount != 1` sẽ ra `StalePlan` nên fail closed, nhưng **không** chứng minh được write đúng tenant — xem `T18-D4`.
+4. **Write không có tenant/scope.** `apply` dựng `WHERE key = ? AND version = ? AND <guards>` ([adapter.py:289-341](../../../src/codology/adapters/sqlite/provider.py#L289-L341)); guards lấy từ giá trị các cột đã map, không gồm tenant/scope. Nếu DDL cho phép cùng key ở hai tenant (`PRIMARY KEY (tenant, key)`), câu UPDATE theo key trần có thể khớp hai row; `rowcount != 1` sẽ ra `StalePlan` nên fail closed, nhưng **không** chứng minh được write đúng tenant — xem `T18-D4`.
 5. **Version enforcement của write dựa vào resolve trước đó.** `apply` tra binding theo `write.resource` (identity) và không kiểm `binding.version`; `begin` cũng chỉ kiểm identity. Đường engine có `_resolve_scoped` kiểm `DefinitionKey`/grant/tenant/scope trước commit ([engine.py:690-707](../../../src/codology/engine.py#L690-L707)), nhưng bản thân biên write không tự bảo vệ — cần preflight `T18-D5`.
 6. **Engine lấy write allow-list từ provider.** `columns = {identity: tuple(spec.columns) for identity, spec in provider.resources.items()}` ([engine.py:451](../../../src/codology/engine.py#L451), [engine.py:783](../../../src/codology/engine.py#L783)); `register_mutation` từ chối field ngoài tập đó ([engine.py:223-248](../../../src/codology/engine.py#L223-L248)). Mapping của adapter vì thế là một phần contract engine tiêu thụ, không chỉ là chi tiết provider.
 
@@ -118,17 +118,17 @@ Hệ quả: "provider khai đủ capability" và "provider map đúng" là hai �
 
 | Biên | Lỗi mapping/điều kiện | Mã hiện tại | Bằng chứng |
 | --- | --- | --- | --- |
-| Khởi tạo binding | identity/version rỗng, identifier sai, `columns` rỗng, link trùng tên | `ValueError` | Static: `__post_init__` ([adapter.py:176-217](../../../src/codology/adapter.py#L176-L217)) |
-| Khởi tạo provider | hai binding cùng identity; timeout sai; `effect_dedup` rỗng | `ValueError`/`TypeError` | Static ([adapter.py:568-600](../../../src/codology/adapter.py#L568-L600)) |
+| Khởi tạo binding | identity/version rỗng, identifier sai, `columns` rỗng, link trùng tên | `ValueError` | Static: `__post_init__` ([adapter.py:176-217](../../../src/codology/adapters/sqlite/provider.py#L176-L217)) |
+| Khởi tạo provider | hai binding cùng identity; timeout sai; `effect_dedup` rỗng | `ValueError`/`TypeError` | Static ([adapter.py:568-600](../../../src/codology/adapters/sqlite/provider.py#L568-L600)) |
 | Bind deployment | thiếu capability, thiếu enlistment, hai session, trùng session | `MissingCapability`/`UnboundWrite`/`NoSharedTransaction`/`InconsistentSession` | Local ([test_binding.py:179-272](../../../tests/test_binding.py#L179-L272)) |
-| `begin(plan)` | session khác, resource chưa map, read-only/không mở được transaction | `SessionMismatch`/`UnknownResource`/`TransactionUnavailable` | Static ([adapter.py:606-629](../../../src/codology/adapter.py#L606-L629)); read-only ca chưa chạy |
+| `begin(plan)` | session khác, resource chưa map, read-only/không mở được transaction | `SessionMismatch`/`UnknownResource`/`TransactionUnavailable` | Static ([adapter.py:606-629](../../../src/codology/adapters/sqlite/provider.py#L606-L629)); read-only ca chưa chạy |
 | `fetch` | không có binding hoặc sai version; thiếu tenant/scope; traverse bị chặn; field predicate ngoài `readable` | `UnsupportedSecureQuery` | Local ([test_query.py:336-371](../../../tests/test_query.py#L336-L371)) |
 | `fetch` | order field không phải identifier hợp lệ | `ValueError` từ `_identifier` | Static; **chưa có** mã framework |
 | `fetch`/`resolve` | bảng/cột không tồn tại, cột version NULL/text, lỗi driver | `sqlite3` error có thể thoát ra | **Chưa chứng minh**: không có bọc lỗi ([object model §7.2](object-model.md#fixtures)) |
 | `resolve` | ref không issued/sai definition → `None`; thiếu mapping → `UnsupportedSecureQuery` | `None` → `InvokeDenied` ở engine | Local ([engine.py:690-707](../../../src/codology/engine.py#L690-L707)) |
-| `apply` | resource/cột chưa map; currency lệch; kiểu không hỗ trợ; guard lệch | `UnknownResource`/`InvalidColumn`/`CurrencyMismatch`/`TypeError`/`StalePlan` | Static/Local ([adapter.py:289-341](../../../src/codology/adapter.py#L289-L341)) |
+| `apply` | resource/cột chưa map; currency lệch; kiểu không hỗ trợ; guard lệch | `UnknownResource`/`InvalidColumn`/`CurrencyMismatch`/`TypeError`/`StalePlan` | Static/Local ([adapter.py:289-341](../../../src/codology/adapters/sqlite/provider.py#L289-L341)) |
 | `apply` | vi phạm FK/unique thật | `sqlite3.IntegrityError` không được ánh xạ | **Chưa chứng minh**; `apply` chỉ bắt `OperationalError` |
-| `commit` | commit không xác nhận | `CommitOutcomeUnknown` | Local ([adapter.py:390-397](../../../src/codology/adapter.py#L390-L397)) |
+| `commit` | commit không xác nhận | `CommitOutcomeUnknown` | Local ([adapter.py:390-397](../../../src/codology/adapters/sqlite/provider.py#L390-L397)) |
 
 Nguyên tắc đọc bảng này: **preflight** là lỗi cấu hình phát hiện trước khi có row/handler; **runtime** là lỗi dữ liệu/provider trong lúc đọc/ghi. Trộn hai loại làm caller không biết sửa cấu hình hay reconcile dữ liệu — đây là nội dung `T18-D6`.
 
@@ -199,7 +199,7 @@ Ref không mang tenant/scope/cột; quyền đọc lại kiểm từ grant hiệ
 | `Decimal`/`float` | từ chối | từ chối | Không dùng `Decimal` làm kiểu lưu trữ |
 | `bool`, date/time, JSON | từ chối | từ chối | Deferred có trigger (`T18-D2`) |
 
-Ba codec nội bộ (adapter, ledger/outbox, cursor) **không** phải public wire; cursor chỉ nhận order value `str`/`int`, nên cột order kiểu timestamp phải map sang epoch int hoặc bị từ chối ([query.py:308-316](../../../src/codology/read/query.py#L308-L316)). Decode có kiểu tại cửa đọc là điều kiện để "typed read" ở §4.2; hiện `QueryRow.values` trả raw record ([adapter.py:769-777](../../../src/codology/adapter.py#L769-L777)).
+Ba codec nội bộ (adapter, ledger/outbox, cursor) **không** phải public wire; cursor chỉ nhận order value `str`/`int`, nên cột order kiểu timestamp phải map sang epoch int hoặc bị từ chối ([query.py:308-316](../../../src/codology/read/query.py#L308-L316)). Decode có kiểu tại cửa đọc là điều kiện để "typed read" ở §4.2; hiện `QueryRow.values` trả raw record ([adapter.py:769-777](../../../src/codology/adapters/sqlite/provider.py#L769-L777)).
 
 ### 3.6 Capability layer
 
@@ -369,7 +369,7 @@ Các quyết định T2/T4 (backend/support matrix), T3-D1/D6, T8-D3, T9-D1/D5/D
 - Không tuyên bố thay DB, typed read, field remap, traversal, multi-source, multi-version hay tương đương SQLite ↔ backend đối chứng.
 - Không có ngưỡng số hay lựa chọn công nghệ chưa duyệt nào được dùng để đánh fail task khác; không sửa status plan, không đánh PASS cho C12/F01/F03/F10, runtime, production hay release.
 
-**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C12](../../product-readiness.md#ma-tran-core-ontology) · [Adapter contrast](adapter-contrast.md) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Definition identity](definition-identity.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Value model](value-model.md) · [Link relationship](link-relationship.md) · [Link visibility](link-visibility-traversal.md) · [ObjectSet/query](objectset-query.md) · [Trust model](trust-model.md) · [Consumer contract §2](consumer-contract.md) · Source: [adapter](../../../src/codology/adapter.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [binding](../../../src/codology/binding.py) · [uow](../../../src/codology/uow.py) · Example: [wiring](../../../examples/atomic_approval/wiring.py) · [database](../../../examples/atomic_approval/database.py)
+**Liên kết:** [Sprint 7](../../sprint-plans/sprint-7.md) · [Ma trận C12](../../product-readiness.md#ma-tran-core-ontology) · [Adapter contrast](adapter-contrast.md) · [Object model](object-model.md) · [Property model](property-metadata-model.md) · [Definition identity](definition-identity.md) · [Instance identity](instance-identity.md) · [ObjectRef](object-ref.md) · [Value model](value-model.md) · [Link relationship](link-relationship.md) · [Link visibility](link-visibility-traversal.md) · [ObjectSet/query](objectset-query.md) · [Trust model](trust-model.md) · [Consumer contract §2](consumer-contract.md) · Source: [adapter](../../../src/codology/adapters/sqlite/provider.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [binding](../../../src/codology/binding.py) · [uow](../../../src/codology/uow.py) · Example: [wiring](../../../examples/atomic_approval/wiring.py) · [database](../../../examples/atomic_approval/database.py)
 ## 7. S12-T12 — Mapping and provider contract (C12)
 
 <a id="s12-t12-contract"></a>

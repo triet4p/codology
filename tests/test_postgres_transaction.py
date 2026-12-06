@@ -6,6 +6,12 @@ import pytest
 
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import SessionMismatch
+from codology.adapters.value_codec import (
+    CODEC_REVISION,
+    FieldCodec,
+    StorageProfile,
+    ValueCodec,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.postgres_adapter import BoundPostgres
@@ -21,12 +27,6 @@ from codology.postgres_binding import (
     PostgresResource,
 )
 from codology.postgres_unit import ledger_columns, outbox_columns
-from codology.value_codec import (
-    CODEC_REVISION,
-    FieldCodec,
-    StorageProfile,
-    ValueCodec,
-)
 
 _ITEM = DefinitionKey("inventory.item", "1.0.0")
 _SESSION = "pg:inventory"

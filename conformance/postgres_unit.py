@@ -40,8 +40,8 @@ from codology.actions.ports import (
     StalePlan,
     TransactionUnavailable,
 )
-from codology.adapter import ConstraintViolation, InvalidColumn, UnknownResource
-from codology.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
+from codology.adapters.sqlite.guarded_sql import UnscopedWrite, WriteObserver, WriteStatement
+from codology.adapters.sqlite.provider import ConstraintViolation, InvalidColumn, UnknownResource
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, ReadGrant, VersionedRef
 from conformance.commit_fault import CommitProbe

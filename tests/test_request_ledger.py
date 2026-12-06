@@ -42,7 +42,7 @@ from codology.actions.engine import (
 )
 from codology.actions.ports import TransactionUnavailable
 from codology.actions.results import AttemptOutcome
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney

@@ -28,12 +28,12 @@ from codology import (
     query,
 )
 from codology.actions.engine import ScopedEngineProvider, invoke
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.value_codec import CodecBindingError
 from codology.function_call import FunctionCallDenied
 from codology.read.function_read import FunctionReads
 from codology.read.query import VersionedRef
 from codology.read.schema import FieldValueRejected
-from codology.value_codec import CodecBindingError
 
 from .consumer_contract import (
     CANARY,

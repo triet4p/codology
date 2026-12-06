@@ -19,6 +19,7 @@ from codology import (
     StorageProfile,
     validate_modules,
 )
+from codology.adapters.value_codec import DecimalUnit
 from codology.declarations import Link, Module, ObjectType
 from codology.migration_support import DataDigest
 from codology.model.loading import ModuleDeclarations
@@ -32,7 +33,6 @@ from codology.schema_migration import (
     preflight_migration,
     require_binding_version,
 )
-from codology.value_codec import DecimalUnit
 
 
 @pytest.fixture

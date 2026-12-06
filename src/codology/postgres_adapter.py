@@ -21,6 +21,7 @@ from codology.actions.ports import (
     SessionMismatch,
     TransactionUnavailable,
 )
+from codology.adapters.value_codec import ValueCodec
 from codology.model.snapshot import DefinitionKey
 from codology.postgres_approval import PostgresApprovalProvider
 from codology.postgres_binding import (
@@ -58,7 +59,6 @@ from codology.read.query import (
     issue_provenance,
     issued_provenance,
 )
-from codology.value_codec import ValueCodec
 
 _Connection = ConnectionLike
 _Cursor = CursorLike

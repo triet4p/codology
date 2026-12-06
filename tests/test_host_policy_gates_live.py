@@ -80,7 +80,8 @@ from test_host_policy_gates import (
 )
 
 from codology import EXECUTION_READ_PERMISSION
-from codology.adapter import WriteStatement
+from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.host_approval import (
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
@@ -102,7 +103,6 @@ from codology.host_policy import PermissionClaim
 from codology.host_records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host_rpc import HostToolDefinition, ServedCall, ToolReply
 from codology.host_session import SessionGrantSet
-from codology.resume_adapter import ResumeSQLiteProvider
 from examples.atomic_approval.wiring import APPROVE_KEY, ORDER_KEY, sqlite_provider
 from examples.break_glass_access import wiring
 

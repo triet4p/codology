@@ -25,7 +25,7 @@ from codology import (
     issue_query_policy,
     query,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.read.mapping import ResourceBinding
 from codology.read.query_policy import QUERY_OPERATIONS, QueryPolicy

@@ -12,7 +12,7 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from codology.adapter import DuplicateKey
+from codology.adapters.sqlite.provider import DuplicateKey
 from codology.read.query import (
     Comparison,
     DefinitionKey,

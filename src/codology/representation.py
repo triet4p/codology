@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import cast
 
-from codology.value_codec import DecimalUnit
+from codology.adapters.value_codec import DecimalUnit
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _I64_MIN = -(2**63)

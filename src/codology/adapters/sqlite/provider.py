@@ -31,12 +31,12 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.waiting import encode_approval
+from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
     StorageBinding,
     StorageIdentityError,
     bind_storage,
 )
-from codology.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding

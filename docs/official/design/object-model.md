@@ -56,7 +56,7 @@ Ràng buộc kế thừa từ [profile sản phẩm](product-scope-profile.md): 
 | M2 — Primitive | `Declaration`, `ObjectType`, `Value`, `Link`, `ObjectRef` trong [`declarations/primitives.py`](../../../src/codology/declarations/primitives.py) | Framework | Metadata bất biến định nghĩa một loại thực thể, value, quan hệ hoặc tham chiếu | Entity đã load, row, table schema hoặc instance runtime |
 | M1 — Definition | `class PurchaseOrder(ObjectType)` với `identity`, `version`, `keyType`, properties và links | Author của domain | Definition có identity/version tường minh, được freeze và lookup bằng `DefinitionKey` | Tên class Python, tên file, tên bảng hay object đang sống |
 | M1 — Metadata instance | `declaration()` mà engine truyền làm `self` cho handler ([`engine.py`](../../../src/codology/engine.py)) | Engine | Vật mang metadata cho một class declaration; không có state execution | Domain object, instance nghiệp vụ hay nơi chứa dữ liệu |
-| M0 — Physical row | Row/column trong bảng SQLite, ánh xạ bởi `ResourceBinding` ([`adapter.py`](../../../src/codology/adapter.py)) | Adapter/host | Sự thật vật lý tại một thời điểm, kèm tenant/scope/version | Public contract, `ObjectType`, object đã authorize |
+| M0 — Physical row | Row/column trong bảng SQLite, ánh xạ bởi `ResourceBinding` ([`adapter.py`](../../../src/codology/adapters/sqlite/provider.py)) | Adapter/host | Sự thật vật lý tại một thời điểm, kèm tenant/scope/version | Public contract, `ObjectType`, object đã authorize |
 | M0 — Authorized read | `QueryRow` ([`query.py`](../../../src/codology/read/query.py)) | Engine/adapter | Một row đã qua policy, mang key + instance version + values | Object có kiểu, quyền, hay handle bền |
 | M0 — Reference | `VersionedRef` ([`query.py`](../../../src/codology/read/query.py)) | Engine | Handle có kiểu tới `(definition, key, instance_version)` | Quyền truy cập, object đã resolve, hay chữ ký tin cậy |
 | M0 — Resolved object | `ResolvedObject` ([`engine.py`](../../../src/codology/engine.py)) | Engine | Handle đã resolve trong một execution, mang definition/key/version/values | Entity bền, mutable object, table row API hoặc instance của class declaration |
@@ -117,7 +117,7 @@ Vì vậy, câu "Object có kiểu" trong phạm vi C01 hiện có nghĩa là: d
 
 ### 4.1 Physical row
 
-Physical row là kết quả của một câu SQL trên bảng do `ResourceBinding` chỉ định. `ResourceBinding` giữ `identity`, `version`, `table`, `columns`, `key_column` (mặc định `id`), `version_column` (mặc định `version`), `currency`, `tenant_column`, `scope_column` và `links` ([`adapter.py`](../../../src/codology/adapter.py)).
+Physical row là kết quả của một câu SQL trên bảng do `ResourceBinding` chỉ định. `ResourceBinding` giữ `identity`, `version`, `table`, `columns`, `key_column` (mặc định `id`), `version_column` (mặc định `version`), `currency`, `tenant_column`, `scope_column` và `links` ([`adapter.py`](../../../src/codology/adapters/sqlite/provider.py)).
 
 Các điểm cần nhớ:
 
@@ -225,7 +225,7 @@ Handler ghi bằng `ctx.uow.register_mutation(obj, **fields, expectedVersion=...
 - Field phải nằm trong cột adapter đã map; field ngoài mapping → `InvokeDenied`.
 - Guard được dựng từ value hiện có của object cho các cột scalar; guard và version được dùng trong một câu `UPDATE` có điều kiện.
 - Engine re-resolve object trước commit; nếu version đã đổi → `StalePlan`; nếu `rowcount != 1` → `StalePlan`; rollback sạch, không ghi ledger/outbox.
-- Adapter tăng cột version thêm 1 trong cùng câu update ([`adapter.py`](../../../src/codology/adapter.py)). Đây là revision kỹ thuật phục vụ optimistic concurrency, không phải lịch sử state.
+- Adapter tăng cột version thêm 1 trong cùng câu update ([`adapter.py`](../../../src/codology/adapters/sqlite/provider.py)). Đây là revision kỹ thuật phục vụ optimistic concurrency, không phải lịch sử state.
 
 Read và write là hai biên khác nhau: quyền đọc không cấp quyền ghi; ref không cấp quyền ghi; chỉ Action đã khai báo `writes` và `permission` mới đi qua `invoke`. `ctx.uow` không có commit/rollback; commit là quyết định của engine sau revalidate.
 
@@ -409,5 +409,5 @@ The host owns key issuance and non-reuse, retirement/purge and their relationshi
 - [Profile sản phẩm](product-scope-profile.md) · [Mô hình tin cậy](trust-model.md) · [Đối chứng adapter](adapter-contrast.md) · [Chính sách chất lượng](quality-compatibility-policy.md)
 - [Meta-model §§17, 19, 20](../05-ontology-meta-model.md#sec-17) · [Architecture Direction](architecture-direction.md) · [Implementation Baseline](implementation-baseline.md)
 - [Developer Contract §2, §5](developer-contract.md) · [Consumer Contract §2](consumer-contract.md)
-- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapter.py) · [snapshot/DefinitionKey](../../../src/codology/model/snapshot.py) · [uow](../../../src/codology/uow.py)
+- Source: [primitives](../../../src/codology/declarations/primitives.py) · [query](../../../src/codology/read/query.py) · [engine](../../../src/codology/engine.py) · [adapter](../../../src/codology/adapters/sqlite/provider.py) · [snapshot/DefinitionKey](../../../src/codology/model/snapshot.py) · [uow](../../../src/codology/uow.py)
 - Test: [query](../../../tests/test_query.py) · [invoke](../../../tests/test_invoke.py)

@@ -9,6 +9,7 @@ from pathlib import Path
 from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.host_authority import AuthorityStore
 from codology.host_break_glass import (
     BreakGlassResumeContract,
@@ -21,7 +22,6 @@ from codology.host_business import HostReadToolset, ReadResource
 from codology.host_operator import OperatorSession, OperatorSessionRequest
 from codology.host_policy import PermissionClaim
 from codology.read.query import OrderBy
-from codology.resume_adapter import ResumeSQLiteProvider
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest
 from examples.break_glass_access.security_audit import AuditSession

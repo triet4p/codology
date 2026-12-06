@@ -32,6 +32,7 @@ from host_approval_support import (
 )
 
 from codology.actions.binding import BoundAction
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.host_approval import ApprovalContract, HostApprovalToolset
 from codology.host_authority import AuthorityStore
 from codology.host_break_glass import (
@@ -45,7 +46,6 @@ from codology.host_business import HostReadToolset
 from codology.host_login import LoginIdentity
 from codology.host_policy import HostPolicyAuthority
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
-from codology.resume_adapter import ResumeSQLiteProvider
 from conformance.guarded_writes import WriteStatementLog
 from conformance.postgres import load_config
 from conformance.postgres_break_glass import (

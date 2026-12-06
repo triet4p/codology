@@ -18,7 +18,9 @@ import pytest
 
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import Assignment, Condition, GuardedWrite
-from codology.guarded_sql import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
+from codology.adapters.sqlite.typed_provider import TypedProvider
+from codology.adapters.value_codec import ValueCodec
 from codology.read.query import OrderBy
 from codology.read.schema import (
     FieldGrant,
@@ -28,7 +30,6 @@ from codology.read.schema import (
     ReadRequest,
     query_projection,
 )
-from codology.value_codec import TypedProvider, ValueCodec
 from conformance.field_fixture import BUDGET_FIELDS, FIELD_SCHEMA, ORDER_FIELDS
 from conformance.fieldmap import FieldMap, FieldMappedProvider, FixtureValueMismatch
 from conformance.fixtures import BUDGETS, ORDERS

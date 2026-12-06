@@ -15,7 +15,8 @@ from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 
-from codology.authoring import HostPreflight, PreflightReport, preflight_binding
+from codology.adapters.sqlite.preflight import HostPreflight, PreflightReport, preflight_binding
+from codology.adapters.value_codec import StorageProfile
 from codology.migration_plan import resource_plans
 from codology.migration_support import (
     AddColumn,
@@ -49,7 +50,6 @@ from codology.model.validation import (
 )
 from codology.read.mapping import ResourceBinding
 from codology.representation import RepresentationChange
-from codology.value_codec import StorageProfile
 
 # --- Declaration ---------------------------------------------------------
 

@@ -8,6 +8,12 @@ from types import MappingProxyType
 
 import pytest
 
+from codology.adapters.value_codec import (
+    CODEC_REVISION,
+    FieldCodec,
+    StorageProfile,
+    ValueCodec,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.postgres_binding import (
@@ -19,12 +25,6 @@ from codology.postgres_binding import (
     PostgresLink,
     PostgresProof,
     PostgresResource,
-)
-from codology.value_codec import (
-    CODEC_REVISION,
-    FieldCodec,
-    StorageProfile,
-    ValueCodec,
 )
 
 _ORDER = DefinitionKey("purchasing.order", "1.0.0")

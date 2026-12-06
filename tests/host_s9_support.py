@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Function, Module
 from codology.function_call import (
     BoundFunction,
@@ -37,8 +39,6 @@ from codology.read.link_graph import BoundLinkGraph
 from codology.read.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.read.query import OrderBy
 from codology.read.typed_object import KeyEntry
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
-from codology.value_codec import FieldCodec
 from conformance.link_routes import (
     ROUTE_BINDINGS,
     ROUTE_MIDDLE_KEY,

@@ -20,6 +20,7 @@ from codology.adapters.sqlite.typed_provider import (
     KeyUniquenessProof,
     ObjectMaterializer,
 )
+from codology.adapters.value_codec import ValueCodec
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_read_authority import HostReadSnapshot
 from codology.model.snapshot import DefinitionKey
@@ -41,7 +42,6 @@ from codology.read.typed_object import (
     TypedObject,
 )
 from codology.set_read_gate import SetReadHost
-from codology.value_codec import ValueCodec
 
 
 def _denied() -> CodologyError:

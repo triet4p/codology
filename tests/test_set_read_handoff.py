@@ -50,9 +50,15 @@ from codology import (
     snapshot,
 )
 from codology.actions.engine import invoke
-from codology.adapter import SQLiteProvider
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.set_read import (
+    SetReadTableBinding,
+    SQLiteSetReadBinding,
+    SQLiteSetReadDriver,
+)
 from codology.adapters.sqlite.typed_provider import inspect_unique_key
+from codology.adapters.value_codec import ValueCodec
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.model.value_types import LogicalType
@@ -79,12 +85,6 @@ from codology.set_read_handoff import (
     ResolvedHandoff,
     SetReadHandoff,
 )
-from codology.set_read_sqlite import (
-    SetReadTableBinding,
-    SQLiteSetReadBinding,
-    SQLiteSetReadDriver,
-)
-from codology.value_codec import ValueCodec
 
 Row = tuple[str, str, str, str, str, str]
 PENDING = "PENDING_REVIEW"

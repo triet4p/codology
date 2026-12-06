@@ -16,7 +16,7 @@ import pytest
 
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import Assignment, Condition, GuardedWrite
-from codology.adapter import CurrencyMismatch
+from codology.adapters.sqlite.provider import CurrencyMismatch
 from codology.money import MinorMoney
 from codology.read.query import Comparison, OrderBy, UnsupportedSecureQuery, query
 from conformance.field_fixture import (

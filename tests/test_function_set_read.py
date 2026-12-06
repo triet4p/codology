@@ -59,6 +59,12 @@ from codology import (
 )
 from codology.actions.binding import Deployment
 from codology.actions.engine import ScopedEngineProvider, invoke
+from codology.adapters.sqlite.set_read import (
+    SetReadTableBinding,
+    SQLiteSetReadBinding,
+    SQLiteSetReadDriver,
+)
+from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Action, Function, Module
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.function_call import (
@@ -90,12 +96,6 @@ from codology.read.query import (
 from codology.read.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
 from codology.set_read_gate import SetReadHost
 from codology.set_read_query import PinnedSetReadQuery
-from codology.set_read_sqlite import (
-    SetReadTableBinding,
-    SQLiteSetReadBinding,
-    SQLiteSetReadDriver,
-)
-from codology.value_codec import FieldCodec
 
 FUNCTION_KEY = DefinitionKey("approval.inbox_view", "1.0.0")
 INVOKE_PERMISSION = "approval.inbox_view.invoke"

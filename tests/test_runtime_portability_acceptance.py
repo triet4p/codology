@@ -18,7 +18,7 @@ import pytest
 from psycopg import sql
 
 from codology import OrderBy, UnsupportedSecureQuery, aggregate
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.host_authority import AuthorityStore
 from codology.host_link_read import LINK_QUERY_TOOL_NAME, HostLinkReadToolset
 from codology.host_login import LoginIdentity

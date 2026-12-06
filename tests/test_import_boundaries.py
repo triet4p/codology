@@ -16,6 +16,14 @@ _SCOPE = {
     "actions.relay",
     "actions.engine",
     "actions.resume",
+    "adapters.value_codec",
+    "adapters.sqlite.provider",
+    "adapters.sqlite.relay",
+    "adapters.sqlite.resume",
+    "adapters.sqlite.link_routes",
+    "adapters.sqlite.set_read",
+    "adapters.sqlite.preflight",
+    "adapters.sqlite.typed_provider",
     "postgres_relay",
     "postgres_redrive",
     "postgres_containment",
@@ -24,7 +32,9 @@ _SCOPE = {
 
 def _provider(target: str) -> bool:
     module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
-    return module == "adapter" or module.startswith(("postgres_", "sqlite_"))
+    return (
+        module == "adapter" or module.startswith(("postgres_", "sqlite_")) or module == "adapters"
+    )
 
 
 def _host_or_fixture(target: str) -> bool:
@@ -38,7 +48,11 @@ def _host_or_fixture(target: str) -> bool:
 def _forbidden_rule(source: str, target: str) -> str | None:
     source_module = source.removeprefix("actions.")
     parts = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)
-    module = parts[1] if parts[0] == "actions" and len(parts) > 1 else parts[0]
+    module = (
+        parts[1].rsplit(".", maxsplit=1)[-1]
+        if parts[0] in {"actions", "adapters"} and len(parts) > 1
+        else parts[0]
+    )
     if source_module in {"ledger", "results", "decision", "waiting"}:
         if module in {"engine", "resume"}:
             return "contracts must not depend upward on runtime coordinators"
@@ -154,18 +168,14 @@ def _violations(sources: Mapping[str, str]) -> list[str]:
             for target in _import_targets(source, node):
                 rule = _forbidden_rule(source, target)
                 if rule:
-                    violations.append(
-                        f"{_PACKAGE}.{source} -> {target} [{rule}]"
-                    )
+                    violations.append(f"{_PACKAGE}.{source} -> {target} [{rule}]")
     return violations
 
 
 def _repository_sources() -> dict[str, str]:
     package = Path(__file__).resolve().parents[1] / "src" / _PACKAGE
     return {
-        module: (package / Path(*module.split("."))).with_suffix(".py").read_text(
-            encoding="utf-8"
-        )
+        module: (package / Path(*module.split("."))).with_suffix(".py").read_text(encoding="utf-8")
         for module in sorted(_SCOPE)
     }
 
@@ -176,24 +186,27 @@ def test_selected_recovery_and_effect_imports_follow_boundaries() -> None:
 
 
 def test_allowed_nested_dependency_edge_passes() -> None:
-    assert _violations(
-        {"actions.engine": "def invoke():\n    from codology.actions.outbox import EffectIntent\n"}
-    ) == []
-    assert _violations(
-        {"relay_adapter": "from codology.actions.relay import RelayStore\n"}
-    ) == []
+    assert (
+        _violations(
+            {
+                "actions.engine": "def invoke():\n    from codology.actions.outbox import EffectIntent\n"
+            }
+        )
+        == []
+    )
+    assert (
+        _violations({"adapters.sqlite.relay": "from codology.actions.relay import RelayStore\n"})
+        == []
+    )
 
 
 def test_postgres_effect_provider_composition_edges_are_allowed() -> None:
-    assert _violations(
-        {"postgres_relay": "from codology.actions.relay import RelayStore\n"}
-    ) == []
-    assert _violations(
-        {"postgres_redrive": "from codology.postgres_relay import _connect\n"}
-    ) == []
-    assert _violations(
-        {"postgres_containment": "from codology.postgres_relay import _connect\n"}
-    ) == []
+    assert _violations({"postgres_relay": "from codology.actions.relay import RelayStore\n"}) == []
+    assert _violations({"postgres_redrive": "from codology.postgres_relay import _connect\n"}) == []
+    assert (
+        _violations({"postgres_containment": "from codology.postgres_relay import _connect\n"})
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -204,12 +217,11 @@ def test_postgres_effect_provider_composition_edges_are_allowed() -> None:
         ("postgres_containment", "postgres_unit"),
     ],
 )
-def test_postgres_effect_providers_reject_forbidden_edges(
-    source: str, target: str
-) -> None:
+def test_postgres_effect_providers_reject_forbidden_edges(source: str, target: str) -> None:
     violations = _violations({source: f"from codology.{target} import placeholder\n"})
     assert len(violations) == 1
     assert violations[0].startswith(f"codology.{source} -> codology.{target} [")
+
 
 def test_forbidden_nested_edge_fails_with_source_target_and_rule() -> None:
     violations = _violations(

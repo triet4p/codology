@@ -8,6 +8,7 @@ from typing import cast
 
 import pytest
 
+from codology.adapters.value_codec import CODEC_REVISION, FieldCodec, StorageProfile, ValueCodec
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.postgres_adapter import BoundPostgres, PostgresReadProvider
@@ -24,7 +25,6 @@ from codology.postgres_link_routes import PostgresLinkRoutes
 from codology.read.link_graph import BoundLink, BoundLinkGraph, BoundResource
 from codology.read.link_plan import LinkRoutePlan
 from codology.read.link_traversal import LinkTraversalRejected
-from codology.value_codec import CODEC_REVISION, FieldCodec, StorageProfile, ValueCodec
 
 _SOURCE = DefinitionKey("guide.member", "1.0.0")
 _TARGET = DefinitionKey("guide.book", "1.0.0")

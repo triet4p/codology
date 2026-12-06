@@ -17,7 +17,7 @@ from codology import (
     preflight_binding,
     validate_modules,
 )
-from codology.authoring import HostPreflight
+from codology.adapters.sqlite.preflight import HostPreflight
 from codology.read.mapping import ResourceBinding
 
 

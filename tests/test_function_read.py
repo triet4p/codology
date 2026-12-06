@@ -35,11 +35,11 @@ from codology import (
     query,
     snapshot,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, Function, Module, ObjectRef
 from codology.model.linking import LinkedDeclarations
 from codology.read.link_graph import BoundLinkGraph
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.link_routes import (
     ROUTE_BINDINGS,
     ROUTE_MIDDLE_KEY,

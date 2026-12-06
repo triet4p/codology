@@ -35,7 +35,7 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
-from codology.adapter import CurrencyMismatch, SQLiteProvider, SQLiteUnitOfWork
+from codology.adapters.sqlite.provider import CurrencyMismatch, SQLiteProvider, SQLiteUnitOfWork
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef, ObjectType
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding

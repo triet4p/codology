@@ -22,9 +22,9 @@ from host_s9_support import (
     revoke,
 )
 
-from codology.adapter import SQLiteProvider
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
     DurableResolveContract,

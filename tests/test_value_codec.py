@@ -20,7 +20,15 @@ import pytest
 
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import Assignment, Condition, GuardedWrite
-from codology.guarded_sql import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
+from codology.adapters.sqlite.typed_provider import TypedProvider, validate_codec_storage
+from codology.adapters.value_codec import (
+    CODEC_REVISION,
+    CodecBindingError,
+    DecimalSpec,
+    MoneySpec,
+    ValueCodec,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.read.query import Comparison, OrderBy, query
@@ -31,14 +39,6 @@ from codology.read.schema import (
     LogicalSchema,
     ReadRequest,
     query_projection,
-)
-from codology.value_codec import (
-    CODEC_REVISION,
-    CodecBindingError,
-    DecimalSpec,
-    MoneySpec,
-    TypedProvider,
-    ValueCodec,
 )
 from conformance.field_fixture import BUDGET_FIELDS, FIELD_SCHEMA, ORDER_FIELDS
 from conformance.fieldmap import FieldMap, FieldMappedProvider, FixtureValueMismatch, MappingDrift
@@ -538,7 +538,7 @@ def test_wrong_revision_version_and_ddl_drift_refuse_at_preflight(tmp_path: Path
     drift = _TYPED_SCHEMA.replace("po_active INTEGER NOT NULL", "po_active TEXT NOT NULL")
     drifted = _build_database(tmp_path / "drift.sqlite3", schema=drift)
     with pytest.raises(CodecBindingError):
-        _order_codec().validate_storage(drifted)
+        validate_codec_storage(_order_codec(), drifted)
     with pytest.raises((CodecBindingError, MappingDrift)):
         _provider(drifted)
 

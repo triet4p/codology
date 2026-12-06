@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 from host_operator_support import FAST, FakeClock, ScriptedConsole, install_fakes
 
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.host_authority import AuthorityStore
 from codology.host_business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
 from codology.host_login import HostLogin

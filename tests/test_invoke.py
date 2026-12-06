@@ -30,7 +30,7 @@ from codology import (
     snapshot,
 )
 from codology.actions.engine import ActionResult, HandlerCtx, InvokeDenied, ResolvedObject, invoke
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.read.mapping import ResourceBinding
 from codology.read.query import ReadDenied

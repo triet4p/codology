@@ -1,6 +1,6 @@
 """Focused checks for one governed, file-backed Link edge execution.
 
-The runtime surface lives in ``codology.link_execution``. The declared
+The runtime surface lives in ``codology.adapters.sqlite.link_execution``. The declared
 Procurement/Finance and fixture one-to-one declarations, the real SQLite
 provider and an independent state observer are reused; no traversal is faked by
 a stand-in reader, and no multi-hop or PostgreSQL claim is made here.
@@ -20,9 +20,7 @@ import pytest
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import Assignment, GuardedWrite
 from codology.actions.uow import commit_guarded_writes
-from codology.adapter import ConstraintViolation
-from codology.adapters.sqlite.storage import StorageIdentity
-from codology.link_execution import (
+from codology.adapters.sqlite.link_execution import (
     _SEAL,
     LinkEdgeResult,
     LinkExecutionRejected,
@@ -33,6 +31,8 @@ from codology.link_execution import (
     _tables,
     execute_link_edge,
 )
+from codology.adapters.sqlite.provider import ConstraintViolation
+from codology.adapters.sqlite.storage import StorageIdentity
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLink, bind_link_graph
 from codology.read.link_plan import LinkRoutePlan, plan_link_route

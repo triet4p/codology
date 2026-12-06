@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar, cast
 
-from codology.authoring import PreflightReport
+from codology.adapters.sqlite.preflight import PreflightReport
 from codology.model.snapshot import DefinitionKey
 from codology.model.validation import AuthorValidation
 from codology.read.mapping import ResourceBinding

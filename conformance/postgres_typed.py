@@ -19,6 +19,11 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
+from codology.adapters.value_codec import (
+    CodecBindingError,
+    StorageProfile,
+    ValueCodec,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.read.query import (
@@ -28,11 +33,6 @@ from codology.read.query import (
     ReadGrant,
     VersionedRef,
     issued_provenance,
-)
-from codology.value_codec import (
-    CodecBindingError,
-    StorageProfile,
-    ValueCodec,
 )
 from conformance.fieldmap import FieldMap
 from conformance.postgres import PostgresConfig, PostgresReadProvider

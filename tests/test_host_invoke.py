@@ -16,7 +16,7 @@ import pytest
 from codology import EXECUTION_READ_PERMISSION, link, load
 from codology.actions.binding import bind_action
 from codology.actions.engine import HandlerCtx
-from codology.adapter import SQLiteProvider, WriteStatement
+from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.host_authority import AuthorityStore
 from codology.host_business import QUERY_TOOL_NAME, HostReadToolset, ReadResource

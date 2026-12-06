@@ -50,7 +50,7 @@ from codology import (
 from codology.actions.decision import approve, reject
 from codology.actions.engine import HandlerCtx, invoke
 from codology.actions.ports import SessionPlan, TransactionUnavailable
-from codology.adapter import SQLiteProvider, SQLiteUnitOfWork
+from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value
 from codology.declarations.behavior import Approval, Param
 

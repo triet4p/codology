@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from codology.guarded_sql import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.read.query import QueryPage, QueryRequest
 from conformance.commit_fault import CommitProbe
 from conformance.field_fixture import FIELD_MAPS

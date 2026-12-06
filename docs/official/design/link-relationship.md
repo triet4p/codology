@@ -71,7 +71,7 @@ Pha Link **không** bắt được: thiếu target row, target ngoài tenant/sco
 
 ### 2.3 `LinkBinding` là cấu hình host, chưa nối với declaration
 
-[`LinkBinding`](../../../src/codology/read/query.py#L142-L155) có `name`, `target: DefinitionKey`, `traversal`, `foreign_key`. Nó nằm trong `ResourceBinding.links` ([adapter.py:177–217](../../../src/codology/adapter.py#L177-L217)) và chỉ được kiểm:
+[`LinkBinding`](../../../src/codology/read/query.py#L142-L155) có `name`, `target: DefinitionKey`, `traversal`, `foreign_key`. Nó nằm trong `ResourceBinding.links` ([adapter.py:177–217](../../../src/codology/adapters/sqlite/provider.py#L177-L217)) và chỉ được kiểm:
 
 - `name`/`foreign_key` là text và là SQL identifier;
 - không trùng `name` trong cùng resource.
@@ -82,14 +82,14 @@ Không có kiểm tra nào cho thấy `name` tồn tại trong `ObjectType.links
 
 ### 2.4 Read: traversal bị từ chối trước khi chạm đích
 
-[`SQLiteProvider.fetch`](../../../src/codology/adapter.py#L676-L706) xử lý `request.traverse` như sau:
+[`SQLiteProvider.fetch`](../../../src/codology/adapters/sqlite/provider.py#L676-L706) xử lý `request.traverse` như sau:
 
 1. không có binding cho definition → `UnsupportedSecureQuery`;
 2. traverse không có trong `binding.links` → `UnsupportedSecureQuery`;
 3. link `internal` → `UnsupportedSecureQuery`;
 4. link `navigable` → **luôn** `UnsupportedSecureQuery` vì chưa có pushdown đạt conformance.
 
-Vì vậy mọi traversal đều fail closed; không có page rỗng thay thế, không có postfilter client-side. [`resolve`](../../../src/codology/adapter.py#L787-L827) cũng chỉ đọc bảng của chính definition, lọc tenant/scope/key; nó không đi qua link, không đọc `LinkBinding`, và `.fetchone()` chỉ áp cho row của chính instance.
+Vì vậy mọi traversal đều fail closed; không có page rỗng thay thế, không có postfilter client-side. [`resolve`](../../../src/codology/adapters/sqlite/provider.py#L787-L827) cũng chỉ đọc bảng của chính definition, lọc tenant/scope/key; nó không đi qua link, không đọc `LinkBinding`, và `.fetchone()` chỉ áp cho row của chính instance.
 
 Hệ quả trung thực: **C05 chưa có read runtime**. Các hành vi 0/1/n, missing target, duplicate to-one chỉ là tiêu chí phải chứng minh khi traversal được mở ở S9.
 
@@ -102,7 +102,7 @@ UPDATE <table> SET <changes>, version = version + 1
 WHERE <key> = ? AND version = ? AND <guards>
 ```
 
-([`apply`](../../../src/codology/adapter.py#L289-L341)). Các điểm liên quan C05:
+([`apply`](../../../src/codology/adapters/sqlite/provider.py#L289-L341)). Các điểm liên quan C05:
 
 - Cột FK chỉ ghi được nếu host đưa nó vào `ResourceBinding.columns`; khi đó nó là scalar bình thường, không phải link có kiểm target.
 - Guard gồm key, version và mọi cột scalar đang có value; thay đổi đồng thời trên **cùng row** bị `StalePlan`.
@@ -113,12 +113,12 @@ Vì vậy referential integrity hiện **không do framework enforce**; nếu DB
 
 ### 2.6 Concurrency và commit: đúng cho cột được guard, chưa đúng cho quan hệ
 
-- SQLite mở `BEGIN IMMEDIATE` cho một transaction ghi ([adapter.py:606–629](../../../src/codology/adapter.py#L606-L629)); mọi write, ledger và outbox nằm trong một unit.
+- SQLite mở `BEGIN IMMEDIATE` cho một transaction ghi ([adapter.py:606–629](../../../src/codology/adapters/sqlite/provider.py#L606-L629)); mọi write, ledger và outbox nằm trong một unit.
 - Guard/version sai → `StalePlan`; `commit_guarded_writes` rollback toàn bộ rồi re-raise ([uow.py:23–79](../../../src/codology/uow.py#L23-L79)).
 - Test Local: hai connection tranh một budget, đúng một commit, bên thua `StalePlan` ([test_transaction.py:404–452](../../../tests/test_transaction.py#L404-L452)); thay đổi state giữa resolve và commit bị stale ([test_invoke.py:463–485](../../../tests/test_invoke.py#L463-L485)); lỗi sau write đầu rollback sạch ([test_transaction.py:349–362](../../../tests/test_transaction.py#L349-L362)).
 - Commit không rõ kết quả → `UNKNOWN`, không tuyên bố rollback hay retry mù ([engine.py:597–601](../../../src/codology/engine.py#L597-L601), [ports.py](../../../src/codology/ports.py)).
 
-Giới hạn C05: cơ chế trên bảo vệ **giá trị cột được guard**, không bảo vệ **sự tồn tại của target**. Nếu một connection khác xoá target hoặc đổi key target, source row không đổi version, nên guarded UPDATE vẫn có thể commit một FK treo. Ngoài ra, nếu thêm FK thật, `sqlite3.IntegrityError` từ `apply` hiện không được ánh xạ: `apply` chỉ bắt `OperationalError` ([adapter.py:322–327](../../../src/codology/adapter.py#L322-L327)), còn `invoke` chỉ bắt `ValueError`/`PermissionError` cùng các lỗi engine ([engine.py:567–601](../../../src/codology/engine.py#L567-L601)). S9 phải thêm ánh xạ lỗi ràng buộc; không được coi là đã có.
+Giới hạn C05: cơ chế trên bảo vệ **giá trị cột được guard**, không bảo vệ **sự tồn tại của target**. Nếu một connection khác xoá target hoặc đổi key target, source row không đổi version, nên guarded UPDATE vẫn có thể commit một FK treo. Ngoài ra, nếu thêm FK thật, `sqlite3.IntegrityError` từ `apply` hiện không được ánh xạ: `apply` chỉ bắt `OperationalError` ([adapter.py:322–327](../../../src/codology/adapters/sqlite/provider.py#L322-L327)), còn `invoke` chỉ bắt `ValueError`/`PermissionError` cùng các lỗi engine ([engine.py:567–601](../../../src/codology/engine.py#L567-L601)). S9 phải thêm ánh xạ lỗi ràng buộc; không được coi là đã có.
 
 ### 2.7 Kết luận hiện trạng trước Link preflight
 
@@ -143,7 +143,7 @@ Preflight chỉ chứng minh mapping/DDL, không cấp authority. `SQLiteProvide
 
 S9-T11 bổ sung `LinkRoutePlan`, một chuỗi có thứ tự gồm các cạnh đã bind và có version; plan giữ nguyên cardinality, optionality và mapping của từng `Link`. Caller phải cung cấp chính xác tuyến cùng giới hạn hop; planner từ chối gián đoạn identity/version, định nghĩa lặp/chu trình, hướng chưa bind hoặc `internal`, policy node/edge bị từ chối và capability gate không hỗ trợ toàn tuyến. Đây chỉ là plan tĩnh: không đọc row, chứng minh RI hay bổ sung traversal, discovery hoặc inverse tự sinh. Xem [`link_plan.py`](../../../src/codology/read/link_plan.py) và [`test_link_plan.py`](../../../tests/test_link_plan.py).
 
-S9 bổ sung `execute_link_edge()` cho đúng một cạnh đã plan và đã preflight: row đích thật được phát hành qua cửa query đã authorize, với RI-1 (đúng `DefinitionKey`), RI-2/RI-3 (`one` tối đa một, optional 0..1) và RI-4 (không `.fetchone()` bỏ đích thứ hai, không biến violation thành page rỗng hay count 0). FK null optional là absence; dangling, duplicate to-one và thiếu required là corruption có thông báo tách biệt nhưng không mang key hay giá trị đích. `unique_target` tiếp tục do DDL và preflight bảo đảm; executor không suy inverse, không cascade và không thực thi nhiều hop. Xem [`link_execution.py`](../../../src/codology/link_execution.py) và [`test_link_execution.py`](../../../tests/test_link_execution.py).
+S9 bổ sung `execute_link_edge()` cho đúng một cạnh đã plan và đã preflight: row đích thật được phát hành qua cửa query đã authorize, với RI-1 (đúng `DefinitionKey`), RI-2/RI-3 (`one` tối đa một, optional 0..1) và RI-4 (không `.fetchone()` bỏ đích thứ hai, không biến violation thành page rỗng hay count 0). FK null optional là absence; dangling, duplicate to-one và thiếu required là corruption có thông báo tách biệt nhưng không mang key hay giá trị đích. `unique_target` tiếp tục do DDL và preflight bảo đảm; executor không suy inverse, không cascade và không thực thi nhiều hop. Xem [`link_execution.py`](../../../src/codology/adapters/sqlite/link_execution.py) và [`test_link_execution.py`](../../../tests/test_link_execution.py).
 
 `execute_link_route()` nhận một `LinkRoutePlan` cùng grant/policy riêng cho mọi definition; caller không lặp `query()` theo cạnh. SQLite nối chỉ các bảng/cột trong route đã chọn, không nạp graph để hậu lọc; source-FK `one` và target-FK `many` cho phép fan-out rồi fan-in. Các nhánh đến cùng `(DefinitionKey, tenant, key)` được hợp thành một target object; optional không có cạnh bỏ nhánh, còn dangling hoặc required-missing làm hỏng toàn kết quả.
 
@@ -376,7 +376,7 @@ The product scenario remains the governed Procurement → Finance workflow: an a
 | **Legacy unbound / inverse absent**: retain three-field legacy `Link`, or add a physical FK without a matching declaration+binding | Legacy declaration has no optionality; FK alone is not an edge. The present E1 has no E2 inverse declaration | Binding refuses legacy optionality omission; an extra DDL FK does not add a graph edge. Traversal of undeclared reverse direction is refused, not an empty result or inferred relation. | `tests/test_link_graph.py::test_link_legacy_syntax_remains_static_but_cannot_bind_implicit_optionality`, `test_schema_foreign_key_does_not_create_an_undeclared_edge`, and `test_foreign_key_does_not_create_an_undeclared_inverse` | **Local** |
 | **Delete target / race**: purge or change a referenced target while a writer changes the source reference | Relationship integrity must hold at transaction commit; retirement/purge policy is host-owned and explicit | No implicit cascade, nulling, retargeting, or framework repair. A constraint/guard failure rolls back the complete unit; a pre-transaction check is insufficient. | Independent observer checks source, target, ledger and outbox after refusal; provider-specific enforcement is an unimplemented oracle, not gated on a mandatory PostgreSQL lane. |
 
-**DDL and execution are separate proofs.** SQLite conformance preflight matches an explicitly declared edge to exact endpoint versions, mapped columns, composite tenant FK, endpoint `(tenant,key)` uniqueness, and source-FK nullability for optional/required (`conformance/links.py:406-548`). Its validation path does not inspect rows for dangling references or prove that every source has a target for required-many. The sealed SQLite mapping proof is bound to that database and its mapped-table DDL; it is not authority or traversal (`src/codology/link_execution.py:244-286`). At read time the governed edge executor distinguishes a null optional reference from non-null missing/unauthorized target and checks `one` without `.fetchone()` truncation (`src/codology/link_execution.py:319-412`); the route executor performs one bounded statement and detects required-edge absence (`src/codology/sqlite_link_adapter.py:231-384`). Neither read path turns a declaration or preflight into a write-time RI guarantee.
+**DDL and execution are separate proofs.** SQLite conformance preflight matches an explicitly declared edge to exact endpoint versions, mapped columns, composite tenant FK, endpoint `(tenant,key)` uniqueness, and source-FK nullability for optional/required (`conformance/links.py:406-548`). Its validation path does not inspect rows for dangling references or prove that every source has a target for required-many. The sealed SQLite mapping proof is bound to that database and its mapped-table DDL; it is not authority or traversal (`src/codology/adapters/sqlite/link_execution.py:244-286`). At read time the governed edge executor distinguishes a null optional reference from non-null missing/unauthorized target and checks `one` without `.fetchone()` truncation (`src/codology/adapters/sqlite/link_execution.py:319-412`); the route executor performs one bounded statement and detects required-edge absence (`src/codology/adapters/sqlite/link_routes.py:231-384`). Neither read path turns a declaration or preflight into a write-time RI guarantee.
 
 For writes, current SQLite guarded mutations protect mapped source-row values/revision, not existence of a separately mutable target; only a real FK/unique constraint or an equivalent check held in the same write transaction can protect the relationship through commit. An outside-transaction existence probe is race-prone. The S12-T06 design target is a constraint/transaction refusal with full rollback and observer-confirmed unchanged business/ledger/outbox state; this behavior is not established by the read conformance cases. PostgreSQL's **candidate** binding separately checks the host-declared FK columns, tenant columns, nullability, cardinality side and uniqueness in live-catalog preflight (`src/codology/postgres_binding.py:444-503`, `docs/dev/postgres-product-adapter.md:57-91`); it does not infer an edge from arbitrary catalog DDL, run a global required-many row proof, or make that candidate a product-support claim. Its transaction contract applies to writes it actually enlists, not automatically to a link update/delete it does not implement.
 

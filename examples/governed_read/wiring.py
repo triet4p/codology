@@ -28,7 +28,8 @@ from codology import (
     bind_function_contract,
     snapshot,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.governed_read import GovernedReader
 from codology.host_authority import AuthorityStore
 from codology.host_durable_locator import HostDurableLocatorIssuer
@@ -50,7 +51,6 @@ from codology.host_read_authority import (
 )
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.typed_object import KeyEntry
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping
 from examples.governed_read import model
 from examples.governed_read.mapping import (

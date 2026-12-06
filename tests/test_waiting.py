@@ -39,7 +39,7 @@ from codology.actions.engine import (
     invoke,
     reconcile,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import (
     Action,
     Effect,

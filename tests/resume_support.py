@@ -35,12 +35,12 @@ from codology.actions.engine import ActionResult, HandlerCtx, invoke
 from codology.actions.ports import CommitOutcomeUnknown
 from codology.actions.resume import resume
 from codology.actions.waiting import RequiredApproval
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value, all_of
 from codology.declarations.behavior import Approval, Param
 from codology.model.linking import LinkedDeclarations
 from codology.read.mapping import ResourceBinding
-from codology.resume_adapter import ResumeSQLiteProvider, ResumeSQLiteUnit
 
 ORDER = "procurement.purchase_order"
 BUDGET = "finance.budget"

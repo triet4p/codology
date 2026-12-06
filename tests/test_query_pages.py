@@ -31,11 +31,13 @@ from codology import (
     UnsupportedSecureQuery,
     query,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.typed_provider import (
     ObjectMaterializer,
+    TypedProvider,
     inspect_unique_key,
 )
+from codology.adapters.value_codec import DecimalSpec, DecimalUnit, ValueCodec
 from codology.declarations import ObjectType
 from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
@@ -53,7 +55,6 @@ from codology.read.typed_object import (
     KeyEntry,
     KeyLedger,
 )
-from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider, ValueCodec
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 
 _DEFINITION = DefinitionKey("procurement.purchase_order", "1.0.0")

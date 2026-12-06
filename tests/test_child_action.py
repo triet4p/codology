@@ -33,7 +33,7 @@ from codology import (
     snapshot,
 )
 from codology.actions.engine import ActionResult, HandlerCtx, invoke
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney

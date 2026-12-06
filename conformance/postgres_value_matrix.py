@@ -13,10 +13,10 @@ from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 from codology import OrderBy, Snapshot, bind_function, query, snapshot
+from codology.adapters.value_codec import StorageProfile, ValueCodec
 from codology.function_call import FunctionContract, FunctionResult
 from codology.model.linking import LinkedDeclarations
 from codology.read.query import QueryPage
-from codology.value_codec import StorageProfile, ValueCodec
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for
 from conformance.postgres_typed import PostgresTypedProvider, observer_snapshot
 from conformance.value_matrix import (

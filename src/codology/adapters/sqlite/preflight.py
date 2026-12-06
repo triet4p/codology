@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import cast
 
 from codology.actions.binding import Capability, Provider
-from codology.declarations import Action, CommitRequirement
-from codology.link_execution import (
+from codology.adapters.sqlite.link_execution import (
     LinkExecutionRejected,
     LinkMappingProof,
     issue_link_mapping_proof,
 )
+from codology.adapters.value_codec import StorageProfile
+from codology.declarations import Action, CommitRequirement
 from codology.model.linking import LinkedDeclarations
 from codology.model.validation import (
     AuthorValidation,
@@ -32,7 +33,6 @@ from codology.model.validation import (
 )
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
 from codology.read.mapping import ResourceBinding
-from codology.value_codec import StorageProfile
 
 
 @dataclass(frozen=True, slots=True)

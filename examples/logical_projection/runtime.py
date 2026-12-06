@@ -31,7 +31,7 @@ from codology import (
 )
 from codology.actions.binding import BoundAction, bind_action
 from codology.actions.engine import HandlerCtx, ResolvedObject, invoke
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load

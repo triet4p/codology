@@ -16,6 +16,7 @@ from codology import EXECUTION_READ_PERMISSION
 from codology.actions.decision import ExecutionSnapshot
 from codology.actions.engine import invoke
 from codology.actions.waiting import RequiredApproval, decode_awaiting
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.host_approval import (
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
@@ -38,7 +39,6 @@ from codology.host_policy import HostPolicyAuthority, PermissionClaim
 from codology.host_rpc import HostToolCall, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy, Principal, ReadGrant, query
-from codology.resume_adapter import ResumeSQLiteProvider
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest
 from examples.break_glass_access.security_audit import AuditSession

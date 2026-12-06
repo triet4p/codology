@@ -9,8 +9,8 @@ from contextlib import suppress
 from time import monotonic
 from typing import Literal, cast
 
-from codology.adapter import SQLiteProvider
-from codology.link_execution import LinkMappingProof
+from codology.adapters.sqlite.link_execution import LinkMappingProof
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.read.link_plan import LinkRoutePlan
 from codology.read.link_traversal import (
     LinkTraversalCancelled,

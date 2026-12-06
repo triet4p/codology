@@ -17,9 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_execution import LinkMappingProof, issue_link_mapping_proof
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
-from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey

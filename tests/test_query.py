@@ -28,7 +28,7 @@ from codology import (
     VersionedRef,
     query,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding

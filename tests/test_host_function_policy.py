@@ -20,7 +20,7 @@ from host_s9_support import (
     revoke,
 )
 
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.host_function_read import FUNCTION_TOOL_NAME, HostFunctionToolset
 from codology.host_rpc import HostToolCall, ToolReply
 from codology.read.query import QueryPage, QueryRequest, ReadGrant, VersionedRef

@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from typing import cast
 
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.model.snapshot import DefinitionKey
 from codology.read.exact_read import ExactReadRefused
 from codology.read.query import QueryRow, issue_provenance

@@ -39,7 +39,7 @@ from codology.actions.decision import (
 from codology.actions.engine import ActionResult, HandlerCtx, invoke, reconcile
 from codology.actions.ports import TransactionUnavailable
 from codology.actions.waiting import AwaitingExecution, RequiredApproval, encode_approval
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, Module, ObjectRef, ObjectType, all_of
 from codology.declarations.behavior import Approval, Param
 from codology.model.linking import LinkedDeclarations

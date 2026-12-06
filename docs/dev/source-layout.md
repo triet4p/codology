@@ -50,8 +50,6 @@ src/codology/
     resume.py         # Resume: recompute pinned, live checks, guarded finish, reapproval
     outbox.py         # Effect intent: typed snapshot, stable dedup, bound session
     relay.py          # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
-  authoring.py      # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
-  relay_adapter.py # Store/receiver SQLite, inbox bền theo dedup ID
   postgres_relay.py # Claim/lease thử nghiệm cho outbox PostgreSQL đã commit, fencing, poison
   postgres_redrive.py # Redrive có host authorization và kiểm receipt (thử nghiệm)
   postgres_containment.py # Quarantine/reconcile effect sau restore và dry-run retention (thử nghiệm)
@@ -83,17 +81,24 @@ src/codology/
   ports.py          # Port lõi: guarded write, transaction, kết quả apply
   uow.py            # Biên commit do engine/port sở hữu
   engine.py         # Invoke: authorize, scoped resolve, HandlerCtx, scoped UoW
-  guarded_sql.py    # Dựng predicate UPDATE: key/version/tenant/scope/business guard
   write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
-  adapter.py        # Adapter SQLite: một session, một transaction vật lý
   adapters/
     __init__.py
+    value_codec.py   # Encodings vật lý dùng chung, không mở connection hay truy vấn
     sqlite/
       __init__.py
-      storage.py        # StorageIdentity/Mapping/Binding: identity file và mapping vật lý
-      exact_read.py     # SQLiteExactReader: đọc đúng một row theo mapping đã bind
-      durable_store.py  # Store bền: marker/commit ambiguity và reconciliation
-      typed_provider.py # KeyUniquenessProof, proof DDL/file, materializer/read gate
+      provider.py    # SQLiteProvider/unit: một file session, một transaction vật lý
+      guarded_sql.py # Dựng predicate UPDATE: key/version/tenant/scope/business guard
+      link_execution.py # execute_link_edge có mapping proof, file-backed
+      link_routes.py # execute_link_route một statement trên file đã bind
+      set_read.py    # Đọc toàn tập SQLite theo admission đã authorize
+      resume.py      # Resume unit/ledger/decision trong cùng transaction
+      relay.py       # Store/receiver SQLite, inbox bền theo dedup ID
+      preflight.py   # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
+      storage.py     # StorageIdentity/Mapping/Binding: identity file và mapping vật lý
+      exact_read.py  # SQLiteExactReader: đọc đúng một row theo mapping đã bind
+      durable_store.py # Store bền: marker/commit ambiguity và reconciliation
+      typed_provider.py # Key proof, materializer/read gate và wrapper TypedProvider
   declarations/
     __init__.py
     annotations.py   # giữ annotation thô, resolve ở pha Link

@@ -16,7 +16,7 @@ from codology import (
     preflight_binding,
     validate_modules,
 )
-from codology.authoring import HostPreflight
+from codology.adapters.sqlite.preflight import HostPreflight
 
 provider = Provider("compat-db", "sqlite", frozenset({Capability.ATOMIC_TRANSACTION}))
 before = validate_modules(*before_groups)

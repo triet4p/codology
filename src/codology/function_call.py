@@ -20,6 +20,7 @@ from types import MappingProxyType
 from typing import cast
 
 from codology.actions.gate_support import ref_target
+from codology.adapters.value_codec import FieldCodec, StorageProfile
 from codology.declarations import Function, ObjectRef, ObjectType, Value
 from codology.function_set_read import (
     FunctionPageContract,
@@ -54,7 +55,6 @@ from codology.read.query import (
     issued_provenance,
 )
 from codology.read.schema import FieldValueRejected
-from codology.value_codec import FieldCodec, StorageProfile
 
 FUNCTION_CALL_REVISION = 1
 

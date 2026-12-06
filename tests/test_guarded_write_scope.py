@@ -20,8 +20,8 @@ from codology import Principal
 from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ports import Assignment, Condition, GuardedWrite, StalePlan
 from codology.actions.uow import commit_guarded_writes
-from codology.adapter import SQLiteProvider
-from codology.guarded_sql import UnscopedWrite
+from codology.adapters.sqlite.guarded_sql import UnscopedWrite
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.read.mapping import ResourceBinding
 from conformance.field_fixture import BUDGET_FIELDS, ORDER_FIELDS
 from conformance.fixtures import AMOUNT, SCOPE_TEAM_1, SCOPE_TEAM_2, TENANT_A, TENANT_B

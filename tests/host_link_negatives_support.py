@@ -19,7 +19,8 @@ from codology import (
     LinkTraversalLimits,
     OrderBy,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
 from codology.host_authority import AuthorityStore
 from codology.host_link_read import HostLinkReadToolset, LinkReadContract, LinkReadResource
@@ -33,7 +34,6 @@ from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping
 
 SOURCE = DefinitionKey("conformance.negative_source", "1.0.0")

@@ -57,10 +57,13 @@ from codology import (
 )
 from codology.actions.engine import BoundAction, HandlerCtx
 from codology.actions.results import ActionResult
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.link_execution import LinkMappingProof, issue_link_mapping_proof
+from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.typed_provider import TypedProvider
+from codology.adapters.value_codec import DecimalSpec, DecimalUnit
 from codology.declarations import Action, Function, Link, Module, ObjectRef, ObjectType
 from codology.function_call import BoundFunction, FunctionContract
-from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
 from codology.model.validation import AuthorValidation
 from codology.read.function_read import FunctionReads
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
@@ -68,8 +71,6 @@ from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.link_query import LinkRoutePage, query_link_route
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryPage, QueryRow, VersionedRef
-from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
-from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider
 
 RECORD = DefinitionKey("compat.record", "1.0.0")
 OWNER = DefinitionKey("compat.owner", "1.0.0")

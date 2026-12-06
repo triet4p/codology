@@ -25,7 +25,8 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.resume import ResumeOutcome, stored_outcome
-from codology.adapter import (
+from codology.adapters.sqlite.guarded_sql import build_guarded_update
+from codology.adapters.sqlite.provider import (
     _DECISION_COLUMNS,  # pyright: ignore[reportPrivateUsage]
     _LEDGER_SELECT,  # pyright: ignore[reportPrivateUsage]
     SQLiteDecisionUnit,
@@ -34,7 +35,6 @@ from codology.adapter import (
     _identifier,  # pyright: ignore[reportPrivateUsage]
     _record_effect,  # pyright: ignore[reportPrivateUsage]
 )
-from codology.guarded_sql import build_guarded_update
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
 

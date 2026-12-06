@@ -34,20 +34,20 @@ from codology import (
     load,
     snapshot,
 )
+from codology.adapters.sqlite.typed_provider import TypedProvider
+from codology.adapters.value_codec import (
+    DecimalSpec,
+    DecimalUnit,
+    MoneySpec,
+    StorageProfile,
+    ValueCodec,
+)
 from codology.declarations import Function, Module, ObjectType
 from codology.function_call import FunctionContract, FunctionReads, FunctionResult
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
 from codology.read.query import QueryPage, query
 from codology.read.schema import FieldSpec, LogicalSchema
-from codology.value_codec import (
-    DecimalSpec,
-    DecimalUnit,
-    MoneySpec,
-    StorageProfile,
-    TypedProvider,
-    ValueCodec,
-)
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 
 VALUE_KEY = DefinitionKey("conformance.value_matrix_record", "1.0.0")

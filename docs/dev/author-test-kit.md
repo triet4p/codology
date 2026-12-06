@@ -28,7 +28,7 @@ from codology import (
     fixture_runner,
     query,
 )
-from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Module, ObjectType
 from codology.read.mapping import ResourceBinding
 

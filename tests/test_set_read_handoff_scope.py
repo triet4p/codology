@@ -36,9 +36,15 @@ from codology import (
     DefinitionKey,
     LogicalSchema,
 )
-from codology.adapter import SQLiteProvider
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.set_read import (
+    SetReadTableBinding,
+    SQLiteSetReadBinding,
+    SQLiteSetReadDriver,
+)
 from codology.adapters.sqlite.typed_provider import inspect_unique_key
+from codology.adapters.value_codec import ValueCodec
 from codology.declarations import ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_read_authority import HostReadAuthority
@@ -56,12 +62,6 @@ from codology.read.typed_object import (
 )
 from codology.set_read_gate import SetReadHost, admit_set_read
 from codology.set_read_handoff import HandoffBinding, HandoffResource, SetReadHandoff
-from codology.set_read_sqlite import (
-    SetReadTableBinding,
-    SQLiteSetReadBinding,
-    SQLiteSetReadDriver,
-)
-from codology.value_codec import ValueCodec
 
 SESSION = "sqlite:scope-handoff"
 PROJECTED = ("status", "submitted_at")

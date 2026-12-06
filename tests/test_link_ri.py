@@ -20,7 +20,7 @@ from codology.actions.binding import Capability, SessionPlan
 from codology.actions.ledger import LedgerEntry, RequestScope
 from codology.actions.ports import ApplyResult, Assignment, GuardedWrite
 from codology.actions.uow import commit_guarded_writes
-from codology.adapter import ConstraintViolation
+from codology.adapters.sqlite.provider import ConstraintViolation
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import LinkMappingDrift
 from codology.read.mapping import ResourceBinding
