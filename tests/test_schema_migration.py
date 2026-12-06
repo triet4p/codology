@@ -18,7 +18,6 @@ from codology import (
     ValidationPhase,
     validate_modules,
 )
-from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
 from codology.model.loading import ModuleDeclarations
 from codology.schema_migration import (

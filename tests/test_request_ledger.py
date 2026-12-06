@@ -33,7 +33,7 @@ from codology import (
     query,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.engine import ActionResult, HandlerCtx, ScopedEngineProvider, invoke, reconcile
 from codology.model.linking import LinkedDeclarations

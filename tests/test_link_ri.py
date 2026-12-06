@@ -16,13 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from codology.adapter import ConstraintViolation, ResourceBinding
+from codology.adapter import ConstraintViolation
 from codology.binding import Capability, SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
-from codology.link_graph import LinkMappingDrift
 from codology.model.snapshot import DefinitionKey
 from codology.ports import ApplyResult, Assignment, GuardedWrite
-from codology.query import LinkBinding, OrderBy, UnsupportedSecureQuery, query
+from codology.read.query import LinkBinding, OrderBy, UnsupportedSecureQuery, query
 from codology.uow import commit_guarded_writes
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.links import (

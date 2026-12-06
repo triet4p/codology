@@ -30,7 +30,7 @@ from codology import (
     query,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.decision import ApprovalAuthority, DecisionResult, approve
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value, all_of
 from codology.declarations.behavior import Approval, Param

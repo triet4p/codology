@@ -30,9 +30,9 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.engine import ScopedEngineProvider, invoke
 from codology.function_call import FunctionCallDenied
-from codology.function_read import FunctionReads
-from codology.query import VersionedRef
-from codology.schema import FieldValueRejected
+from codology.read.function_read import FunctionReads
+from codology.read.query import VersionedRef
+from codology.read.schema import FieldValueRejected
 from codology.value_codec import CodecBindingError
 
 from .consumer_contract import (

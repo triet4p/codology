@@ -31,11 +31,11 @@ from codology import (
     UnsupportedSecureQuery,
     query,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.model.value_types import LogicalType
-from codology.query import SecureQueryProvider
-from codology.schema import (
+from codology.read.query import SecureQueryProvider
+from codology.read.schema import (
     FieldGrant,
     FieldSpec,
     FieldValueRejected,

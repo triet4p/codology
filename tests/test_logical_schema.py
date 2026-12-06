@@ -26,7 +26,7 @@ from codology import (
     visible_fields,
 )
 from codology.declarations import Link, ObjectType
-from codology.query import issue_provenance
+from codology.read.query import issue_provenance
 
 DEFINITION = DefinitionKey("schema.purchase_order", "1.0.0")
 

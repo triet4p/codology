@@ -35,8 +35,8 @@ from codology import (
 )
 from codology.declarations import ObjectType
 from codology.model.value_types import LogicalType
-from codology.query import ReadDenied, SecureQueryProvider
-from codology.schema import (
+from codology.read.query import ReadDenied, SecureQueryProvider
+from codology.read.schema import (
     FieldGrant,
     FieldSpec,
     LogicalSchema,

@@ -20,7 +20,7 @@ from codology.host_link_read import LINK_QUERY_TOOL_NAME
 from codology.host_operation_pin import OperationIdentity
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import HostToolCall
-from codology.query import Issuance, QueryRow
+from codology.read.query import Issuance, QueryRow
 from examples.governed_read import model, wiring
 from examples.governed_read.mapping import SCOPE, TENANT
 from examples.governed_read.wiring import SUBJECT

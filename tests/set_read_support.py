@@ -24,8 +24,8 @@ from codology.model.read_manifest import (
     resolve_read_manifest,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import Comparison, OrderBy, QueryPage, QueryPredicate
-from codology.set_read_contract import (
+from codology.read.query import Comparison, OrderBy, QueryPage, QueryPredicate
+from codology.read.set_read_contract import (
     AdmittedSetRead,
     SetBounds,
     SetFieldBinding,

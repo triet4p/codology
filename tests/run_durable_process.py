@@ -55,7 +55,7 @@ from codology.host_operation_pin import (
 )
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
-from codology.query import QueryRow
+from codology.read.query import QueryRow
 from codology.typed_object import KeyEntry
 from examples.governed_read import model as domain_model
 from examples.governed_read import wiring as domain_wiring

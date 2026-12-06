@@ -27,7 +27,7 @@ from codology.host_policy import HostPolicyAuthority, OperationTarget, Permissio
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
-from codology.query import OrderBy, QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
+from codology.read.query import OrderBy, QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
 from examples.atomic_approval.wiring import ORDER_KEY, READ_ORDER, sqlite_provider
 from examples.procurement_finance.runtime import PurchaseOrder
 

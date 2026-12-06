@@ -8,13 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from codology.adapter import ResourceBinding
 from codology.declarations import Declaration, Link, Module, ObjectType
-from codology.link_graph import LinkMappingDrift, bind_link_graph
 from codology.model.linking import NotExported, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
-from codology.query import LinkBinding
+from codology.read.query import LinkBinding
 from conformance.links import validate_link_bindings
 
 _NODE_A = DefinitionKey("graph.node_a", "1.0.0")

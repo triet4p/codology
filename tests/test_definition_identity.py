@@ -22,7 +22,6 @@ from codology import (
     load,
     snapshot,
 )
-from codology.adapter import ResourceBinding
 from codology.declarations import (
     Action,
     DeclarationError,

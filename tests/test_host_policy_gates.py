@@ -63,7 +63,7 @@ from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
-from codology.query import OrderBy
+from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,

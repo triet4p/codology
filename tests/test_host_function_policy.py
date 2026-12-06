@@ -23,7 +23,7 @@ from host_s9_support import (
 from codology.adapter import SQLiteProvider
 from codology.host_function_read import FUNCTION_TOOL_NAME, HostFunctionToolset
 from codology.host_rpc import HostToolCall, ToolReply
-from codology.query import QueryPage, QueryRequest, ReadGrant, VersionedRef
+from codology.read.query import QueryPage, QueryRequest, ReadGrant, VersionedRef
 from conformance.link_routes import ROUTE_MIDDLE_KEY, ROUTE_SOURCE_KEY, ROUTE_TARGET_KEY
 
 

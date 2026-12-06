@@ -25,10 +25,10 @@ from codology import (
     issue_query_policy,
     query,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
-from codology.query_policy import QUERY_OPERATIONS, QueryPolicy
-from codology.schema import FieldGrant, ProjectedPage, ReadRequest, query_projection
+from codology.read.query_policy import QUERY_OPERATIONS, QueryPolicy
+from codology.read.schema import FieldGrant, ProjectedPage, ReadRequest, query_projection
 from examples.logical_projection import runtime
 
 _KEY = "read.policy_order"

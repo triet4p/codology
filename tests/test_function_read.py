@@ -37,7 +37,6 @@ from codology import (
 )
 from codology.adapter import SQLiteProvider
 from codology.declarations import Action, Function, Module, ObjectRef
-from codology.link_graph import BoundLinkGraph
 from codology.model.linking import LinkedDeclarations
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.link_routes import (

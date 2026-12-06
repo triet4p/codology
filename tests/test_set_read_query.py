@@ -63,13 +63,13 @@ from codology.model.read_manifest import (
     pin_read_manifest,
 )
 from codology.model.snapshot import DefinitionKey
-from codology.query import (
+from codology.read.query import (
     OrderBy,
     QueryPage,
     QueryRow,
     issue_provenance,
 )
-from codology.set_read_contract import (
+from codology.read.set_read_contract import (
     SetBounds,
     SetFieldBinding,
     SetMemberBinding,

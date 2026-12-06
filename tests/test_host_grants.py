@@ -33,7 +33,7 @@ from codology.host_policy import (
 )
 from codology.host_session import SessionRegistry
 from codology.model.snapshot import DefinitionKey
-from codology.query import Principal, authorize_read
+from codology.read.query import Principal, authorize_read
 
 ACCOUNT = "subject-1"
 SECOND_ACCOUNT = "subject-2"

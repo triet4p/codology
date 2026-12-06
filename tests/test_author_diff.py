@@ -29,7 +29,6 @@ from codology import (
     preflight_binding,
     validate_modules,
 )
-from codology.adapter import ResourceBinding
 from codology.authoring import HostPreflight
 from codology.declarations import Module, ObjectType
 from codology.model.loading import ModuleDeclarations

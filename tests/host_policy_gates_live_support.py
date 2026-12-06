@@ -20,7 +20,7 @@ from codology.host_break_glass import (
 from codology.host_business import HostReadToolset, ReadResource
 from codology.host_operator import OperatorSession, OperatorSessionRequest
 from codology.host_policy import PermissionClaim
-from codology.query import OrderBy
+from codology.read.query import OrderBy
 from codology.resume_adapter import ResumeSQLiteProvider
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest

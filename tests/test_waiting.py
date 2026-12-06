@@ -32,7 +32,7 @@ from codology import (
     query,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import (
     Action,
     Effect,

@@ -27,8 +27,8 @@ from codology.host_principal import PrincipalBoundary
 from codology.host_read_authority import HostReadSnapshot
 from codology.host_rpc import HostToolCall
 from codology.host_session import SessionGrantSet
-from codology.link_plan import plan_link_route
-from codology.query import QueryRequest, SecureQueryProvider
+from codology.read.link_plan import plan_link_route
+from codology.read.query import QueryRequest, SecureQueryProvider
 from conformance.governed_read_postgres import (
     OTHER_TENANT,
     PostgresHost,

@@ -43,9 +43,9 @@ from codology.model.linking import link
 from codology.model.loading import DuplicateIdentity, ModuleDeclarations, load
 from codology.model.read_manifest import pin_read_manifest, resolve_read_manifest
 from codology.model.snapshot import DefinitionKey
-from codology.query import AllOf, Comparison, OrderBy, QueryPage
-from codology.set_read_compare import ExactStringComparator, UtcInstantComparator
-from codology.set_read_contract import (
+from codology.read.query import AllOf, Comparison, OrderBy, QueryPage
+from codology.read.set_read_compare import ExactStringComparator, UtcInstantComparator
+from codology.read.set_read_contract import (
     SetFieldBinding,
     SetMemberBinding,
     SetReadDeployment,

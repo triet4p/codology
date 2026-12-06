@@ -19,7 +19,6 @@ from codology import (
     StorageProfile,
     validate_modules,
 )
-from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
 from codology.migration_support import DataDigest
 from codology.model.loading import ModuleDeclarations

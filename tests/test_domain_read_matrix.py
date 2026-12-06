@@ -23,13 +23,13 @@ from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.function_call import FunctionCallDenied
 from codology.model.linking import InvalidComposition
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
-from codology.query import QueryPage
-from codology.set_read_compare import (
+from codology.read.query import QueryPage
+from codology.read.set_read_compare import (
     ExactStringComparator,
     UtcInstantComparator,
     require_utc_instant,
 )
-from codology.set_read_contract import AdmittedSetRead, SetFieldBinding, SetReadDeployment
+from codology.read.set_read_contract import AdmittedSetRead, SetFieldBinding, SetReadDeployment
 from examples.domain_read import declarations
 from examples.domain_read.consumer import QueueConsumer
 from examples.domain_read.fixture import QueueFixture, queue_fixture

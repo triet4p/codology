@@ -30,11 +30,9 @@ from codology.link_execution import (
     _tables,
     execute_link_edge,
 )
-from codology.link_graph import BoundLink, bind_link_graph
-from codology.link_plan import LinkRoutePlan, plan_link_route
 from codology.model.snapshot import DefinitionKey
 from codology.ports import Assignment, GuardedWrite
-from codology.query import (
+from codology.read.query import (
     Comparison,
     OrderBy,
     Principal,

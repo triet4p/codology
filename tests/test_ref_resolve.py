@@ -20,7 +20,7 @@ import pytest
 from codology import DefinitionKey, Principal, ReadGrant
 from codology.engine import ScopedEngineProvider, invoke
 from codology.money import MinorMoney
-from codology.query import (
+from codology.read.query import (
     OrderBy,
     UnsupportedSecureQuery,
     VersionedRef,

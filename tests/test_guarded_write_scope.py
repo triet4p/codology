@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from codology import Principal
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.binding import Capability, SessionPlan
 from codology.guarded_sql import UnscopedWrite
 from codology.ports import Assignment, Condition, GuardedWrite, StalePlan

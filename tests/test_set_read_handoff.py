@@ -49,16 +49,16 @@ from codology import (
     load,
     snapshot,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.engine import invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader, SQLiteExactReader
 from codology.model.value_types import LogicalType
-from codology.query import QueryRow, issue_provenance, issued_provenance
-from codology.schema import FieldSpec
-from codology.set_read_compare import decode_utc_instant
-from codology.set_read_contract import (
+from codology.read.query import QueryRow, issue_provenance, issued_provenance
+from codology.read.schema import FieldSpec
+from codology.read.set_read_compare import decode_utc_instant
+from codology.read.set_read_contract import (
     AdmittedSetRead,
     SetMemberBinding,
     SetReadDeployment,

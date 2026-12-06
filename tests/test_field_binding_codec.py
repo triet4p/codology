@@ -18,7 +18,7 @@ from codology.adapter import CurrencyMismatch
 from codology.binding import Capability, SessionPlan
 from codology.money import MinorMoney
 from codology.ports import Assignment, Condition, GuardedWrite
-from codology.query import Comparison, OrderBy, UnsupportedSecureQuery, query
+from codology.read.query import Comparison, OrderBy, UnsupportedSecureQuery, query
 from conformance.field_fixture import (
     BUDGET_FIELDS,
     FIELD_SCHEMA,

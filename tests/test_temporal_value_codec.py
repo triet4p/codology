@@ -19,8 +19,8 @@ import pytest
 from codology.binding import Capability, SessionPlan
 from codology.guarded_sql import WriteStatement
 from codology.ports import Assignment, Condition, GuardedWrite
-from codology.query import OrderBy
-from codology.schema import (
+from codology.read.query import OrderBy
+from codology.read.schema import (
     FieldGrant,
     FieldSpec,
     FieldValueRejected,

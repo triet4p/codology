@@ -13,7 +13,7 @@ import pytest
 from psycopg import sql
 
 from codology.adapter import DuplicateKey
-from codology.query import (
+from codology.read.query import (
     Comparison,
     DefinitionKey,
     InvalidCursor,

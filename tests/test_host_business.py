@@ -39,7 +39,7 @@ from codology.host_operator import (
 from codology.host_policy import HostPolicyAuthority, PermissionClaim
 from codology.host_rpc import HostToolCall, HostToolDefinition, ServedCall, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
-from codology.query import OrderBy
+from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,
     ORDER_KEY,

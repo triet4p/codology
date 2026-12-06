@@ -57,7 +57,7 @@ from codology.host_read_authority import (
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import HostToolCall, ToolReply
 from codology.model.snapshot import DefinitionKey
-from codology.query import is_issued_ref, issued_provenance
+from codology.read.query import is_issued_ref, issued_provenance
 from conformance.link_routes import (
     ROUTE_BINDINGS,
     ROUTE_MIDDLE_KEY,

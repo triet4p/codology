@@ -79,7 +79,7 @@ from codology.host_session import SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.model.value_types import LogicalType
-from codology.query import (
+from codology.read.query import (
     Comparison,
     OrderBy,
     QueryPage,
@@ -87,7 +87,7 @@ from codology.query import (
     ReadGrant,
     VersionedRef,
 )
-from codology.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
+from codology.read.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
 from codology.set_read_gate import SetReadHost
 from codology.set_read_query import PinnedSetReadQuery
 from codology.set_read_sqlite import (

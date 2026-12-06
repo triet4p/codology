@@ -46,8 +46,8 @@ from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_read_authority import HostReadAuthority
 from codology.model.read_manifest import read_manifest_digest
 from codology.model.snapshot import DefinitionKey
-from codology.query import AllOf, Comparison, QueryPage
-from codology.set_read_contract import (
+from codology.read.query import AllOf, Comparison, QueryPage
+from codology.read.set_read_contract import (
     SetBounds,
     SetFieldBinding,
     SetMemberBinding,

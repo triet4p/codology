@@ -23,7 +23,7 @@ from codology.decision import DecisionResult, approve, reject
 from codology.engine import ActionResult, invoke
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
-from codology.query import Principal, ReadGrant
+from codology.read.query import Principal, ReadGrant
 from codology.resume import resume
 from conformance.postgres import PostgresConfig, PostgresReadProvider, load_config
 from conformance.postgres_approval import (

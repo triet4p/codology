@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.exact_read import ExactReadRefused, SQLiteExactReader
 from codology.model.snapshot import DefinitionKey
 

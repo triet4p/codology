@@ -42,14 +42,14 @@ from codology import (
     run_author_fixture,
     static_scenarios,
 )
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.declarations import Function, Module, ObjectType
 from codology.engine import ActionResult
 from codology.function_call import bind_function, bind_function_contract, call_function
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
 from codology.money import MinorMoney
-from codology.query import OrderBy, query
+from codology.read.query import OrderBy, query
 from codology.value_codec import StorageProfile
 from conformance.fixtures import build_database
 from examples.atomic_approval import consumer

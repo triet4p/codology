@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from codology.adapter import ResourceBinding, SQLiteProvider
+from codology.adapter import SQLiteProvider
 from codology.host_keys import HostKeyRegistry, HostKeyRegistryError
 from codology.model.snapshot import DefinitionKey
 from codology.typed_object import KeyEntry

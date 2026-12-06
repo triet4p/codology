@@ -6,10 +6,9 @@ from dataclasses import replace
 
 import pytest
 
-from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
-from codology.link_graph import BoundLink, BoundLinkGraph, bind_link_graph
-from codology.link_plan import (
+from codology.read.link_graph import BoundLink, BoundLinkGraph, bind_link_graph
+from codology.read.link_plan import (
     InvalidLinkRoute,
     LinkRouteLimitExceeded,
     LinkRoutePlan,
@@ -19,7 +18,7 @@ from codology.link_plan import (
 from codology.model.linking import link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
-from codology.query import LinkBinding
+from codology.read.query import LinkBinding
 
 _SOURCE = DefinitionKey("route.source", "1.0.0")
 _MIDDLE = DefinitionKey("route.middle", "1.0.0")

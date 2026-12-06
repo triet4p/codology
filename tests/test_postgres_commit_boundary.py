@@ -36,7 +36,7 @@ from codology.ports import (
     GuardedWrite,
     TransactionUnavailable,
 )
-from codology.query import Principal
+from codology.read.query import Principal
 from conformance.commit_fault import (
     CommitBoundary,
     CommitFault,

@@ -41,7 +41,7 @@ from codology.host_invoke import (
 from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
 from codology.host_policy import PermissionClaim
 from codology.host_rpc import ServedCall
-from codology.query import OrderBy
+from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,

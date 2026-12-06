@@ -19,7 +19,7 @@ from codology import DefinitionKey, Principal, ReadGrant
 from codology.adapter import DuplicateKey
 from codology.engine import invoke
 from codology.money import MinorMoney
-from codology.query import Comparison, OrderBy, query
+from codology.read.query import Comparison, OrderBy, query
 from conformance.canonical import (
     CANONICAL_BUDGET_FIELDS,
     CANONICAL_ORDER_FIELDS,
