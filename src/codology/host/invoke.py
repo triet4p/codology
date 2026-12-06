@@ -31,8 +31,7 @@ from typing import Literal, cast, final
 from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.actions.ports import GuardedWrite
-
-from codology.host.business import HostReadToolset, ReadRefused
+from codology.actions.waiting import AwaitingExecution
 from codology.host.authority.policy import (
     HostAuthorityDecision,
     HostPolicyAuthority,
@@ -41,8 +40,10 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.business import HostReadToolset, ReadRefused
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
+from codology.host.write_gate import authorize_resume_plan as _authorize_resume_plan
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
@@ -400,6 +401,16 @@ class HostInvokeToolset:
         self._authorize_display(grants, principal)
         if result.attempt.code == "UNKNOWN":
             return _reply({"status": "UNKNOWN", "request_key": request_key})
+        if result.attempt.code == "AWAITING_APPROVAL":
+            if result.execution is None or result.execution.required_approval is None:
+                raise InvokeRefused("authority")
+            return _reply(
+                {
+                    "status": "AWAITING_APPROVAL",
+                    "execution_id": result.execution.execution_id,
+                    "request_key": request_key,
+                }
+            )
         if result.attempt.code != "COMMITTED" or result.execution is None:
             raise InvokeRefused("authority")
         execution = result.execution
@@ -518,6 +529,60 @@ class HostInvokeToolset:
             or decision.authority.principal.tenant != principal.tenant
         ):
             raise InvokeRefused("scope")
+    @property
+    def contract(self) -> InvokeContract:
+        """The immutable host-fixed Action and authority contract."""
+        return self._contract
+
+    def requester_context(
+        self, grants: SessionGrantSet
+    ) -> tuple[Principal, dict[DefinitionKey, ReadGrant]]:
+        """Resolve the requester's current action and dependency-read grants."""
+        contract = self._contract
+        root = self._authorize_invoke({}, grants)
+        order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
+        budget = self._authorize_read(
+            contract.budget, contract.read_claims[contract.budget], grants
+        )
+        principal = Principal(
+            root.principal.identity,
+            root.principal.tenant,
+            frozenset(
+                root.principal.permissions
+                | order.principal.permissions
+                | budget.principal.permissions
+            ),
+        )
+        return principal, {
+            contract.order: self._checked_grant(contract.order, order),
+            contract.budget: self._checked_grant(contract.budget, budget),
+        }
+
+    def authorize_display(self, grants: SessionGrantSet, principal: Principal) -> None:
+        """Check live record permission before returning a stored Action outcome."""
+        self._authorize_display(grants, principal)
+
+    def authorize_resume_plan(
+        self,
+        grants: SessionGrantSet,
+        waiting: AwaitingExecution,
+        writes: tuple[GuardedWrite, ...],
+    ) -> None:
+        """Apply requester and field-write gates to the recomputed pinned plan."""
+        if self._ticket is None or self._boundary is None or self._policy is None:
+            raise PermissionError("resume authority denied.")
+        _authorize_resume_plan(
+            boundary=self._boundary,
+            ticket=self._ticket,
+            child=self._child,
+            channel=self._channel,
+            grants=grants,
+            claims=self._contract.write_claims,
+            writes=writes,
+            scopes=self._contract.scopes,
+            waiting=waiting,
+            reauthorize=lambda: self.requester_context(grants)[0],
+        )
 
 
 @final
@@ -563,6 +628,10 @@ class HostBusinessToolset:
         """Release both toolsets; repeated close is harmless."""
         self._invoke.close()
         self._read.close()
+    @property
+    def invoke_toolset(self) -> HostInvokeToolset:
+        """The Action invoke surface paired with this read surface."""
+        return self._invoke
 
 
 __all__ = [

@@ -493,9 +493,38 @@ nằm ở `tests/test_host_invoke_live.py` (chỉ chạy với
 query ngân sách, invoke và replay cùng key; observer SQLite độc lập đối chiếu
 state.
 
-Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
-một session; chưa có approval/reconcile, chưa phải T13 hay support matrix, và
-không phải OS sandbox (cùng UID/SID vẫn ngoài guarantee).
+Giới hạn: đây là lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
+một session. `HostActionWorkflowToolset` có thể ghép invoke ngay, chờ quyết định
+host riêng và resume exact pin qua Python host API; không phải transport, không
+phải T13 hay support matrix, và không phải OS sandbox.
+
+### Pending approval và pinned resume cho Action qua host Python
+
+`codology.host.workflow.HostActionWorkflowToolset` ghép `HostBusinessToolset`
+và `HostResumeToolset` cho phiên requester. `HostApprovalToolset` được bind
+riêng vào session approver; hai host session có principal/tenant và policy live
+khác nhau, nhưng contract action, provider, approval action và scope được host
+kiểm là tương ứng. Invoke trả `AWAITING_APPROVAL` cùng execution/request key
+sau khi quyền `execution.read` còn hiệu lực; approver đọc material intent và
+fingerprint qua tool pending rồi decision dùng `ApprovalAuthorityProvider` của
+phiên riêng. Không có business write ở bước ghi decision.
+
+Tool resume nhận duy nhất `execution_id`: host đọc execution/decision từ
+provider tin cậy, chọn `BoundAction` từ catalog exact đã pin trong
+`ResumeContract`, xác nhận decision gắn đúng execution/approval/fingerprint,
+đọc lại requester invoke và dependency grants, rồi reauthorize requester cùng
+từng field write của plan recompute tại gate T04. `RecordedApprovalAuthority`
+đọc lại role/permission hiện hành của approver ghi trên decision ngay trước
+business commit. Quyền đọc kết quả vẫn là grant riêng; không có callback key,
+principal, tenant, grant hay phiên bản pin nào nhận từ argument.
+
+Đây là API Python nhúng chạy trong host trên file SQLite; không cần OMP/model,
+service hay secret. Outbox chỉ là intent trong transaction, không được giao ở
+đây. Kiểm hồi quy cụ thể ở `tests/test_host_workflow.py`: cùng Procurement–
+Finance Action/handler qua fast invoke, wait, host approver riêng, reopen với
+default mới và resume exact pin; observer SQLite độc lập so ledger và business
+rows. Các vector thiếu pin và revoke field sau planning từ chối/rollback, không
+thay bằng BreakGlass surface.
 
 ### Tra cứu execution và reconcile độc lập qua launcher/RPC
 

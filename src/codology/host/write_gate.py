@@ -5,13 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 from codology.actions.ports import GuardedWrite
-from codology.host.authority.policy import (
-    HostPolicyAuthority,
-    OperationTarget,
-    PermissionClaim,
-    PolicyRefused,
-)
-from codology.host.authority.principal import BoundaryRefused
+from codology.host.authority.policy import OperationTarget, PermissionClaim, PolicyRefused
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.model.snapshot import DefinitionKey
 
@@ -42,7 +37,7 @@ def authorize_approval_wait(
 
 def authorize_guarded_writes(
     *,
-    boundary: HostPolicyAuthority,
+    boundary: PrincipalBoundary,
     ticket: HostSession,
     child: str,
     channel: str,
@@ -92,7 +87,7 @@ def authorize_guarded_writes(
                 raise PermissionError("field write denied.") from None
 def authorize_resume_plan(
     *,
-    boundary: HostPolicyAuthority,
+    boundary: PrincipalBoundary,
     ticket: HostSession,
     child: str,
     channel: str,
