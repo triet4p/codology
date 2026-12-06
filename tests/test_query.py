@@ -31,6 +31,7 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.money import MinorMoney
+from codology.read.mapping import ResourceBinding
 
 _ORDER = "procurement.purchase_order"
 _DEFINITION = DefinitionKey(_ORDER, "1.0.0")

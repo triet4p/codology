@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Protocol, cast
 
 from codology.host_read_authority import HostReadAuthority
+from codology.model.snapshot import DefinitionKey
 from codology.read.link_discovery import LinkRouteDiscoveryLimits
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.link_query import RouteValueCodec
@@ -19,7 +20,6 @@ from codology.read.link_traversal import (
     LinkTraversalLimits,
     LinkTraversalObserver,
 )
-from codology.model.snapshot import DefinitionKey
 from codology.read.query import OrderBy, QueryRow, ReadGrant, VersionedRef
 from codology.typed_object import KeyAuthority
 

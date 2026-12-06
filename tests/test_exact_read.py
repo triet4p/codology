@@ -10,6 +10,7 @@ import pytest
 from codology.adapter import SQLiteProvider
 from codology.exact_read import ExactReadRefused, SQLiteExactReader
 from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
 
 
 def _reader(table: str, columns: tuple[str, ...], *rows: tuple[object, ...], path: Path):

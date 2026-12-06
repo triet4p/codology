@@ -59,6 +59,7 @@ from codology.model.read_manifest import (
     resolve_read_closure,
 )
 from codology.model.value_types import LogicalType
+from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryPage
 from codology.read.schema import FieldSpec, LogicalSchema
 from codology.read.set_read_compare import (

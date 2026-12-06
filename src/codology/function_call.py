@@ -20,10 +20,6 @@ from types import MappingProxyType
 from typing import cast
 
 from codology.declarations import Function, ObjectRef, ObjectType, Value
-    FunctionReadRejected,
-    FunctionReads,
-    FunctionReadSession,
-)
 from codology.function_set_read import (
     FunctionPageContract,
     FunctionSetPage,
@@ -41,6 +37,12 @@ from codology.model.snapshot import (
 )
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
+from codology.read.function_read import (
+    FunctionReadRejected,
+    FunctionReads,
+    FunctionReadSession,
+)
+from codology.read.link_traversal import LinkTraversalResult
 from codology.read.query import (
     OrderBy,
     Principal,

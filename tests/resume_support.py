@@ -37,6 +37,7 @@ from codology.declarations.behavior import Approval, Param
 from codology.engine import ActionResult, HandlerCtx, invoke
 from codology.model.linking import LinkedDeclarations
 from codology.ports import CommitOutcomeUnknown
+from codology.read.mapping import ResourceBinding
 from codology.resume import resume
 from codology.resume_adapter import ResumeSQLiteProvider, ResumeSQLiteUnit
 from codology.waiting import RequiredApproval

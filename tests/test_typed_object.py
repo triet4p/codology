@@ -66,7 +66,7 @@ from codology.declarations import Action, Module, ObjectRef
 from codology.engine import HandlerCtx, ResolvedObject, ScopedEngineProvider, invoke
 from codology.read.query import ReadDenied, issue_provenance
 from codology.read.schema import project_row, query_projection
-from codology.typed_object import KeyEntry, _SEAL
+from codology.typed_object import _SEAL, KeyEntry
 from examples.atomic_approval.consumer import find_orders, typed_objects
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,

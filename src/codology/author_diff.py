@@ -43,6 +43,7 @@ from codology.author_diff_types import (
     VersionWarning,
 )
 from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
 
 _BINDING_KINDS: frozenset[ChangeKind] = frozenset(

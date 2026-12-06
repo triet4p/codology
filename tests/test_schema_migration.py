@@ -20,6 +20,7 @@ from codology import (
 )
 from codology.declarations import Link, Module, ObjectType
 from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 from codology.schema_migration import (
     AddColumn,
     MigrationHost,

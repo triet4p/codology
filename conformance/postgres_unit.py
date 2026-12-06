@@ -42,6 +42,7 @@ from codology.ports import (
     StalePlan,
     TransactionUnavailable,
 )
+from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, ReadGrant, VersionedRef
 from conformance.commit_fault import CommitProbe
 from conformance.field_fixture import FIELD_LEDGER_TABLE, FIELD_MAPS

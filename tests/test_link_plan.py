@@ -7,6 +7,9 @@ from dataclasses import replace
 import pytest
 
 from codology.declarations import Link, Module, ObjectType
+from codology.model.linking import link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLink, BoundLinkGraph, bind_link_graph
 from codology.read.link_plan import (
     InvalidLinkRoute,
@@ -15,9 +18,7 @@ from codology.read.link_plan import (
     LinkRouteRejected,
     plan_link_route,
 )
-from codology.model.linking import link
-from codology.model.loading import ModuleDeclarations, load
-from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
 
 _SOURCE = DefinitionKey("route.source", "1.0.0")

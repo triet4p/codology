@@ -27,6 +27,7 @@ from codology.declarations import (
     ObjectType,
 )
 from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 
 MEMBER_KEY = DefinitionKey("guide.member", "1.0.0")
 LOAN_KEY = DefinitionKey("guide.loan", "1.0.0")

@@ -37,6 +37,7 @@ from codology.declarations import (
     ObjectType,
 )
 from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 
 INTERFACE = "workflow.reviewable"
 INBOX = "approval.inbox"

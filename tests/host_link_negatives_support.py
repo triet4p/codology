@@ -30,6 +30,8 @@ from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
+from codology.read.link_graph import BoundLinkGraph
+from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping

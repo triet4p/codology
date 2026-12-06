@@ -15,15 +15,6 @@ from contextlib import suppress
 from time import monotonic
 from typing import Literal, Protocol, cast
 
-    LinkTraversalCancelled,
-    LinkTraversalCorruption,
-    LinkTraversalLimitExceeded,
-    LinkTraversalLimits,
-    LinkTraversalMeasurement,
-    LinkTraversalObserver,
-    LinkTraversalRejected,
-    _AuthorizedRouteRequest,
-)
 from codology.model.snapshot import DefinitionKey
 from codology.postgres_binding import (
     ConnectionLike,
@@ -37,6 +28,18 @@ from codology.postgres_binding import (
     _quoted,
     recheck,
     session_facts,
+)
+from codology.read.link_graph import BoundLink, BoundLinkGraph, BoundResource
+from codology.read.link_plan import LinkRoutePlan
+from codology.read.link_traversal import (
+    LinkTraversalCancelled,
+    LinkTraversalCorruption,
+    LinkTraversalLimitExceeded,
+    LinkTraversalLimits,
+    LinkTraversalMeasurement,
+    LinkTraversalObserver,
+    LinkTraversalRejected,
+    _AuthorizedRouteRequest,
 )
 from codology.read.query import QueryRow, authorize_read, issue_provenance
 from codology.read.query_policy import authorize_query_policy

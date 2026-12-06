@@ -27,6 +27,7 @@ from codology.ledger import LedgerEntry, RequestScope
 from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope
 from codology.ports import ApplyResult, GuardedWrite, UnitOfWork
+from codology.read.mapping import ResourceBinding
 from codology.read.query import (
     AllOf,
     Comparison,

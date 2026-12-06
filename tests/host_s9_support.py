@@ -32,6 +32,9 @@ from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey, Snapshot, snapshot
 from codology.model.value_types import LogicalType
+from codology.read.link_discovery import LinkRouteDiscoveryLimits
+from codology.read.link_graph import BoundLinkGraph
+from codology.read.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.read.query import OrderBy
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from codology.typed_object import KeyEntry

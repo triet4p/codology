@@ -24,6 +24,7 @@ from codology.adapter import DuplicateKey
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLink, BoundLinkGraph
 from codology.read.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
+from codology.read.mapping import ResourceBinding
 from codology.read.query import (
     Comparison,
     OrderBy,

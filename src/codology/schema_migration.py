@@ -47,6 +47,7 @@ from codology.model.validation import (
     ValidationDiagnostic,
     ValidationPhase,
 )
+from codology.read.mapping import ResourceBinding
 from codology.representation import RepresentationChange
 from codology.value_codec import StorageProfile
 

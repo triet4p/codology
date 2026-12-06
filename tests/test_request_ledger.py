@@ -39,6 +39,7 @@ from codology.engine import ActionResult, HandlerCtx, ScopedEngineProvider, invo
 from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney
 from codology.ports import TransactionUnavailable
+from codology.read.mapping import ResourceBinding
 from codology.results import AttemptOutcome
 from examples.procurement_finance import runtime
 from examples.purchase_order_cli.envelopes import next_step

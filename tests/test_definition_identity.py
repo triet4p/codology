@@ -30,6 +30,7 @@ from codology.declarations import (
     ObjectRef,
     ObjectType,
 )
+from codology.read.mapping import ResourceBinding
 
 _LEGACY_ORDER = "legacy:purchase-order/2024"
 _INSPECT = "ops:inspect-legacy"

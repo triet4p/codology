@@ -28,6 +28,7 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.link_execution import LinkMappingProof
 from codology.model.snapshot import DefinitionKey
+from codology.read.link_plan import InvalidLinkRoute, LinkRoutePlan, plan_link_route
 from codology.read.query import QueryPage, QueryRequest
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.link_routes import (

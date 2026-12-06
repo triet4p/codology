@@ -55,6 +55,7 @@ from codology.engine import invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader, SQLiteExactReader
 from codology.model.value_types import LogicalType
+from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, issue_provenance, issued_provenance
 from codology.read.schema import FieldSpec
 from codology.read.set_read_compare import decode_utc_instant

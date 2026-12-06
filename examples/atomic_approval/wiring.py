@@ -42,6 +42,7 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.host_keys import HostKeyRegistry
 from codology.model.value_types import LogicalType
+from codology.read.mapping import ResourceBinding
 from codology.read.schema import FieldSpec, LogicalSchema
 from codology.storage import StorageBoundProvider
 from codology.value_codec import (

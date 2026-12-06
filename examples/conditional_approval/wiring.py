@@ -36,6 +36,7 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.decision import ApprovalAuthority
 from codology.ports import CommitOutcomeUnknown
+from codology.read.mapping import ResourceBinding
 from codology.relay import LocalReceiver, RelayStore
 from codology.relay_adapter import SQLiteLocalReceiver, SQLiteRelayStore, create_relay_schema
 from codology.resume_adapter import ResumeSQLiteProvider, ResumeSQLiteUnit

@@ -36,6 +36,7 @@ from codology.engine import HandlerCtx, ResolvedObject, invoke
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey, Snapshot, snapshot
+from codology.read.mapping import ResourceBinding
 
 ORDER = DefinitionKey("logical.purchase_order", "1.0.0")
 READ = DefinitionKey("logical.read_order", "1.0.0")

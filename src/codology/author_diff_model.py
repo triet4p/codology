@@ -29,6 +29,7 @@ from codology.model.linking import LinkedDefinition
 from codology.model.manifest import ARTIFACT_DIGEST_PREFIX
 from codology.model.snapshot import ApprovalView, DefinitionKey, SnapshotEntry
 from codology.model.validation import AuthorValidation
+from codology.read.mapping import ResourceBinding
 
 MAX_PATH_EXPANSIONS = 20_000
 _UNION_TYPES = (Union, types.UnionType)

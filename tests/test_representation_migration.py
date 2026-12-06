@@ -22,6 +22,7 @@ from codology import (
 from codology.declarations import Link, Module, ObjectType
 from codology.migration_support import DataDigest
 from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 from codology.representation import RepresentationChange
 from codology.schema_migration import (
     MigrationHost,

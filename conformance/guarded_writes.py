@@ -21,6 +21,7 @@ from pathlib import Path
 
 from codology.adapter import SQLiteProvider
 from codology.guarded_sql import WriteStatement
+from codology.read.mapping import ResourceBinding
 from conformance.field_fixture import BUDGET_FIELDS, FIELD_LEDGER_TABLE, FIELD_SCHEMA, ORDER_FIELDS
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 from conformance.fixtures import SCOPE_TEAM_1, SCOPE_TEAM_2, TENANT_A, TENANT_B

@@ -27,6 +27,7 @@ from codology import (
 )
 from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
+from codology.read.mapping import ResourceBinding
 from codology.read.query_policy import QUERY_OPERATIONS, QueryPolicy
 from codology.read.schema import FieldGrant, ProjectedPage, ReadRequest, query_projection
 from examples.logical_projection import runtime

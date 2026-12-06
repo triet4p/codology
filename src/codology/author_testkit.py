@@ -22,6 +22,7 @@ from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.binding import Provider
 from codology.model.loading import ModuleDeclarations
 from codology.model.validation import AuthorValidation, validate_modules
+from codology.read.mapping import ResourceBinding
 from codology.value_codec import StorageProfile
 
 

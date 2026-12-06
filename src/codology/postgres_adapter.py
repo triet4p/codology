@@ -40,6 +40,8 @@ from codology.postgres_binding import (
 )
 from codology.postgres_binding import preflight as preflight_binding
 from codology.postgres_unit import PostgresProvider, PostgresUnit
+from codology.read.link_graph import BoundLinkGraph
+from codology.read.link_traversal import LinkTraversalAdapter
 from codology.read.query import (
     AllOf,
     Comparison,

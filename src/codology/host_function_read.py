@@ -29,11 +29,6 @@ from codology.function_call import (
     FunctionUnavailable,
     call_function,
 )
-    FunctionReadObserver,
-    FunctionReadProvider,
-    FunctionReadRejected,
-    FunctionReads,
-)
 from codology.function_set_read import FunctionSetPage, FunctionSetReads
 from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
@@ -42,6 +37,14 @@ from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
+from codology.read.function_read import (
+    FunctionReadObserver,
+    FunctionReadProvider,
+    FunctionReadRejected,
+    FunctionReads,
+)
+from codology.read.link_graph import BoundLinkGraph
+from codology.read.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.read.query import ReadDenied
 from codology.read.schema import FieldValueRejected
 

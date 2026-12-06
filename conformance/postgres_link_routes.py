@@ -23,10 +23,10 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
-from codology.adapter import ResourceBinding
-from codology.link_graph import BoundLink, BoundLinkGraph
-from codology.link_plan import LinkRoutePlan
-from codology.link_traversal import (
+from codology.model.snapshot import DefinitionKey
+from codology.read.link_graph import BoundLink, BoundLinkGraph
+from codology.read.link_plan import LinkRoutePlan
+from codology.read.link_traversal import (
     LinkTraversalCancelled,
     LinkTraversalCorruption,
     LinkTraversalLimitExceeded,
@@ -35,7 +35,7 @@ from codology.link_traversal import (
     LinkTraversalRejected,
     _AuthorizedRouteRequest,
 )
-from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, authorize_read, issue_provenance
 from codology.read.query_policy import authorize_query_policy
 from conformance.postgres import PostgresConfig, schema_for

@@ -12,6 +12,8 @@ from codology.declarations import Declaration, Link, Module, ObjectType
 from codology.model.linking import NotExported, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
+from codology.read.link_graph import LinkMappingDrift, bind_link_graph
+from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
 from conformance.links import validate_link_bindings
 

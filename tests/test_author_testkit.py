@@ -49,6 +49,7 @@ from codology.function_call import bind_function, bind_function_contract, call_f
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
 from codology.money import MinorMoney
+from codology.read.mapping import ResourceBinding
 from codology.read.query import OrderBy, query
 from codology.value_codec import StorageProfile
 from conformance.fixtures import build_database

@@ -34,6 +34,7 @@ from codology import (
 from codology.adapter import SQLiteProvider
 from codology.declarations import ObjectType
 from codology.model.value_types import LogicalType
+from codology.read.mapping import ResourceBinding
 from codology.read.query import SecureQueryProvider
 from codology.read.schema import (
     FieldGrant,

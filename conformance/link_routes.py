@@ -14,6 +14,7 @@ from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
+from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
 from codology.read.schema import FieldSpec, LogicalSchema
 from codology.value_codec import StorageProfile, ValueCodec

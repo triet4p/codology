@@ -22,6 +22,7 @@ from typing import cast
 
 from codology.binding import Provider
 from codology.model.validation import AuthorValidation
+from codology.read.mapping import ResourceBinding
 from codology.representation import (
     ConversionRefused,
     RepresentationChange,

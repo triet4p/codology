@@ -60,10 +60,12 @@ from codology.declarations import Action, Function, Link, Module, ObjectRef, Obj
 from codology.engine import BoundAction, HandlerCtx
 from codology.function_call import BoundFunction, FunctionContract
 from codology.link_execution import LinkMappingProof, issue_link_mapping_proof
+from codology.model.validation import AuthorValidation
+from codology.read.function_read import FunctionReads
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
 from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.link_query import LinkRoutePage, query_link_route
-from codology.model.validation import AuthorValidation
+from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryPage, QueryRow, VersionedRef
 from codology.results import ActionResult
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter

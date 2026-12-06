@@ -37,6 +37,7 @@ from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.engine import ActionResult, HandlerCtx, invoke
 from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney
+from codology.read.mapping import ResourceBinding
 from examples.procurement_finance import finance as static_finance
 from examples.procurement_finance import procurement as static_procurement
 from examples.procurement_finance import runtime

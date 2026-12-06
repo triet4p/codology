@@ -42,6 +42,7 @@ from codology.declarations.behavior import Approval, Param
 from codology.engine import ActionResult, HandlerCtx, invoke, reconcile
 from codology.model.linking import LinkedDeclarations
 from codology.ports import TransactionUnavailable
+from codology.read.mapping import ResourceBinding
 from codology.waiting import AwaitingExecution, RequiredApproval, encode_approval
 
 _ORDER = "procurement.purchase_order"

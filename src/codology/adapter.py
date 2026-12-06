@@ -33,6 +33,7 @@ from codology.ports import (
     TransactionUnavailable,
     UnitOfWork,
 )
+from codology.read.mapping import ResourceBinding
 from codology.read.query import (
     AllOf,
     Comparison,
