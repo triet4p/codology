@@ -70,6 +70,22 @@ src/codology/
       recovery.py      # Reset/disable/recover credential có audit, operator console
       recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
       recovery_records.py # Record/error của anchor, không chứa credential
+    read/
+      __init__.py
+      authority.py     # HostReadAuthority: snapshot quyền read live, không nhận grant từ caller
+      operation_pin.py # Pin Function/Action exact cho durable resolve
+      durable_issuer.py # Phát locator sau governed read và pin, ghi store host-owned
+      durable_resolver.py # Resolver đã enrollment: exact lookup dưới authority mới
+      link_contract.py # Contract Link do host cố định, callback không đổi được
+      link.py          # Toolset Link host-issued: query/traverse/handle/durable
+      inspection.py    # Inspect có quyền; dùng chung representation với author view
+      function_call.py # Gate Function typed theo snapshot và dependency closure
+      function_set_read.py # Session đọc toàn tập Function trên cùng gate
+      function.py      # Toolset Function của host, dùng chung authority/gate
+      set_read_gate.py # Admission đọc toàn tập từ một snapshot host live
+      set_read_handoff.py # Materialize row được admit và phát ref có provenance
+      set_read_query.py # Query toàn tập ghim kèm cursor opaque integrity-checked
+      governed_read.py # Reader host-issued cho consumer Python trong process
     fixture.py       # Fixture nghiệp vụ tổng hợp: tạo/seed SQLite mới, cô lập, không ghi đè
     console.py       # Console terminal tin cậy và CLI quản trị ngoài OMP
     launcher.py      # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
@@ -116,6 +132,9 @@ src/codology/
     behavior.py      # Action/Function/Effect và governance metadata
     handler.py       # quy ước handler duy nhất
     primitives.py    # Module/ObjectType/Value/Link/ObjectRef bất biến
+  author/
+    __init__.py
+    inspection.py    # Mô tả tĩnh author và representation dùng chung với host inspection
 examples/procurement_finance/
   common.py          # Money, Value cấu trúc dùng chung
   finance.py         # Budget, ReserveBudget, Finance

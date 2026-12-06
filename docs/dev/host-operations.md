@@ -440,7 +440,7 @@ approval hay support matrix, và không phải OS sandbox.
 
 ### Cổng quyết định đọc có kiểu
 
-`codology.host_read_authority.HostReadSnapshot` là snapshot chỉ sống trong một
+`codology.host.read.authority.HostReadSnapshot` là snapshot chỉ sống trong một
 yêu cầu, tạo từ cấu hình quyền của host và một lần đọc policy live. Nó không
 nhận grant từ caller: host xác định subject, tenant, scope, `DefinitionKey`,
 operation, field và directed Link; các lượt query tạo `QueryPolicy` với revision
@@ -606,7 +606,7 @@ Missing/unavailable trust, an unknown or wrong-role credential, wrong namespace/
 
 ## Exact resolution of a durable locator
 
-`codology.host_durable_resolve` binds a configured resolver to the host read authority, the durable store, the enrollment registry and a narrow exact-read port. `HostDurableLocatorResolver.resolve()` accepts only an opaque locator and the exact `DefinitionKey` the host selected. Before any business read it rechecks the resolver's own enrollment and audience, the store record's integrity and active lifecycle, the recorded issuer's current enrollment, the exact target definition/host namespace/tenant/scope, the configured pin reference and the current live read grant and field policy. It never constructs a `VersionedRef` from stored bytes and never searches, scans or retargets to find the record.
+`codology.host.read.durable_resolver` binds a configured resolver to the host read authority, the durable store, the enrollment registry and a narrow exact-read port. `HostDurableLocatorResolver.resolve()` accepts only an opaque locator and the exact `DefinitionKey` the host selected. Before any business read it rechecks the resolver's own enrollment and audience, the store record's integrity and active lifecycle, the recorded issuer's current enrollment, the exact target definition/host namespace/tenant/scope, the configured pin reference and the current live read grant and field policy. It never constructs a `VersionedRef` from stored bytes and never searches, scans or retargets to find the record.
 
 `codology.adapters.sqlite.exact_read.SQLiteExactReader` is that port for the file-backed profile: it selects only the key/version/tenant/scope columns plus the projected field names the live policy still allows, refuses an ambiguous tenant/key match or a mapping that no longer covers a selected field, and issues the row from the exact stored values. A projection field denied by the current policy is not read at all.
 
@@ -616,10 +616,10 @@ The resolved row is then the only source of the fresh in-process ref. The defaul
 
 ## In-process Python reader
 
-`codology.governed_read.GovernedReader` is the host-issued read surface for an in-process Python consumer. The host builds it from the already-bound `HostLinkReadToolset` and the session grant snapshot it obtained through its own policy, then gives the consumer only the reader. The consumer never supplies a grant, tenant, principal, provider, store or SQL statement.
+`codology.host.read.governed_read.GovernedReader` is the host-issued read surface for an in-process Python consumer. The host builds it from the already-bound `HostLinkReadToolset` and the session grant snapshot it obtained through its own policy, then gives the consumer only the reader. The consumer never supplies a grant, tenant, principal, provider, store or SQL statement.
 
 ```python
-from codology.governed_read import GovernedReader
+from codology.host.read.governed_read import GovernedReader
 
 reader = GovernedReader(link_tools, grants)  # host-owned construction
 

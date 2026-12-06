@@ -164,7 +164,7 @@ Gate chỉ trả `AdmittedSetRead` khi toàn bộ tập qua; provider không nh�
 
 ```python
 from codology import Comparison, OrderBy, SetReadRequest
-from codology.set_read_gate import admit_set_read, read_set
+from codology.host.read.set_read_gate import admit_set_read, read_set
 
 request = SetReadRequest(
     projection=("status", "submitted_at"),
@@ -200,11 +200,11 @@ Giá trị sort/projection được decode thành kiểu logic rồi đưa qua c
 
 ### Bàn giao row/ref cụ thể
 
-`codology.set_read_handoff.SetReadHandoff` nhận `AdmittedSetRead` và `QueryPage` từ driver, rồi dùng materializer/codec/key/proof do host bind để phát hành `TypedObject` cho từng row concrete. Values chỉ là projection mà live policy cho phép; ref lấy definition/key/revision và provenance tenant/scope từ đúng row đó, không nhận claim từ caller và không fetch field thiếu. `resolve(ref, expected_definition=...)` kiểm issued ref, grant/policy/tenant/scope hiện tại, rồi gọi exact lookup S13 (`ExactRowReader`) đúng một lần, materialize row vừa đọc và trả ref mới. Revision lệch là `CONFLICT` sau khi đã authorize; không refresh hay `latest`. Mất quyền, sai target/version, raw claim, canary và key chưa issued bị từ chối trước handler. Bề mặt này không phát durable locator và không thêm write Action dùng chung.
+`codology.host.read.set_read_handoff.SetReadHandoff` nhận `AdmittedSetRead` và `QueryPage` từ driver, rồi dùng materializer/codec/key/proof do host bind để phát hành `TypedObject` cho từng row concrete. Values chỉ là projection mà live policy cho phép; ref lấy definition/key/revision và provenance tenant/scope từ đúng row đó, không nhận claim từ caller và không fetch field thiếu. `resolve(ref, expected_definition=...)` kiểm issued ref, grant/policy/tenant/scope hiện tại, rồi gọi exact lookup S13 (`ExactRowReader`) đúng một lần, materialize row vừa đọc và trả ref mới. Revision lệch là `CONFLICT` sau khi đã authorize; không refresh hay `latest`. Mất quyền, sai target/version, raw claim, canary và key chưa issued bị từ chối trước handler. Bề mặt này không phát durable locator và không thêm write Action dùng chung.
 
 ### Pinned query và continuation công khai
 
-`codology.set_read_query.PinnedSetReadQuery` là bề mặt host-issued cho consumer Python: host bind một reference trong catalog tin cậy, root chính xác, deployments, deployment cố định và provider; consumer chỉ gọi `query(request)`. Mỗi lần gọi đều resolve lại đúng pin và chạy lại `admit_set_read()` trên một live authority snapshot, nên không có grant, tenant, principal hay mapping nào được lấy từ cursor hoặc từ caller.
+`codology.host.read.set_read_query.PinnedSetReadQuery` là bề mặt host-issued cho consumer Python: host bind một reference trong catalog tin cậy, root chính xác, deployments, deployment cố định và provider; consumer chỉ gọi `query(request)`. Mỗi lần gọi đều resolve lại đúng pin và chạy lại `admit_set_read()` trên một live authority snapshot, nên không có grant, tenant, principal hay mapping nào được lấy từ cursor hoặc từ caller.
 
 Page đầu trả `rows`, filtered `count`, `admission` và `next_cursor`; `next_cursor` là một envelope opaque có HMAC. Scope của nó bind exact closure (Composition, Interface, member set), principal/tenant/scope, grant/policy revision, projection/predicate/order/limit/count, cursor operation và mapping/comparator/capability của từng member. Page sau chỉ được phục vụ khi envelope còn integrity, đúng pin cũ và admission mới tính ra cùng scope; tamper kể cả global position, dùng lại với request/host authority khác, revoke, policy/member/Interface/closure/mapping/capability drift đều trả `CodologyError` tại `READ` trước provider fetch. Pin cũ còn trong catalog và quyền còn đúng thì tiếp tục đúng tập cũ; catalog mất closure trả `UNAVAILABLE` tại `PREFLIGHT`, không fallback sang bản mới.
 
@@ -212,7 +212,7 @@ Cursor chỉ là con trỏ keyset, không phải snapshot hay authority token. G
 
 ### Function read-only trên cùng whole-set gate
 
-`Function.dependency` pin đúng một `Composition`; `bind_function()` giờ chấp nhận cạnh `dependency` đó như một read edge riêng và không mở member thành `reads`/`writes`. Host dựng `codology.function_set_read.FunctionSetReads` từ một pin Function, một pin Composition, `SetReadHost`, deployment cố định và provider đã bind rồi truyền vào `call_function(..., set_reads=...)`. Trước handler, gate resolve cả hai closure, so digest của dependency/Interface/member và đọc một live authority snapshot để kiểm `Function.invoke` cùng quyền đọc từng member; mỗi lần `ctx.read_set()` lại lặp bước này rồi mới đi qua `PinnedSetReadQuery` (admission → SQLite → row/ref → continuation).
+`Function.dependency` pin đúng một `Composition`; `bind_function()` giờ chấp nhận cạnh `dependency` đó như một read edge riêng và không mở member thành `reads`/`writes`. Host dựng `codology.host.read.function_set_read.FunctionSetReads` từ một pin Function, một pin Composition, `SetReadHost`, deployment cố định và provider đã bind rồi truyền vào `call_function(..., set_reads=...)`. Trước handler, gate resolve cả hai closure, so digest của dependency/Interface/member và đọc một live authority snapshot để kiểm `Function.invoke` cùng quyền đọc từng member; mỗi lần `ctx.read_set()` lại lặp bước này rồi mới đi qua `PinnedSetReadQuery` (admission → SQLite → row/ref → continuation).
 
 Handler chỉ nhận `FunctionSetPage`: `rows` là `QueryRow` concrete do engine phát hành, `count` là filtered count, `admission` là revision đã admit và `next_cursor` là envelope HMAC thứ hai gắn exact Function/Composition. Cursor của query trực tiếp không dùng được ở Function và ngược lại; raw mapping, sai dependency pin, revoke giữa entry/read, provider refusal hay cancellation đều bị từ chối trước khi có result một phần. Host tool `host_function_call` chỉ serialize page đã validate thành payload typed; nó không nhận JSON hay adapter làm bằng chứng authority. Quyền Function không cấp Action/write/approval/effect và `ctx` vẫn không phải sandbox.
 
