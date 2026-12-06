@@ -26,10 +26,10 @@ from codology.link_graph import (
     bind_link_graph,
 )
 from codology.link_graph import LinkMappingDrift as _LinkMappingDrift
-from codology.linking import LinkedDeclarations, link
-from codology.loading import ModuleDeclarations, load
+from codology.model.linking import LinkedDeclarations, link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey
 from codology.query import LinkBinding
-from codology.snapshot import DefinitionKey
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from examples.atomic_approval.wiring import BUDGET_KEY, ORDER_KEY
 

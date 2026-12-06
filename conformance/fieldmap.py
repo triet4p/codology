@@ -24,6 +24,7 @@ from codology.adapter import ResourceBinding, SQLiteDecisionUnit, SQLiteProvider
 from codology.binding import SessionPlan
 from codology.guarded_sql import WriteObserver
 from codology.ledger import LedgerEntry, RequestScope
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope
 from codology.ports import ApplyResult, GuardedWrite, UnitOfWork
 from codology.query import (
@@ -40,7 +41,6 @@ from codology.query import (
     is_issued_ref,
     issued_provenance,
 )
-from codology.snapshot import DefinitionKey
 from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

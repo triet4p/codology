@@ -19,6 +19,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
+from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.query import (
     QueryPage,
@@ -28,7 +29,6 @@ from codology.query import (
     VersionedRef,
     issued_provenance,
 )
-from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CodecBindingError,
     StorageProfile,

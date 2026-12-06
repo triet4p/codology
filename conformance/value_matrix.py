@@ -36,7 +36,7 @@ from codology import (
 )
 from codology.declarations import Function, Module, ObjectType
 from codology.function_call import FunctionContract, FunctionReads, FunctionResult
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
 from codology.query import QueryPage, query
 from codology.schema import FieldSpec, LogicalSchema

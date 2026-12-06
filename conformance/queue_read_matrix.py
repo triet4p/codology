@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
-from codology.read_manifest import pin_read_manifest, read_manifest_digest
+from codology.model.read_manifest import pin_read_manifest, read_manifest_digest
 from conformance.queue_read_evidence import (
     DOMAINS,
     LAYOUTS,

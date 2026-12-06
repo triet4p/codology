@@ -17,10 +17,10 @@ from typing import cast
 
 from codology import DefinitionKey
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.model.read_manifest import PinnedReadManifest
+from codology.model.snapshot import SnapshotEntry
 from codology.query import QueryPage
-from codology.read_manifest import PinnedReadManifest
 from codology.set_read_contract import AdmittedSetRead
-from codology.snapshot import SnapshotEntry
 from conformance.queue_read_evidence import LabRoles, StateSnapshot
 from examples.domain_read.fixture import QueueFixture
 

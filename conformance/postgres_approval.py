@@ -32,6 +32,7 @@ from codology.binding import (
     Provider,
     bind_action,
 )
+from codology.model.snapshot import DefinitionKey, snapshot
 from codology.query import (
     Comparison,
     OrderBy,
@@ -41,7 +42,6 @@ from codology.query import (
     VersionedRef,
     query,
 )
-from codology.snapshot import DefinitionKey, snapshot
 from conformance.field_fixture import FIELD_LEDGER_TABLE
 from conformance.fieldmap import FieldMap
 from conformance.postgres import (

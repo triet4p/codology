@@ -8,7 +8,6 @@ from typing import cast
 
 from codology import link, load, snapshot
 from codology.author_inspection import inspect_model
-from codology.authoring import validate_modules
 from codology.errors import ErrorCode, ErrorPhase
 from codology.host_read_authority import (
     FIELD_ACTION_PREFIX,
@@ -18,8 +17,8 @@ from codology.host_read_authority import (
     HostMetadataGrant,
     HostReadAuthority,
 )
-from codology.linking import InvalidComposition
-from codology.read_manifest import (
+from codology.model.linking import InvalidComposition
+from codology.model.read_manifest import (
     decode_read_manifest,
     encode_read_manifest,
     pin_read_manifest,
@@ -27,6 +26,7 @@ from codology.read_manifest import (
     resolve_read_closure,
     resolve_read_manifest,
 )
+from codology.model.validation import validate_modules
 from conformance.queue_read_evidence import (
     capture_refusal,
     oracle_page,
