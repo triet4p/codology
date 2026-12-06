@@ -30,20 +30,20 @@ from codology import (
 )
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
-from codology.governed_read import GovernedReader
+from codology.host.read.governed_read import GovernedReader
 from codology.host.authority.store import AuthorityStore
-from codology.host_durable_locator import HostDurableLocatorIssuer
-from codology.host_durable_resolve import HostDurableLocatorResolver
-from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
+from codology.host.read.durable_issuer import HostDurableLocatorIssuer
+from codology.host.read.durable_resolver import HostDurableLocatorResolver
+from codology.host.read.function import HostFunctionReadContract, HostFunctionToolset
 from codology.host.authority.keys import HostKeyRegistry
-from codology.host_link_read import (
+from codology.host.read.link import (
     HostLinkReadToolset,
     LinkReadContract,
     LinkReadResource,
 )
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,

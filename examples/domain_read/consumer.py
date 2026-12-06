@@ -15,8 +15,8 @@ from typing import final
 from codology.errors import CodologyError
 from codology.read.query import QueryRow
 from codology.read.set_read_contract import SetReadRequest
-from codology.set_read_handoff import ResolvedHandoff
-from codology.set_read_query import SetReadPage
+from codology.host.read.set_read_handoff import ResolvedHandoff
+from codology.host.read.set_read_query import SetReadPage
 from examples.domain_read.fixture import QueueFixture
 
 DefinitionView = tuple[str, str]

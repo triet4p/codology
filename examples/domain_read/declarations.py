@@ -19,8 +19,8 @@ from codology.declarations import (
     Module,
     ObjectType,
 )
-from codology.function_call import FunctionContext
-from codology.function_set_read import FunctionSetPage
+from codology.host.read.function_call import FunctionContext
+from codology.host.read.function_set_read import FunctionSetPage
 from examples.domain_read.request import read_declared_queue
 
 ENTRY = DefinitionKey("queue.reviewable", "1.0.0")

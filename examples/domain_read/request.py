@@ -6,8 +6,8 @@ request. It names contract fields, never a table, column, grant or member.
 
 from __future__ import annotations
 
-from codology.function_call import FunctionContext
-from codology.function_set_read import FunctionSetPage
+from codology.host.read.function_call import FunctionContext
+from codology.host.read.function_set_read import FunctionSetPage
 from codology.read.query import Comparison, OrderBy
 from codology.read.set_read_contract import SetReadRequest
 

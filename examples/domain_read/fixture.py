@@ -39,13 +39,13 @@ from codology.adapters.sqlite.typed_provider import (
 )
 from codology.adapters.value_codec import FieldCodec, ValueCodec
 from codology.declarations import ObjectType
-from codology.function_call import (
+from codology.host.read.function_call import (
     BoundFunction,
     FunctionContract,
     bind_function_contract,
     call_function,
 )
-from codology.function_set_read import (
+from codology.host.read.function_set_read import (
     FunctionPageContract,
     FunctionSetEntitlement,
     FunctionSetPage,
@@ -54,7 +54,7 @@ from codology.function_set_read import (
 from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     HostFunctionGrant,
     HostReadAuthority,
     HostReadResource,
@@ -91,15 +91,15 @@ from codology.read.typed_object import (
     KeyEntry,
     KeyLedger,
 )
-from codology.set_read_gate import SetReadHost, admit_set_read
-from codology.set_read_handoff import (
+from codology.host.read.set_read_gate import SetReadHost, admit_set_read
+from codology.host.read.set_read_handoff import (
     HandoffBinding,
     HandoffPage,
     HandoffResource,
     ResolvedHandoff,
     SetReadHandoff,
 )
-from codology.set_read_query import PinnedSetReadQuery, SetReadPage
+from codology.host.read.set_read_query import PinnedSetReadQuery, SetReadPage
 from examples.domain_read import declarations
 from examples.domain_read.manifest import DomainSpec, LayoutSpec, TableSpec, load_manifest
 from examples.domain_read.request import PROJECTION
