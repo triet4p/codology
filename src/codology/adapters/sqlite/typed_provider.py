@@ -1,31 +1,11 @@
-"""Typed object materialization at the authorized read boundary.
+"""SQLite-backed typed object materialization at the authorized read boundary.
 
-This is the runtime surface for typed object instances. It composes one pinned
-logical schema with the codec bindings of the same exact definition, then
-builds sealed, immutable handles from authorized rows, typed projections and
-engine-resolved objects. Every handle carries a logical key bound to its
-definition and tenant, and a state revision that is distinct from the
-definition version. Values are decoded eagerly; an issued object performs no
-provider work, holds no grant and never fills a missing or denied value.
-
-Keys, field authority and the proof of a physical unique `(tenant, key)`
-constraint are bound once by the host into an ``ObjectMaterializer`` and an
-``ObjectReadGate``; callers of the public gate cannot replace them per request.
-Uniqueness across pages, requests and processes comes from that database
-constraint, proven by DDL inspection of one exact file — not from an in-process
-set or from a path the caller supplies. Before any provider work, the gate
-requires the provider to declare the file identity and physical table and
-columns it reads, and refuses a proof from any other file or mapping, even one
-with identical DDL. If no such constraint is proven, no object is issued.
-Seals and provenance are in-process misuse guards, not a Python sandbox: the
-enforced boundary is the live grant recheck at resolve/invoke, provider
-tenant/scope filtering and the database constraint. A caller who constructs
-its own gate is acting as the host, which this surface does not claim to
-prevent.
-
-The FIELD mapping under ``conformance`` is a fixture utility used to exercise
-renamed physical columns. It is not part of this runtime surface and no typed
-capability is inferred from it.
+The logical object and key records live in :mod:`codology.read.typed_object`.
+This module owns the parts that require an exact sealed SQLite proof: file
+identity and DDL inspection for ``(tenant, key)`` uniqueness, and the
+materializer/gate that binds a provider to that proof before any object is
+issued. Uniqueness across pages, requests and processes comes from the proven
+database constraint, not from an in-process set or a caller-supplied path.
 """
 
 from __future__ import annotations
@@ -39,8 +19,13 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Protocol, cast
+from typing import cast
 
+from codology.adapters.sqlite.storage import (
+    StorageBinding,
+    StorageIdentity,
+    StorageIdentityError,
+)
 from codology.read.query import (
     AllOf,
     Comparison,
@@ -64,167 +49,19 @@ from codology.read.schema import (
     checked_fields,
     query_projection,
 )
-from codology.storage import StorageBinding, StorageIdentity, StorageIdentityError
+from codology.read.typed_object import (
+    KeyAuthority,
+    LogicalKey,
+    ObjectMaterializationError,
+    TypedObject,
+    TypedPage,
+    ResolvedView,
+    issue_typed_object,
+)
 from codology.value_codec import ValueCodec
 
-_SEAL: object = object()
 _PROOF_SEAL: object = object()
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-class ObjectMaterializationError(ValueError):
-    """A read cannot become a typed object; nothing is issued or exposed."""
-
-
-@dataclass(frozen=True, slots=True)
-class LogicalKey:
-    """A host-issued key bound to one exact definition and one tenant."""
-
-    definition: DefinitionKey
-    tenant: str
-    value: str
-
-    def __post_init__(self) -> None:
-        if type(self.definition) is not DefinitionKey:
-            raise ObjectMaterializationError("a logical key needs a version-explicit definition.")
-        for label, text in (("tenant", self.tenant), ("key", self.value)):
-            if type(text) is not str or not text.strip():
-                raise ObjectMaterializationError(f"a logical key needs a non-empty {label}.")
-
-    def __repr__(self) -> str:
-        return f"LogicalKey(definition={self.definition!r}, tenant=<redacted>, key=<redacted>)"
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class TypedObject[T]:
-    """A sealed, immutable typed instance of one authorized read.
-
-    The handle is a bounded working set for one request. ``ref`` is a typed
-    handle back to the source row and carries no authority; resolve and invoke
-    always check live authority again. The seal is a misuse guard, not a
-    security boundary.
-    """
-
-    definition: DefinitionKey
-    key: str
-    tenant: str
-    instance_version: int
-    values: Mapping[str, object]
-    _seal: object = field(repr=False, compare=False)
-    _provenance: Issuance = field(repr=False, compare=False)
-    _codec_revision: int = field(repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        if self._seal is not _SEAL:
-            raise ObjectMaterializationError("typed objects are issued by an authorized read.")
-        if type(self.definition) is not DefinitionKey:
-            raise ObjectMaterializationError("a typed object needs a version-explicit definition.")
-        if type(self.instance_version) is not int:
-            raise ObjectMaterializationError("a typed object needs an integer state revision.")
-        if type(self._codec_revision) is not int:
-            raise ObjectMaterializationError("a typed object needs an integer codec revision.")
-        if not isinstance(cast(object, self.values), Mapping):
-            raise ObjectMaterializationError("typed values must be a mapping.")
-        object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
-
-    @property
-    def identity(self) -> LogicalKey:
-        return LogicalKey(self.definition, self.tenant, self.key)
-
-    @property
-    def revision(self) -> int:
-        """The state revision of the source row, not the definition version."""
-        return self.instance_version
-
-    @property
-    def codec_revision(self) -> int:
-        return self._codec_revision
-
-    @property
-    def ref(self) -> VersionedRef[T]:
-        return cast(
-            VersionedRef[T],
-            VersionedRef.issue(
-                self.definition,
-                self.key,
-                self.instance_version,
-                provenance=self._provenance,
-            ),
-        )
-
-    def __getattr__(self, name: str) -> object:
-        values = object.__getattribute__(self, "values")
-        if name in values:
-            return values[name]
-        raise AttributeError("this typed object has no such field.")
-
-    def __dir__(self) -> list[str]:
-        return sorted(
-            {
-                "codec_revision",
-                "definition",
-                "identity",
-                "instance_version",
-                "key",
-                "ref",
-                "revision",
-                "tenant",
-                "values",
-                *self.values,
-            }
-        )
-
-    def __repr__(self) -> str:
-        return (
-            f"TypedObject(definition={self.definition!r}, "
-            f"fields={tuple(self.values)!r}, revision={self.instance_version!r})"
-        )
-
-
-class KeyAuthority(Protocol):
-    """Current host authority over which logical keys exist for a definition."""
-
-    def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool: ...
-
-
-@dataclass(frozen=True, slots=True)
-class KeyEntry:
-    """One host-issued logical key for a definition and tenant."""
-
-    definition: DefinitionKey
-    tenant: str
-    key: str
-
-    def __post_init__(self) -> None:
-        _ = LogicalKey(self.definition, self.tenant, self.key)
-
-
-@dataclass(frozen=True, slots=True)
-class KeyLedger:
-    """Immutable in-memory allowlist; durable lifecycle belongs to the host registry."""
-
-    entries: tuple[KeyEntry, ...]
-    _issued: frozenset[tuple[str, str, str]] = field(
-        init=False, repr=False, compare=False
-    )
-
-    def __post_init__(self) -> None:
-        entries = tuple(self.entries)
-        issued: set[tuple[str, str, str]] = set()
-        for entry in entries:
-            if type(entry) is not KeyEntry:
-                raise ObjectMaterializationError("a key ledger needs explicit key entries.")
-            triple = (entry.definition.identity, entry.tenant, entry.key)
-            if triple in issued:
-                raise ObjectMaterializationError(
-                    "a logical key is issued twice for one definition and tenant."
-                )
-            issued.add(triple)
-        object.__setattr__(self, "entries", entries)
-        object.__setattr__(self, "_issued", frozenset(issued))
-
-    def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
-        return (definition.identity, tenant, key) in self._issued
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,34 +185,6 @@ def inspect_unique_key(
     except sqlite3.Error:
         raise ObjectMaterializationError("key uniqueness could not be proven in storage.") from None
     raise ObjectMaterializationError("no unique tenant and key constraint was proven in storage.")
-
-
-@dataclass(frozen=True, slots=True)
-class TypedPage[T]:
-    """A page of typed objects with the count and cursor of the same query."""
-
-    objects: tuple[TypedObject[T], ...]
-    count: int | None
-    next_cursor: str | None
-
-
-class ResolvedView(Protocol):
-    """The engine-resolved shape a handler uses to materialize a typed object."""
-
-    @property
-    def definition(self) -> DefinitionKey: ...
-
-    @property
-    def key(self) -> str: ...
-
-    @property
-    def version(self) -> int: ...
-
-    @property
-    def values(self) -> Mapping[str, object]: ...
-
-    @property
-    def ref(self) -> VersionedRef[object]: ...
 
 
 def _accepts(validator: object, value: object) -> bool:
@@ -549,13 +358,12 @@ class ObjectMaterializer:
     ) -> TypedObject[object]:
         if type(revision) is not int:
             raise ObjectMaterializationError("the object revision is not an integer.")
-        return TypedObject(
+        return issue_typed_object(
             identity.definition,
             identity.value,
             identity.tenant,
             revision,
             values,
-            _SEAL,
             provenance,
             codec.revision,
         )
@@ -743,15 +551,8 @@ class ObjectReadGate:
 
 
 __all__ = [
-    "KeyAuthority",
-    "KeyEntry",
-    "KeyLedger",
     "KeyUniquenessProof",
-    "LogicalKey",
-    "ObjectMaterializationError",
     "ObjectMaterializer",
     "ObjectReadGate",
-    "TypedObject",
-    "TypedPage",
     "inspect_unique_key",
 ]

@@ -21,6 +21,11 @@ from types import MappingProxyType
 from typing import Protocol, cast
 
 from codology.adapter import SQLiteDecisionUnit, SQLiteProvider
+from codology.adapters.sqlite.storage import (
+    StorageBinding,
+    StorageIdentityError,
+    bind_storage,
+)
 from codology.binding import SessionPlan
 from codology.guarded_sql import WriteObserver
 from codology.ledger import LedgerEntry, RequestScope
@@ -42,7 +47,6 @@ from codology.read.query import (
     is_issued_ref,
     issued_provenance,
 )
-from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _STORAGE_TYPE: dict[type, str] = {str: "TEXT", int: "INTEGER"}

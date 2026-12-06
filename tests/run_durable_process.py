@@ -36,9 +36,9 @@ from host_s9_support import (
     open_session,
 )
 
-from codology.durable_locator import SQLiteDurableLocatorStore
+from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.errors import CodologyError
-from codology.exact_read import ExactRowReader, SQLiteExactReader
 from codology.governed_read import GovernedReader
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
@@ -55,8 +55,9 @@ from codology.host_operation_pin import (
 )
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
+from codology.read.exact_read import ExactRowReader
 from codology.read.query import QueryRow
-from codology.typed_object import KeyEntry
+from codology.read.typed_object import KeyEntry
 from examples.governed_read import model as domain_model
 from examples.governed_read import wiring as domain_wiring
 from examples.governed_read.mapping import bindings_for

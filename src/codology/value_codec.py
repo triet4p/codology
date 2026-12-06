@@ -24,6 +24,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
 
+from codology.adapters.sqlite.storage import StorageBinding
 from codology.binding import SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
 from codology.model.snapshot import DefinitionKey
@@ -43,7 +44,6 @@ from codology.read.query import (
     issued_provenance,
 )
 from codology.read.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
-from codology.storage import StorageBinding
 
 CODEC_REVISION = 1
 

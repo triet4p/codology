@@ -21,6 +21,11 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from codology.adapter import DuplicateKey
+from codology.adapters.sqlite.storage import (
+    StorageBinding,
+    StorageIdentity,
+    StorageIdentityError,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLink, BoundLinkGraph
 from codology.read.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
@@ -38,7 +43,6 @@ from codology.read.query import (
     issued_provenance,
     query,
 )
-from codology.storage import StorageBinding, StorageIdentity, StorageIdentityError
 
 _REJECTED = "the link edge cannot be executed."
 _CORRUPT = "the link edge state is inconsistent."

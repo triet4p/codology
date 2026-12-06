@@ -10,6 +10,11 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
+from codology.adapters.sqlite.storage import (
+    StorageBinding,
+    StorageIdentityError,
+    bind_storage,
+)
 from codology.binding import SessionPlan
 from codology.decision import (
     DecisionAttempt,
@@ -49,7 +54,6 @@ from codology.read.query import (
     issue_provenance,
     issued_provenance,
 )
-from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 from codology.waiting import encode_approval
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

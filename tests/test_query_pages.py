@@ -32,6 +32,10 @@ from codology import (
     query,
 )
 from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.typed_provider import (
+    ObjectMaterializer,
+    inspect_unique_key,
+)
 from codology.declarations import ObjectType
 from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
@@ -45,7 +49,10 @@ from codology.read.schema import (
     ReadRequest,
     query_projection,
 )
-from codology.typed_object import KeyEntry, KeyLedger, ObjectMaterializer, inspect_unique_key
+from codology.read.typed_object import (
+    KeyEntry,
+    KeyLedger,
+)
 from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider, ValueCodec
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 

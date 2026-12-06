@@ -27,8 +27,12 @@ from codology import (
     snapshot,
 )
 from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.typed_provider import (
+    KeyUniquenessProof,
+    inspect_unique_key,
+)
 from codology.declarations import ObjectType
-from codology.exact_read import SQLiteExactReader
 from codology.function_call import (
     BoundFunction,
     FunctionContract,
@@ -77,6 +81,10 @@ from codology.read.set_read_contract import (
     SetReadProvider,
     SetReadRequest,
 )
+from codology.read.typed_object import (
+    KeyEntry,
+    KeyLedger,
+)
 from codology.set_read_gate import SetReadHost, admit_set_read
 from codology.set_read_handoff import (
     HandoffBinding,
@@ -91,7 +99,6 @@ from codology.set_read_sqlite import (
     SQLiteSetReadBinding,
     SQLiteSetReadDriver,
 )
-from codology.typed_object import KeyEntry, KeyLedger, KeyUniquenessProof, inspect_unique_key
 from codology.value_codec import FieldCodec, ValueCodec
 from examples.domain_read import declarations
 from examples.domain_read.manifest import DomainSpec, LayoutSpec, TableSpec, load_manifest

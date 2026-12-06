@@ -1,6 +1,6 @@
 """Focused checks for typed object materialization at the authorized read boundary.
 
-The runtime surface lives in ``codology.typed_object``. The renamed-column
+The runtime surface lives in ``codology.read.typed_object``. The renamed-column
 fixture reused here is a conformance/demo utility; declarations, public API
 calls and the provider are the shipped runtime path.
 """
@@ -66,7 +66,10 @@ from codology.declarations import Action, Module, ObjectRef
 from codology.engine import HandlerCtx, ResolvedObject, ScopedEngineProvider, invoke
 from codology.read.query import ReadDenied, issue_provenance
 from codology.read.schema import project_row, query_projection
-from codology.typed_object import _SEAL, KeyEntry
+from codology.read.typed_object import (
+    _SEAL,
+    KeyEntry,
+)
 from examples.atomic_approval.consumer import find_orders, typed_objects
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,

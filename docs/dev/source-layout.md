@@ -33,6 +33,9 @@ src/codology/
     link_discovery.py # Discovery tuyến duy nhất theo graph đã bind
     link_query.py    # Traverse route theo page, codec và observer
     link_traversal.py # Executor route portable dùng cung ứng read-only
+    typed_object.py # TypedObject/LogicalKey/KeyLedger và issuance, không file/proof
+    exact_read.py   # Port exact-row cho durable resolve, không SQLite
+    durable_locator.py # Record/port locator và encoding cross-process, không store
   authoring.py      # Preflight host opt-in trên đúng file SQLite; validate thuần ở model/validation
   waiting.py        # Trạng thái chờ: canonical input, material intent, approval bền
   gate_support.py   # Kiểm tra plan/graph thuần dùng chung cho hai nhánh invoke
@@ -77,6 +80,14 @@ src/codology/
   guarded_sql.py    # Dựng predicate UPDATE: key/version/tenant/scope/business guard
   write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
   adapter.py        # Adapter SQLite: một session, một transaction vật lý
+  adapters/
+    __init__.py
+    sqlite/
+      __init__.py
+      storage.py        # StorageIdentity/Mapping/Binding: identity file và mapping vật lý
+      exact_read.py     # SQLiteExactReader: đọc đúng một row theo mapping đã bind
+      durable_store.py  # Store bền: marker/commit ambiguity và reconciliation
+      typed_provider.py # KeyUniquenessProof, proof DDL/file, materializer/read gate
   declarations/
     __init__.py
     annotations.py   # giữ annotation thô, resolve ở pha Link

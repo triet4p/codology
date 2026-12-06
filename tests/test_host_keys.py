@@ -12,7 +12,7 @@ from codology.adapter import SQLiteProvider
 from codology.host_keys import HostKeyRegistry, HostKeyRegistryError
 from codology.model.snapshot import DefinitionKey
 from codology.read.mapping import ResourceBinding
-from codology.typed_object import KeyEntry
+from codology.read.typed_object import KeyEntry
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,
     ORDER_KEY,

@@ -23,12 +23,8 @@ from host_s9_support import (
 )
 
 from codology.adapter import SQLiteProvider
-from codology.durable_locator import (
-    LocatorTarget,
-    SQLiteDurableLocatorStore,
-    new_locator_record,
-)
-from codology.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
     DurableResolveContract,
@@ -57,6 +53,10 @@ from codology.host_read_authority import (
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import HostToolCall, ToolReply
 from codology.model.snapshot import DefinitionKey
+from codology.read.durable_locator import (
+    LocatorTarget,
+    new_locator_record,
+)
 from codology.read.query import is_issued_ref, issued_provenance
 from conformance.link_routes import (
     ROUTE_BINDINGS,

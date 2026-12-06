@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from host_s9_support import CHANNEL, CHILD, Fixture, build, open_session, revoke
 
-from codology.durable_locator import DurableLocatorError, SQLiteDurableLocatorStore
+from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.exact_read import SQLiteExactReader
 from codology.governed_read import GovernedReader, ReadPage, ResolvedRow
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
@@ -23,8 +23,9 @@ from codology.host_link_read import HostLinkReadToolset
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import ToolReply
 from codology.model.snapshot import DefinitionKey
+from codology.read.durable_locator import DurableLocatorError
 from codology.read.query import is_issued_ref, issued_provenance
-from codology.typed_object import KeyEntry
+from codology.read.typed_object import KeyEntry
 from conformance.link_routes import (
     ROUTE_SCOPE,
     ROUTE_SOURCE_KEY,

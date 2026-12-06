@@ -50,11 +50,13 @@ from codology import (
     snapshot,
 )
 from codology.adapter import SQLiteProvider
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.typed_provider import inspect_unique_key
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.engine import invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.exact_read import ExactRowReader, SQLiteExactReader
 from codology.model.value_types import LogicalType
+from codology.read.exact_read import ExactRowReader
 from codology.read.mapping import ResourceBinding
 from codology.read.query import QueryRow, issue_provenance, issued_provenance
 from codology.read.schema import FieldSpec
@@ -64,6 +66,11 @@ from codology.read.set_read_contract import (
     SetMemberBinding,
     SetReadDeployment,
     SetReadRequest,
+)
+from codology.read.typed_object import (
+    KeyEntry,
+    KeyLedger,
+    LogicalKey,
 )
 from codology.set_read_gate import admit_set_read
 from codology.set_read_handoff import (
@@ -76,12 +83,6 @@ from codology.set_read_sqlite import (
     SetReadTableBinding,
     SQLiteSetReadBinding,
     SQLiteSetReadDriver,
-)
-from codology.typed_object import (
-    KeyEntry,
-    KeyLedger,
-    LogicalKey,
-    inspect_unique_key,
 )
 from codology.value_codec import ValueCodec
 

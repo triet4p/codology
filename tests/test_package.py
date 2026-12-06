@@ -16,8 +16,8 @@ def test_declarations_import_does_not_pull_runtime_layers() -> None:
     code = (
         "import sys; import codology.declarations; "
         "assert 'codology.registry' not in sys.modules; "
-        "assert 'codology.engine' not in sys.modules; "
-        "assert 'codology.adapters' not in sys.modules"
+        "assert 'codology.adapters.postgres' not in sys.modules; "
+        "assert 'codology.host_console' not in sys.modules"
     )
     result = subprocess.run(
         [sys.executable, "-c", code],

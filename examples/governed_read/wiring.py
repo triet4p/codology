@@ -7,11 +7,11 @@ provider objects, principals or grant records.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from contextlib import closing
-import sqlite3
 from typing import cast
 
 from codology import (
@@ -34,6 +34,7 @@ from codology.host_authority import AuthorityStore
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import HostDurableLocatorResolver
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
+from codology.host_keys import HostKeyRegistry
 from codology.host_link_read import (
     HostLinkReadToolset,
     LinkReadContract,
@@ -47,8 +48,8 @@ from codology.host_read_authority import (
     HostReadAuthority,
     HostReadResource,
 )
-from codology.host_keys import HostKeyRegistry
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.read.typed_object import KeyEntry
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping
 from examples.governed_read import model
@@ -62,21 +63,20 @@ from examples.governed_read.model import (
     ALIQUOT,
     BOOK,
     CLINIC,
+    FINANCE_BUDGET,
+    FINANCE_POOL,
     FINDING,
     LIBRARY,
     LOAN,
     MEMBER,
-    RESERVATION,
-    FINANCE_BUDGET,
     PURCHASE_ORDER,
+    RESERVATION,
     SAMPLE,
     DomainSpec,
-    FINANCE_POOL,
     FinanceBudgetPool,
     FinanceBudgetRoute,
     PurchaseOrderRoute,
 )
-from codology.typed_object import KeyEntry
 
 CHILD = "guide-child"
 CHANNEL = "guide-channel"

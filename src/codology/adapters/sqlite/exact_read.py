@@ -1,46 +1,21 @@
-"""Narrow exact-row lookup for durable resolution.
+"""SQLite exact-row lookup through one provider's declared file mapping.
 
-The ordinary read port resolves a ``VersionedRef`` issued by an authorized row.
-A durable resolver holds no such ref, so this seam looks up one exact
-definition/key/tenant/scope and selects only the field names the current live
-policy left visible. Mapped columns outside that selection are never read, even
-when the resource maps them; an ambiguity, a missing mapping or a field the
-binding no longer covers refuses before any value reaches the caller.
+The host-facing port and refusal type live in :mod:`codology.read.exact_read`.
+This implementation opens the provider's file read-only, selects only mapped
+columns the live policy still permits and refuses ambiguous tenant/key matches
+or a mapping that no longer covers the requested fields.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from typing import Protocol, cast
+from typing import cast
 
 from codology.adapter import SQLiteProvider
 from codology.model.snapshot import DefinitionKey
+from codology.read.exact_read import ExactReadRefused
 from codology.read.query import QueryRow, issue_provenance
-
-
-class ExactReadRefused(RuntimeError):
-    """The exact row cannot be read safely; the reason stays on the host side."""
-
-    def __init__(self, reason: str = "refused") -> None:
-        super().__init__("exact read refused")
-        self.reason = reason
-
-
-class ExactRowReader(Protocol):
-    """Host-fixed exact lookup port used by durable resolution."""
-
-    def read_exact(
-        self,
-        definition: DefinitionKey,
-        key: str,
-        *,
-        tenant: str,
-        scope: str,
-        fields: tuple[str, ...],
-    ) -> QueryRow[object] | None:
-        """Return the one row for this exact target, or ``None``."""
-        ...
 
 
 def _text(value: object, label: str) -> str:
@@ -145,4 +120,4 @@ class SQLiteExactReader:
         )
 
 
-__all__ = ["ExactReadRefused", "ExactRowReader", "SQLiteExactReader"]
+__all__ = ["SQLiteExactReader"]

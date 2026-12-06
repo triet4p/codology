@@ -18,6 +18,7 @@ from typing import cast
 import pytest
 
 from codology.adapter import ConstraintViolation
+from codology.adapters.sqlite.storage import StorageIdentity
 from codology.binding import Capability, SessionPlan
 from codology.link_execution import (
     _SEAL,
@@ -44,7 +45,6 @@ from codology.read.query import (
     is_issued_ref,
     query,
 )
-from codology.storage import StorageIdentity
 from codology.uow import commit_guarded_writes
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.links import (

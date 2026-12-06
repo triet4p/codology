@@ -36,8 +36,8 @@ from codology.read.link_discovery import LinkRouteDiscoveryLimits
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.read.query import OrderBy
+from codology.read.typed_object import KeyEntry
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
-from codology.typed_object import KeyEntry
 from codology.value_codec import FieldCodec
 from conformance.link_routes import (
     ROUTE_BINDINGS,

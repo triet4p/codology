@@ -18,13 +18,6 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, Protocol, cast, final
 
-from codology.durable_locator import (
-    DurableLocatorError,
-    DurableLocatorRecord,
-    DurableLocatorStore,
-    LocatorTarget,
-)
-from codology.exact_read import ExactReadRefused, ExactRowReader
 from codology.host_operation_pin import (
     OperationIdentity,
     OperationPinCatalog,
@@ -34,8 +27,18 @@ from codology.host_operation_pin import (
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.host_resolver_trust import ResolverTrustRefused, ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
+from codology.read.durable_locator import (
+    DurableLocatorError,
+    DurableLocatorRecord,
+    DurableLocatorStore,
+    LocatorTarget,
+)
+from codology.read.exact_read import (
+    ExactReadRefused,
+    ExactRowReader,
+)
 from codology.read.query import QueryRow, VersionedRef, issued_provenance
-from codology.typed_object import KeyAuthority
+from codology.read.typed_object import KeyAuthority
 
 RevisionPolicy = Literal["exact", "current"]
 

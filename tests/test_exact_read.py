@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from codology.adapter import SQLiteProvider
-from codology.exact_read import ExactReadRefused, SQLiteExactReader
+from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.model.snapshot import DefinitionKey
+from codology.read.exact_read import ExactReadRefused
 from codology.read.mapping import ResourceBinding
 
 

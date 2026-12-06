@@ -12,15 +12,15 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from codology.model.snapshot import DefinitionKey
-from codology.storage import (
+from codology.adapters.sqlite.storage import (
     StorageBinding,
     StorageBoundProvider,
     StorageIdentity,
     StorageIdentityError,
     StorageMapping,
 )
-from codology.typed_object import KeyEntry
+from codology.model.snapshot import DefinitionKey
+from codology.read.typed_object import KeyEntry
 
 _TABLE = "codology_host_key_registry"
 _CREATE_TABLE = f"""CREATE TABLE IF NOT EXISTS {_TABLE} (

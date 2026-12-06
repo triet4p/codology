@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from codology.durable_locator import (
+from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
+from codology.host_resolver_trust import HostResolverBoundary, ResolverTrustStore
+from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,
     LocatorCommitUnknown,
     LocatorTarget,
-    SQLiteDurableLocatorStore,
     new_locator_record,
 )
-from codology.host_resolver_trust import HostResolverBoundary, ResolverTrustStore
 
 NAMESPACE = "workspace-a"
 AUDIENCE = "resolver-b"
@@ -243,7 +243,9 @@ def test_unknown_commit_returns_no_locator_until_host_reconciles(
         wrapped = True
         return CommitAckLost(connection)
 
-    monkeypatch.setattr("codology.durable_locator.sqlite3.connect", connect_with_lost_ack)
+    monkeypatch.setattr(
+        "codology.adapters.sqlite.durable_store.sqlite3.connect", connect_with_lost_ack
+    )
     with pytest.raises(LocatorCommitUnknown):
         locator_store.persist(issued, "uncertain-op")
     assert locator_store.reconcile("uncertain-op", namespace_id=NAMESPACE) == issued.record_id
@@ -350,7 +352,9 @@ def test_missing_durable_marker_prevents_any_record_commit(
             return MarkerThenDelete(connection)
         return connection
 
-    monkeypatch.setattr("codology.durable_locator.sqlite3.connect", connect_after_marker_loss)
+    monkeypatch.setattr(
+        "codology.adapters.sqlite.durable_store.sqlite3.connect", connect_after_marker_loss
+    )
     with pytest.raises(LocatorCommitUnknown):
         locator_store.persist_batch([(issued, "op-1")])
     with connect(database) as observer:

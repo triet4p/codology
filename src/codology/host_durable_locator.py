@@ -19,7 +19,15 @@ import time
 from collections.abc import Callable, Sequence
 from typing import cast, final
 
-from codology.durable_locator import (
+from codology.host_operation_pin import (
+    OperationIdentity,
+    OperationPinCatalog,
+    OperationPinRefused,
+    resolve_operation_pin,
+)
+from codology.host_read_authority import HostReadSnapshot
+from codology.host_resolver_trust import ResolverTrustStore
+from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,
     DurableLocatorStore,
@@ -29,14 +37,6 @@ from codology.durable_locator import (
     locator_scope_key,
     new_locator_record,
 )
-from codology.host_operation_pin import (
-    OperationIdentity,
-    OperationPinCatalog,
-    OperationPinRefused,
-    resolve_operation_pin,
-)
-from codology.host_read_authority import HostReadSnapshot
-from codology.host_resolver_trust import ResolverTrustStore
 from codology.read.query import QueryRow, is_issued_ref, issued_provenance
 
 _MAX_OPERATION_REFERENCE = 256
@@ -95,9 +95,13 @@ class HostDurableLocatorIssuer:
         if not isinstance(cast(object, trust), ResolverTrustStore):
             raise TypeError("trust must be a ResolverTrustStore.")
         for value in (namespace_id, issuer_credential, host_namespace, lineage):
-            if not isinstance(value, str) or not value.strip() or value != value.strip():
+            if (
+                not isinstance(cast(object, value), str)
+                or not value.strip()
+                or value != value.strip()
+            ):
                 raise ValueError("issuer configuration is invalid.")
-        if not isinstance(pin_reference, str) or not pin_reference.strip():
+        if not isinstance(cast(object, pin_reference), str) or not pin_reference.strip():
             raise ValueError("pin_reference must be non-empty.")
         if pin_reference != pin_reference.strip():
             raise ValueError("pin_reference must be trimmed.")
