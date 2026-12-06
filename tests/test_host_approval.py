@@ -34,6 +34,7 @@ from host_approval_support import (
 )
 
 from codology.host_approval import PENDING_TOOL_NAME
+from codology.host.approval import PENDING_TOOL_NAME
 from examples.break_glass_access import database, wiring
 
 

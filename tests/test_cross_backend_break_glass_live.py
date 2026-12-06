@@ -30,10 +30,10 @@ from cross_backend_break_glass import (
 from host_approval_support import APPROVER, REQUESTER
 from host_operator_support import FAST, ScriptedConsole
 
-from codology.host_approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
-from codology.host_break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_rpc import ServedCall
+from codology.host.approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
+from codology.host.break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.rpc import ServedCall
 from examples.break_glass_access import wiring
 
 BACKENDS = (SQLITE, POSTGRES)

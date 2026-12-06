@@ -10,11 +10,11 @@ from typing import cast
 
 from set_read_model import groups
 
-from codology.host_authority import AuthorityStore
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
 from codology.host_read_authority import HostReadAuthority, HostReadResource
-from codology.host_session import HostSession, SessionRegistry
+from codology.host.authority.session import HostSession, SessionRegistry
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import load
 from codology.model.read_manifest import (

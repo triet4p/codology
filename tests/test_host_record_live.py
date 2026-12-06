@@ -33,11 +33,11 @@ from host_operator_support import FAST, ScriptedConsole
 from codology import EXECUTION_READ_PERMISSION, Comparison, OrderBy, Principal, ReadGrant, query
 from codology.actions.engine import invoke
 from codology.adapters.sqlite.provider import WriteStatement
-from codology.host_authority import AuthorityStore
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_policy import PermissionClaim
-from codology.host_records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
-from codology.host_rpc import ServedCall
+from codology.host.authority.store import AuthorityStore
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.authority.policy import PermissionClaim
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.rpc import ServedCall
 from codology.money import MinorMoney
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,

@@ -43,15 +43,15 @@ from codology.host_operation_pin import (
     OperationIdentity,
     TrustedOperationPin,
 )
-from codology.host_principal import PrincipalBoundary
+from codology.host.authority.principal import PrincipalBoundary
 from codology.host_read_authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,
     HostReadResource,
 )
-from codology.host_resolver_trust import ResolverTrustStore
-from codology.host_rpc import HostToolCall, ToolReply
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.rpc import HostToolCall, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.durable_locator import (
     LocatorTarget,

@@ -14,9 +14,9 @@ from uuid import uuid4
 
 import pytest
 
-from codology.host_authority import AuthorityStore
-from codology.host_console import main
-from codology.host_fixture import FixturePrepError, FixtureRequest, prepare_fixture
+from codology.host.authority.store import AuthorityStore
+from codology.host.console import main
+from codology.host.fixture import FixturePrepError, FixtureRequest, prepare_fixture
 from conformance.field_fixture import FIELD_MAPS, FieldObserver
 from conformance.fieldmap import validate_schema
 from conformance.fixtures import BUDGETS, ORDERS

@@ -81,7 +81,7 @@ from codology.function_set_read import (
     FunctionSetReads,
 )
 from codology.host_read_authority import HostFunctionGrant, HostReadAuthority
-from codology.host_session import SessionGrantSet
+from codology.host.authority.session import SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.model.value_types import LogicalType
@@ -712,7 +712,7 @@ def test_host_function_tool_returns_validated_typed_page_and_refuses_revoke(
         HostFunctionReadContract,
         HostFunctionToolset,
     )
-    from codology.host_rpc import HostToolCall
+    from codology.host.rpc import HostToolCall
 
     with _case(tmp_path) as case:
         contract = HostFunctionReadContract(

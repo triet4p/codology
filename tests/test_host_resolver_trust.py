@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from codology.host_resolver_trust import (
+from codology.host.authority.resolver_trust import (
     HostResolverBoundary,
     ResolverTrustRefused,
     ResolverTrustStore,

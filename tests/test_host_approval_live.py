@@ -33,14 +33,14 @@ from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider
-from codology.host_approval import (
+from codology.host.approval import (
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
     ApprovalContract,
     HostApprovalToolset,
 )
-from codology.host_authority import AuthorityStore
-from codology.host_break_glass import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.break_glass import (
     INVOKE_TOOL_NAME,
     RESUME_TOOL_NAME,
     BreakGlassResumeContract,
@@ -49,21 +49,21 @@ from codology.host_break_glass import (
     HostBreakGlassResumeToolset,
     HostBreakGlassToolset,
 )
-from codology.host_business import (
+from codology.host.business import (
     QUERY_TOOL_NAME,
     RESOLVE_TOOL_NAME,
     HostReadToolset,
     ReadResource,
 )
-from codology.host_operator import (
+from codology.host.operator import (
     HostToolset,
     OperatorSession,
     OperatorSessionReceipt,
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host_policy import PermissionClaim
-from codology.host_rpc import ServedCall
+from codology.host.authority.policy import PermissionClaim
+from codology.host.rpc import ServedCall
 from codology.read.query import OrderBy
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest

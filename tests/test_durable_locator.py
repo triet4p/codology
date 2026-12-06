@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
-from codology.host_resolver_trust import HostResolverBoundary, ResolverTrustStore
+from codology.host.authority.resolver_trust import HostResolverBoundary, ResolverTrustStore
 from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,

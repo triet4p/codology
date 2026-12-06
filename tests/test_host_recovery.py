@@ -11,19 +11,19 @@ from uuid import uuid4
 
 import pytest
 
-import codology.host_console as host_console
-from codology.host_authority import (
+import codology.host.console as host_console
+from codology.host.authority.store import (
     AuthorityStore,
     CredentialConflict,
     CredentialStateConflict,
 )
-from codology.host_bootstrap import (
+from codology.host.authority.bootstrap import (
     BOOTSTRAP_CONFIRMATION,
     BootstrapRequest,
     HostBootstrapper,
 )
-from codology.host_login import HostLogin, LoginRefused
-from codology.host_recovery import (
+from codology.host.authority.login import HostLogin, LoginRefused
+from codology.host.authority.recovery import (
     ARM_CONFIRMATION,
     DISABLE_CONFIRMATION,
     LOCKOUT_CONFIRMATION,
@@ -41,8 +41,8 @@ from codology.host_recovery import (
     ResetCredentialRequest,
     VerifyRestoreRequest,
 )
-from codology.host_recovery_anchor import RestoreAnchor
-from codology.host_recovery_records import (
+from codology.host.authority.recovery_anchor import RestoreAnchor
+from codology.host.authority.recovery_records import (
     RecoveryStateConflict,
     RecoveryStateMismatch,
     RecoveryStateUnavailable,

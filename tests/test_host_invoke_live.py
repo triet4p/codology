@@ -30,17 +30,17 @@ from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
 from codology.adapters.sqlite.provider import WriteStatement
-from codology.host_authority import AuthorityStore
-from codology.host_business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
-from codology.host_invoke import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
+from codology.host.invoke import (
     INVOKE_TOOL_NAME,
     HostBusinessToolset,
     HostInvokeToolset,
     InvokeContract,
 )
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_policy import PermissionClaim
-from codology.host_rpc import ServedCall
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.authority.policy import PermissionClaim
+from codology.host.rpc import ServedCall
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,

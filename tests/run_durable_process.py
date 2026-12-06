@@ -53,7 +53,7 @@ from codology.host_operation_pin import (
     TrustedOperationPin,
     resolve_operation_pin,
 )
-from codology.host_resolver_trust import ResolverTrustStore
+from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
 from codology.read.exact_read import ExactRowReader
 from codology.read.query import QueryRow

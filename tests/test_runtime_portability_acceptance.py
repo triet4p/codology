@@ -19,14 +19,14 @@ from psycopg import sql
 
 from codology import OrderBy, UnsupportedSecureQuery, aggregate
 from codology.adapters.sqlite.provider import SQLiteProvider
-from codology.host_authority import AuthorityStore
+from codology.host.authority.store import AuthorityStore
 from codology.host_link_read import LINK_QUERY_TOOL_NAME, HostLinkReadToolset
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority
-from codology.host_principal import PrincipalBoundary
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
+from codology.host.authority.principal import PrincipalBoundary
 from codology.host_read_authority import HostReadSnapshot
-from codology.host_rpc import HostToolCall
-from codology.host_session import SessionGrantSet
+from codology.host.rpc import HostToolCall
+from codology.host.authority.session import SessionGrantSet
 from codology.read.link_plan import plan_link_route
 from codology.read.query import QueryRequest, SecureQueryProvider
 from conformance.governed_read_postgres import (

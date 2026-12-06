@@ -166,8 +166,8 @@ def test_replay_and_stale_ref_leave_no_second_write(tmp_path: Path, backend: str
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_wrong_tenant_session_can_not_use_issued_ref(tmp_path: Path, backend: str) -> None:
-    from codology.host_login import LoginIdentity
-    from codology.host_rpc import HostToolCall
+    from codology.host.authority.login import LoginIdentity
+    from codology.host.rpc import HostToolCall
 
     case = build_case(backend, tmp_path / backend)
     order, _ = handles(case)

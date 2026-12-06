@@ -38,11 +38,11 @@ from cross_backend_support import (
 )
 from host_operator_support import FAST, ScriptedConsole
 
-from codology.host_business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME
-from codology.host_invoke import INVOKE_TOOL_NAME
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_records import RECORD_TOOL_NAME
-from codology.host_rpc import ServedCall
+from codology.host.business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME
+from codology.host.invoke import INVOKE_TOOL_NAME
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.records import RECORD_TOOL_NAME
+from codology.host.rpc import ServedCall
 
 LOGIN = SUBJECT + "@example.test"
 PASSWORD: str = secrets.token_urlsafe(24)

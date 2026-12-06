@@ -25,7 +25,7 @@ from codology.host_link_read import (
     LINK_RESOLVE_TOOL_NAME,
     HostLinkReadToolset,
 )
-from codology.host_rpc import HostToolCall, ToolReply
+from codology.host.rpc import HostToolCall, ToolReply
 from conformance.link_routes import (
     ROUTE_MIDDLE_KEY,
     ROUTE_SOURCE_KEY,

@@ -25,10 +25,10 @@ from cross_backend_break_glass import (
 )
 from host_approval_support import APPROVER, REQUESTER
 
-from codology.host_approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
-from codology.host_break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
-from codology.host_business import QUERY_TOOL_NAME
-from codology.host_rpc import HostToolCall, ToolReply
+from codology.host.approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
+from codology.host.break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
+from codology.host.business import QUERY_TOOL_NAME
+from codology.host.rpc import HostToolCall, ToolReply
 from examples.break_glass_access import wiring
 
 BACKENDS = (SQLITE, "postgres-field")

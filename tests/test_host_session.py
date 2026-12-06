@@ -12,16 +12,16 @@ from uuid import uuid4
 
 import pytest
 
-from codology.host_authority import AuthorityStore
-from codology.host_authority_schema import AuthorityStoreError
-from codology.host_login import HostLogin, LoginIdentity, PasswordProfile
-from codology.host_recovery import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.login import HostLogin, LoginIdentity, PasswordProfile
+from codology.host.authority.recovery import (
     RESET_CONFIRMATION,
     HostRecovery,
     ResetCredentialRequest,
 )
-from codology.host_recovery_anchor import RestoreAnchor
-from codology.host_session import (
+from codology.host.authority.recovery_anchor import RestoreAnchor
+from codology.host.authority.session import (
     ABSOLUTE_TIMEOUT_SECONDS,
     IDLE_TIMEOUT_SECONDS,
     HostSession,

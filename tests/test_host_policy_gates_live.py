@@ -82,27 +82,27 @@ from test_host_policy_gates import (
 from codology import EXECUTION_READ_PERMISSION
 from codology.adapters.sqlite.provider import WriteStatement
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider
-from codology.host_approval import (
+from codology.host.approval import (
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
     ApprovalContract,
     HostApprovalToolset,
 )
-from codology.host_authority import AuthorityStore
-from codology.host_break_glass import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.break_glass import (
     INVOKE_TOOL_NAME as BG_INVOKE_TOOL_NAME,
 )
-from codology.host_break_glass import (
+from codology.host.break_glass import (
     RESUME_TOOL_NAME,
     BreakGlassSurface,
 )
-from codology.host_business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME, HostReadToolset
-from codology.host_invoke import INVOKE_TOOL_NAME, HostInvokeToolset
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_policy import PermissionClaim
-from codology.host_records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
-from codology.host_rpc import HostToolDefinition, ServedCall, ToolReply
-from codology.host_session import SessionGrantSet
+from codology.host.business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME, HostReadToolset
+from codology.host.invoke import INVOKE_TOOL_NAME, HostInvokeToolset
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.authority.policy import PermissionClaim
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.rpc import HostToolDefinition, ServedCall, ToolReply
+from codology.host.authority.session import SessionGrantSet
 from examples.atomic_approval.wiring import APPROVE_KEY, ORDER_KEY, sqlite_provider
 from examples.break_glass_access import wiring
 
@@ -176,7 +176,7 @@ class CombinedBusinessToolset:
             toolset.bind(ticket, child=child, channel=channel, policy=policy)  # type: ignore[arg-type]
 
     def dispatch(self, call: object, grants: SessionGrantSet) -> ToolReply:
-        from codology.host_rpc import HostToolCall
+        from codology.host.rpc import HostToolCall
 
         if not isinstance(call, HostToolCall):
             raise TypeError("a host tool call is required")

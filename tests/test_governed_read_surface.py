@@ -20,8 +20,8 @@ from codology.host_durable_resolve import (
     HostDurableLocatorResolver,
 )
 from codology.host_link_read import HostLinkReadToolset
-from codology.host_resolver_trust import ResolverTrustStore
-from codology.host_rpc import ToolReply
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.rpc import ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.durable_locator import DurableLocatorError
 from codology.read.query import is_issued_ref, issued_provenance

@@ -47,19 +47,19 @@ from codology.actions.binding import bind_action
 from codology.actions.engine import HandlerCtx
 from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
-from codology.host_authority import AuthorityStore
-from codology.host_business import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import (
     QUERY_TOOL_NAME,
     RESOLVE_TOOL_NAME,
     HostReadToolset,
     ReadResource,
 )
-from codology.host_invoke import INVOKE_TOOL_NAME, HostInvokeToolset, InvokeContract
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority, PermissionClaim
-from codology.host_records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
-from codology.host_rpc import HostToolCall, ToolReply
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.invoke import INVOKE_TOOL_NAME, HostInvokeToolset, InvokeContract
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.rpc import HostToolCall, ToolReply
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney

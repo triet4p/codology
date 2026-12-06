@@ -19,14 +19,14 @@ import pytest
 from host_operator_support import FAST, FakeClock, ScriptedConsole, install_fakes
 
 from codology.adapters.sqlite.provider import SQLiteProvider
-from codology.host_authority import AuthorityStore
-from codology.host_business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
-from codology.host_login import HostLogin
-from codology.host_operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host_policy import HostPolicyAuthority, OperationTarget, PermissionClaim
-from codology.host_principal import BoundaryRefused, PrincipalBoundary
-from codology.host_rpc import HostToolCall
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
+from codology.host.authority.login import HostLogin
+from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
+from codology.host.authority.policy import HostPolicyAuthority, OperationTarget, PermissionClaim
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
+from codology.host.rpc import HostToolCall
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy, QueryPage, QueryRequest, QueryRow, ReadGrant, VersionedRef
 from examples.atomic_approval.wiring import ORDER_KEY, READ_ORDER, sqlite_provider
 from examples.procurement_finance.runtime import PurchaseOrder

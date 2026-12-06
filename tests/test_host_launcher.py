@@ -15,8 +15,8 @@ from typing import Literal, cast
 
 import pytest
 
-from codology import host_launcher
-from codology.host_launcher import (
+from codology.host import launcher as host_launcher
+from codology.host.launcher import (
     PINNED_VERSION,
     PROBE_TOOL_NAME,
     LaunchProfile,
@@ -353,8 +353,8 @@ if len(sys.argv) > 1 and sys.argv[1] == "--child":
 
 workspace = Path(sys.argv[1])
 sys.path.insert(0, sys.argv[2])
-import codology.host_launcher as host_launcher
-from codology.host_rpc import _FrameSource
+import codology.host.launcher as host_launcher
+from codology.host.rpc import _FrameSource
 
 mode = "valid"
 real_popen = subprocess.Popen

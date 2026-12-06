@@ -23,22 +23,22 @@ from host_operator_support import (
     install_fakes,
 )
 
-from codology.host_authority import AuthorityStore
-from codology.host_business import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import (
     QUERY_TOOL_NAME,
     RESOLVE_TOOL_NAME,
     HostReadToolset,
     ReadResource,
 )
-from codology.host_login import LoginIdentity
-from codology.host_operator import (
+from codology.host.authority.login import LoginIdentity
+from codology.host.operator import (
     OperatorSession,
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host_policy import HostPolicyAuthority, PermissionClaim
-from codology.host_rpc import HostToolCall, HostToolDefinition, ServedCall, ToolReply
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.rpc import HostToolCall, HostToolDefinition, ServedCall, ToolReply
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,

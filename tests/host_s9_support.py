@@ -17,19 +17,19 @@ from codology.function_call import (
     bind_function,
     bind_function_contract,
 )
-from codology.host_authority import AuthorityStore
+from codology.host.authority.store import AuthorityStore
 from codology.host_function_read import HostFunctionReadContract
-from codology.host_keys import HostKeyRegistry
+from codology.host.authority.keys import HostKeyRegistry
 from codology.host_link_read import LinkReadContract, LinkReadResource
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
 from codology.host_read_authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,
     HostReadResource,
 )
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey, Snapshot, snapshot

@@ -39,10 +39,11 @@ def _provider(target: str) -> bool:
 
 def _host_or_fixture(target: str) -> bool:
     module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
-    return module.startswith("host_") or target.split(".", maxsplit=1)[0] in {
-        "examples",
-        "conformance",
-    }
+    return (
+        module == "host"
+        or module.startswith("host_")
+        or target.split(".", maxsplit=1)[0] in {"examples", "conformance"}
+    )
 
 
 def _forbidden_rule(source: str, target: str) -> str | None:
@@ -214,7 +215,7 @@ def test_postgres_effect_provider_composition_edges_are_allowed() -> None:
     ("source", "target"),
     [
         ("adapters.postgres.relay", "actions.engine"),
-        ("adapters.postgres.redrive", "host_console"),
+        ("adapters.postgres.redrive", "host.console"),
         ("adapters.postgres.containment", "adapters.postgres.unit"),
     ],
 )

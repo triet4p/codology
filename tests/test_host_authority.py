@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from codology.host_authority import (
+from codology.host.authority.store import (
     SCHEMA_VERSION,
     AlreadyInitialized,
     AuthorityStore,

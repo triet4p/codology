@@ -10,7 +10,7 @@ from host_s9_support import CHANNEL, CHILD, build, open_session
 
 from codology import LinkTraversalLimits
 from codology.host_link_read import LINK_QUERY_TOOL_NAME, HostLinkReadToolset
-from codology.host_rpc import HostToolCall
+from codology.host.rpc import HostToolCall
 from conformance.link_routes import ROUTE_SOURCE_KEY, ROUTE_TARGET_KEY
 
 REFUSED = "link read refused"

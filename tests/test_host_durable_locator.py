@@ -12,8 +12,8 @@ from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.host_durable_locator import DurableLocatorIssueRefused, HostDurableLocatorIssuer
 from codology.host_link_read import LINK_QUERY_TOOL_NAME
 from codology.host_operation_pin import OperationIdentity
-from codology.host_resolver_trust import ResolverTrustStore
-from codology.host_rpc import HostToolCall
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.rpc import HostToolCall
 from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,

@@ -10,24 +10,24 @@ from typing import cast
 
 import pytest
 
-import codology.host_operator as host_operator
-from codology.host_authority import AuthorityStore
-from codology.host_bootstrap import BOOTSTRAP_CONFIRMATION, BootstrapRequest, HostBootstrapper
-from codology.host_launcher import (
+import codology.host.operator as host_operator
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.bootstrap import BOOTSTRAP_CONFIRMATION, BootstrapRequest, HostBootstrapper
+from codology.host.launcher import (
     PINNED_VERSION,
     PROBE_TOOL_NAME,
     LaunchObservation,
     LaunchProfile,
 )
-from codology.host_login import DEFAULT_THROTTLE_PROFILE, PasswordProfile, ThrottleProfile
-from codology.host_operator import (
+from codology.host.authority.login import DEFAULT_THROTTLE_PROFILE, PasswordProfile, ThrottleProfile
+from codology.host.operator import (
     OPERATOR_TOOL_NAME,
     OperatorDiagnostic,
     OperatorDiagnosticSink,
     OperatorSession,
     OperatorSessionRequest,
 )
-from codology.host_rpc import (
+from codology.host.rpc import (
     HostToolCall,
     HostToolDefinition,
     RpcObservation,
@@ -35,7 +35,7 @@ from codology.host_rpc import (
     ServedCall,
     ToolReply,
 )
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 
 PASSWORD = "correct horse battery staple"
 NEW_PASSWORD = "a fresh entire operator passphrase"

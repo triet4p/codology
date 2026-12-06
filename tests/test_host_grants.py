@@ -11,10 +11,10 @@ from uuid import uuid4
 
 import pytest
 
-import codology.host_console as host_console
-from codology.host_authority import AuthorityStore
-from codology.host_bootstrap import OperatorConsole
-from codology.host_grants import (
+import codology.host.console as host_console
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.bootstrap import OperatorConsole
+from codology.host.authority.grants import (
     GRANT_CONFIRMATION,
     REVOKE_CONFIRMATION,
     GrantPrerequisiteError,
@@ -24,14 +24,14 @@ from codology.host_grants import (
     PermissionGrantRequest,
     RoleGrantRequest,
 )
-from codology.host_login import LoginIdentity
-from codology.host_policy import (
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import (
     HostPolicyAuthority,
     OperationTarget,
     PermissionClaim,
     PolicyRefused,
 )
-from codology.host_session import SessionRegistry
+from codology.host.authority.session import SessionRegistry
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, authorize_read
 

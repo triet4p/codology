@@ -26,21 +26,21 @@ from uuid import uuid4
 import pytest
 from host_operator_support import FAST, ScriptedConsole
 
-from codology.host_authority import AuthorityStore
-from codology.host_business import (
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import (
     QUERY_TOOL_NAME,
     RESOLVE_TOOL_NAME,
     HostReadToolset,
     ReadResource,
 )
-from codology.host_operator import (
+from codology.host.operator import (
     OperatorSession,
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host_policy import PermissionClaim
-from codology.host_rpc import HostToolCall, ServedCall
-from codology.host_session import SessionGrantSet
+from codology.host.authority.policy import PermissionClaim
+from codology.host.rpc import HostToolCall, ServedCall
+from codology.host.authority.session import SessionGrantSet
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     ORDER_KEY,
