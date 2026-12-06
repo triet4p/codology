@@ -16,10 +16,10 @@ from codology.link_plan import (
     LinkRouteRejected,
     plan_link_route,
 )
-from codology.linking import link
-from codology.loading import ModuleDeclarations, load
+from codology.model.linking import link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey
 from codology.query import LinkBinding
-from codology.snapshot import DefinitionKey
 
 _SOURCE = DefinitionKey("route.source", "1.0.0")
 _MIDDLE = DefinitionKey("route.middle", "1.0.0")

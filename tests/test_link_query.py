@@ -47,8 +47,8 @@ from codology.declarations import Action, Module, ObjectRef
 from codology.engine import HandlerCtx, ResolvedObject, invoke
 from codology.link_execution import LinkMappingProof
 from codology.link_plan import LinkRoutePlan, plan_link_route
+from codology.model.snapshot import DefinitionKey
 from codology.results import ActionResult
-from codology.snapshot import DefinitionKey
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.link_routes import (
     ROUTE_BINDINGS,

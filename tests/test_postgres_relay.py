@@ -27,12 +27,12 @@ import pytest
 
 import codology
 from codology.ledger import serialize
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope, EffectIntent
 from codology.postgres_relay import (
     PostgresRelayStore,
     create_relay_schema,
 )
-from codology.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

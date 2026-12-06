@@ -10,7 +10,7 @@ import pytest
 
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.host_keys import HostKeyRegistry, HostKeyRegistryError
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 from codology.typed_object import KeyEntry
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,

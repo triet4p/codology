@@ -25,11 +25,11 @@ from codology.ledger import (
     LedgerEntry,
     RequestScope,
 )
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.ports import Assignment, Condition, GuardedWrite, TransactionUnavailable
 from codology.query import Principal, ReadGrant
-from codology.snapshot import DefinitionKey
 from codology.uow import commit_guarded_writes
 from conformance.fixtures import AMOUNT, PENDING, SCOPE_TEAM_1, TENANT_A, TENANT_B
 from conformance.guarded_writes import WriteStatementLog

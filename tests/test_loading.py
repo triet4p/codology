@@ -14,7 +14,7 @@ from codology.declarations import (
     ObjectType,
     Value,
 )
-from codology.loading import (
+from codology.model.loading import (
     DuplicateIdentity,
     LoadError,
     ModuleDeclarations,

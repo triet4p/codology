@@ -21,10 +21,10 @@ import pytest
 from codology.binding import BoundAction
 from codology.decision import DecisionResult, approve, reject
 from codology.engine import ActionResult, invoke
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.query import Principal, ReadGrant
 from codology.resume import resume
-from codology.snapshot import DefinitionKey
 from conformance.postgres import PostgresConfig, PostgresReadProvider, load_config
 from conformance.postgres_approval import (
     MAPS,

@@ -20,6 +20,7 @@ import pytest
 
 from codology.binding import Capability, SessionPlan
 from codology.guarded_sql import WriteStatement
+from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.ports import Assignment, Condition, GuardedWrite
 from codology.query import Comparison, OrderBy, query
@@ -31,7 +32,6 @@ from codology.schema import (
     ReadRequest,
     query_projection,
 )
-from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CODEC_REVISION,
     CodecBindingError,

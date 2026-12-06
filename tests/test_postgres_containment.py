@@ -30,6 +30,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 import codology
 from codology.ledger import serialize
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope, EffectIntent
 from codology.postgres_containment import (
     BackupReference,
@@ -39,7 +40,6 @@ from codology.postgres_containment import (
 )
 from codology.postgres_redrive import create_redrive_schema
 from codology.postgres_relay import create_relay_schema
-from codology.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

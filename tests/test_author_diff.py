@@ -32,8 +32,8 @@ from codology import (
 from codology.adapter import ResourceBinding
 from codology.authoring import HostPreflight
 from codology.declarations import Module, ObjectType
-from codology.loading import ModuleDeclarations
-from codology.snapshot import DefinitionKey
+from codology.model.loading import ModuleDeclarations
+from codology.model.snapshot import DefinitionKey
 from tests.diff_domains import (
     additive,
     ambiguous,

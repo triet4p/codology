@@ -27,7 +27,7 @@ from codology.declarations import (
     Value,
     all_of,
 )
-from codology.snapshot import (
+from codology.model.snapshot import (
     AllOfExpr,
     ApprovalView,
     ComparisonExpr,

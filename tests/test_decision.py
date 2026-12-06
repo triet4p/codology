@@ -40,7 +40,7 @@ from codology.decision import (
 from codology.declarations import Action, Module, ObjectRef, ObjectType, all_of
 from codology.declarations.behavior import Approval, Param
 from codology.engine import ActionResult, HandlerCtx, invoke, reconcile
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
 from codology.ports import TransactionUnavailable
 from codology.waiting import AwaitingExecution, RequiredApproval, encode_approval
 

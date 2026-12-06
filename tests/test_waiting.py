@@ -45,7 +45,7 @@ from codology.declarations import (
 )
 from codology.declarations.behavior import Approval
 from codology.engine import ActionResult, HandlerCtx, ScopedEngineProvider, invoke, reconcile
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
 
 _ORDER = "procurement.purchase_order"
 _BUDGET = "finance.budget"

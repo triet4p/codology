@@ -28,10 +28,10 @@ from codology.host_policy import HostPolicyAuthority
 from codology.host_read_authority import HostLinkGrant, HostReadAuthority, HostReadResource
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
 from codology.link_graph import BoundLinkGraph
-from codology.linking import LinkedDeclarations, link
-from codology.loading import ModuleDeclarations, load
+from codology.model.linking import LinkedDeclarations, link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey
 from codology.query import LinkBinding
-from codology.snapshot import DefinitionKey
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
 from conformance.links import prove_link_mapping
 

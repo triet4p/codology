@@ -27,7 +27,7 @@ from codology.declarations import (
     ObjectRef,
     ObjectType,
 )
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
 
 MEMBER_KEY = DefinitionKey("guide.member", "1.0.0")
 LOAN_KEY = DefinitionKey("guide.loan", "1.0.0")

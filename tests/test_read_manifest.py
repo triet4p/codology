@@ -50,7 +50,7 @@ from codology import (
     resolve_read_manifest,
 )
 from codology.declarations import Declaration, Module
-from codology.linking import NotExported
+from codology.model.linking import NotExported
 
 _COMPOSITION = DefinitionKey("approval.inbox", "1.0.0")
 _FUNCTION = DefinitionKey("approval.pending_review", "1.0.0")

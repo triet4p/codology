@@ -76,7 +76,8 @@ from codology.function_set_read import (
 )
 from codology.host_read_authority import HostFunctionGrant, HostReadAuthority
 from codology.host_session import SessionGrantSet
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.model.value_types import LogicalType
 from codology.query import (
     Comparison,
@@ -86,7 +87,6 @@ from codology.query import (
     ReadGrant,
     VersionedRef,
 )
-from codology.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
 from codology.set_read_gate import SetReadHost
 from codology.set_read_query import PinnedSetReadQuery

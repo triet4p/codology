@@ -36,7 +36,7 @@ from codology import (
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.engine import ActionResult, HandlerCtx, ScopedEngineProvider, invoke, reconcile
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney
 from codology.ports import TransactionUnavailable
 from codology.results import AttemptOutcome

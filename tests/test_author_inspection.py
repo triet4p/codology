@@ -16,7 +16,6 @@ from codology.author_inspection import (
     describe_authored_model,
     inspect_model,
 )
-from codology.authoring import AuthorValidation, validate_modules
 from codology.declarations import (
     Action,
     CommitRequirement,
@@ -46,8 +45,9 @@ from codology.host_read_authority import (
     HostReadResource,
 )
 from codology.host_session import HostSession, SessionRegistry
-from codology.loading import ModuleDeclarations
-from codology.snapshot import DefinitionKey, composition_fingerprint
+from codology.model.loading import ModuleDeclarations
+from codology.model.snapshot import DefinitionKey, composition_fingerprint
+from codology.model.validation import AuthorValidation, validate_modules
 
 CHILD = "inspect-child"
 CHANNEL = "inspect-channel"

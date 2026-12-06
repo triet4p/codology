@@ -11,6 +11,7 @@ import pytest
 from codology.link_graph import BoundLink, BoundLinkGraph, BoundResource
 from codology.link_plan import LinkRoutePlan
 from codology.link_traversal import LinkTraversalRejected
+from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.postgres_adapter import BoundPostgres, PostgresReadProvider
 from codology.postgres_binding import (
@@ -23,7 +24,6 @@ from codology.postgres_binding import (
     PostgresResource,
 )
 from codology.postgres_link_routes import PostgresLinkRoutes
-from codology.snapshot import DefinitionKey
 from codology.value_codec import CODEC_REVISION, FieldCodec, StorageProfile, ValueCodec
 
 _SOURCE = DefinitionKey("guide.member", "1.0.0")

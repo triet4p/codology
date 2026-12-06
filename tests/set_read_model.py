@@ -16,7 +16,7 @@ from codology.declarations import (
     Module,
     ObjectType,
 )
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
 
 STATUS = Field(str, required=True, nullable=False)
 SUBMITTED_AT = Field(datetime, required=True, nullable=False, unit="utc")

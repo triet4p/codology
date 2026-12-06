@@ -15,15 +15,16 @@ from codology.host_login import LoginIdentity
 from codology.host_policy import HostPolicyAuthority
 from codology.host_read_authority import HostReadAuthority, HostReadResource
 from codology.host_session import HostSession, SessionRegistry
-from codology.linking import LinkedDeclarations, link
-from codology.loading import load
-from codology.query import Comparison, OrderBy, QueryPage, QueryPredicate
-from codology.read_manifest import (
+from codology.model.linking import LinkedDeclarations, link
+from codology.model.loading import load
+from codology.model.read_manifest import (
     PinnedReadManifest,
     ResolvedReadClosure,
     pin_read_manifest,
     resolve_read_manifest,
 )
+from codology.model.snapshot import DefinitionKey
+from codology.query import Comparison, OrderBy, QueryPage, QueryPredicate
 from codology.set_read_contract import (
     AdmittedSetRead,
     SetBounds,
@@ -34,7 +35,6 @@ from codology.set_read_contract import (
     SetReadRequest,
 )
 from codology.set_read_gate import SetReadHost
-from codology.snapshot import DefinitionKey
 
 SUBJECT = "set-reader"
 STRANGER = "set-stranger"

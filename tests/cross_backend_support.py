@@ -39,8 +39,8 @@ from codology.host_policy import HostPolicyAuthority, PermissionClaim
 from codology.host_records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
-from codology.linking import LinkedDeclarations
-from codology.loading import ModuleDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
 from codology.query import OrderBy
 from conformance.commit_fault import CommitProbe

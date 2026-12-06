@@ -37,7 +37,7 @@ from codology.declarations import (
     Module,
     ObjectType,
 )
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
 
 INTERFACE = "workflow.reviewable"
 INBOX = "approval.inbox"

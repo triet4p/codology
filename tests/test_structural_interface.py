@@ -5,7 +5,6 @@ from typing import cast
 
 import pytest
 
-from codology.authoring import validate_modules
 from codology.declarations import (
     DeclarationError,
     DeclarationMeta,
@@ -16,7 +15,7 @@ from codology.declarations import (
     ObjectRef,
     ObjectType,
 )
-from codology.linking import (
+from codology.model.linking import (
     InterfaceMismatch,
     LinkedDeclarations,
     NotExported,
@@ -25,7 +24,8 @@ from codology.linking import (
     WrongKind,
     link,
 )
-from codology.loading import LoadError, ModuleDeclarations, load
+from codology.model.loading import LoadError, ModuleDeclarations, load
+from codology.model.validation import validate_modules
 
 STATUS = Field(str, required=True, nullable=False)
 SUBMITTED_AT = Field(datetime, required=True, nullable=False, unit="utc")

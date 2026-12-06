@@ -15,7 +15,7 @@ from codology.declarations import (
     ObjectType,
     Value,
 )
-from codology.linking import (
+from codology.model.linking import (
     HandlerMismatch,
     NotExported,
     ObjectRefMismatch,
@@ -23,7 +23,7 @@ from codology.linking import (
     WrongKind,
     link,
 )
-from codology.loading import ModuleDeclarations, load
+from codology.model.loading import ModuleDeclarations, load
 
 _AMBIGUOUS_NAME = "Budget"
 _BUDGET_ID = "finance.budget"

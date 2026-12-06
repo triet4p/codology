@@ -7,8 +7,10 @@ there is no external credential or user-provisioning dependency.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import secrets
@@ -17,22 +19,26 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import inspect
-import gc
-from contextlib import closing
 from collections.abc import Mapping
+from contextlib import closing
 from pathlib import Path
 from typing import cast
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from host_s9_support import (
+    CHANNEL,
+    CHILD,
+    FUNCTION_KEY,
+    ROUTE_TARGET_KEY,
+    HostRouteSummary,
+    RouteTarget,
+    build,
+    open_session,
+)
+
 from codology.durable_locator import SQLiteDurableLocatorStore
 from codology.errors import CodologyError
 from codology.exact_read import ExactRowReader, SQLiteExactReader
-from codology.host_operation_pin import (
-    DependencyPin,
-    OperationIdentity,
-    TrustedOperationPin,
-    resolve_operation_pin,
-)
 from codology.governed_read import GovernedReader
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import (
@@ -41,23 +47,19 @@ from codology.host_durable_resolve import (
     HostDurableLocatorResolver,
 )
 from codology.host_link_read import HostLinkReadToolset
+from codology.host_operation_pin import (
+    DependencyPin,
+    OperationIdentity,
+    TrustedOperationPin,
+    resolve_operation_pin,
+)
 from codology.host_resolver_trust import ResolverTrustStore
+from codology.model.snapshot import DefinitionKey
 from codology.query import QueryRow
-from codology.snapshot import DefinitionKey
 from codology.typed_object import KeyEntry
 from examples.governed_read import model as domain_model
 from examples.governed_read import wiring as domain_wiring
 from examples.governed_read.mapping import bindings_for
-from host_s9_support import (
-    CHILD,
-    CHANNEL,
-    ROUTE_TARGET_KEY,
-    RouteTarget,
-    build,
-    open_session,
-    FUNCTION_KEY,
-    HostRouteSummary,
-)
 
 _NAMESPACE = "durable-runner-namespace"
 _AUDIENCE = "resolver-host-b"

@@ -32,6 +32,7 @@ from codology.link_execution import (
 )
 from codology.link_graph import BoundLink, bind_link_graph
 from codology.link_plan import LinkRoutePlan, plan_link_route
+from codology.model.snapshot import DefinitionKey
 from codology.ports import Assignment, GuardedWrite
 from codology.query import (
     Comparison,
@@ -43,7 +44,6 @@ from codology.query import (
     is_issued_ref,
     query,
 )
-from codology.snapshot import DefinitionKey
 from codology.storage import StorageIdentity
 from codology.uow import commit_guarded_writes
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A, TENANT_B

@@ -8,28 +8,28 @@ import secrets
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from typing import Any, LiteralString, cast
 from urllib.parse import urlencode
 from urllib.request import urlopen
-from threading import Barrier
 
-import codology
 import psycopg
 import pytest
 
+import codology
 from codology.ledger import serialize
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope, EffectIntent
-from codology.postgres_relay import PostgresRelayStore, create_relay_schema, deliver_claimed
 from codology.postgres_redrive import (
     PostgresRedrive,
     RedriveDenied,
     create_redrive_schema,
 )
+from codology.postgres_relay import PostgresRelayStore, create_relay_schema, deliver_claimed
 from codology.relay import OutboxMessage, PermanentDelivery, Receipt, TransientDelivery
-from codology.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

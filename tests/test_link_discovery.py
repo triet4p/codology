@@ -25,10 +25,10 @@ from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
 from codology.link_graph import BoundLinkGraph, bind_link_graph
 from codology.link_plan import LinkRoutePlan
-from codology.linking import link
-from codology.loading import ModuleDeclarations, load
+from codology.model.linking import link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey
 from codology.query import LinkBinding
-from codology.snapshot import DefinitionKey
 from conformance.link_routes import (
     ROUTE_MIDDLE_KEY,
     ROUTE_SOURCE_KEY,

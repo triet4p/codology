@@ -5,7 +5,6 @@ from typing import cast
 
 import pytest
 
-from codology.authoring import validate_modules
 from codology.declarations import (
     Composition,
     Declaration,
@@ -16,15 +15,16 @@ from codology.declarations import (
     Module,
     ObjectType,
 )
-from codology.linking import (
+from codology.model.linking import (
     InvalidComposition,
     NotExported,
     UnresolvedReference,
     WrongKind,
     link,
 )
-from codology.loading import LoadError, ModuleDeclarations, load
-from codology.snapshot import DefinitionKey, composition_fingerprint, snapshot
+from codology.model.loading import LoadError, ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey, composition_fingerprint, snapshot
+from codology.model.validation import validate_modules
 
 STATUS = Field(str, required=True, nullable=False)
 SUBMITTED_AT = Field(datetime, required=True, nullable=False, unit="utc")

@@ -27,6 +27,7 @@ from codology.binding import (
 )
 from codology.engine import ActionResult, invoke
 from codology.ledger import LedgerEntry, RequestScope, serialize
+from codology.model.snapshot import snapshot
 from codology.outbox import (
     EffectConflict,
     EffectEnvelope,
@@ -36,7 +37,6 @@ from codology.outbox import (
     payload_of,
 )
 from codology.ports import Assignment, Condition, GuardedWrite
-from codology.snapshot import snapshot
 from conformance.postgres import PostgresConfig, PostgresReadProvider, load_config
 from conformance.postgres_outbox import (
     FAULT_OUTBOX_DDL,

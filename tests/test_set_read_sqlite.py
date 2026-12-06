@@ -39,10 +39,11 @@ from set_read_support import (
 from codology.declarations import Composition, Module, ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host_read_authority import HostReadAuthority, HostReadResource
-from codology.linking import link
-from codology.loading import DuplicateIdentity, ModuleDeclarations, load
+from codology.model.linking import link
+from codology.model.loading import DuplicateIdentity, ModuleDeclarations, load
+from codology.model.read_manifest import pin_read_manifest, resolve_read_manifest
+from codology.model.snapshot import DefinitionKey
 from codology.query import AllOf, Comparison, OrderBy, QueryPage
-from codology.read_manifest import pin_read_manifest, resolve_read_manifest
 from codology.set_read_compare import ExactStringComparator, UtcInstantComparator
 from codology.set_read_contract import (
     SetFieldBinding,
@@ -56,7 +57,6 @@ from codology.set_read_sqlite import (
     SQLiteSetReadBinding,
     SQLiteSetReadDriver,
 )
-from codology.snapshot import DefinitionKey
 
 Row = tuple[str, str, str, str, str, str]
 PENDING = "PENDING_REVIEW"

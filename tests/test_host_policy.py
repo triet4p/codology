@@ -22,8 +22,8 @@ from codology.host_policy import (
     PolicyRefused,
 )
 from codology.host_session import SessionRegistry
+from codology.model.snapshot import DefinitionKey
 from codology.query import Principal, authorize_read
-from codology.snapshot import DefinitionKey
 from codology.waiting import RequiredApproval
 
 CHILD = "child-1"

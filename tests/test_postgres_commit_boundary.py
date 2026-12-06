@@ -27,7 +27,7 @@ from codology.ledger import (
     LedgerEntry,
     RequestScope,
 )
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
 from codology.money import MinorMoney
 from codology.ports import (
     Assignment,

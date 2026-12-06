@@ -12,7 +12,7 @@ from codology.declarations import (
     Param,
     Value,
 )
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
 
 
 class Amount(Value):

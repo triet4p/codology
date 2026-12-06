@@ -22,8 +22,8 @@ from codology.host_durable_resolve import (
 from codology.host_link_read import HostLinkReadToolset
 from codology.host_resolver_trust import ResolverTrustStore
 from codology.host_rpc import ToolReply
+from codology.model.snapshot import DefinitionKey
 from codology.query import is_issued_ref, issued_provenance
-from codology.snapshot import DefinitionKey
 from codology.typed_object import KeyEntry
 from conformance.link_routes import (
     ROUTE_SCOPE,
