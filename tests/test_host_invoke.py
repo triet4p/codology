@@ -16,7 +16,8 @@ import pytest
 from codology import EXECUTION_READ_PERMISSION, link, load
 from codology.actions.binding import bind_action
 from codology.actions.engine import HandlerCtx
-from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
+from codology.actions.ports import CommitOutcomeUnknown
+from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork, WriteStatement
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
@@ -634,3 +635,40 @@ def test_tool_surface_is_exactly_the_declared_allowlist(root: Path) -> None:
     assert names == (QUERY_TOOL_NAME, "host_read_resolve", INVOKE_TOOL_NAME)
     invoke_definition = session.toolset.definitions()[-1]
     assert invoke_definition.parameters["additionalProperties"] is False
+
+def test_lost_commit_ack_returns_unknown_then_replays_exact_intent(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = bind_session(root)
+    order_handle, budget_handle = session.handles()
+    original_commit = SQLiteUnitOfWork.commit
+
+    def commit_without_ack(unit: SQLiteUnitOfWork) -> None:
+        original_commit(unit)
+        raise CommitOutcomeUnknown("simulated lost acknowledgment")
+
+    monkeypatch.setattr(SQLiteUnitOfWork, "commit", commit_without_ack)
+    unknown = body(session.invoke(order_handle, budget_handle))
+    assert unknown == {"status": "UNKNOWN", "request_key": REQUEST_KEY}
+    assert state(session.business) == ("APPROVED", AMOUNT, 2)
+    assert budget_state(session.business) == (AMOUNT, 2)
+    assert len(ledger_rows(session.business)) == 1
+    assert _COUNTS == {"root": 1, "child": 1}
+    with sqlite3.connect(session.business) as connection:
+        stored_id = connection.execute(
+            "SELECT execution_id FROM request_ledger WHERE tenant = ? AND principal = ? "
+            "AND action = ? AND request_key = ?",
+            (TENANT_A, SUBJECT_A, APPROVE_KEY.identity, REQUEST_KEY),
+        ).fetchone()
+    assert stored_id is not None and isinstance(stored_id[0], str)
+
+    monkeypatch.setattr(SQLiteUnitOfWork, "commit", original_commit)
+    replay = body(session.invoke(order_handle, budget_handle))
+    assert replay["status"] == "COMMITTED"
+    assert replay["request_key"] == REQUEST_KEY
+    assert replay["execution_id"] == stored_id[0]
+    assert replay["deduplicated"] is True
+    assert state(session.business) == ("APPROVED", AMOUNT, 2)
+    assert budget_state(session.business) == (AMOUNT, 2)
+    assert len(ledger_rows(session.business)) == 1
+    assert _COUNTS == {"root": 1, "child": 1}

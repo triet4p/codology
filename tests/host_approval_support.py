@@ -98,7 +98,9 @@ def grant_permission(
     )
 
 
-def provision(root: Path, *, approver_rows: str = "full") -> Fixture:
+def provision(
+    root: Path, *, approver_rows: str = "full", duration_minutes: int = 90
+) -> Fixture:
     authority = AuthorityStore(root / "authority.sqlite3")
     authority.initialize()
     authority.create_tenant(TENANT, "Tenant A", actor="operator")
@@ -157,7 +159,7 @@ def provision(root: Path, *, approver_rows: str = "full") -> Fixture:
         SCOPE,
     )
     authority.grant_role(APPROVER_B, TENANT_B, wiring.APPROVAL_ROLE, SCOPE, actor="operator")
-    business = wiring.install(root / "business.sqlite3", duration_minutes=90)
+    business = wiring.install(root / "business.sqlite3", duration_minutes=duration_minutes)
     base = wiring.sqlite_provider(business)
     provider = ResumeSQLiteProvider(base)
     surface = BreakGlassSurface(

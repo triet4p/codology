@@ -236,6 +236,8 @@ if result.attempt.code == "AWAITING_APPROVAL":
 
 Cùng `request_key` và intent → replay trả đúng execution đã lưu, kể cả khi host đổi revision mặc định; intent khác với key cũ bị `KEY_MISUSE`. Đọc lại cần quyền `execution.read`; tenant/principal khác không thấy record. `approval_expires_at` do host cung cấp và có hạn mặc định; ngưỡng, role và `self_approval` vẫn thuộc declaration. Outbox intent chỉ được ghi khi execution thực sự commit, kể cả trên nhánh chờ/resume; xem phần tiếp theo.
 
+Tại biên host, physical commit không được xác nhận ACK trả `UNKNOWN`, không phải refusal có thể bị hiểu nhầm là rollback. Host chỉ trả kết quả sau khi kiểm tra live quyền `execution.read` tách biệt. Host mở lại đối chiếu chính xác action/request key gốc trong ledger theo scope; nếu không có record đáng tin thì vẫn là `UNKNOWN`, còn replay khớp trả execution đã lưu mà không gọi lại handler. Đổi intent dưới cùng key, dùng tenant/requester/scope khác hoặc thiếu/bị thu hồi quyền record đều không làm lộ kết quả. Đây chỉ là đối chiếu outcome; outbox vẫn là intent đã commit, không được giao ở đây.
+
 
 ## Cửa quyết định duyệt: đúng người, đúng intent, đúng một lần
 

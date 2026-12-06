@@ -398,6 +398,8 @@ class HostInvokeToolset:
             authorize_plan=authorize_plan,
         )
         self._authorize_display(grants, principal)
+        if result.attempt.code == "UNKNOWN":
+            return _reply({"status": "UNKNOWN", "request_key": request_key})
         if result.attempt.code != "COMMITTED" or result.execution is None:
             raise InvokeRefused("authority")
         execution = result.execution

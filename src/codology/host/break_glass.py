@@ -329,6 +329,12 @@ class _RequesterGate:
             ),
             grants,
         )
+
+    def authorize_result(self, principal: Principal, grants: SessionGrantSet) -> None:
+        current = self.record_decision(grants).principal
+        if current.identity != principal.identity or current.tenant != principal.tenant:
+            raise BreakGlassRefused("scope")
+
     def requester_authority(
         self, grants: SessionGrantSet
     ) -> tuple[Principal, dict[DefinitionKey, ReadGrant]]:
@@ -457,6 +463,9 @@ class HostBreakGlassInvokeToolset(_RequesterGate):
             request_key=request_key,
             authorize_pending=authorize_pending,
         )
+        self.authorize_result(principal, grants)
+        if result.attempt.code == "UNKNOWN":
+            return _reply({"status": "UNKNOWN", "request_key": request_key})
         execution = result.execution
         if execution is None:
             raise BreakGlassRefused("authority")
@@ -572,6 +581,7 @@ class HostBreakGlassResumeToolset(_RequesterGate):
         ):
             raise BreakGlassRefused("scope")
         if snapshot.status == "COMMITTED":
+            self.authorize_result(principal, grants)
             return self._replayed(snapshot, principal)
         waiting = self._waiting(snapshot.payload, execution_id)
         resume_bound = surface.pinned_bindings.get(waiting.action)
@@ -619,6 +629,7 @@ class HostBreakGlassResumeToolset(_RequesterGate):
             authority_provider=recorded,
             authorize_commit=authorize_commit,
         )
+        self.authorize_result(principal, grants)
         code = result.attempt.code
         if code == "COMMITTED" and result.execution is not None:
             execution = result.execution

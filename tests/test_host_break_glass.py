@@ -4,19 +4,35 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
+import sys
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from types import CodeType, FrameType
 from typing import cast
 from uuid import uuid4
-import sqlite3
 
 import pytest
 from codology.actions.binding import SessionPlan
-from codology.actions.ports import ApplyResult, GuardedWrite, TransactionUnavailable, UnitOfWork
+from codology.actions.ledger import EXECUTION_READ_PERMISSION
+from codology.actions.ports import (
+    ApplyResult,
+    CommitOutcomeUnknown,
+    GuardedWrite,
+    TransactionUnavailable,
+    UnitOfWork,
+)
+from codology.adapters.sqlite.provider import SQLiteUnitOfWork
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
-from codology.read.mapping import ResourceBinding
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import SessionRegistry
 from codology.host.authority.store import AuthorityStore
+from codology.host.records import HostRecordToolset, RECORD_TOOL_NAME, RecordContract
+from codology.host.rpc import HostToolCall
+from codology.read.mapping import ResourceBinding
 from host_approval_support import (
     ACTION,
     APPROVER,
@@ -43,6 +59,35 @@ from host_approval_support import (
     query_handles,
     tool_call,
 )
+from codology.actions.waiting import decode_awaiting, encode_awaiting
+from codology.model.snapshot import DefinitionKey
+from examples.break_glass_access import database, wiring
+from examples.break_glass_access.access_control import GrantAccess
+from examples.break_glass_access.security_audit import RecordSession
+
+
+@contextmanager
+def observed_handler_counts() -> Iterator[dict[str, int]]:
+    counts = {"root": 0, "child": 0}
+    tracked: dict[CodeType, str] = {
+        GrantAccess.handler.__code__: "root",
+        RecordSession.handler.__code__: "child",
+    }
+    previous = sys.getprofile()
+
+    def observe(frame: FrameType, event: str, arg: object) -> None:
+        del arg
+        if event == "call":
+            name = tracked.get(frame.f_code)
+            if name is not None:
+                counts[name] += 1
+
+    sys.setprofile(observe)
+    try:
+        yield counts
+    finally:
+        sys.setprofile(previous)
+
 
 class RevokingProvider(ResumeSQLiteProvider):
     def __init__(self, path: Path, revoke: Callable[[], None], *, gate: str) -> None:
@@ -644,3 +689,207 @@ def test_authority_store_unavailable_after_decision_blocks_business_commit(
         0,
     )
     assert database.count_rows(fixture.business, "approval_resume_outcomes") == 0
+
+
+def test_lost_resume_commit_ack_replays_after_host_reopen(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = provision(root)
+    requester = open_session(fixture, REQUESTER)
+    approver = open_session(fixture, APPROVER, suffix="two")
+    request_tools = requester_toolset(fixture, requester)
+    approval_tools = approver_toolset(fixture, approver)
+    original_commit = ResumeSQLiteUnit.commit
+
+    def commit_without_ack(unit: ResumeSQLiteUnit) -> None:
+        original_commit(unit)
+        raise CommitOutcomeUnknown("simulated lost acknowledgment after commit")
+
+    with observed_handler_counts() as handler_counts:
+        execution_id = cast(str, enter_pending(fixture, requester, request_tools)["execution_id"])
+        fingerprint = cast(
+            str, read_pending(approval_tools, approver, execution_id)["intent_fingerprint"]
+        )
+        reply_body(decide(approval_tools, approver, execution_id, fingerprint))
+        assert handler_counts == {"root": 1, "child": 1}
+
+        monkeypatch.setattr(ResumeSQLiteUnit, "commit", commit_without_ack)
+        unknown = reply_body(request_resume(request_tools, requester, execution_id))
+        assert unknown == {"status": "UNKNOWN", "execution_id": execution_id}
+        committed = read_state(fixture.business)
+        assert committed[0] == ("GRANTED", 90, "ROUTINE", 2)
+        assert committed[1] == ("OPEN", 2)
+        assert committed[2] == [("1.0.0", "COMMITTED", execution_id)]
+        assert committed[3] == 1
+        assert len(database.outbox_state(fixture.business)) == 1
+        assert committed[4:7] == (1, 1, 1)
+        assert handler_counts == {"root": 2, "child": 2}
+
+        monkeypatch.setattr(ResumeSQLiteUnit, "commit", original_commit)
+        request_tools.close()
+        fixture.authority = AuthorityStore(fixture.root / "authority.sqlite3")
+        fixture.provider = ResumeSQLiteProvider(wiring.sqlite_provider(fixture.business))
+        fixture.surface = replace(fixture.surface, provider=fixture.provider)
+        reopened = open_session(fixture, REQUESTER, suffix="reopened")
+        reopened_tools = requester_toolset(fixture, reopened, suffix="reopened")
+        replay = reply_body(request_resume(reopened_tools, reopened, execution_id))
+        assert replay["status"] == "COMMITTED"
+        assert replay["execution_id"] == execution_id
+        assert replay["deduplicated"] is True
+        assert read_state(fixture.business)[:7] == committed[:7]
+        assert handler_counts == {"root": 2, "child": 2}
+def test_resume_cannot_use_another_execution_approval(root: Path) -> None:
+    fixture = provision(root)
+    requester = open_session(fixture, REQUESTER)
+    approver = open_session(fixture, APPROVER, suffix="two")
+    request_tools = requester_toolset(fixture, requester)
+    approval_tools = approver_toolset(fixture, approver)
+    approved_id = cast(str, enter_pending(fixture, requester, request_tools)["execution_id"])
+    other_id = cast(
+        str,
+        enter_pending(
+            fixture, requester, request_tools, request_key=REQUEST_KEY + "-other"
+        )["execution_id"],
+    )
+    fingerprint = cast(
+        str, read_pending(approval_tools, approver, approved_id)["intent_fingerprint"]
+    )
+    reply_body(decide(approval_tools, approver, approved_id, fingerprint))
+
+    expect_refused(
+        request_resume(request_tools, requester, other_id), "break-glass refused"
+    )
+    after_mismatch = read_state(fixture.business)
+    assert after_mismatch[0] == ("PENDING", 90, "ROUTINE", 1)
+    assert after_mismatch[1] == ("NEW", 1)
+    assert set(after_mismatch[2]) == {
+        ("1.0.0", "AWAITING_APPROVAL", approved_id),
+        ("1.0.0", "AWAITING_APPROVAL", other_id),
+    }
+    assert after_mismatch[3] == 0
+    assert after_mismatch[4] == 1
+    assert after_mismatch[6] == 0
+
+    result = reply_body(request_resume(request_tools, requester, approved_id))
+    assert result["status"] == "COMMITTED"
+    assert result["execution_id"] == approved_id
+    assert read_state(fixture.business)[3] == 1
+
+
+def test_lost_fast_commit_ack_is_unknown_then_record_reconciles_one_outbox_intent(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = provision(root, duration_minutes=30)
+    requester = open_session(fixture, REQUESTER)
+    request_tools = requester_toolset(fixture, requester)
+    original_commit = SQLiteUnitOfWork.commit
+
+    def commit_without_ack(unit: SQLiteUnitOfWork) -> None:
+        original_commit(unit)
+        raise CommitOutcomeUnknown("simulated lost acknowledgment after commit")
+
+    with observed_handler_counts() as handler_counts:
+        request_handle, session_handle = query_handles(request_tools, requester)
+        monkeypatch.setattr(SQLiteUnitOfWork, "commit", commit_without_ack)
+        unknown = reply_body(
+            request_tools.dispatch(
+                tool_call(
+                    "fast-invoke",
+                    INVOKE_TOOL_NAME,
+                    {
+                        "request_handle": request_handle,
+                        "session_handle": session_handle,
+                        "reason": "fast-path lost acknowledgment",
+                        "request_key": REQUEST_KEY,
+                    },
+                ),
+                requester.grants,
+            )
+        )
+        assert unknown == {"status": "UNKNOWN", "request_key": REQUEST_KEY}
+        committed = read_state(fixture.business)
+        assert committed[0] == ("GRANTED", 30, "ROUTINE", 2)
+        assert committed[1] == ("OPEN", 2)
+        assert len(committed[2]) == 1
+        assert committed[2][0][1] == "COMMITTED"
+        execution_id = committed[2][0][2]
+        assert isinstance(execution_id, str)
+        assert committed[3] == 1
+        assert len(database.outbox_state(fixture.business)) == 1
+        assert handler_counts == {"root": 1, "child": 1}
+
+        monkeypatch.setattr(SQLiteUnitOfWork, "commit", original_commit)
+        request_tools.close()
+        fixture.authority = AuthorityStore(fixture.root / "authority.sqlite3")
+        fixture.provider = ResumeSQLiteProvider(wiring.sqlite_provider(fixture.business))
+        fixture.surface = replace(fixture.surface, provider=fixture.provider)
+        registry = SessionRegistry(fixture.authority)
+        child = "child-independent-record"
+        channel = "channel-independent-record"
+        ticket = registry.open(
+            LoginIdentity(REQUESTER, 1), tenant=TENANT, child=child, channel=channel
+        )
+        policy = HostPolicyAuthority(registry)
+        record = HostRecordToolset(
+            RecordContract(
+                action=ACTION,
+                provider=fixture.provider,
+                claim=PermissionClaim(
+                    ACTION.identity, "approve", EXECUTION_READ_PERMISSION
+                ),
+                scopes=(SCOPE,),
+            )
+        )
+        record.bind(ticket, child=child, channel=channel, policy=policy)
+        grants = registry.authorize(ticket, child=child, channel=channel)
+        reconciled = reply_body(
+            record.dispatch(
+                HostToolCall(
+                    "reconcile-after-reopen",
+                    "toolu-reconcile-after-reopen",
+                    RECORD_TOOL_NAME,
+                    {"request_key": REQUEST_KEY},
+                ),
+                grants,
+            )
+        )
+        assert reconciled["status"] == "COMMITTED"
+        assert reconciled["execution_id"] == execution_id
+        assert reconciled["request_key"] == REQUEST_KEY
+        assert read_state(fixture.business)[:4] == committed[:4]
+        assert len(database.outbox_state(fixture.business)) == 1
+        assert handler_counts == {"root": 1, "child": 1}
+
+
+def test_resume_refuses_execution_with_unpinned_action_revision(root: Path) -> None:
+    fixture = provision(root)
+    requester = open_session(fixture, REQUESTER)
+    approver = open_session(fixture, APPROVER, suffix="two")
+    request_tools = requester_toolset(fixture, requester)
+    approval_tools = approver_toolset(fixture, approver)
+    execution_id = cast(str, enter_pending(fixture, requester, request_tools)["execution_id"])
+    fingerprint = cast(
+        str, read_pending(approval_tools, approver, execution_id)["intent_fingerprint"]
+    )
+    reply_body(decide(approval_tools, approver, execution_id, fingerprint))
+
+    snapshot = fixture.provider.find_execution(execution_id)
+    assert snapshot is not None
+    waiting = decode_awaiting(snapshot.payload)
+    assert waiting is not None
+    tampered = replace(waiting, action=DefinitionKey(ACTION.identity, "9.9.9"))
+    with sqlite3.connect(fixture.business) as connection:
+        connection.execute(
+            "UPDATE request_ledger SET payload = ? WHERE execution_id = ?",
+            (encode_awaiting(tampered), execution_id),
+        )
+
+    expect_refused(
+        request_resume(request_tools, requester, execution_id), "break-glass refused"
+    )
+    unchanged = read_state(fixture.business)
+    assert unchanged[0] == ("PENDING", 90, "ROUTINE", 1)
+    assert unchanged[1] == ("NEW", 1)
+    assert unchanged[3] == 0
+    assert unchanged[4] == 1
+    assert unchanged[6] == 0

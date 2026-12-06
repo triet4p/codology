@@ -7,6 +7,7 @@
 - Action writes now require a separate live host grant for each exact logical resource field and scope; mutation plans retain revision, tenant, scope, and business-state guards.
 - Host Action invokes now reauthorize the exact enlisted plan's invoke, dependency-read, and field-write claims immediately before physical commit; revoke or unavailable authority rolls back business, ledger, and outbox writes in the business UoW.
 - Host approval rechecks the requester's exact guarded field-write grants and the recorded approver's separate live grant before resume writes; denial preserves the pending execution.
+- Host Action invoke now returns a coarse `UNKNOWN` after an unconfirmed commit instead of implying refusal or rollback; its separate `execution.read`-authorized record surface reconciles only the caller's exact scoped request.
 
 ### Added
 - Added a whole-set read admission gate for exact `Composition` closures. `admit_set_read()` reads one live host authority snapshot and authorizes every concrete member, contract field and query operation plus each member's mapping, comparator, page bound and capability before a provider fetch; missing, revoked, expired, malformed or unavailable authority, denied operations, and binding drift refuse the entire request at `PREFLIGHT` without exposing a member name, count, field or value. `SetReadProvider.fetch()` receives only the admitted request and approved tenant/scope context.

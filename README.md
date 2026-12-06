@@ -12,7 +12,7 @@ Codology (Ontology as Code) là framework Python để định nghĩa thực th�
 
 Luật nghiệp vụ thường bị nhân bản giữa API, UI, script và AI consumer; kiểu/khái niệm lệch giữa định nghĩa và lưu trữ; quyền và ngữ nghĩa giao dịch rải rác ở tầng gọi. Codology giữ một nguồn định nghĩa đã khai báo, kiểm tra trước khi chạy và dùng chung hợp đồng cho đọc, traverse, Function và ghi.
 
-Sau lỗi ở biên commit, `UNKNOWN` không có nghĩa là rollback: chỉ record đáng tin mới cho execution; chỉ `NOT_COMMITTED` do provider xác nhận chưa thử COMMIT mới cho phép retry tường minh bằng đúng `request_key` gốc.
+Sau lỗi ở biên commit, `UNKNOWN` không có nghĩa là rollback: chỉ record đáng tin mới cho execution; chỉ `NOT_COMMITTED` do provider xác nhận chưa thử COMMIT mới cho phép retry tường minh bằng đúng `request_key` gốc. Host invoke giữ `UNKNOWN` là trạng thái chưa xác định, còn `host_business_record` đối chiếu request key trong đúng tenant/requester/action/scope dưới grant `execution.read` live độc lập; host mở lại có thể replay cùng intent đã lưu mà không chạy lại handler.
 
 Codology đang phát triển. Profile thiết kế ban đầu là Python nhúng + SQLite, với hợp đồng provider được thiết kế để có thể hỗ trợ backend khác; PostgreSQL là lane đánh giá tùy chọn, không bắt buộc cho profile đầu. Kết quả chạy hiện có chỉ giới hạn ở profile Python/SQLite đã kiểm và các lane PostgreSQL được ghi nhận; chúng **không** phải cam kết hỗ trợ sản phẩm hay phát hành. Một số semantics mới được owner duyệt đã có lát cắt runtime có bằng chứng, gồm registry SQLite host-owned cho canonical key trong typed reads; phần còn lại vẫn là thiết kế. Xem [bằng chứng và giới hạn](docs/dev/evidence-and-limits.md) trước khi dùng làm tiêu chí.
 
