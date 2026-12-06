@@ -22,7 +22,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import cast
 
-from codology.authoring import AuthorValidation, ValidationDiagnostic
 from codology.declarations import (
     Action,
     Declaration,
@@ -37,8 +36,9 @@ from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.host_session import HostSession
-from codology.linking import LinkedDefinition
-from codology.snapshot import DefinitionKey, SnapshotEntry
+from codology.model.linking import LinkedDefinition
+from codology.model.snapshot import DefinitionKey, SnapshotEntry
+from codology.model.validation import AuthorValidation, ValidationDiagnostic
 
 _SCALARS = frozenset({"str", "int", "bool", "float", "bytes", "None"})
 _SCALAR_TYPES = (str, int, bool, float, bytes, type(None))

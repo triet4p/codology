@@ -14,10 +14,10 @@ from typing import cast
 from codology.binding import BoundAction, SessionPlan
 from codology.declarations import Action
 from codology.ledger import RequestScope
-from codology.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.snapshot import DefinitionKey
 from codology.ports import UnitOfWork
 from codology.query import Principal
-from codology.snapshot import DefinitionKey
 
 
 class InvokeDenied(ValueError):

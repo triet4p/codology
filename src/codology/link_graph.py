@@ -14,8 +14,8 @@ from typing import Literal, cast
 
 from codology.adapter import ResourceBinding
 from codology.declarations import ObjectType
-from codology.linking import LinkedDeclarations, LinkedDefinition
-from codology.snapshot import DefinitionKey
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.snapshot import DefinitionKey
 
 type LinkCardinality = Literal["one", "many"]
 type LinkOptionality = Literal["optional", "required"]

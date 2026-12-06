@@ -20,6 +20,7 @@ from typing import Protocol
 
 from codology.binding import Capability, SessionPlan
 from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectConflict, EffectEnvelope, EffectNotBound
 from codology.ports import (
     ApplyResult,
@@ -45,7 +46,6 @@ from codology.postgres_binding import (
     session_facts,
 )
 from codology.query import QueryRow, ReadGrant, VersionedRef
-from codology.snapshot import DefinitionKey
 
 _PROVIDER = "codology.postgres"
 _COMPARE = {

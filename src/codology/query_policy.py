@@ -17,7 +17,7 @@ from json import dumps
 from types import MappingProxyType
 from typing import Protocol, cast
 
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 
 QUERY_OPERATIONS = frozenset({"projection", "predicate", "order", "count", "cursor", "aggregate"})
 _DENIAL = "the query is not authorized by current policy."

@@ -41,14 +41,15 @@ from codology.ledger import (
     LedgerStatus,
     encode_result,
 )
-from codology.linking import LinkedDeclarations
-from codology.manifest import (
+from codology.model.linking import LinkedDeclarations
+from codology.model.manifest import (
     ManifestError,
     ResolvedManifest,
     decode_manifest,
     manifest_digest,
     resolve_manifest,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.outbox import EffectEnvelope, OutboxError
 from codology.outbox import envelope as effect_envelope
 from codology.ports import (
@@ -69,7 +70,6 @@ from codology.results import (
     replay,
     stored_result,
 )
-from codology.snapshot import DefinitionKey
 from codology.waiting import (
     AwaitingExecution,
     ComparisonValue,

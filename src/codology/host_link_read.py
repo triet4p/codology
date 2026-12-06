@@ -51,13 +51,13 @@ from codology.link_read_contract import LinkReadContract, LinkReadResource, RowR
 from codology.link_traversal import (
     execute_link_route,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     QueryRow,
     ReadGrant,
     issued_provenance,
 )
 from codology.query_policy import QueryPolicy
-from codology.snapshot import DefinitionKey
 
 LINK_QUERY_TOOL_NAME = "host_link_query"
 LINK_RESOLVE_TOOL_NAME = "host_link_resolve"

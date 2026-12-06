@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 from codology.storage import (
     StorageBinding,
     StorageBoundProvider,

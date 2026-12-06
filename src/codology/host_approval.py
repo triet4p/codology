@@ -45,9 +45,9 @@ from codology.host_policy import (
 )
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused
+from codology.model.snapshot import DefinitionKey
 from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.query import Principal
-from codology.snapshot import DefinitionKey
 from codology.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 
 PENDING_TOOL_NAME = "host_approval_pending"

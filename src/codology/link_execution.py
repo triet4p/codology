@@ -23,6 +23,7 @@ from typing import Protocol, cast
 from codology.adapter import DuplicateKey, ResourceBinding
 from codology.link_graph import BoundLink, BoundLinkGraph
 from codology.link_plan import LinkRouteAuthority, LinkRouteCapabilities, LinkRoutePlan
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     Comparison,
     OrderBy,
@@ -36,7 +37,6 @@ from codology.query import (
     issued_provenance,
     query,
 )
-from codology.snapshot import DefinitionKey
 from codology.storage import StorageBinding, StorageIdentity, StorageIdentityError
 
 _REJECTED = "the link edge cannot be executed."

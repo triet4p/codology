@@ -40,10 +40,10 @@ from codology.host_policy import (
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.query import Principal, ReadDenied, ReadGrant
-from codology.snapshot import DefinitionKey
 
 INVOKE_TOOL_NAME = "host_business_invoke"
 

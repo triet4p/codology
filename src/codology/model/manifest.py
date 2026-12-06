@@ -41,8 +41,8 @@ from types import MappingProxyType
 from typing import Final, cast
 
 from codology.declarations import HANDLER_NAME, Action, Declaration, Function
-from codology.linking import LinkedDeclarations, LinkedDefinition
-from codology.snapshot import DefinitionKey, definition_kind
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.snapshot import DefinitionKey, definition_kind
 
 MANIFEST_FORMAT: Final = "codology.manifest/1"
 ARTIFACT_DIGEST_PREFIX: Final = "sha256:"

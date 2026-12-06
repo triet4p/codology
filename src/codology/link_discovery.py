@@ -16,7 +16,7 @@ from codology.link_plan import (
     LinkRouteRejected,
     plan_link_route,
 )
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 
 _NO_PATH = "no available Link route matches the requested endpoints."
 _AMBIGUOUS = (

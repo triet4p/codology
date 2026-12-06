@@ -39,7 +39,7 @@ from codology.declarations import (
     raw_annotations,
     resolve_annotations,
 )
-from codology.loading import LoadedDeclarations, LoadedDefinition
+from codology.model.loading import LoadedDeclarations, LoadedDefinition
 
 _ANONYMOUS: Final = "<anonymous>"
 _NAME_TOKEN: Final = re.compile(r"[A-Za-z_]\w*")
@@ -125,7 +125,7 @@ class LinkedDeclarations:
 def link(loaded: LoadedDeclarations) -> LinkedDeclarations:
     """Resolve every reference in ``loaded`` and return the linked model.
 
-    The input is the output of :func:`codology.loading.load`. Repeated calls
+    The input is the output of :func:`codology.model.loading.load`. Repeated calls
     build a fresh result; neither the load model nor any declaration is
     mutated, and no handler body is executed.
     """

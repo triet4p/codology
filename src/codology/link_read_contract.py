@@ -19,8 +19,8 @@ from codology.link_traversal import (
     LinkTraversalLimits,
     LinkTraversalObserver,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.query import OrderBy, QueryRow, ReadGrant, VersionedRef
-from codology.snapshot import DefinitionKey
 from codology.typed_object import KeyAuthority
 
 _MAX_NAME_LENGTH = 256

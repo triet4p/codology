@@ -27,6 +27,7 @@ from codology.link_traversal import (
     LinkTraversalRejected,
     _AuthorizedRouteRequest,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.postgres_binding import (
     ConnectionLike,
     CursorLike,
@@ -42,7 +43,6 @@ from codology.postgres_binding import (
 )
 from codology.query import QueryRow, authorize_read, issue_provenance
 from codology.query_policy import authorize_query_policy
-from codology.snapshot import DefinitionKey
 
 _REJECTED = "the selected Link route is not available."
 _LIMIT = "the Link route exceeded its execution budget."

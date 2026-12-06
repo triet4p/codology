@@ -16,7 +16,6 @@ from typing import Union, cast, get_args, get_origin
 
 from codology.adapter import ResourceBinding
 from codology.author_diff_types import DiffRefused
-from codology.authoring import AuthorValidation
 from codology.declarations import (
     HANDLER_NAME,
     Action,
@@ -27,9 +26,10 @@ from codology.declarations import (
     ObjectType,
     Value,
 )
-from codology.linking import LinkedDefinition
-from codology.manifest import ARTIFACT_DIGEST_PREFIX
-from codology.snapshot import ApprovalView, DefinitionKey, SnapshotEntry
+from codology.model.linking import LinkedDefinition
+from codology.model.manifest import ARTIFACT_DIGEST_PREFIX
+from codology.model.snapshot import ApprovalView, DefinitionKey, SnapshotEntry
+from codology.model.validation import AuthorValidation
 
 MAX_PATH_EXPANSIONS = 20_000
 _UNION_TYPES = (Union, types.UnionType)

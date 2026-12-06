@@ -16,14 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 from codology.adapter import ResourceBinding
-from codology.authoring import (
-    AuthorValidation,
-    HostPreflight,
-    PreflightReport,
-    ValidationDiagnostic,
-    ValidationPhase,
-    preflight_binding,
-)
+from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.migration_plan import resource_plans
 from codology.migration_support import (
     AddColumn,
@@ -49,6 +42,11 @@ from codology.migration_support import (
     reject,
     skipped_additions,
     write_marker,
+)
+from codology.model.validation import (
+    AuthorValidation,
+    ValidationDiagnostic,
+    ValidationPhase,
 )
 from codology.representation import RepresentationChange
 from codology.value_codec import StorageProfile

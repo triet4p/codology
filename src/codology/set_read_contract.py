@@ -23,8 +23,8 @@ from json import dumps
 from types import MappingProxyType
 from typing import Protocol, cast
 
+from codology.model.snapshot import DefinitionKey
 from codology.query import AllOf, Comparison, OrderBy, QueryPage, QueryPredicate
-from codology.snapshot import DefinitionKey
 
 _MAX_NAME_LENGTH = 256
 _MAX_CURSOR_LENGTH = 4096

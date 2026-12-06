@@ -23,6 +23,7 @@ from codology.ledger import (
     StoredResult,
     decode_result,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.ports import (
     ApplyResult,
     Assignment,
@@ -30,7 +31,6 @@ from codology.ports import (
     TransactionUnavailable,
 )
 from codology.query import Principal
-from codology.snapshot import DefinitionKey
 from codology.waiting import MaterialIntent, RequiredApproval, decode_awaiting
 
 InvokeCode = Literal["COMMITTED", "AWAITING_APPROVAL", "DENIED", "REJECTED", "StalePlan", "UNKNOWN"]

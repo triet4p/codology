@@ -21,6 +21,7 @@ from codology.decision import (
 )
 from codology.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.outbox import EffectConflict, EffectEnvelope
 from codology.ports import (
@@ -49,7 +50,6 @@ from codology.query import (
     issue_provenance,
     issued_provenance,
 )
-from codology.snapshot import DefinitionKey
 from codology.storage import StorageBinding, StorageIdentityError, bind_storage
 from codology.waiting import encode_approval
 

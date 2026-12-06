@@ -32,8 +32,8 @@ from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.ledger import EXECUTION_READ_PERMISSION, LedgerProvider
+from codology.model.snapshot import DefinitionKey
 from codology.results import ActionResult, reconcile
-from codology.snapshot import DefinitionKey
 
 RECORD_TOOL_NAME = "host_business_record"
 

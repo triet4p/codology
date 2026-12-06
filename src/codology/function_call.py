@@ -33,7 +33,14 @@ from codology.function_set_read import (
 )
 from codology.gate_support import ref_target
 from codology.link_traversal import LinkTraversalResult
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import (
+    DefinitionKey,
+    Dependency,
+    Snapshot,
+    UnknownDefinition,
+    definition_kind,
+)
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.query import (
@@ -47,13 +54,6 @@ from codology.query import (
     issued_provenance,
 )
 from codology.schema import FieldValueRejected
-from codology.snapshot import (
-    DefinitionKey,
-    Dependency,
-    Snapshot,
-    UnknownDefinition,
-    definition_kind,
-)
 from codology.value_codec import FieldCodec, StorageProfile
 
 FUNCTION_CALL_REVISION = 1

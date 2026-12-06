@@ -49,7 +49,8 @@ from codology.ledger import (
     encode_result,
 )
 from codology.ledger import intent_fingerprint as compute_intent_fingerprint
-from codology.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.outbox import (
     DeclaredEffect,
@@ -103,7 +104,6 @@ from codology.results import (
 from codology.results import (
     stored_result as _stored_result,
 )
-from codology.snapshot import DefinitionKey
 from codology.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.waiting import ObjectVersion, build_awaiting, claim_awaiting_key
 from codology.write_scope import scoped_write

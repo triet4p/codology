@@ -19,6 +19,7 @@ from typing import Protocol, cast, final
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader
 from codology.host_read_authority import HostReadSnapshot
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     Issuance,
     QueryPage,
@@ -31,7 +32,6 @@ from codology.schema import LogicalSchema
 from codology.set_read_compare import require_canonical_key
 from codology.set_read_contract import AdmittedMember, AdmittedSetRead
 from codology.set_read_gate import SetReadHost
-from codology.snapshot import DefinitionKey
 from codology.typed_object import (
     KeyAuthority,
     KeyUniquenessProof,

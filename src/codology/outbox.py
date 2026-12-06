@@ -16,10 +16,10 @@ from typing import Protocol
 from codology.binding import BoundAction, BoundEffect, Capability
 from codology.declarations import Action, Effect, Value
 from codology.ledger import UnsupportedIntent, canonicalize, serialize
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.ports import UnitOfWork
 from codology.query import Principal
-from codology.snapshot import DefinitionKey
 
 
 class OutboxError(ValueError):

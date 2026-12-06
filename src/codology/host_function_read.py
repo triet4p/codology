@@ -43,10 +43,10 @@ from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
 from codology.link_graph import BoundLinkGraph
 from codology.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import Snapshot
 from codology.query import ReadDenied
 from codology.schema import FieldValueRejected
-from codology.snapshot import Snapshot
 
 FUNCTION_TOOL_NAME = "host_function_call"
 MAX_ARGUMENT_BYTES = 64 * 1024

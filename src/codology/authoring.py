@@ -1,13 +1,10 @@
-"""Embedded author validation and opt-in host preflight.
+"""Opt-in host preflight for one explicit backend scope.
 
-Validation composes one explicit set of module declarations through Load,
-Link and Snapshot. It inspects metadata only: no handler is called, no backend
-is opened and nothing is inferred from Python import paths or physical names.
-
-Preflight is a separate, host-invoked check of a versioned mapping against one
-explicit backend scope. It reads DDL metadata, seals the result to that exact
-file, and deliberately says nothing about live authority, data state, provider
-capability at execution time or deploy readiness.
+Preflight is a host-invoked check of a versioned mapping against one explicit
+backend scope. It reads DDL metadata, seals the result to that exact file, and
+deliberately says nothing about live authority, data state, provider capability
+at execution time or deploy readiness. Pure static validation lives in
+``codology.model.validation`` and stays usable without any database.
 """
 
 from __future__ import annotations
@@ -16,7 +13,6 @@ import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
@@ -29,169 +25,14 @@ from codology.link_execution import (
     issue_link_mapping_proof,
 )
 from codology.link_graph import BoundLinkGraph, bind_link_graph
-from codology.linking import (
-    HandlerMismatch,
-    InterfaceMismatch,
-    InvalidComposition,
-    LinkedDeclarations,
-    LinkError,
-    NotExported,
-    ObjectRefMismatch,
-    UnresolvedReference,
-    WrongKind,
-    link,
+from codology.model.linking import LinkedDeclarations
+from codology.model.validation import (
+    AuthorValidation,
+    ValidationDiagnostic,
+    ValidationPhase,
+    diagnostic_from_error,
 )
-from codology.loading import (
-    DuplicateIdentity,
-    LoadedDeclarations,
-    LoadError,
-    ModuleDeclarations,
-    UnknownDeclarationKey,
-    load,
-)
-from codology.snapshot import Snapshot, snapshot
 from codology.value_codec import StorageProfile
-
-
-class ValidationPhase(StrEnum):
-    """The static phase in which a diagnostic was produced."""
-
-    LOAD = "load"
-    LINK = "link"
-    SNAPSHOT = "snapshot"
-    PREFLIGHT = "preflight"
-
-
-@dataclass(frozen=True, slots=True)
-class ValidationDiagnostic:
-    """One phase-specific, author-facing reason a check did not pass."""
-
-    phase: ValidationPhase
-    code: str
-    message: str
-    module: str | None = None
-    identity: str | None = None
-    field: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class AuthorValidation:
-    """The result of Load -> Link -> Snapshot over one declared module set."""
-
-    diagnostics: tuple[ValidationDiagnostic, ...] = ()
-    loaded: LoadedDeclarations | None = None
-    linked: LinkedDeclarations | None = None
-    snapshot: Snapshot | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
-
-    @property
-    def ok(self) -> bool:
-        """Whether the static phases completed; never a deployment claim."""
-        return not self.diagnostics and self.snapshot is not None
-
-    def require_snapshot(self) -> Snapshot:
-        """Return the published view or raise with the collected diagnostics."""
-        if not self.ok or self.snapshot is None:
-            raise AuthorValidationError(self.diagnostics)
-        return self.snapshot
-
-
-class AuthorValidationError(ValueError):
-    """A caller required a valid model that the static phases did not publish."""
-
-    def __init__(self, diagnostics: Sequence[ValidationDiagnostic]) -> None:
-        details = "; ".join(f"{item.phase.value}: {item.message}" for item in diagnostics)
-        super().__init__(details or "the declarations did not produce a snapshot.")
-        self.diagnostics = tuple(diagnostics)
-
-
-_LOAD_CODES: tuple[tuple[type[Exception], str], ...] = (
-    (DuplicateIdentity, "duplicate_identity"),
-    (UnknownDeclarationKey, "unknown_declaration_field"),
-    (LoadError, "load_error"),
-)
-_LINK_CODES: tuple[tuple[type[Exception], str], ...] = (
-    (UnresolvedReference, "unresolved_reference"),
-    (InterfaceMismatch, "interface_mismatch"),
-    (InvalidComposition, "invalid_composition"),
-    (NotExported, "not_exported"),
-    (WrongKind, "wrong_kind"),
-    (ObjectRefMismatch, "object_ref_mismatch"),
-    (HandlerMismatch, "handler_mismatch"),
-    (LinkError, "link_error"),
-)
-
-
-def _text(value: object) -> str | None:
-    return value if isinstance(value, str) else None
-
-
-def _diagnostic(
-    error: Exception,
-    phase: ValidationPhase,
-    code: str,
-    *,
-    field: str | None = None,
-) -> ValidationDiagnostic:
-    return ValidationDiagnostic(
-        phase=phase,
-        code=code,
-        message=str(error),
-        module=_text(getattr(error, "module", None)),
-        identity=_text(getattr(error, "identity", None)),
-        field=_text(getattr(error, "field", None)) or field,
-    )
-
-
-def _code_for(
-    error: Exception, codes: tuple[tuple[type[Exception], str], ...], default: str
-) -> str:
-    for kind, code in codes:
-        if isinstance(error, kind):
-            return code
-    return default
-
-
-def validate_modules(*groups: ModuleDeclarations) -> AuthorValidation:
-    """Validate one composed module set through Load, Link and Snapshot.
-
-    A failure is returned as a diagnostic carrying the phase that found it;
-    earlier phases stop the pipeline. This call never calls a handler or opens
-    a backend, and a successful result is not a deployability claim.
-    """
-    try:
-        loaded = load(*groups)
-    except (LoadError, TypeError) as error:
-        return AuthorValidation(
-            diagnostics=(
-                _diagnostic(
-                    error,
-                    ValidationPhase.LOAD,
-                    _code_for(error, _LOAD_CODES, "load_error"),
-                ),
-            )
-        )
-    try:
-        linked = link(loaded)
-    except (LinkError, TypeError) as error:
-        return AuthorValidation(
-            diagnostics=(
-                _diagnostic(
-                    error,
-                    ValidationPhase.LINK,
-                    _code_for(error, _LINK_CODES, "link_error"),
-                ),
-            )
-        )
-    try:
-        published = snapshot(linked)
-    except (TypeError, ValueError) as error:
-        return AuthorValidation(
-            diagnostics=(_diagnostic(error, ValidationPhase.SNAPSHOT, "snapshot_error"),)
-        )
-    return AuthorValidation(loaded=loaded, linked=linked, snapshot=published)
 
 
 @dataclass(frozen=True, slots=True)
@@ -534,7 +375,7 @@ def preflight_binding(validation: AuthorValidation, host: HostPreflight) -> Pref
     try:
         graph = bind_link_graph(validation.linked, host.bindings)
     except (ValueError, TypeError) as error:
-        diagnostics.append(_diagnostic(error, ValidationPhase.PREFLIGHT, "mapping_drift"))
+        diagnostics.append(diagnostic_from_error(error, ValidationPhase.PREFLIGHT, "mapping_drift"))
         return PreflightReport(diagnostics=tuple(diagnostics))
 
     try:
@@ -558,18 +399,13 @@ def preflight_binding(validation: AuthorValidation, host: HostPreflight) -> Pref
         proof = issue_link_mapping_proof(graph, host.bindings, database)
     except (LinkExecutionRejected, TypeError, OSError) as error:
         return PreflightReport(
-            diagnostics=(_diagnostic(error, ValidationPhase.PREFLIGHT, "mapping_drift"),)
+            diagnostics=(diagnostic_from_error(error, ValidationPhase.PREFLIGHT, "mapping_drift"),)
         )
     return PreflightReport(graph=graph, proof=proof)
 
 
 __all__ = [
-    "AuthorValidation",
-    "AuthorValidationError",
     "HostPreflight",
     "PreflightReport",
-    "ValidationDiagnostic",
-    "ValidationPhase",
     "preflight_binding",
-    "validate_modules",
 ]

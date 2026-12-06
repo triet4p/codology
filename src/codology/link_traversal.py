@@ -12,6 +12,7 @@ from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
 from codology.link_plan import LinkRouteAuthority, LinkRoutePlan
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     Principal,
     QueryRow,
@@ -20,7 +21,6 @@ from codology.query import (
     issued_provenance,
 )
 from codology.query_policy import QueryPolicy, authorize_query_policy
-from codology.snapshot import DefinitionKey
 
 _REJECTED = "the selected Link route is not available."
 _LIMIT = "the Link route exceeded its execution budget."

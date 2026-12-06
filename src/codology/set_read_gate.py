@@ -31,8 +31,15 @@ from codology.host_policy import HostPolicyAuthority, PolicyRefused
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
 from codology.host_session import HostSession
-from codology.linking import LinkedDeclarations, LinkedDefinition
-from codology.manifest import ManifestError
+from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.manifest import ManifestError
+from codology.model.read_manifest import (
+    ReadClosureCatalog,
+    ResolvedReadClosure,
+    read_manifest_digest,
+    resolve_read_closure,
+)
+from codology.model.snapshot import DefinitionKey, definition_kind
 from codology.query import (
     AllOf,
     Comparison,
@@ -43,12 +50,6 @@ from codology.query import (
     authorize_read,
 )
 from codology.query_policy import authorize_query_policy, predicate_field_names
-from codology.read_manifest import (
-    ReadClosureCatalog,
-    ResolvedReadClosure,
-    read_manifest_digest,
-    resolve_read_closure,
-)
 from codology.set_read_contract import (
     AdmittedMember,
     AdmittedSetRead,
@@ -60,7 +61,6 @@ from codology.set_read_contract import (
     SetReadRequest,
     member_binding_digest,
 )
-from codology.snapshot import DefinitionKey, definition_kind
 
 _MAX_DECLARED_KEYS = 64
 

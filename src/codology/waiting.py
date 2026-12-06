@@ -42,11 +42,11 @@ from codology.ledger import (
     deserialize,
     serialize,
 )
-from codology.linking import LinkedDeclarations
-from codology.manifest import PinnedManifest, encode_manifest, manifest_digest, pin_manifest
+from codology.model.linking import LinkedDeclarations
+from codology.model.manifest import PinnedManifest, encode_manifest, manifest_digest, pin_manifest
+from codology.model.snapshot import DefinitionKey
 from codology.ports import UnitOfWork
 from codology.query import Principal
-from codology.snapshot import DefinitionKey
 
 AWAITING_STATUS: Literal["AWAITING_APPROVAL"] = "AWAITING_APPROVAL"
 APPROVAL_TTL = timedelta(hours=24)

@@ -21,6 +21,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
+from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.query_policy import (
@@ -28,7 +29,6 @@ from codology.query_policy import (
     authorize_query_policy,
     predicate_field_names,
 )
-from codology.snapshot import DefinitionKey
 
 CompareOp = Literal["==", "!=", ">", ">=", "<", "<="]
 Direction = Literal["asc", "desc"]

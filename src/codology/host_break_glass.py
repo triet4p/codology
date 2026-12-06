@@ -43,12 +43,12 @@ from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet, SessionRefused
 from codology.ledger import EXECUTION_READ_PERMISSION, decode_result
-from codology.linking import LinkedDeclarations
+from codology.model.linking import LinkedDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.query import Principal, ReadDenied, ReadGrant
 from codology.resume import ResumeProvider
 from codology.resume import resume as resume_execution
-from codology.snapshot import DefinitionKey
 from codology.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 
 INVOKE_TOOL_NAME = "host_break_glass_invoke"

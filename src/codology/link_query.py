@@ -29,6 +29,7 @@ from codology.link_traversal import (
     LinkTraversalResult,
     execute_link_route,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     AllOf,
     Comparison,
@@ -47,7 +48,6 @@ from codology.query import (
     issued_provenance,
 )
 from codology.query_policy import authorize_query_policy, predicate_field_names
-from codology.snapshot import DefinitionKey
 
 _REJECTED = "the link route query is not available."
 _TYPED = (bool, Decimal, date, datetime, timedelta)

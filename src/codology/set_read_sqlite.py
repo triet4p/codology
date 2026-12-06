@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import cast
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     AllOf,
     Comparison,
@@ -45,7 +46,6 @@ from codology.set_read_contract import (
     SetReadCapability,
     member_binding_digest,
 )
-from codology.snapshot import DefinitionKey
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _OPERATORS = frozenset({"==", "!=", ">", ">=", "<", "<="})

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Protocol, cast
 
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     AllOf,
     Comparison,
@@ -30,7 +31,6 @@ from codology.query import (
     query,
 )
 from codology.query_policy import FieldQueryAuthority, issue_query_policy
-from codology.snapshot import DefinitionKey
 
 _MISSING: object = object()
 _RESERVED = frozenset(

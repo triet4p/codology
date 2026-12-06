@@ -19,15 +19,10 @@ from enum import StrEnum
 from pathlib import Path
 
 from codology.adapter import ResourceBinding
-from codology.authoring import (
-    AuthorValidation,
-    HostPreflight,
-    PreflightReport,
-    preflight_binding,
-    validate_modules,
-)
+from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.binding import Provider
-from codology.loading import ModuleDeclarations
+from codology.model.loading import ModuleDeclarations
+from codology.model.validation import AuthorValidation, validate_modules
 from codology.value_codec import StorageProfile
 
 

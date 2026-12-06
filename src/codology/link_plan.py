@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol, cast
 
 from codology.link_graph import BoundLink, BoundLinkGraph
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 
 _REJECTED = "the selected Link route is not available."
 

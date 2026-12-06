@@ -60,16 +60,7 @@ from codology.author_testkit import (
     run_author_fixture,
     static_scenarios,
 )
-from codology.authoring import (
-    AuthorValidation,
-    AuthorValidationError,
-    HostPreflight,
-    PreflightReport,
-    ValidationDiagnostic,
-    ValidationPhase,
-    preflight_binding,
-    validate_modules,
-)
+from codology.authoring import HostPreflight, PreflightReport, preflight_binding
 from codology.binding import (
     OUTBOX_RESOURCE,
     AmbientServiceIdentity,
@@ -166,7 +157,7 @@ from codology.link_traversal import (
     LinkTraversalResult,
     execute_link_route,
 )
-from codology.linking import (
+from codology.model.linking import (
     HandlerMismatch,
     LinkedDeclarations,
     LinkedDefinition,
@@ -178,7 +169,7 @@ from codology.linking import (
     WrongKind,
     link,
 )
-from codology.loading import (
+from codology.model.loading import (
     DuplicateIdentity,
     LoadedDeclarations,
     LoadedDefinition,
@@ -188,7 +179,7 @@ from codology.loading import (
     UnknownDeclarationKey,
     load,
 )
-from codology.manifest import (
+from codology.model.manifest import (
     ARTIFACT_DIGEST_PREFIX,
     MANIFEST_FORMAT,
     ArtifactRevision,
@@ -206,6 +197,43 @@ from codology.manifest import (
     manifest_digest,
     pin_manifest,
     resolve_manifest,
+)
+from codology.model.read_manifest import (
+    READ_MANIFEST_FORMAT,
+    PinnedReadManifest,
+    ReadClosureCatalog,
+    ReadClosureRefused,
+    ReadRefusalReason,
+    ResolvedReadClosure,
+    decode_read_manifest,
+    encode_read_manifest,
+    pin_read_manifest,
+    read_manifest_digest,
+    resolve_read_closure,
+    resolve_read_manifest,
+)
+from codology.model.snapshot import (
+    AllOfExpr,
+    AnyOfExpr,
+    ApprovalView,
+    ComparisonExpr,
+    DefinitionKey,
+    Dependency,
+    Expression,
+    FieldPath,
+    LiteralValue,
+    NotExpr,
+    Snapshot,
+    SnapshotEntry,
+    UnknownDefinition,
+    snapshot,
+)
+from codology.model.validation import (
+    AuthorValidation,
+    AuthorValidationError,
+    ValidationDiagnostic,
+    ValidationPhase,
+    validate_modules,
 )
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
@@ -258,20 +286,6 @@ from codology.query_policy import (
     authorize_query_policy,
     issue_query_policy,
 )
-from codology.read_manifest import (
-    READ_MANIFEST_FORMAT,
-    PinnedReadManifest,
-    ReadClosureCatalog,
-    ReadClosureRefused,
-    ReadRefusalReason,
-    ResolvedReadClosure,
-    decode_read_manifest,
-    encode_read_manifest,
-    pin_read_manifest,
-    read_manifest_digest,
-    resolve_read_closure,
-    resolve_read_manifest,
-)
 from codology.relay import (
     EFFECT_READ_PERMISSION,
     Delivery,
@@ -322,22 +336,6 @@ from codology.set_read_contract import (
     SetReadProvider,
     SetReadRequest,
     member_binding_digest,
-)
-from codology.snapshot import (
-    AllOfExpr,
-    AnyOfExpr,
-    ApprovalView,
-    ComparisonExpr,
-    DefinitionKey,
-    Dependency,
-    Expression,
-    FieldPath,
-    LiteralValue,
-    NotExpr,
-    Snapshot,
-    SnapshotEntry,
-    UnknownDefinition,
-    snapshot,
 )
 from codology.storage import (
     StorageBinding,

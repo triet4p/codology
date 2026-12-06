@@ -22,7 +22,7 @@ from enum import StrEnum
 from typing import cast
 
 from codology.declarations import CommitRequirement
-from codology.snapshot import DefinitionKey, Dependency, Snapshot, SnapshotEntry
+from codology.model.snapshot import DefinitionKey, Dependency, Snapshot, SnapshotEntry
 
 
 class Capability(StrEnum):

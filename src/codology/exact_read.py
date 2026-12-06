@@ -15,8 +15,8 @@ from contextlib import closing
 from typing import Protocol, cast
 
 from codology.adapter import SQLiteProvider
+from codology.model.snapshot import DefinitionKey
 from codology.query import QueryRow, issue_provenance
-from codology.snapshot import DefinitionKey
 
 
 class ExactReadRefused(RuntimeError):

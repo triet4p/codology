@@ -19,6 +19,7 @@ from typing import cast
 from codology.binding import SessionPlan
 from codology.link_graph import BoundLinkGraph
 from codology.link_traversal import LinkTraversalAdapter
+from codology.model.snapshot import DefinitionKey
 from codology.ports import (
     SessionMismatch,
     TransactionUnavailable,
@@ -57,7 +58,6 @@ from codology.query import (
     issue_provenance,
     issued_provenance,
 )
-from codology.snapshot import DefinitionKey
 from codology.value_codec import ValueCodec
 
 _Connection = ConnectionLike

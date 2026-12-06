@@ -1,6 +1,6 @@
 """Publish a linked declaration graph as a detached, immutable snapshot.
 
-A snapshot is a value copy of :class:`codology.linking.LinkedDeclarations`. It
+A snapshot is a value copy of :class:`codology.model.linking.LinkedDeclarations`. It
 holds no live declaration class, so changing an author's input collections or
 a collection handed back by the snapshot cannot change published data.
 
@@ -45,7 +45,7 @@ from codology.declarations import (
     ObjectType,
     Value,
 )
-from codology.linking import LinkedDeclarations, LinkedDefinition, ResolvedReference
+from codology.model.linking import LinkedDeclarations, LinkedDefinition, ResolvedReference
 
 
 @dataclass(frozen=True, slots=True, order=True)

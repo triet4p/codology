@@ -17,7 +17,7 @@ from codology.author_diff_model import (
     unit_like,
 )
 from codology.author_diff_types import Change, ChangeKind, Impact
-from codology.snapshot import ApprovalView, CompositionView, DefinitionKey
+from codology.model.snapshot import ApprovalView, CompositionView, DefinitionKey
 
 
 def build_change(

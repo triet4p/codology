@@ -8,8 +8,9 @@ from enum import StrEnum
 from typing import ClassVar, cast
 
 from codology.adapter import ResourceBinding
-from codology.authoring import AuthorValidation, PreflightReport
-from codology.snapshot import DefinitionKey
+from codology.authoring import PreflightReport
+from codology.model.snapshot import DefinitionKey
+from codology.model.validation import AuthorValidation
 
 
 class Impact(StrEnum):

@@ -26,6 +26,7 @@ from typing import Protocol, cast
 
 from codology.binding import SessionPlan
 from codology.ledger import LedgerEntry, RequestScope
+from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
 from codology.ports import ApplyResult, Assignment, Condition, GuardedWrite, UnitOfWork
@@ -42,7 +43,6 @@ from codology.query import (
     issued_provenance,
 )
 from codology.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
-from codology.snapshot import DefinitionKey
 from codology.storage import StorageBinding
 
 CODEC_REVISION = 1

@@ -29,6 +29,7 @@ from codology.link_traversal import (
     LinkTraversalResult,
     execute_link_route,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     OrderBy,
     Principal,
@@ -44,7 +45,6 @@ from codology.query import (
     query,
 )
 from codology.query_policy import QueryPolicy, authorize_query_policy
-from codology.snapshot import DefinitionKey
 
 _DENIED = "the function read is not available under current authority."
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})

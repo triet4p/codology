@@ -29,13 +29,14 @@ from json import dumps, loads
 from typing import cast, final
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.linking import LinkedDeclarations
-from codology.query import QueryPage, QueryRow, _canonical_predicate
-from codology.read_manifest import (
+from codology.model.linking import LinkedDeclarations
+from codology.model.read_manifest import (
     ReadClosureCatalog,
     ResolvedReadClosure,
     resolve_read_closure,
 )
+from codology.model.snapshot import DefinitionKey
+from codology.query import QueryPage, QueryRow, _canonical_predicate
 from codology.set_read_contract import (
     AdmittedSetRead,
     SetReadDeployment,
@@ -43,7 +44,6 @@ from codology.set_read_contract import (
     SetReadRequest,
 )
 from codology.set_read_gate import SetReadHost, admit_set_read
-from codology.snapshot import DefinitionKey
 
 _CURSOR_KEY = secrets.token_bytes(32)
 _CURSOR_VERSION = 1

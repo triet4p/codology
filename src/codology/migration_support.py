@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import cast
 
 from codology.adapter import ResourceBinding
-from codology.authoring import AuthorValidation
 from codology.binding import Provider
+from codology.model.validation import AuthorValidation
 from codology.representation import (
     ConversionRefused,
     RepresentationChange,

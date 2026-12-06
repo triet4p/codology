@@ -44,6 +44,7 @@ from codology.host_policy import (
 from codology.host_principal import BoundaryRefused, PrincipalBoundary
 from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host_session import HostSession, SessionGrantSet
+from codology.model.snapshot import DefinitionKey
 from codology.query import (
     InvalidCursor,
     OrderBy,
@@ -57,7 +58,6 @@ from codology.query import (
     issued_provenance,
     query,
 )
-from codology.snapshot import DefinitionKey
 
 QUERY_TOOL_NAME = "host_read_query"
 RESOLVE_TOOL_NAME = "host_read_resolve"
