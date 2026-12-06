@@ -8,7 +8,7 @@ Trang này mô tả đường cài **non-editable** từ artifact đã pull qua 
 
 - Artifact đã publish vào kênh nằm trong workspace và đã được kiểm byte/dependency closure theo [nguồn tin cậy riêng](artifact-channel.md#tin-cậy-tách-khỏi-payload). Digest không được lấy từ payload hay index kênh.
 - Một checkout cô lập của revision đã kiểm và một môi trường **sibling** nằm ngoài checkout đó, cả hai đều trong workspace. Các lệnh cài/smoke chạy với `cwd` ngoài checkout và `PYTHONPATH` rỗng.
-- Lock file đã ghim closure của extra được chọn. Profile hiện tại cần `argon2-cffi` qua extra `host` để `import codology`; cài base không có extra này sẽ không import được. Không có dependency runtime từ `dev`, `conformance/` hay `examples/`.
+- Lock file đã ghim closure của extra được chọn. Wheel base import được mà không cần extra nào: root `codology` và `codology.declarations` không kéo module host/adapters, driver hay I/O. Extra `host` chỉ cần cho thao tác authority có Argon2id; SQLite host chạy với `[host]` không cần psycopg. Không có dependency runtime từ `dev`, `conformance/` hay `examples/`.
 
 For the PostgreSQL product boundary, install the same wheel with the `host` and
 `postgres` extras (`codology[host,postgres]`) in a second clean environment;
@@ -21,7 +21,7 @@ environment.
 
 ## Các bước
 
-1. **Pull theo pin.** Dùng `codology.artifact_channel.pull()` với `ArtifactRef` có version cụ thể, `ChannelPolicy` trỏ kênh trong workspace và `TrustPolicy` dựng từ evidence build + digest đáng tin ở ngoài kênh. Mọi thao tác với `latest`, digest sai, closure sai, provenance sai hoặc artifact bị đổi bị từ chối; `list_versions()` chỉ để khám phá, không resolve execution.
+1. **Pull theo pin.** Dùng `codology.artifacts.channel.pull()` với `ArtifactRef` có version cụ thể, `ChannelPolicy` trỏ kênh trong workspace và `TrustPolicy` dựng từ evidence build + digest đáng tin ở ngoài kênh. Mọi thao tác với `latest`, digest sai, closure sai, provenance sai hoặc artifact bị đổi bị từ chối; `list_versions()` chỉ để khám phá, không resolve execution.
 2. **Tạo env sạch.** `uv venv <env sibling>` rồi `uv pip install --python <env> --require-hashes -r <requirements>` với dòng wheel đã pull kèm digest đáng tin và các dòng closure đã ghim. Đây là cài non-editable: package nằm trong `site-packages` của env.
 3. **Xác nhận nguồn import và metadata.** Trong env sạch, kiểm `codology.__file__` nằm dưới `site-packages`, `__version__` và `importlib.metadata` khớp version đã pin, `Requires-Python`, `Provides-Extra` và `Requires-Dist` khớp profile đã công bố; danh sách phân phối chỉ gồm package và closure đã ghim.
 4. **Smoke công khai.** Từ `cwd` ngoài checkout, dùng bề mặt đã tài liệu hóa để validate một module, inspect graph theo author và chạy một query có policy trên SQLite thật kèm ca từ chối. Không import `examples/`, `conformance/`, `tests/` hay driver PostgreSQL cho đường này.

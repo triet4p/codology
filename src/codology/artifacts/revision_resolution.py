@@ -22,8 +22,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Protocol, cast
 
-from codology.artifact_build import digest_path
-from codology.artifact_channel import (
+from codology.artifacts.build import digest_path
+from codology.artifacts.channel import (
     ArtifactRef,
     ArtifactUnavailable,
     ChannelError,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from codology.artifact_build import (
+from codology.artifacts.build import (
     ArtifactProvenance,
     DigestMismatch,
     ForbiddenFile,

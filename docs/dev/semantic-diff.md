@@ -10,13 +10,11 @@
 from codology import (
     Capability,
     Provider,
-    RevisionSide,
-    StorageProfile,
-    diff_revisions,
-    preflight_binding,
     validate_modules,
 )
-from codology.adapters.sqlite.preflight import HostPreflight
+from codology.adapters.sqlite.preflight import HostPreflight, preflight_binding
+from codology.adapters.value_codec import StorageProfile
+from codology.author.diff import RevisionSide, diff_revisions
 
 provider = Provider("compat-db", "sqlite", frozenset({Capability.ATOMIC_TRANSACTION}))
 before = validate_modules(*before_groups)
@@ -125,6 +123,6 @@ Mọi kết quả giữ danh sách `unobserved`, gồm tối thiểu:
 
 ```bash
 uv run pytest -q tests/test_author_diff.py tests/test_shared_contract_diff.py
-uv run pyright src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py
-uv run ruff check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
-uv run ruff format --check src/codology/author_diff.py src/codology/author_diff_model.py src/codology/author_diff_rules.py src/codology/author_diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
+uv run pyright src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py
+uv run ruff check src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md

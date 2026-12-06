@@ -571,17 +571,14 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from codology import (
-    DecimalSpec,
-    DecimalUnit,
     DefinitionKey,
     FieldSpec,
     LogicalSchema,
     LogicalType,
     MinorMoney,
-    MoneySpec,
-    TypedProvider,
-    ValueCodec,
 )
+from codology.adapters.sqlite.typed_provider import TypedProvider
+from codology.adapters.value_codec import DecimalSpec, DecimalUnit, MoneySpec, ValueCodec
 
 definition = DefinitionKey("procurement.purchase_order", "1.0.0")
 schema = LogicalSchema(

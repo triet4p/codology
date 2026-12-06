@@ -19,7 +19,7 @@ import pytest
 
 import codology
 from codology import Capability, Provider
-from codology.schema_migration import (
+from codology.adapters.sqlite.schema_migration import (
     AddColumn,
     MigrationHost,
     SchemaMigration,

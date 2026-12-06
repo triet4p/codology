@@ -11,14 +11,9 @@ import pytest
 
 from codology import (
     DefinitionKey,
-    FieldCodec,
-    FunctionCallDenied,
-    FunctionContext,
     FunctionReadRejected,
     FunctionReads,
     FunctionReadSession,
-    FunctionRefSpec,
-    FunctionResult,
     LinkTraversalLimits,
     LogicalType,
     ModuleDeclarations,
@@ -27,9 +22,6 @@ from codology import (
     QueryPolicy,
     ReadGrant,
     Snapshot,
-    bind_function,
-    bind_function_contract,
-    call_function,
     link,
     load,
     query,
@@ -37,7 +29,17 @@ from codology import (
 )
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Action, Function, Module, ObjectRef
+from codology.host.read.function_call import (
+    FunctionCallDenied,
+    FunctionContext,
+    FunctionRefSpec,
+    FunctionResult,
+    bind_function,
+    bind_function_contract,
+    call_function,
+)
 from codology.model.linking import LinkedDeclarations
 from codology.read.link_graph import BoundLinkGraph
 from conformance.link_routes import (

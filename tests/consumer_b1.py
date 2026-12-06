@@ -17,20 +17,11 @@ from pathlib import Path
 from typing import cast
 
 import codology
-from codology import (
-    Comparison,
-    InvalidCursor,
-    OrderBy,
-    Principal,
-    ReadDenied,
-    ReadGrant,
-    call_function,
-    query,
-)
+from codology import Comparison, InvalidCursor, OrderBy, Principal, ReadDenied, ReadGrant, query
 from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import CodecBindingError
-from codology.host.read.function_call import FunctionCallDenied
+from codology.host.read.function_call import FunctionCallDenied, call_function
 from codology.read.function_read import FunctionReads
 from codology.read.query import VersionedRef
 from codology.read.schema import FieldValueRejected

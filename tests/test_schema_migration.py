@@ -14,14 +14,10 @@ from codology import (
     DefinitionKey,
     LinkBinding,
     Provider,
-    StorageProfile,
     ValidationPhase,
     validate_modules,
 )
-from codology.declarations import Link, Module, ObjectType
-from codology.model.loading import ModuleDeclarations
-from codology.read.mapping import ResourceBinding
-from codology.schema_migration import (
+from codology.adapters.sqlite.schema_migration import (
     AddColumn,
     MigrationHost,
     MigrationRejected,
@@ -30,6 +26,10 @@ from codology.schema_migration import (
     preflight_migration,
     require_binding_version,
 )
+from codology.adapters.value_codec import StorageProfile
+from codology.declarations import Link, Module, ObjectType
+from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 
 
 @pytest.fixture

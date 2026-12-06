@@ -16,16 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
-from codology import (
-    DefinitionKey,
-    FunctionResult,
-    Principal,
-    Snapshot,
-    bind_function,
-    link,
-    load,
-    snapshot,
-)
+from codology import DefinitionKey, Principal, Snapshot, link, load, snapshot
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.set_read import (
@@ -39,9 +30,20 @@ from codology.adapters.sqlite.typed_provider import (
 )
 from codology.adapters.value_codec import FieldCodec, ValueCodec
 from codology.declarations import ObjectType
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
+from codology.host.authority.session import SessionRegistry
+from codology.host.authority.store import AuthorityStore
+from codology.host.read.authority import (
+    HostFunctionGrant,
+    HostReadAuthority,
+    HostReadResource,
+)
 from codology.host.read.function_call import (
     BoundFunction,
     FunctionContract,
+    FunctionResult,
+    bind_function,
     bind_function_contract,
     call_function,
 )
@@ -51,15 +53,15 @@ from codology.host.read.function_set_read import (
     FunctionSetPage,
     FunctionSetReads,
 )
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority
-from codology.host.read.authority import (
-    HostFunctionGrant,
-    HostReadAuthority,
-    HostReadResource,
+from codology.host.read.set_read_gate import SetReadHost, admit_set_read
+from codology.host.read.set_read_handoff import (
+    HandoffBinding,
+    HandoffPage,
+    HandoffResource,
+    ResolvedHandoff,
+    SetReadHandoff,
 )
-from codology.host.authority.session import SessionRegistry
+from codology.host.read.set_read_query import PinnedSetReadQuery, SetReadPage
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import (
     PinnedReadManifest,
@@ -91,15 +93,6 @@ from codology.read.typed_object import (
     KeyEntry,
     KeyLedger,
 )
-from codology.host.read.set_read_gate import SetReadHost, admit_set_read
-from codology.host.read.set_read_handoff import (
-    HandoffBinding,
-    HandoffPage,
-    HandoffResource,
-    ResolvedHandoff,
-    SetReadHandoff,
-)
-from codology.host.read.set_read_query import PinnedSetReadQuery, SetReadPage
 from examples.domain_read import declarations
 from examples.domain_read.manifest import DomainSpec, LayoutSpec, TableSpec, load_manifest
 from examples.domain_read.request import PROJECTION

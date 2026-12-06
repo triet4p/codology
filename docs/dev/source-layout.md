@@ -8,7 +8,7 @@ Cây nguồn và vai trò từng module từ README trước.
 
 ```text
 src/codology/
-  __init__.py
+  __init__.py               # root nhẹ: version + alias portable; không import host/adapters hay driver
   py.typed
   model/
     __init__.py
@@ -115,6 +115,10 @@ src/codology/
       exact_read.py  # SQLiteExactReader: đọc đúng một row theo mapping đã bind
       durable_store.py # Store bền: marker/commit ambiguity và reconciliation
       typed_provider.py # Key proof, materializer/read gate và wrapper TypedProvider
+      migration_plan.py   # Kiểm plan migration: identity/version/link/change, từ chối trước khi mở file
+      migration_support.py # Value/DDL/data step, digest và marker schema của SQLite
+      representation.py # Đổi scale cùng unit bằng power-of-ten exact, không FX/làm tròn
+      schema_migration.py # Diễn tập trên shadow, apply một transaction, backup/rollback do host
     postgres/
       __init__.py
       adapter.py       # bind_postgres: DSN/role/schema do host cấp, driver import lazy
@@ -135,6 +139,16 @@ src/codology/
   author/
     __init__.py
     inspection.py    # Mô tả tĩnh author và representation dùng chung với host inspection
+    diff.py           # Semantic diff tĩnh giữa hai revision đã validate/preflight
+    diff_model.py     # Extraction metadata từ snapshot, không đọc backend hay handler
+    diff_rules.py     # Nghĩa phân loại observable của từng khác biệt tĩnh
+    diff_types.py     # Change/Impact/RevisionSide dùng chung bởi semantic diff
+    testkit.py        # Bộ fixture author dùng chung runner, preflight opt-in
+  artifacts/
+    __init__.py
+    build.py         # Build/verify artifact: wheel, sdist, ontology + provenance và closure
+    channel.py       # Kênh bất biến workspace-local: publish/pull theo digest tin cậy ngoài payload
+    revision_resolution.py # Resolve pin cụ thể thành artifact đã verify, không default-retarget
 examples/procurement_finance/
   common.py          # Money, Value cấu trúc dùng chung
   finance.py         # Budget, ReserveBudget, Finance
@@ -229,3 +243,5 @@ Check dependency hiện hành áp dụng cho mười một module: `ledger`, `re
 Đây là các cấm cụ thể theo module, không phải allowlist toàn package hay yêu cầu đồ thị import không có chu kỳ. `engine → outbox`, `relay_adapter → relay`, `adapters.postgres.relay → relay` và các cạnh cùng backend `adapters.postgres.redrive → adapters.postgres.relay`, `adapters.postgres.containment → adapters.postgres.relay` được phép và có test. `adapters.postgres.relay` cũng được phép dùng codec `ledger`; SCC `ledger/query/schema/value_codec` cũ đã được cắt và `query`/`schema` hiện ở `read/`, không tạo chu kỳ mới. Mọi cạnh ngoài tập/module và quy tắc trên không được check này cưỡng chế. Không có ngoại lệ package-wide. Hai composition private cùng backend đang được giữ ngoài phạm vi check là `resume_adapter → adapter` và `adapters.postgres.approval → adapters.postgres.unit`; chúng không phải API công khai hay giấy phép cho cạnh mới.
 
 Đường import public được xác định bởi [ma trận tương thích](profile-compatibility.md#profile-matrix), không suy ra từ việc module nằm trong package hoặc tên xuất hiện trong `__all__`. Test biên xác nhận một số import hiện hành: các tên relay local ở `codology` root, `codology.actions.engine.invoke`/`reconcile`, `codology.actions.results.reconcile`, và `codology.actions.resume.resume`/`reconcile_execution`. Đây không phải cam kết cho helper/private path khác; dùng hợp đồng và profile đã công bố để phân loại. Không mô tả implementation nội bộ như API được hỗ trợ.
+
+Root `codology` chỉ re-export nhóm portable và không import host, adapters hay driver ở thời điểm import; caller cần symbol của host/adapters/tooling author dùng đường canonical tương ứng.

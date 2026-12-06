@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from codology.author_diff_model import (
+from codology.author.diff_model import (
     BehaviorShape,
     ContractEdge,
     ContractField,
@@ -16,7 +16,7 @@ from codology.author_diff_model import (
     LinkShape,
     unit_like,
 )
-from codology.author_diff_types import Change, ChangeKind, Impact
+from codology.author.diff_types import Change, ChangeKind, Impact
 from codology.model.snapshot import ApprovalView, CompositionView, DefinitionKey
 
 

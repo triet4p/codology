@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from codology.migration_support import (
+from codology.adapters.sqlite.migration_support import (
     AddColumn,
     MigrationDiagnostic,
     MigrationPhase,
@@ -19,7 +19,7 @@ from codology.migration_support import (
     diagnostic,
     reject,
 )
-from codology.representation import RepresentationChange
+from codology.adapters.sqlite.representation import RepresentationChange
 
 
 def resource_plans(plan: SchemaMigration) -> tuple[ResourcePlan, ...]:

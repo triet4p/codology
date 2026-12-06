@@ -13,11 +13,10 @@ from codology import (
     Capability,
     ModuleDeclarations,
     Provider,
-    StorageProfile,
-    preflight_binding,
     validate_modules,
 )
-from codology.adapters.sqlite.preflight import HostPreflight
+from codology.adapters.sqlite.preflight import HostPreflight, preflight_binding
+from codology.adapters.value_codec import StorageProfile
 from codology.read.mapping import ResourceBinding
 
 
@@ -86,7 +85,8 @@ Cùng một cửa chạy được cho hai miền độc lập: author chỉ thê
 Caller thấy `interfaces` (field spec exact: logical type, `required`, `nullable`, `unit`) và `compositions` (contract exact cộng chỉ các member có grant). Field, contract hay member không được phép bị bỏ hoàn toàn; fingerprint của membership không bao giờ xuất hiện ở caller, kể cả khi mọi member đều thấy. Vì vậy absent và hidden cho cùng output, không có count, cạnh hay dấu hiện diện để phân biệt.
 
 ```python
-from codology import describe_authored_model, inspect_model, validate_modules
+from codology import describe_authored_model, validate_modules
+from codology.host.read.inspection import inspect_model
 
 result = validate_modules(*groups)
 if not result.ok:

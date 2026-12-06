@@ -15,10 +15,8 @@ from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 
-from codology.adapters.sqlite.preflight import HostPreflight, PreflightReport, preflight_binding
-from codology.adapters.value_codec import StorageProfile
-from codology.migration_plan import resource_plans
-from codology.migration_support import (
+from codology.adapters.sqlite.migration_plan import resource_plans
+from codology.adapters.sqlite.migration_support import (
     AddColumn,
     DataDigest,
     MarkerState,
@@ -43,13 +41,15 @@ from codology.migration_support import (
     skipped_additions,
     write_marker,
 )
+from codology.adapters.sqlite.preflight import HostPreflight, PreflightReport, preflight_binding
+from codology.adapters.sqlite.representation import RepresentationChange
+from codology.adapters.value_codec import StorageProfile
 from codology.model.validation import (
     AuthorValidation,
     ValidationDiagnostic,
     ValidationPhase,
 )
 from codology.read.mapping import ResourceBinding
-from codology.representation import RepresentationChange
 
 # --- Declaration ---------------------------------------------------------
 

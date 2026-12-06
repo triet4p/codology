@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Union, cast, get_args, get_origin
 
-from codology.author_diff_types import DiffRefused
+from codology.author.diff_types import DiffRefused
 from codology.declarations import (
     HANDLER_NAME,
     Action,

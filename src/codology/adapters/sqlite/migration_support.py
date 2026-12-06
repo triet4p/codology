@@ -21,14 +21,14 @@ from pathlib import Path
 from typing import cast
 
 from codology.actions.binding import Provider
-from codology.adapters.value_codec import StorageProfile
-from codology.model.validation import AuthorValidation
-from codology.read.mapping import ResourceBinding
-from codology.representation import (
+from codology.adapters.sqlite.representation import (
     ConversionRefused,
     RepresentationChange,
     convert_coefficient,
 )
+from codology.adapters.value_codec import StorageProfile
+from codology.model.validation import AuthorValidation
+from codology.read.mapping import ResourceBinding
 
 _MARKER_TABLE = "codology_schema_version"
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

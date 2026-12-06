@@ -14,10 +14,13 @@ def test_package_imports_and_reports_a_version() -> None:
 
 def test_declarations_import_does_not_pull_runtime_layers() -> None:
     code = (
-        "import sys; import codology.declarations; "
-        "assert 'codology.registry' not in sys.modules; "
-        "assert 'codology.adapters.postgres' not in sys.modules; "
-        "assert 'codology.host.console' not in sys.modules"
+        "import sys; import codology, codology.declarations; "
+        "loaded = [m for m in sys.modules "
+        "if m.startswith(('codology.host', 'codology.adapters'))]; "
+        "assert not loaded, loaded; "
+        "assert 'argon2' not in sys.modules; "
+        "assert 'psycopg' not in sys.modules; "
+        "assert codology.__version__ == '0.1.0'"
     )
     result = subprocess.run(
         [sys.executable, "-c", code],

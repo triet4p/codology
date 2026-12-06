@@ -21,7 +21,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from codology.artifact_build import (
+from codology.artifacts.build import (
     ONTOLOGY,
     SDIST,
     WHEEL,

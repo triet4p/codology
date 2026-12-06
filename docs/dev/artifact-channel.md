@@ -2,7 +2,7 @@
 
 [← Tài liệu developer](README.md) · [Build artifact có provenance](artifact-build.md) · [Profile và quyết định owner](profile-compatibility.md) · [Sổ quyết định](../../.agents/memory/decisions.md)
 
-`codology.artifact_channel` nhận các artifact đã được [build và kiểm](artifact-build.md) rồi đưa vào một **kênh thử nghiệm nằm trong workspace**. Đây là bề mặt publish/pull cục bộ, không phải package index công khai, không ký artifact, không cấp identity và không thay quyết định license hay signing của owner.
+`codology.artifacts.channel` nhận các artifact đã được [build và kiểm](artifact-build.md) rồi đưa vào một **kênh thử nghiệm nằm trong workspace**. Đây là bề mặt publish/pull cục bộ, không phải package index công khai, không ký artifact, không cấp identity và không thay quyết định license hay signing của owner.
 
 ## Biên kênh
 
@@ -57,5 +57,5 @@ Mọi thay đổi trả `ChannelReceipt` với action, state, actor, channel, ar
 
 ## Liên kết
 
-- [Module kênh](../../src/codology/artifact_channel.py) · [Test tập trung](../../tests/test_artifact_channel.py)
+- [Module kênh](../../src/codology/artifacts/channel.py) · [Test tập trung](../../tests/test_artifact_channel.py)
 - [Build và verify artifact](artifact-build.md) · [Changelog](../../CHANGELOG.md)

@@ -18,8 +18,6 @@ from typing import Any, cast
 
 from codology import (
     DefinitionKey,
-    FieldCodec,
-    FunctionContext,
     LinkedDeclarations,
     LogicalType,
     OrderBy,
@@ -27,9 +25,6 @@ from codology import (
     QueryPolicy,
     ReadGrant,
     Snapshot,
-    bind_function,
-    bind_function_contract,
-    call_function,
     link,
     load,
     snapshot,
@@ -38,12 +33,21 @@ from codology.adapters.sqlite.typed_provider import TypedProvider
 from codology.adapters.value_codec import (
     DecimalSpec,
     DecimalUnit,
+    FieldCodec,
     MoneySpec,
     StorageProfile,
     ValueCodec,
 )
 from codology.declarations import Function, Module, ObjectType
-from codology.host.read.function_call import FunctionContract, FunctionReads, FunctionResult
+from codology.host.read.function_call import (
+    FunctionContext,
+    FunctionContract,
+    FunctionReads,
+    FunctionResult,
+    bind_function,
+    bind_function_contract,
+    call_function,
+)
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
 from codology.read.query import QueryPage, query

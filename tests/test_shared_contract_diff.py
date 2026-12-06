@@ -15,18 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from codology import (
-    Capability,
-    ChangeKind,
-    Impact,
-    Provider,
-    RevisionSide,
-    StorageProfile,
-    diff_revisions,
-    preflight_binding,
-    validate_modules,
-)
-from codology.adapters.sqlite.preflight import HostPreflight
+from codology import Capability, Provider, validate_modules
+from codology.adapters.sqlite.preflight import HostPreflight, preflight_binding
+from codology.adapters.value_codec import StorageProfile
+from codology.author.diff import ChangeKind, Impact, RevisionSide, diff_revisions
 from codology.declarations import (
     Composition,
     DeclarationMeta,

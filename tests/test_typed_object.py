@@ -31,14 +31,12 @@ from codology import (
     FieldValueRejected,
     KeyEntry,
     KeyLedger,
-    KeyUniquenessProof,
     LinkedDeclarations,
     LogicalKey,
     LogicalSchema,
     MinorMoney,
     ModuleDeclarations,
     ObjectMaterializationError,
-    ObjectMaterializer,
     OrderBy,
     Principal,
     ProjectionRefused,
@@ -48,14 +46,10 @@ from codology import (
     QueryRow,
     ReadRequest,
     SecureQueryProvider,
-    StorageBinding,
-    StorageMapping,
     TypedObject,
     TypedPage,
-    ValueCodec,
     VersionedRef,
     bind_action,
-    inspect_unique_key,
     link,
     load,
     query,
@@ -63,6 +57,13 @@ from codology import (
 )
 from codology.actions.engine import HandlerCtx, ResolvedObject, ScopedEngineProvider, invoke
 from codology.adapters.sqlite.provider import DuplicateKey
+from codology.adapters.sqlite.storage import StorageBinding, StorageMapping
+from codology.adapters.sqlite.typed_provider import (
+    KeyUniquenessProof,
+    ObjectMaterializer,
+    inspect_unique_key,
+)
+from codology.adapters.value_codec import ValueCodec
 from codology.declarations import Action, Module, ObjectRef
 from codology.read.query import ReadDenied, issue_provenance
 from codology.read.schema import project_row, query_projection

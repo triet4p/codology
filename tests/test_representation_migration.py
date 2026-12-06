@@ -11,21 +11,10 @@ from uuid import uuid4
 
 import pytest
 
-from codology import (
-    Capability,
-    DefinitionKey,
-    LinkBinding,
-    Provider,
-    StorageProfile,
-    validate_modules,
-)
-from codology.adapters.value_codec import DecimalUnit
-from codology.declarations import Link, Module, ObjectType
-from codology.migration_support import DataDigest
-from codology.model.loading import ModuleDeclarations
-from codology.read.mapping import ResourceBinding
-from codology.representation import RepresentationChange
-from codology.schema_migration import (
+from codology import Capability, DefinitionKey, LinkBinding, Provider, validate_modules
+from codology.adapters.sqlite.migration_support import DataDigest
+from codology.adapters.sqlite.representation import RepresentationChange
+from codology.adapters.sqlite.schema_migration import (
     MigrationHost,
     MigrationRejected,
     SchemaMigration,
@@ -33,6 +22,10 @@ from codology.schema_migration import (
     preflight_migration,
     require_binding_version,
 )
+from codology.adapters.value_codec import DecimalUnit, StorageProfile
+from codology.declarations import Link, Module, ObjectType
+from codology.model.loading import ModuleDeclarations
+from codology.read.mapping import ResourceBinding
 
 
 @pytest.fixture

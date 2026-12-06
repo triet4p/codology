@@ -24,14 +24,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from codology.author_diff_model import (
+from codology.author.diff_model import (
     MAX_PATH_EXPANSIONS,
     DefinitionState,
     SideState,
     definition_states,
 )
-from codology.author_diff_rules import build_change, diff_definition, target_text
-from codology.author_diff_types import (
+from codology.author.diff_rules import build_change, diff_definition, target_text
+from codology.author.diff_types import (
     Change,
     ChangeKind,
     DependencyImpact,

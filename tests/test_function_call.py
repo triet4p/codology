@@ -11,30 +11,31 @@ import pytest
 
 from codology import (
     DefinitionKey,
-    FieldCodec,
     FieldValueRejected,
-    FunctionCallDenied,
-    FunctionContractError,
     FunctionReadRejected,
-    FunctionRefSpec,
-    FunctionUnavailable,
     LinkedDeclarations,
     LogicalType,
     MinorMoney,
     ModuleDeclarations,
-    NotAFunction,
     Principal,
     Snapshot,
-    bind_function,
-    bind_function_contract,
-    call_function,
     link,
     load,
     snapshot,
 )
-from codology.adapters.value_codec import DecimalSpec, DecimalUnit, MoneySpec
+from codology.adapters.value_codec import DecimalSpec, DecimalUnit, FieldCodec, MoneySpec
 from codology.declarations import Action, Function, Module, ObjectRef, ObjectType, Value
-from codology.host.read.function_call import FunctionContext
+from codology.host.read.function_call import (
+    FunctionCallDenied,
+    FunctionContext,
+    FunctionContractError,
+    FunctionRefSpec,
+    FunctionUnavailable,
+    NotAFunction,
+    bind_function,
+    bind_function_contract,
+    call_function,
+)
 from codology.read.query import OrderBy, QueryRow, ReadGrant, issue_provenance, query
 from conformance.canonical import build_canonical_database, canonical_provider
 from conformance.fixtures import SCOPE_TEAM_1, TENANT_A

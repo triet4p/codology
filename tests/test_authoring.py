@@ -11,12 +11,11 @@ from codology import (
     DefinitionKey,
     LinkBinding,
     Provider,
-    StorageProfile,
     ValidationPhase,
-    preflight_binding,
     validate_modules,
 )
-from codology.adapters.sqlite.preflight import HostPreflight
+from codology.adapters.sqlite.preflight import HostPreflight, preflight_binding
+from codology.adapters.value_codec import StorageProfile
 from codology.declarations import (
     Action,
     CommitRequirement,

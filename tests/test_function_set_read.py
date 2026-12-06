@@ -45,10 +45,7 @@ from set_read_support import (
 )
 
 from codology import (
-    BoundFunction,
     DefinitionKey,
-    FunctionContract,
-    FunctionResult,
     ModuleDeclarations,
     Principal,
     Snapshot,
@@ -67,9 +64,14 @@ from codology.adapters.sqlite.set_read import (
 from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Action, Function, Module
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host.authority.session import SessionGrantSet
+from codology.host.read.authority import HostFunctionGrant, HostReadAuthority
 from codology.host.read.function_call import (
+    BoundFunction,
     FunctionCallDenied,
     FunctionContext,
+    FunctionContract,
+    FunctionResult,
     bind_function,
     bind_function_contract,
     call_function,
@@ -80,8 +82,8 @@ from codology.host.read.function_set_read import (
     FunctionSetReadDenied,
     FunctionSetReads,
 )
-from codology.host.read.authority import HostFunctionGrant, HostReadAuthority
-from codology.host.authority.session import SessionGrantSet
+from codology.host.read.set_read_gate import SetReadHost
+from codology.host.read.set_read_query import PinnedSetReadQuery
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import PinnedReadManifest, pin_read_manifest
 from codology.model.value_types import LogicalType
@@ -94,8 +96,6 @@ from codology.read.query import (
     VersionedRef,
 )
 from codology.read.set_read_contract import SetMemberBinding, SetReadDeployment, SetReadRequest
-from codology.host.read.set_read_gate import SetReadHost
-from codology.host.read.set_read_query import PinnedSetReadQuery
 
 FUNCTION_KEY = DefinitionKey("approval.inbox_view", "1.0.0")
 INVOKE_PERMISSION = "approval.inbox_view.invoke"

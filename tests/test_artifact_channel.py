@@ -19,7 +19,7 @@ from threading import Barrier
 
 import pytest
 
-from codology.artifact_build import (
+from codology.artifacts.build import (
     PROVENANCE_FORMAT,
     WHEEL,
     ArtifactProvenance,
@@ -29,7 +29,7 @@ from codology.artifact_build import (
     digest_path,
     write_provenance,
 )
-from codology.artifact_channel import (
+from codology.artifacts.channel import (
     ArtifactRef,
     ArtifactUnavailable,
     ChannelBoundary,

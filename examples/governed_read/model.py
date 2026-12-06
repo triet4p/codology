@@ -10,16 +10,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
-from codology import (
-    DefinitionKey,
-    FunctionContext,
-    LinkedDeclarations,
-    ModuleDeclarations,
-    OrderBy,
-    link,
-    load,
-)
+from codology import DefinitionKey, LinkedDeclarations, ModuleDeclarations, OrderBy, link, load
 from codology.declarations import Function, Link, Module, ObjectType
+from codology.host.read.function_call import FunctionContext
 from examples.procurement_finance import runtime as procurement_finance
 
 SESSION = "sqlite:governed-read"
@@ -43,6 +36,7 @@ FINANCE_ROUTE_SUMMARY = DefinitionKey("finance.budget_capacity_summary", "1.0.0"
 class PurchaseOrderRoute(procurement_finance.PurchaseOrder):
     identity = PURCHASE_ORDER.identity
     version = PURCHASE_ORDER.version
+    budget = Link["finance.budget", "one", "navigable", "optional"]
 
 
 class FinanceBudgetRoute(procurement_finance.Budget):

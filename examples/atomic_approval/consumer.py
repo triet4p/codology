@@ -20,7 +20,6 @@ from codology import (
     DefinitionKey,
     LinkedDeclarations,
     MinorMoney,
-    ObjectReadGate,
     OrderBy,
     Principal,
     QueryPage,
@@ -33,6 +32,7 @@ from codology import (
     query,
 )
 from codology.actions.engine import ActionResult, ScopedEngineProvider, invoke
+from codology.adapters.sqlite.typed_provider import ObjectReadGate
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     BUDGET_KEY,

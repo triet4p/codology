@@ -2,7 +2,7 @@
 
 [← Tài liệu developer](README.md) · [Migration SQLite có version](schema-migration.md) · [Diff ngữ nghĩa](semantic-diff.md) · [Giải quyết revision đã pin](revision-resolution.md) · [Quyết định và giới hạn](evidence-and-limits.md)
 
-`codology.representation` mở rộng đường migration của host cho **đổi representation tường minh** trên dữ liệu đã có. Nó chỉ chuyển hệ số lưu trữ giữa hai scale của **cùng một unit** bằng lũy thừa 10 chính xác; không làm tròn, không đổi key, không renumber, không đổi tenant/scope/revision, không quy đổi tiền tệ hay FX. Dữ liệu không chuyển chính xác được bị từ chối trước khi ghi.
+`codology.adapters.sqlite.representation` mở rộng đường migration của host cho **đổi representation tường minh** trên dữ liệu đã có. Nó chỉ chuyển hệ số lưu trữ giữa hai scale của **cùng một unit** bằng lũy thừa 10 chính xác; không làm tròn, không đổi key, không renumber, không đổi tenant/scope/revision, không quy đổi tiền tệ hay FX. Dữ liệu không chuyển chính xác được bị từ chối trước khi ghi.
 
 ## Khi nào dùng
 
@@ -20,8 +20,8 @@
 6. Trước mỗi read/write mới, gọi `require_binding_version(host, after_bindings, to_version)`. Binding cũ và marker cũ bị từ chối; writer mới phải dùng codec/scale đích.
 
 ```python
-from codology.representation import RepresentationChange
-from codology.schema_migration import SchemaMigration, apply_migration, preflight_migration
+from codology.adapters.sqlite.representation import RepresentationChange
+from codology.adapters.sqlite.schema_migration import SchemaMigration, apply_migration, preflight_migration
 
 plan = SchemaMigration(
     "records.rescale",

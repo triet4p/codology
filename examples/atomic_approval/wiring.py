@@ -27,20 +27,22 @@ from codology import (
     LinkedDeclarations,
     ModuleDeclarations,
     ObjectMaterializationError,
-    ObjectMaterializer,
-    ObjectReadGate,
     Principal,
     Provider,
     ReadGrant,
     Snapshot,
     bind_action,
-    inspect_unique_key,
     link,
     load,
     snapshot,
 )
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.storage import StorageBoundProvider
+from codology.adapters.sqlite.typed_provider import (
+    ObjectMaterializer,
+    ObjectReadGate,
+    inspect_unique_key,
+)
 from codology.adapters.value_codec import (
     DecimalSpec,
     DecimalUnit,

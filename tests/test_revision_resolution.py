@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from codology.artifact_build import (
+from codology.artifacts.build import (
     ONTOLOGY,
     PROVENANCE_FORMAT,
     WHEEL,
@@ -23,14 +23,14 @@ from codology.artifact_build import (
     digest_path,
     write_provenance,
 )
-from codology.artifact_channel import (
+from codology.artifacts.channel import (
     ArtifactRef,
     ChannelPolicy,
     TrustedArtifact,
     TrustPolicy,
     publish,
 )
-from codology.revision_resolution import (
+from codology.artifacts.revision_resolution import (
     ArtifactMissing,
     ChannelSource,
     ClosureMismatch,

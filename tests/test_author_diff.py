@@ -15,21 +15,17 @@ from typing import cast
 
 import pytest
 
-from codology import (
-    Capability,
+from codology import Capability, LinkBinding, Provider, validate_modules
+from codology.adapters.sqlite.preflight import HostPreflight, preflight_binding
+from codology.adapters.value_codec import StorageProfile
+from codology.author.diff import (
     ChangeKind,
     DiffRefused,
     Impact,
-    LinkBinding,
-    Provider,
     RevisionSide,
-    StorageProfile,
     VersionWarning,
     diff_revisions,
-    preflight_binding,
-    validate_modules,
 )
-from codology.adapters.sqlite.preflight import HostPreflight
 from codology.declarations import Module, ObjectType
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey

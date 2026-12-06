@@ -2,7 +2,7 @@
 
 [← Validate và preflight](author-validation.md) · [Chạy kiểm tra](testing.md) · [Profile và tương thích](profile-compatibility.md)
 
-`codology.author_testkit` là bề mặt **API Python nhúng, experimental** để author dựng pytest fixture cho một miền mới mà không sửa engine hay đọc internals. Mỗi fixture mô tả declarations, seed SQLite có thật, mapping/host do chính author khai và các scenario cần chạy. Runner trả từng scenario kèm trạng thái và lý do; nó không import pytest, không đăng ký plugin và không tự tạo backend giả.
+`codology.author.testkit` là bề mặt **API Python nhúng, experimental** để author dựng pytest fixture cho một miền mới mà không sửa engine hay đọc internals. Mỗi fixture mô tả declarations, seed SQLite có thật, mapping/host do chính author khai và các scenario cần chạy. Runner trả từng scenario kèm trạng thái và lý do; nó không import pytest, không đăng ký plugin và không tự tạo backend giả.
 
 ## Ghép vào conftest của miền
 
@@ -13,22 +13,24 @@ from pathlib import Path
 import pytest
 
 from codology import (
-    AuthorCase,
-    AuthorFixtureSpec,
-    AuthorScenario,
     DefinitionKey,
     ModuleDeclarations,
     OrderBy,
     Principal,
     Provider,
     ReadGrant,
+    query,
+)
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.author.testkit import (
+    AuthorCase,
+    AuthorFixtureSpec,
+    AuthorScenario,
     ScenarioName,
     check_equal,
     check_validation,
     fixture_runner,
-    query,
 )
-from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Module, ObjectType
 from codology.read.mapping import ResourceBinding
 
