@@ -24,9 +24,9 @@ _SCOPE = {
     "adapters.sqlite.set_read",
     "adapters.sqlite.preflight",
     "adapters.sqlite.typed_provider",
-    "postgres_relay",
-    "postgres_redrive",
-    "postgres_containment",
+    "adapters.postgres.relay",
+    "adapters.postgres.redrive",
+    "adapters.postgres.containment",
 }
 
 
@@ -47,6 +47,8 @@ def _host_or_fixture(target: str) -> bool:
 
 def _forbidden_rule(source: str, target: str) -> str | None:
     source_module = source.removeprefix("actions.")
+    if source_module.startswith("adapters.postgres."):
+        source_module = "postgres_" + source_module.rsplit(".", maxsplit=1)[-1]
     parts = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)
     module = (
         parts[1].rsplit(".", maxsplit=1)[-1]
@@ -91,7 +93,7 @@ def _forbidden_rule(source: str, target: str) -> str | None:
         if _provider(target):
             if (
                 source_module in {"postgres_redrive", "postgres_containment"}
-                and module == "postgres_relay"
+                and target == f"{_PACKAGE}.adapters.postgres.relay"
             ):
                 return None
             return "PostgreSQL effect providers must not depend on other concrete providers"
@@ -201,20 +203,19 @@ def test_allowed_nested_dependency_edge_passes() -> None:
 
 
 def test_postgres_effect_provider_composition_edges_are_allowed() -> None:
-    assert _violations({"postgres_relay": "from codology.actions.relay import RelayStore\n"}) == []
-    assert _violations({"postgres_redrive": "from codology.postgres_relay import _connect\n"}) == []
-    assert (
-        _violations({"postgres_containment": "from codology.postgres_relay import _connect\n"})
-        == []
-    )
+    relay_import = "from codology.actions.relay import RelayStore\n"
+    pg_connect = "from codology.adapters.postgres.relay import _connect\n"
+    assert _violations({"adapters.postgres.relay": relay_import}) == []
+    assert _violations({"adapters.postgres.redrive": pg_connect}) == []
+    assert _violations({"adapters.postgres.containment": pg_connect}) == []
 
 
 @pytest.mark.parametrize(
     ("source", "target"),
     [
-        ("postgres_relay", "actions.engine"),
-        ("postgres_redrive", "host_console"),
-        ("postgres_containment", "postgres_unit"),
+        ("adapters.postgres.relay", "actions.engine"),
+        ("adapters.postgres.redrive", "host_console"),
+        ("adapters.postgres.containment", "adapters.postgres.unit"),
     ],
 )
 def test_postgres_effect_providers_reject_forbidden_edges(source: str, target: str) -> None:

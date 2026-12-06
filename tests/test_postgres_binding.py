@@ -8,15 +8,7 @@ from types import MappingProxyType
 
 import pytest
 
-from codology.adapters.value_codec import (
-    CODEC_REVISION,
-    FieldCodec,
-    StorageProfile,
-    ValueCodec,
-)
-from codology.model.snapshot import DefinitionKey
-from codology.model.value_types import LogicalType
-from codology.postgres_binding import (
+from codology.adapters.postgres.binding import (
     InvalidPostgresRequest,
     PostgresAuxTable,
     PostgresBindingRequest,
@@ -26,6 +18,14 @@ from codology.postgres_binding import (
     PostgresProof,
     PostgresResource,
 )
+from codology.adapters.value_codec import (
+    CODEC_REVISION,
+    FieldCodec,
+    StorageProfile,
+    ValueCodec,
+)
+from codology.model.snapshot import DefinitionKey
+from codology.model.value_types import LogicalType
 
 _ORDER = DefinitionKey("purchasing.order", "1.0.0")
 _BUDGET = DefinitionKey("finance.budget", "1.0.0")
@@ -122,7 +122,7 @@ def test_proof_description_carries_no_connection_or_secret() -> None:
 
 
 def test_adapter_imports_without_psycopg_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    import codology.postgres_adapter as adapter
+    import codology.adapters.postgres.adapter as adapter
 
     monkeypatch.setitem(sys.modules, "psycopg", None)
     reloaded = importlib.reload(adapter)

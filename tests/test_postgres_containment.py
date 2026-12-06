@@ -31,15 +31,15 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import codology
 from codology.actions.ledger import serialize
 from codology.actions.outbox import EffectEnvelope, EffectIntent
-from codology.model.snapshot import DefinitionKey
-from codology.postgres_containment import (
+from codology.adapters.postgres.containment import (
     BackupReference,
     PostgresRewindContainment,
     ReceiptEvidence,
     RestorePoint,
 )
-from codology.postgres_redrive import create_redrive_schema
-from codology.postgres_relay import create_relay_schema
+from codology.adapters.postgres.redrive import create_redrive_schema
+from codology.adapters.postgres.relay import create_relay_schema
+from codology.model.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

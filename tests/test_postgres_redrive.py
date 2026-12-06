@@ -23,13 +23,17 @@ import codology
 from codology.actions.ledger import serialize
 from codology.actions.outbox import EffectEnvelope, EffectIntent
 from codology.actions.relay import OutboxMessage, PermanentDelivery, Receipt, TransientDelivery
-from codology.model.snapshot import DefinitionKey
-from codology.postgres_redrive import (
+from codology.adapters.postgres.redrive import (
     PostgresRedrive,
     RedriveDenied,
     create_redrive_schema,
 )
-from codology.postgres_relay import PostgresRelayStore, create_relay_schema, deliver_claimed
+from codology.adapters.postgres.relay import (
+    PostgresRelayStore,
+    create_relay_schema,
+    deliver_claimed,
+)
+from codology.model.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

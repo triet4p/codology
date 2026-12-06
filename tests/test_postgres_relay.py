@@ -1,6 +1,6 @@
 """PostgreSQL relay claim, restart and fencing evidence on an isolated server.
 
-The relay is the experimental host-run path in ``codology.postgres_relay``.
+The relay is the experimental host-run path in ``codology.adapters.postgres.relay``.
 Every scenario uses the real PostgreSQL outbox/ledger tables, independent
 writer/observer roles and real OS worker processes. Claim order is established
 with event files and a barrier, not by sleeping to create a race. A receiver is
@@ -28,11 +28,11 @@ import pytest
 import codology
 from codology.actions.ledger import serialize
 from codology.actions.outbox import EffectEnvelope, EffectIntent
-from codology.model.snapshot import DefinitionKey
-from codology.postgres_relay import (
+from codology.adapters.postgres.relay import (
     PostgresRelayStore,
     create_relay_schema,
 )
+from codology.model.snapshot import DefinitionKey
 
 DSN_ENV = "CODOLOGY_TEST_POSTGRES_DSN"
 OBSERVER_DSN_ENV = "CODOLOGY_TEST_POSTGRES_OBSERVER_DSN"

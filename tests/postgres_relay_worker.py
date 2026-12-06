@@ -26,7 +26,7 @@ from codology.actions.relay import (
     Receipt,
     TransientDelivery,
 )
-from codology.postgres_relay import Claim, PostgresRelayStore, deliver_claimed
+from codology.adapters.postgres.relay import Claim, PostgresRelayStore, deliver_claimed
 
 Role = Literal[
     "hold",

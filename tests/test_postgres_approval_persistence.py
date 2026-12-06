@@ -4,21 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from codology.adapters.value_codec import (
-    CODEC_REVISION,
-    FieldCodec,
-    StorageProfile,
-    ValueCodec,
-)
-from codology.model.snapshot import DefinitionKey
-from codology.model.value_types import LogicalType
-from codology.postgres_approval import (
+from codology.adapters.postgres.approval import (
     approval_tables,
     audit_columns,
     decision_columns,
     outcome_columns,
 )
-from codology.postgres_binding import (
+from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
     InvalidPostgresRequest,
     PostgresAuxiliaries,
@@ -28,6 +20,14 @@ from codology.postgres_binding import (
     PostgresHost,
     PostgresResource,
 )
+from codology.adapters.value_codec import (
+    CODEC_REVISION,
+    FieldCodec,
+    StorageProfile,
+    ValueCodec,
+)
+from codology.model.snapshot import DefinitionKey
+from codology.model.value_types import LogicalType
 
 _ORDER = DefinitionKey("purchasing.order", "1.0.0")
 

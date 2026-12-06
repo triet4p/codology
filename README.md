@@ -49,6 +49,8 @@ Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng id
 
 **Lưu ý migration import tiếp theo:** phần thực thi SQLite chuyển sang gói `codology.adapters.sqlite`; caller import trực tiếp dùng `codology.adapters.sqlite.provider` (`SQLiteProvider`, `SQLiteUnitOfWork`, `SQLiteDecisionUnit`), `codology.adapters.sqlite.guarded_sql`, `codology.adapters.sqlite.link_execution`, `codology.adapters.sqlite.link_routes`, `codology.adapters.sqlite.set_read`, `codology.adapters.sqlite.resume`, `codology.adapters.sqlite.relay` và `codology.adapters.sqlite.preflight`. Encodings vật lý dùng chung ở `codology.adapters.value_codec`; `TypedProvider`/`TypedUnit` và preflight storage SQLite dùng `codology.adapters.sqlite.typed_provider`. Root `codology` giữ alias symbol, constraint/file proof, role/authority check và commit boundary giữ nguyên. Đây là đổi đường một lần, không phải alias tương thích.
 
+**Lưu ý migration import tiếp theo:** phần thực thi PostgreSQL D5 chuyển sang gói `codology.adapters.postgres`; caller import trực tiếp dùng `codology.adapters.postgres.adapter` (`bind_postgres`), `codology.adapters.postgres.binding`, `codology.adapters.postgres.unit`, `codology.adapters.postgres.approval`, `codology.adapters.postgres.link_routes`, `codology.adapters.postgres.relay`, `codology.adapters.postgres.redrive` và `codology.adapters.postgres.containment` thay vì `codology.postgres_*`. Profile vẫn experimental và không export ở root; driver `psycopg` vẫn import lazy, host vẫn cấp DSN/role/schema/catalog tường minh. Fixture đối chứng trong `conformance/` giữ nguyên, không trở thành adapter. Đây là đổi đường một lần, không phải alias tương thích.
+
 
 
 

@@ -61,7 +61,7 @@ Ca đọc/resolve trên PostgreSQL dùng server cô lập do host cấp, driver 
 
 ### Kiểm tra ranh giới import
 
-Check này là test pytest được phát hiện trong luồng pytest hiện có; nó quét AST của đúng mười một module recovery/effect đã chọn (`ledger`, `results`, `decision`, `waiting`, `outbox`, `relay`, `engine`, `resume`, `postgres_relay`, `postgres_redrive`, `postgres_containment`) từ `src/codology/` và xét cả import lồng trong hàm/nhánh. Test `test_selected_recovery_and_effect_imports_follow_boundaries` chạy scan trên source tree thật; các test tổng hợp riêng kiểm tra cạnh cho phép và cấm. Chạy riêng:
+Check này là test pytest được phát hiện trong luồng pytest hiện có; nó quét AST của đúng mười một module recovery/effect đã chọn (`ledger`, `results`, `decision`, `waiting`, `outbox`, `relay`, `engine`, `resume`, `adapters.postgres.relay`, `adapters.postgres.redrive`, `adapters.postgres.containment`) từ `src/codology/` và xét cả import lồng trong hàm/nhánh. Test `test_selected_recovery_and_effect_imports_follow_boundaries` chạy scan trên source tree thật; các test tổng hợp riêng kiểm tra cạnh cho phép và cấm. Chạy riêng:
 
 ```bash
 uv run pytest -q tests/test_import_boundaries.py
@@ -69,7 +69,7 @@ uv run pytest -q tests/test_import_boundaries.py
 
 Kết quả vi phạm trong source tree hoặc ca tổng hợp làm test thất bại với exit khác `0`; diagnostic có dạng `codology.<source> -> <target> [<rule>]`, ví dụ `codology.actions.outbox -> codology.actions.relay [outbox intent must not depend on relay delivery]`. Cơ chế cũng từ chối `__import__` và `importlib.import_module`, với diagnostic `codology.<source> -> <dynamic import> [dynamic imports are forbidden]`. Xem [cấu trúc nguồn](source-layout.md#ranh-giới-recovery-và-effect) để biết chiều cấm và phạm vi không được cưỡng chế. Đây là kiểm source-level, không phải phép kiểm mọi import/package hoặc cam kết hỗ trợ.
 
-Các test đi kèm chứng minh cạnh cho phép (`engine → outbox`, `relay_adapter → relay`, `postgres_relay → relay`, `postgres_redrive → postgres_relay`, `postgres_containment → postgres_relay`), cạnh cấm báo nguồn/đích/quy tắc, dynamic import bị chặn và các public import path được liệt kê vẫn khả dụng. Không có miễn trừ package-wide; test không tạo ngoại lệ cho module/path ngoài phạm vi quét.
+Các test đi kèm chứng minh cạnh cho phép (`engine → outbox`, `relay_adapter → relay`, `adapters.postgres.relay → relay`, `adapters.postgres.redrive → adapters.postgres.relay`, `adapters.postgres.containment → adapters.postgres.relay`), cạnh cấm báo nguồn/đích/quy tắc, dynamic import bị chặn và các public import path được liệt kê vẫn khả dụng. Không có miễn trừ package-wide; test không tạo ngoại lệ cho module/path ngoài phạm vi quét.
 
 
 ### Lab relay claim PostgreSQL (thử nghiệm)

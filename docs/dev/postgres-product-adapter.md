@@ -9,8 +9,8 @@ This guide describes the **installable product entry boundary** for PostgreSQL. 
 The host owns the endpoint, schema, roles, DDL and data. It passes all of them explicitly:
 
 ```python
-from codology.postgres_adapter import bind_postgres
-from codology.postgres_binding import PostgresBindingRequest, PostgresCapability, PostgresHost
+from codology.adapters.postgres.adapter import bind_postgres
+from codology.adapters.postgres.binding import PostgresBindingRequest, PostgresCapability, PostgresHost
 
 host = PostgresHost(
     schema="orders_tenant",

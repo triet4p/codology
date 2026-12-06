@@ -8,11 +8,8 @@ from typing import cast
 
 import pytest
 
-from codology.adapters.value_codec import CODEC_REVISION, FieldCodec, StorageProfile, ValueCodec
-from codology.model.snapshot import DefinitionKey
-from codology.model.value_types import LogicalType
-from codology.postgres_adapter import BoundPostgres, PostgresReadProvider
-from codology.postgres_binding import (
+from codology.adapters.postgres.adapter import BoundPostgres, PostgresReadProvider
+from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
     PostgresBindingRequest,
     PostgresCapability,
@@ -21,7 +18,10 @@ from codology.postgres_binding import (
     PostgresProof,
     PostgresResource,
 )
-from codology.postgres_link_routes import PostgresLinkRoutes
+from codology.adapters.postgres.link_routes import PostgresLinkRoutes
+from codology.adapters.value_codec import CODEC_REVISION, FieldCodec, StorageProfile, ValueCodec
+from codology.model.snapshot import DefinitionKey
+from codology.model.value_types import LogicalType
 from codology.read.link_graph import BoundLink, BoundLinkGraph, BoundResource
 from codology.read.link_plan import LinkRoutePlan
 from codology.read.link_traversal import LinkTraversalRejected
@@ -217,7 +217,7 @@ def _drifted_catalog(*args: object, **kwargs: object) -> Exception:
 def test_route_executor_accepts_proven_unique_target_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("codology.postgres_link_routes.recheck", _current_catalog)
+    monkeypatch.setattr("codology.adapters.postgres.link_routes.recheck", _current_catalog)
     bound = _Bound(_resources(_link(unique=True)))
     routes = PostgresLinkRoutes(cast(object, bound), _graph(_bound_edge(unique=True)))
     plan = LinkRoutePlan(_SOURCE, (_bound_edge(unique=True),), 1)
@@ -227,7 +227,7 @@ def test_route_executor_accepts_proven_unique_target_profile(
 def test_route_executor_refuses_stale_catalog_before_a_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("codology.postgres_link_routes.recheck", _drifted_catalog)
+    monkeypatch.setattr("codology.adapters.postgres.link_routes.recheck", _drifted_catalog)
     bound = _Bound(_resources(_link()))
     routes = PostgresLinkRoutes(cast(object, bound), _graph(_bound_edge()))
     plan = LinkRoutePlan(_SOURCE, (_bound_edge(),), 1)
