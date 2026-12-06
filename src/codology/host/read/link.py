@@ -427,6 +427,16 @@ class HostLinkReadToolset:
         raw_cursor = None if cursor_token is None else self._cursor(
             cursor_token, source_resource.definition, plan.target, limit, count, snapshot
         )
+        def exclude_retired(row: QueryRow[object]) -> bool:
+            provenance = issued_provenance(row)
+            is_retired = getattr(self._contract.keys, "is_retired", None)
+            if provenance is None or not callable(is_retired):
+                raise LinkReadRefused("lifecycle")
+            try:
+                return is_retired(row.definition, provenance.tenant, row.key)
+            except Exception:
+                raise LinkReadRefused("lifecycle") from None
+
         page: LinkRoutePage[object] = query_link_route(
             adapter=self._contract.adapter,
             plan=plan,
@@ -443,6 +453,7 @@ class HostLinkReadToolset:
             limit=limit,
             count_requested=count,
             codec=self._contract.codec,
+            exclude_target=exclude_retired,
         )
         issue_snapshot = snapshot
         if durable:
@@ -471,11 +482,11 @@ class HostLinkReadToolset:
                 or current_plan.edges != plan.edges
             ):
                 raise LinkReadRefused("route")
+        for row in page.rows:
+            self._authorized_row(row, target_resource, issue_snapshot)
         now = self._now()
         if durable:
             assert self._durable_issuer is not None and self._durable_origin is not None
-            for row in page.rows:
-                self._authorized_row(row, target_resource, issue_snapshot)
             locators = self._durable_issuer.issue_page(
                 page.rows,
                 issue_snapshot,
@@ -652,7 +663,6 @@ class HostLinkReadToolset:
         self, row: QueryRow[object], resource: LinkReadResource,
         snapshot: HostReadSnapshot, now: float, plan: LinkRoutePlan,
     ) -> dict[str, object]:
-        self._authorized_row(row, resource, snapshot)
         fields = {name: row.values[name] for name in resource.projection if name in row.values}
         return {
             "definition": row.definition.identity, "key": row.key,

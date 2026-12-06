@@ -333,20 +333,149 @@ def test_retirement_blocks_governed_read_resolve_and_issue(tmp_path: Path) -> No
         KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"), expected_revision=1
     )
 
-    with pytest.raises(CodologyError) as read:
-        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
+    page = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
+    issued = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="active-target-after-retirement",
+        links=("children", "target"),
+    )
     with pytest.raises(CodologyError) as resolved:
         reader.resolve(ROUTE_TARGET_KEY, retired_handle)
-    with pytest.raises(CodologyError) as issued:
-        reader.issue(
-            ROUTE_SOURCE_KEY, operation_ref="retired-issue", links=("children", "target")
-        )
 
-    assert (read.value.code, read.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
     assert (resolved.value.code, resolved.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
-    assert (issued.value.code, issued.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    assert [row.key for row in page.rows] == ["C-2"]
+    assert page.count == 1
+    assert len(issued.rows) == 1
+    assert issued.count == 1
+    with sqlite3.connect(env.fixture.database) as connection:
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ROUTE_TARGET_KEY.identity, ROUTE_TENANT, "C-1"),
+        ).fetchone() == ("retired",)
+        assert connection.execute(
+            "SELECT count(*) FROM route_targets WHERE id = ?", ("C-1",)
+        ).fetchone() == (1,)
     with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
-        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 1
+
+def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
+    tmp_path: Path,
+) -> None:
+    env = DurableEnv(tmp_path)
+    with sqlite3.connect(env.fixture.database) as connection:
+        connection.execute(
+            "INSERT INTO route_targets "
+            "SELECT ?, tenant, scope, ?, ?, effective, version "
+            "FROM route_targets WHERE id = ?",
+            ("C-3", "third-target", 3, "C-2"),
+        )
+        connection.execute(
+            "INSERT INTO route_middles VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("B-5", ROUTE_TENANT, ROUTE_SCOPE, "branch-five", 1, "A-1", "C-3"),
+        )
+        connection.commit()
+    env.fixture.key_registry.issue(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-3"))
+    reader, _ = _reader(env)
+    env.fixture.key_registry.retire(
+        KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"), expected_revision=1
+    )
+
+    first = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
+    second = reader.read(
+        ROUTE_SOURCE_KEY,
+        links=("children", "target"),
+        limit=1,
+        cursor=first.next_cursor,
+    )
+    discovered = reader.read(ROUTE_SOURCE_KEY, target=ROUTE_TARGET_KEY, limit=10)
+    assert [row.key for row in first.rows] == ["C-2"]
+    assert first.count == second.count == discovered.count == 2
+    assert first.next_cursor is not None
+    assert [row.key for row in second.rows] == ["C-3"]
+    assert second.next_cursor is None
+    assert [row.key for row in discovered.rows] == ["C-2", "C-3"]
+
+    issued_first = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="active-page-one",
+        links=("children", "target"),
+        limit=1,
+    )
+    issued_second = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="active-page-two",
+        links=("children", "target"),
+        limit=1,
+        cursor=issued_first.next_cursor,
+    )
+    assert len(issued_first.rows) == 1
+    assert len(issued_second.rows) == 1
+    assert issued_first.next_cursor is not None
+    assert issued_second.next_cursor is None
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
+        before = connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0]
+
+    env.fixture.key_registry.retire(
+        KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-2"), expected_revision=1
+    )
+    env.fixture.key_registry.retire(
+        KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-3"), expected_revision=1
+    )
+    empty_read = reader.read(
+        ROUTE_SOURCE_KEY, links=("children", "target"), limit=1, count=True
+    )
+    empty_issue = reader.issue(
+        ROUTE_SOURCE_KEY,
+        operation_ref="no-active-targets",
+        links=("children", "target"),
+        limit=1,
+        count=True,
+    )
+    assert empty_read.rows == empty_issue.rows == ()
+    assert empty_read.count == empty_issue.count == 0
+    assert empty_read.next_cursor is empty_issue.next_cursor is None
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == before
+    with sqlite3.connect(env.fixture.database) as connection:
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ROUTE_TARGET_KEY.identity, ROUTE_TENANT, "C-1"),
+        ).fetchone() == ("retired",)
+
+    with sqlite3.connect(env.fixture.database) as connection:
+        assert connection.execute(
+            "SELECT canonical_key, state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? ORDER BY canonical_key",
+            (ROUTE_TARGET_KEY.identity, ROUTE_TENANT),
+        ).fetchall() == [("C-1", "retired"), ("C-2", "retired"), ("C-3", "retired")]
+        connection.execute(
+            "DELETE FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ROUTE_TARGET_KEY.identity, ROUTE_TENANT, "C-3"),
+        )
+        connection.commit()
+    with pytest.raises(CodologyError) as unproven_read:
+        reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
+    with pytest.raises(CodologyError) as unproven_issue:
+        reader.issue(
+            ROUTE_SOURCE_KEY,
+            operation_ref="unproven-lifecycle",
+            links=("children", "target"),
+            limit=1,
+        )
+    assert (unproven_read.value.code, unproven_read.value.phase) == (
+        ErrorCode.DENIED,
+        ErrorPhase.READ,
+    )
+    assert (unproven_issue.value.code, unproven_issue.value.phase) == (
+        ErrorCode.DENIED,
+        ErrorPhase.READ,
+    )
+    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == before
 
 
 def test_same_operation_retry_reuses_locators_and_a_new_operation_mints_more(
@@ -469,52 +598,17 @@ def test_read_and_issue_without_a_count_report_none(tmp_path: Path) -> None:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
 
 
-def test_retired_target_is_counted_and_strands_later_pages_until_purge(
-    tmp_path: Path,
-) -> None:
+def test_dangling_reference_still_refuses_after_retirement_filter(tmp_path: Path) -> None:
     env = DurableEnv(tmp_path)
     reader, _ = _reader(env)
     env.fixture.key_registry.retire(
         KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"), expected_revision=1
     )
 
-    first = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
-    assert [row.key for row in first.rows] == ["C-2"]
-    assert first.count == 2
-    assert first.next_cursor is not None
-
-    with pytest.raises(CodologyError) as read_tail:
-        reader.read(
-            ROUTE_SOURCE_KEY,
-            links=("children", "target"),
-            limit=1,
-            cursor=first.next_cursor,
-        )
-    assert (read_tail.value.code, read_tail.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
-
-    issued = reader.issue(
-        ROUTE_SOURCE_KEY,
-        operation_ref="stranded-tail",
-        links=("children", "target"),
-        limit=1,
-    )
-    assert len(issued.rows) == 1
-    assert issued.count == 2
-    assert issued.next_cursor is not None
-    with pytest.raises(CodologyError) as issue_tail:
-        reader.issue(
-            ROUTE_SOURCE_KEY,
-            operation_ref="stranded-tail-2",
-            links=("children", "target"),
-            limit=1,
-            cursor=issued.next_cursor,
-        )
-    assert (issue_tail.value.code, issue_tail.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
-    with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
-        assert (
-            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 1
-        )
-
+    page = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
+    assert [row.key for row in page.rows] == ["C-2"]
+    assert page.count == 1
+    assert page.next_cursor is None
     env.fixture.key_registry.purge(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
     with pytest.raises(CodologyError) as dangling:
         reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
@@ -528,8 +622,6 @@ def test_retired_target_is_counted_and_strands_later_pages_until_purge(
     recovered = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
     assert [row.key for row in recovered.rows] == ["C-2"]
     assert recovered.count == 1
-
-
 
 def test_confirmation_and_marker_write_failure_stays_blocked_after_restart(
     tmp_path: Path,

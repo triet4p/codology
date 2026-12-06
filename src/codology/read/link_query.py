@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -368,6 +368,7 @@ def query_link_route[T](
     count_requested: bool = False,
     filter_node: DefinitionKey | None = None,
     codec: RouteValueCodec | None = None,
+    exclude_target: Callable[[QueryRow[object]], bool] | None = None,
 ) -> LinkRoutePage[T]:
     """Filter, order and page the distinct authorized targets of one route."""
     effective_order = order if order is not None else OrderBy("key", "asc")
@@ -445,6 +446,8 @@ def query_link_route[T](
 
     selected: list[tuple[str | int | None, str, QueryRow[object]]] = []
     for row in result.rows:
+        if exclude_target is not None and exclude_target(row):
+            continue
         logical = _logical_values(row, codec)
         if predicate is not None and not _matches(predicate, row, logical):
             continue

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Governed Link reads now exclude retired terminal targets before counting and paging. Retired rows remain stored; missing or dangling targets and authority or route-proof failures still refuse instead of being treated as retired.
+
 ### Security
 - Host-issued Link handles now retain their exact route; resolving one rechecks live node and edge authority, query policies, and adapter capability and refuses if the target is no longer in that route.
 - Action writes now require a separate live host grant for each exact logical resource field and scope; mutation plans retain revision, tenant, scope, and business-state guards.

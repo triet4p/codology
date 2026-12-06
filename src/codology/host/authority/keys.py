@@ -129,6 +129,25 @@ class HostKeyRegistry:
         except (HostKeyRegistryError, sqlite3.Error):
             return False
         return row is not None and row[0] == "active"
+    def is_retired(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
+        """Return whether an exact issued key is retired; reject unknown lifecycle state."""
+        entry = KeyEntry(definition, tenant, key)
+        identity, tenant, key = self._entry(entry)
+        connection = self._connect()
+        try:
+            self._validate_schema(connection)
+            row = connection.execute(
+                f"SELECT state FROM {_TABLE} "
+                "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+                (identity, tenant, key),
+            ).fetchone()
+        except sqlite3.Error:
+            raise HostKeyRegistryError("the host key store operation failed.") from None
+        finally:
+            connection.close()
+        if row is None or row[0] not in ("active", "retired"):
+            raise HostKeyRegistryError("the host key lifecycle state is unavailable.")
+        return row[0] == "retired"
 
     def retire(self, entry: KeyEntry, expected_revision: int) -> None:
         """Retire an exact mapped row only if its expected revision is current."""
