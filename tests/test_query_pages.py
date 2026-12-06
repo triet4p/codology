@@ -33,6 +33,7 @@ from codology import (
 )
 from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.declarations import ObjectType
+from codology.model.value_types import LogicalType
 from codology.query import SecureQueryProvider
 from codology.schema import (
     FieldGrant,
@@ -44,7 +45,7 @@ from codology.schema import (
     query_projection,
 )
 from codology.typed_object import KeyEntry, KeyLedger, ObjectMaterializer, inspect_unique_key
-from codology.value_codec import DecimalSpec, DecimalUnit, LogicalType, TypedProvider, ValueCodec
+from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider, ValueCodec
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 
 _DEFINITION = DefinitionKey("procurement.purchase_order", "1.0.0")

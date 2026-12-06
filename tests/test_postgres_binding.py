@@ -8,6 +8,7 @@ from types import MappingProxyType
 
 import pytest
 
+from codology.model.value_types import LogicalType
 from codology.postgres_binding import (
     InvalidPostgresRequest,
     PostgresAuxTable,
@@ -22,7 +23,6 @@ from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CODEC_REVISION,
     FieldCodec,
-    LogicalType,
     StorageProfile,
     ValueCodec,
 )

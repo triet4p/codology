@@ -77,6 +77,7 @@ from codology.function_set_read import (
 from codology.host_read_authority import HostFunctionGrant, HostReadAuthority
 from codology.host_session import SessionGrantSet
 from codology.linking import LinkedDeclarations
+from codology.model.value_types import LogicalType
 from codology.query import (
     Comparison,
     OrderBy,
@@ -94,7 +95,7 @@ from codology.set_read_sqlite import (
     SQLiteSetReadBinding,
     SQLiteSetReadDriver,
 )
-from codology.value_codec import FieldCodec, LogicalType
+from codology.value_codec import FieldCodec
 
 FUNCTION_KEY = DefinitionKey("approval.inbox_view", "1.0.0")
 INVOKE_PERMISSION = "approval.inbox_view.invoke"

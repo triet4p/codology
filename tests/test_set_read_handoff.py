@@ -54,6 +54,7 @@ from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.engine import invoke
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader, SQLiteExactReader
+from codology.model.value_types import LogicalType
 from codology.query import QueryRow, issue_provenance, issued_provenance
 from codology.schema import FieldSpec
 from codology.set_read_compare import decode_utc_instant
@@ -81,7 +82,7 @@ from codology.typed_object import (
     LogicalKey,
     inspect_unique_key,
 )
-from codology.value_codec import LogicalType, ValueCodec
+from codology.value_codec import ValueCodec
 
 Row = tuple[str, str, str, str, str, str]
 PENDING = "PENDING_REVIEW"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from codology.model.value_types import LogicalType
 from codology.postgres_approval import (
     approval_tables,
     audit_columns,
@@ -24,7 +25,6 @@ from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CODEC_REVISION,
     FieldCodec,
-    LogicalType,
     StorageProfile,
     ValueCodec,
 )

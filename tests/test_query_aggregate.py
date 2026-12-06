@@ -34,6 +34,7 @@ from codology import (
     query,
 )
 from codology.declarations import ObjectType
+from codology.model.value_types import LogicalType
 from codology.query import ReadDenied, SecureQueryProvider
 from codology.schema import (
     FieldGrant,
@@ -43,7 +44,7 @@ from codology.schema import (
     ReadRequest,
     query_projection,
 )
-from codology.value_codec import DecimalSpec, DecimalUnit, LogicalType, TypedProvider, ValueCodec
+from codology.value_codec import DecimalSpec, DecimalUnit, TypedProvider, ValueCodec
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 
 _DEFINITION = DefinitionKey("procurement.purchase_order", "1.0.0")

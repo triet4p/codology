@@ -41,6 +41,7 @@ from codology.declarations import ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.exact_read import ExactRowReader, SQLiteExactReader
 from codology.host_read_authority import HostReadAuthority
+from codology.model.value_types import LogicalType
 from codology.query import QueryRow, issued_provenance
 from codology.schema import FieldSpec
 from codology.set_read_compare import decode_utc_instant
@@ -58,7 +59,7 @@ from codology.typed_object import (
     LogicalKey,
     inspect_unique_key,
 )
-from codology.value_codec import LogicalType, ValueCodec
+from codology.value_codec import ValueCodec
 
 SESSION = "sqlite:scope-handoff"
 PROJECTED = ("status", "submitted_at")

@@ -33,10 +33,11 @@ from codology.link_graph import BoundLinkGraph
 from codology.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
 from codology.linking import LinkedDeclarations, link
 from codology.loading import ModuleDeclarations, load
+from codology.model.value_types import LogicalType
 from codology.query import OrderBy
 from codology.snapshot import DefinitionKey, Snapshot, snapshot
 from codology.sqlite_link_adapter import SQLiteLinkRouteAdapter
-from codology.value_codec import FieldCodec, LogicalType
+from codology.value_codec import FieldCodec
 from codology.typed_object import KeyEntry
 from conformance.link_routes import (
     ROUTE_BINDINGS,
