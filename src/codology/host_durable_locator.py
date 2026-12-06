@@ -26,7 +26,7 @@ from codology.host_operation_pin import (
     resolve_operation_pin,
 )
 from codology.host_read_authority import HostReadSnapshot
-from codology.host_resolver_trust import ResolverTrustStore
+from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,

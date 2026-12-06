@@ -31,8 +31,8 @@ from codology.host_link_read import (
     MAX_LINKS,
     HostLinkReadToolset,
 )
-from codology.host_rpc import ToolReply
-from codology.host_session import SessionGrantSet
+from codology.host.rpc import ToolReply
+from codology.host.authority.session import SessionGrantSet
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import VersionedRef
 

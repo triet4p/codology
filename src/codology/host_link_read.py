@@ -34,13 +34,13 @@ from codology.host_durable_resolve import (
     DurableTargetStale,
     HostDurableLocatorResolver,
 )
-from codology.host_policy import HostPolicyAuthority, PolicyRefused
-from codology.host_principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import (
     HostReadSnapshot,
 )
-from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.host_session import HostSession, SessionGrantSet
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
+from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.link_read_contract import LinkReadContract, LinkReadResource, RowResolver
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_discovery import (

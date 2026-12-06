@@ -26,9 +26,9 @@ from json import dumps
 from types import MappingProxyType
 from typing import cast, final
 
-from codology.host_policy import HostGrantSnapshot, HostPolicyAuthority, PolicyRefused
-from codology.host_principal import PrincipalBoundary
-from codology.host_session import HostSession
+from codology.host.authority.policy import HostGrantSnapshot, HostPolicyAuthority, PolicyRefused
+from codology.host.authority.principal import PrincipalBoundary
+from codology.host.authority.session import HostSession
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, ReadGrant
 from codology.read.query_policy import QUERY_OPERATIONS, QueryPolicy

@@ -32,10 +32,10 @@ from codology.declarations import (
     Value,
 )
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.host_policy import HostPolicyAuthority, PolicyRefused
-from codology.host_principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostReadAuthority, HostReadSnapshot
-from codology.host_session import HostSession
+from codology.host.authority.session import HostSession
 from codology.model.linking import LinkedDefinition
 from codology.model.snapshot import DefinitionKey, SnapshotEntry
 from codology.model.validation import AuthorValidation, ValidationDiagnostic

@@ -30,11 +30,11 @@ from codology.function_call import (
     call_function,
 )
 from codology.function_set_read import FunctionSetPage, FunctionSetReads
-from codology.host_policy import HostPolicyAuthority, PolicyRefused
-from codology.host_principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host_read_authority import HostFunctionReadAuthority, HostReadAuthority
-from codology.host_rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.host_session import HostSession, SessionGrantSet
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
+from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
 from codology.read.function_read import (
