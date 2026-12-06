@@ -33,9 +33,9 @@ from codology.adapter import ResourceBinding, SQLiteProvider
 from codology.binding import BoundAction, bind_action
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.engine import HandlerCtx, ResolvedObject, invoke
-from codology.linking import LinkedDeclarations, link
-from codology.loading import ModuleDeclarations, load
-from codology.snapshot import DefinitionKey, Snapshot, snapshot
+from codology.model.linking import LinkedDeclarations, link
+from codology.model.loading import ModuleDeclarations, load
+from codology.model.snapshot import DefinitionKey, Snapshot, snapshot
 
 ORDER = DefinitionKey("logical.purchase_order", "1.0.0")
 READ = DefinitionKey("logical.read_order", "1.0.0")

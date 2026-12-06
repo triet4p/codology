@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.snapshot import DefinitionKey
+from codology.model.snapshot import DefinitionKey
 
 MANIFEST_PATH = Path(__file__).with_name("manifest.json")
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

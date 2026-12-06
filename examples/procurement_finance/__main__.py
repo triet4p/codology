@@ -10,8 +10,8 @@ The example touches no provider, database, credential, engine, or adapter.
 from __future__ import annotations
 
 from codology import ComparisonExpr
-from codology.linking import LinkError
-from codology.loading import LoadError
+from codology.model.linking import LinkError
+from codology.model.loading import LoadError
 from examples.procurement_finance.model import build_snapshot, link_model, load_model
 from examples.procurement_finance.scenarios import SCENARIOS
 

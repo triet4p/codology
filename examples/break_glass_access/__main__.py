@@ -19,8 +19,8 @@ from pathlib import Path
 
 from codology import AnyOfExpr, ComparisonExpr, FieldPath, LiteralValue, RequiredApproval
 from codology.engine import ActionResult
-from codology.linking import LinkError
-from codology.loading import LoadError
+from codology.model.linking import LinkError
+from codology.model.loading import LoadError
 from examples.break_glass_access import consumer, database, wiring
 from examples.break_glass_access.model import (
     GRANT_ACCESS_KEY,

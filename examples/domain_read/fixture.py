@@ -50,16 +50,16 @@ from codology.host_read_authority import (
     HostReadResource,
 )
 from codology.host_session import SessionRegistry
-from codology.linking import LinkedDeclarations
-from codology.model.value_types import LogicalType
-from codology.query import QueryPage
-from codology.read_manifest import (
+from codology.model.linking import LinkedDeclarations
+from codology.model.read_manifest import (
     PinnedReadManifest,
     ReadClosureCatalog,
     ResolvedReadClosure,
     pin_read_manifest,
     resolve_read_closure,
 )
+from codology.model.value_types import LogicalType
+from codology.query import QueryPage
 from codology.schema import FieldSpec, LogicalSchema
 from codology.set_read_compare import (
     ExactStringComparator,
