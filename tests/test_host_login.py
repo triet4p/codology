@@ -13,8 +13,6 @@ from uuid import uuid4
 import pytest
 from argon2 import PasswordHasher, Type
 
-from codology.host_authority import Account, AuthorityStore
-from codology.host_login import (
 from codology.host.authority.store import Account, AuthorityStore
 from codology.host.authority.login import (
     DEFAULT_PASSWORD_PROFILE,
