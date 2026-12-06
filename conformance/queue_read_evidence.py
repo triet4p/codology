@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import cast
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.function_call import FunctionCallDenied
+from codology.host.read.function_call import FunctionCallDenied
 from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import HostLogin, ThrottleProfile, hash_credential
 

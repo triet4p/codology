@@ -43,7 +43,7 @@ from codology.adapters.value_codec import (
     ValueCodec,
 )
 from codology.declarations import Function, Module, ObjectType
-from codology.function_call import FunctionContract, FunctionReads, FunctionResult
+from codology.host.read.function_call import FunctionContract, FunctionReads, FunctionResult
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
 from codology.read.query import QueryPage, query

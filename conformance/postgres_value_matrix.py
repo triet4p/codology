@@ -14,7 +14,7 @@ from psycopg.rows import DictRow, dict_row
 
 from codology import OrderBy, Snapshot, bind_function, query, snapshot
 from codology.adapters.value_codec import StorageProfile, ValueCodec
-from codology.function_call import FunctionContract, FunctionResult
+from codology.host.read.function_call import FunctionContract, FunctionResult
 from codology.model.linking import LinkedDeclarations
 from codology.read.query import QueryPage
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for

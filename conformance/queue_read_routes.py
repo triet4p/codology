@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import cast
 
 from codology.errors import ErrorCode, ErrorPhase
-from codology.function_call import call_function
-from codology.function_set_read import FunctionPageContract
+from codology.host.read.function_call import call_function
+from codology.host.read.function_set_read import FunctionPageContract
 from codology.read.set_read_compare import ExactStringComparator, UtcInstantComparator
 from codology.read.set_read_contract import SetFieldBinding, SetReadDeployment
 from conformance.queue_read_cases import author_snapshot, global_inbox, pin_inspect_evolution

@@ -34,11 +34,11 @@ from codology import (
 )
 from codology.adapters.value_codec import StorageProfile
 from codology.host.authority.store import AuthorityStore
-from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
-from codology.host_link_read import HostLinkReadToolset, LinkReadContract, LinkReadResource
+from codology.host.read.function import HostFunctionReadContract, HostFunctionToolset
+from codology.host.read.link import HostLinkReadToolset, LinkReadContract, LinkReadResource
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,

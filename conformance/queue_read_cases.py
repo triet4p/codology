@@ -7,9 +7,8 @@ from collections.abc import Mapping
 from typing import cast
 
 from codology import link, load, snapshot
-from codology.author_inspection import inspect_model
 from codology.errors import ErrorCode, ErrorPhase
-from codology.host_read_authority import (
+from codology.host.read.authority import (
     FIELD_ACTION_PREFIX,
     MEMBER_ACTION_PREFIX,
     METADATA_ACTION,
@@ -17,6 +16,7 @@ from codology.host_read_authority import (
     HostMetadataGrant,
     HostReadAuthority,
 )
+from codology.host.read.inspection import inspect_model
 from codology.model.linking import InvalidComposition
 from codology.model.read_manifest import (
     decode_read_manifest,
