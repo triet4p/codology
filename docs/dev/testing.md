@@ -123,27 +123,27 @@ uv run pytest -q tests/test_break_glass_access_example.py tests/test_break_glass
 uv run pytest -q tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pyright conformance tests/test_conformance_harness.py tests/test_field_binding_codec.py tests/test_canonical_key_ref.py tests/test_link_ri.py tests/test_guarded_write_scope.py
 uv run pytest -q tests/test_host_authority.py
-uv run pyright src/codology/host_authority.py src/codology/host_authority_schema.py src/codology/host_authority_records.py src/codology/host_authority_reads.py src/codology/host_authority_credentials.py tests/test_host_authority.py
+uv run pyright src/codology/host/authority/store.py src/codology/host/authority/schema.py src/codology/host/authority/records.py src/codology/host/authority/reads.py src/codology/host/authority/credentials.py tests/test_host_authority.py
 uv run pytest -q tests/test_host_login.py
-uv run pyright src/codology/host_login.py tests/test_host_login.py
+uv run pyright src/codology/host/authority/login.py tests/test_host_login.py
 uv run pytest -q tests/test_host_bootstrap.py
-uv run pyright src/codology/host_bootstrap.py src/codology/host_console.py tests/test_host_bootstrap.py
+uv run pyright src/codology/host/authority/bootstrap.py src/codology/host/console.py tests/test_host_bootstrap.py
 uv run pytest -q tests/test_host_recovery.py
-uv run pyright src/codology/host_recovery.py src/codology/host_recovery_anchor.py src/codology/host_recovery_records.py src/codology/host_console.py tests/test_host_recovery.py
+uv run pyright src/codology/host/authority/recovery.py src/codology/host/authority/recovery_anchor.py src/codology/host/authority/recovery_records.py src/codology/host/console.py tests/test_host_recovery.py
 uv run pytest -q tests/test_host_grants.py
-uv run pyright src/codology/host_grants.py src/codology/host_console.py tests/test_host_grants.py
+uv run pyright src/codology/host/authority/grants.py src/codology/host/console.py tests/test_host_grants.py
 uv run pytest -q tests/test_host_session.py
-uv run pyright src/codology/host_session.py tests/test_host_session.py
+uv run pyright src/codology/host/authority/session.py tests/test_host_session.py
 uv run pytest -q tests/test_host_policy.py
-uv run pyright src/codology/host_policy.py tests/test_host_policy.py
+uv run pyright src/codology/host/authority/policy.py tests/test_host_policy.py
 uv run pytest -q tests/test_host_launcher.py
-uv run pyright src/codology/host_launcher.py tests/test_host_launcher.py
+uv run pyright src/codology/host/launcher.py tests/test_host_launcher.py
 uv run pytest -q tests/test_host_rpc.py
-uv run pyright src/codology/host_rpc.py tests/test_host_rpc.py
+uv run pyright src/codology/host/rpc.py tests/test_host_rpc.py
 uv run pytest -q tests/test_host_operator.py
-uv run pyright src/codology/host_operator.py src/codology/host_console.py tests/test_host_operator.py
+uv run pyright src/codology/host/operator.py src/codology/host/console.py tests/test_host_operator.py
 uv run pytest -q tests/test_host_business.py
-uv run pyright src/codology/host_business.py tests/test_host_business.py
+uv run pyright src/codology/host/business.py tests/test_host_business.py
 CODOLOGY_HOST_RPC_LIVE=1 uv run pytest -q -s tests/test_host_rpc_live.py
 CODOLOGY_HOST_BUSINESS_LIVE=1 uv run pytest -q -s tests/test_host_business_live.py
 uv run pytest -q tests/test_host_policy_gates.py

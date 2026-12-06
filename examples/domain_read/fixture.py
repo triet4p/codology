@@ -51,15 +51,15 @@ from codology.function_set_read import (
     FunctionSetPage,
     FunctionSetReads,
 )
-from codology.host_authority import AuthorityStore
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
 from codology.host_read_authority import (
     HostFunctionGrant,
     HostReadAuthority,
     HostReadResource,
 )
-from codology.host_session import SessionRegistry
+from codology.host.authority.session import SessionRegistry
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import (
     PinnedReadManifest,

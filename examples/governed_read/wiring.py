@@ -31,25 +31,25 @@ from codology import (
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.governed_read import GovernedReader
-from codology.host_authority import AuthorityStore
+from codology.host.authority.store import AuthorityStore
 from codology.host_durable_locator import HostDurableLocatorIssuer
 from codology.host_durable_resolve import HostDurableLocatorResolver
 from codology.host_function_read import HostFunctionReadContract, HostFunctionToolset
-from codology.host_keys import HostKeyRegistry
+from codology.host.authority.keys import HostKeyRegistry
 from codology.host_link_read import (
     HostLinkReadToolset,
     LinkReadContract,
     LinkReadResource,
 )
-from codology.host_login import LoginIdentity
-from codology.host_policy import HostPolicyAuthority
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
 from codology.host_read_authority import (
     HostFunctionGrant,
     HostLinkGrant,
     HostReadAuthority,
     HostReadResource,
 )
-from codology.host_session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.typed_object import KeyEntry
 from conformance.links import prove_link_mapping
 from examples.governed_read import model

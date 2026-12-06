@@ -6,10 +6,10 @@ Authority host-local, login/bootstrap/grant/fixture/recovery, phiên, policy, la
 
 ## Kho authority host-local
 
-`codology.host_authority.AuthorityStore` lưu authority trên một file SQLite riêng, không dùng chung với DB nghiệp vụ. Schema được version ở cả bảng `schema_meta` và `PRAGMA user_version`; mỗi lần đọc hoặc ghi đều kiểm schema, khóa ngoại và liên kết trước khi truy vấn. Account có ID không tái dùng, login unique, trạng thái và epoch/hash; tenant, membership theo `(subject, tenant)` với incarnation, role grant và permission grant theo operation/definition/action/scope đều bền qua restart. Revoke membership tăng incarnation nên grant của incarnation cũ hết hiệu lực; grant trùng hoặc trỏ tới chủ thể không tồn tại bị từ chối trong cùng transaction với audit quản trị.
+`codology.host.authority.store.AuthorityStore` lưu authority trên một file SQLite riêng, không dùng chung với DB nghiệp vụ. Schema được version ở cả bảng `schema_meta` và `PRAGMA user_version`; mỗi lần đọc hoặc ghi đều kiểm schema, khóa ngoại và liên kết trước khi truy vấn. Account có ID không tái dùng, login unique, trạng thái và epoch/hash; tenant, membership theo `(subject, tenant)` với incarnation, role grant và permission grant theo operation/definition/action/scope đều bền qua restart. Revoke membership tăng incarnation nên grant của incarnation cũ hết hiệu lực; grant trùng hoặc trỏ tới chủ thể không tồn tại bị từ chối trong cùng transaction với audit quản trị.
 
 ```python
-from codology.host_authority import AuthorityStore
+from codology.host.authority.store import AuthorityStore
 
 store = AuthorityStore("authority.sqlite3")
 store.initialize()  # chỉ một lần, trên file mới
@@ -19,17 +19,17 @@ store.add_membership("subject-1", "tenant-a", actor="operator")
 authority = store.authority_for("subject-1", "tenant-a")  # None nếu không còn live
 ```
 
-Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Đường deployment dùng bootstrap operator ở phần dưới; store chỉ `initialize()` rồi tạo account bằng API thô không có dấu bootstrap nên `provision` operator từ chối. Kho không tự cấp session hay ánh xạ sang `Principal`; `host_session` giữ phiên và đọc kho ở mỗi cửa kiểm.
+Kho chỉ lưu dữ liệu authority: không xác thực credential, không chọn policy và không cấp phiên. Mọi mutation cần `actor` quản trị và ghi audit cùng transaction. Mở lại file sau restart giữ nguyên identity/membership; file có schema lạ, version khác, bảng/cột lệch hoặc grant dangling bị từ chối thay vì tự sửa. Đường deployment dùng bootstrap operator ở phần dưới; store chỉ `initialize()` rồi tạo account bằng API thô không có dấu bootstrap nên `provision` operator từ chối. Kho không tự cấp session hay ánh xạ sang `Principal`; `codology.host.authority.session` giữ phiên và đọc kho ở mỗi cửa kiểm.
 
 ## Đăng nhập host-local
 
-`codology.host_login.HostLogin` kiểm credential do host quản lý ở điểm vào console do launcher sở hữu, không đi qua OMP. Verifier dùng `argon2-cffi` với profile chuẩn `RFC_9106_LOW_MEMORY` của Argon2id (`m=65536`, `t=3`, `p=4`, salt 16 byte do thư viện sinh, hash 32 byte); dependency pin trong extra `host`. Chỉ hash `argon2id`, version 19 và tham số trong giới hạn cấu hình (`t` 2–10, `m` 19456–262144 KiB, `p` 1–8, hash 32–64 byte, salt 16–64 byte) mới được đưa cho thư viện verify; hash lạ, lệch version, tham số ngoài biên hoặc chuỗi hỏng bị từ chối, không thử thuật toán khác.
+`codology.host.authority.login.HostLogin` kiểm credential do host quản lý ở điểm vào console do launcher sở hữu, không đi qua OMP. Verifier dùng `argon2-cffi` với profile chuẩn `RFC_9106_LOW_MEMORY` của Argon2id (`m=65536`, `t=3`, `p=4`, salt 16 byte do thư viện sinh, hash 32 byte); dependency pin trong extra `host`. Chỉ hash `argon2id`, version 19 và tham số trong giới hạn cấu hình (`t` 2–10, `m` 19456–262144 KiB, `p` 1–8, hash 32–64 byte, salt 16–64 byte) mới được đưa cho thư viện verify; hash lạ, lệch version, tham số ngoài biên hoặc chuỗi hỏng bị từ chối, không thử thuật toán khác.
 
 ```python
-from codology.host_authority import AuthorityStore
-from codology.host_login import HostLogin, hash_credential
+from codology.host.authority.store import AuthorityStore
+from codology.host.authority.login import HostLogin, hash_credential
 
-store = AuthorityStore("authority.sqlite3")  # đã bootstrap qua host_console
+store = AuthorityStore("authority.sqlite3")  # đã bootstrap qua host.console
 login = HostLogin(store, "login-guard.sqlite3")  # guard là file riêng, cố định
 identity = login.login("alice@example.test", passphrase)
 # identity.account_id là ID nội bộ; không có tenant, permission hay session
@@ -40,11 +40,11 @@ stored_hash = hash_credential(passphrase)  # provisioning lưu hash này
 
 Bộ đếm thử nằm trong file SQLite riêng (`login-guard.sqlite3`), không lẫn với kho authority: 5 lần sai/5 phút khóa account 5 phút, 100 lần sai/15 phút khóa toàn host 5 phút; bộ đếm bền qua restart launcher. Login tối đa 256 ký tự, mật khẩu 1–1024 ký tự, cả hai chuẩn hóa NFC và không cắt chuỗi; input sai bị từ chối trước khi hash. Mật khẩu, hash và salt không được ghi vào guard, audit hay thông điệp lỗi.
 
-Giới hạn: `login()` trả `LoginIdentity` chứ không cấp tenant, permission hay phiên; phiên nằm ở `host_session` phía dưới. Blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo và stress đa tiến trình vẫn thuộc host task sau. Launcher nên truyền `RestoreAnchor` làm `restore_guard` cho cả `HostLogin` và `SessionRegistry`; nếu không, chỉ đường `verify-restore` của operator khóa lại credential. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
+Giới hạn: `login()` trả `LoginIdentity` chứ không cấp tenant, permission hay phiên; phiên nằm ở `codology.host.authority.session` phía dưới. Blocklist mật khẩu phổ biến đầy đủ, MFA/SSO, ACL hệ điều hành do code tạo và stress đa tiến trình vẫn thuộc host task sau. Launcher nên truyền `RestoreAnchor` làm `restore_guard` cho cả `HostLogin` và `SessionRegistry`; nếu không, chỉ đường `verify-restore` của operator khóa lại credential. `uv run pyright` toàn repo vẫn có nợ cũ; dùng lệnh Pyright giới hạn ở trên.
 
 ## Bootstrap và provisioning operator
 
-`codology.host_bootstrap.HostBootstrapper` là đường quản trị tạo admin đầu tiên trên kho trống và provision thêm danh tính/membership; `codology.host_console` cung cấp console terminal và lệnh `python -m codology.host_console`. Cả hai chạy ngoài OMP: trong gói hiện tại không có tool, callback hay request nghiệp vụ nào được nối tới đây, và không có biến môi trường hay flag bỏ qua console. Passphrase chỉ được nhập hai lần không echo tại terminal; `BootstrapRequest`/`ProvisionAccountRequest` không có trường mật khẩu và CLI không có `--password`.
+`codology.host.authority.bootstrap.HostBootstrapper` là đường quản trị tạo admin đầu tiên trên kho trống và provision thêm danh tính/membership; `codology.host.console` cung cấp console terminal và lệnh `python -m codology.host.console`. Cả hai chạy ngoài OMP: trong gói hiện tại không có tool, callback hay request nghiệp vụ nào được nối tới đây, và không có biến môi trường hay flag bỏ qua console. Passphrase chỉ được nhập hai lần không echo tại terminal; `BootstrapRequest`/`ProvisionAccountRequest` không có trường mật khẩu và CLI không có `--password`.
 
 Điều kiện operator (deployment phải bảo đảm, không phải thứ code tự suy ra):
 
@@ -56,18 +56,18 @@ Giới hạn: `login()` trả `LoginIdentity` chứ không cấp tenant, permiss
 Bootstrap đầu tiên mở schema, account admin đầu tiên, tenant, membership và audit trong **một** transaction. Kho đã có bất kỳ bảng nào, schema lạ, file không phải SQLite hoặc DB nghiệp vụ đều bị từ chối và không được sửa; `initialize()` thô của `AuthorityStore` không tạo dấu bootstrap nên provisioning sau đó từ chối. Không có default password, self-signup hay retry tự động trên kho hỏng. Provision chỉ tạo identity + membership; không cấp role, permission nghiệp vụ hay session, nên admin đầu tiên không có quyền nghiệp vụ ngầm.
 
 ```bash
-python -m codology.host_console bootstrap \
+python -m codology.host.console bootstrap \
   --store authority.sqlite3 --account-id subject-1 --login alice@example.test \
   --tenant-id tenant-a --tenant-name "Tenant A" --operator operator-a
 
-python -m codology.host_console provision \
+python -m codology.host.console provision \
   --store authority.sqlite3 --account-id subject-2 --login approver@example.test \
   --tenant-id tenant-a --operator operator-a
 ```
 
 ```python
-from codology.host_bootstrap import BootstrapRequest, HostBootstrapper
-from codology.host_console import TerminalConsole
+from codology.host.authority.bootstrap import BootstrapRequest, HostBootstrapper
+from codology.host.console import TerminalConsole
 
 # Test/deployment tin cậy có thể cấp OperatorConsole khác; trusted=True là
 # cam kết của deployment, không phải thứ code tự chứng minh.
@@ -83,29 +83,29 @@ receipt = bootstrapper.bootstrap(
 )
 ```
 
-Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `host_login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
+Passphrase policy: NFC, 12–1024 ký tự, không ký tự điều khiển, từ chối giá trị phổ biến trong blocklist khởi đầu và giá trị trùng account/login/tenant; hash Argon2id theo profile của `codology.host.authority.login`, không lưu plaintext. Audit ghi actor nhãn operator, action `host.bootstrap` / `identity.provision`, chỉ ID và membership, không mật khẩu/hash. Provision không tạo role hay permission nên cấp quyền nghiệp vụ vẫn là thao tác quản trị riêng có audit.
 
-Giới hạn: bootstrap/provision không cấp session hay policy; phiên nằm ở `host_session`, còn policy/permission live do `codology.host_policy` đọc tại cửa nghiệp vụ. MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
+Giới hạn: bootstrap/provision không cấp session hay policy; phiên nằm ở `codology.host.authority.session`, còn policy/permission live do `codology.host.authority.policy` đọc tại cửa nghiệp vụ. MFA/SSO và ACL do code tạo nằm ngoài phạm vi. Một tiến trình chạy cùng tài khoản OS có thể gọi đúng CLI này nếu nó tự mở được terminal; H06 phải cô lập child và phần này không claim chống same-UID. Blocklist phổ biến mới là tập khởi đầu, chưa phải danh sách đầy đủ.
 
 ## Cấp và thu hồi grant qua console operator
 
-`codology.host_grants.HostGrantAdmin` là đường operator cấp/thu hồi role và permission trên kho authority đã bootstrap; `codology.host_console` thêm bốn lệnh `grant-role`, `revoke-role`, `grant-permission`, `revoke-permission`. Chạy ngoài OMP/RPC, không có tool hay request nghiệp vụ nào nối vào. Mỗi lệnh cần terminal tương tác, câu xác nhận `GRANT`/`REVOKE` và định danh rõ account, tenant, scope cùng role hoặc bộ operation/definition/action; stdin/stdout bị chuyển hướng thì từ chối trước khi hỏi. Không có grant ngầm theo login hay tên account, và không cấp cho membership không active.
+`codology.host.authority.grants.HostGrantAdmin` là đường operator cấp/thu hồi role và permission trên kho authority đã bootstrap; `codology.host.console` thêm bốn lệnh `grant-role`, `revoke-role`, `grant-permission`, `revoke-permission`. Chạy ngoài OMP/RPC, không có tool hay request nghiệp vụ nào nối vào. Mỗi lệnh cần terminal tương tác, câu xác nhận `GRANT`/`REVOKE` và định danh rõ account, tenant, scope cùng role hoặc bộ operation/definition/action; stdin/stdout bị chuyển hướng thì từ chối trước khi hỏi. Không có grant ngầm theo login hay tên account, và không cấp cho membership không active.
 
 ```bash
-python -m codology.host_console grant-role \
+python -m codology.host.console grant-role \
   --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
   --role approver --scope team1 --operator operator-a
 
-python -m codology.host_console revoke-role \
+python -m codology.host.console revoke-role \
   --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
   --role approver --scope team1 --operator operator-a
 
-python -m codology.host_console grant-permission \
+python -m codology.host.console grant-permission \
   --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
   --operation query --definition purchase_order --action read \
   --scope team1 --operator operator-a
 
-python -m codology.host_console revoke-permission \
+python -m codology.host.console revoke-permission \
   --store authority.sqlite3 --account-id subject-1 --tenant-id tenant-a \
   --operation query --definition purchase_order --action read \
   --scope team1 --operator operator-a
@@ -113,19 +113,19 @@ python -m codology.host_console revoke-permission \
 
 Mỗi thay đổi đi qua `AuthorityStore`: mutation và audit `role.grant` / `role.revoke` / `permission.grant` / `permission.revoke` commit trong một transaction, actor là nhãn `--operator` tự khai, đích là `account/tenant` kèm chi tiết role/scope hoặc operation/definition/action/scope. Receipt CLI chỉ in action, account, tenant, scope và target; receipt API là các metadata đó. Không đọc hay in passphrase, hash hay secret. Grant trùng, grant không tồn tại, sai tenant, membership bị thu hồi, confirm sai hoặc input kết thúc đều bị từ chối mà không thêm audit thành công; kho lạ hoặc thiếu không bị bootstrap lại.
 
-Giới hạn: terminal tương tác chỉ là điều kiện do host kiểm tra, không thay ACL hệ điều hành hay chống cùng UID/SID. Lệnh này chỉ sửa nguồn authority; `codology.host_policy` đọc trạng thái mới ở operation tiếp theo, còn cho phép/từ chối tại cửa nghiệp vụ vẫn thuộc T13. Không tạo session hay credential và không thay audit của bootstrap/recovery.
+Giới hạn: terminal tương tác chỉ là điều kiện do host kiểm tra, không thay ACL hệ điều hành hay chống cùng UID/SID. Lệnh này chỉ sửa nguồn authority; `codology.host.authority.policy` đọc trạng thái mới ở operation tiếp theo, còn cho phép/từ chối tại cửa nghiệp vụ vẫn thuộc T13. Không tạo session hay credential và không thay audit của bootstrap/recovery.
 
 ## Chuẩn bị fixture nghiệp vụ tổng hợp
 
-`codology.host_fixture` là đường operator tạo và seed một file SQLite nghiệp vụ
+`codology.host.fixture` là đường operator tạo và seed một file SQLite nghiệp vụ
 tổng hợp cho profile tích hợp host, chạy ngoài OMP/RPC qua lệnh
-`python -m codology.host_console prepare-fixture`. Dữ liệu và DDL lấy nguyên từ
+`python -m codology.host.console prepare-fixture`. Dữ liệu và DDL lấy nguyên từ
 `conformance.fixtures` (mặc định) hoặc `conformance.field_fixture` (khi dùng
 FIELD mapping); declaration, handler và adapter không đổi, không ghi vào kho
 authority và không cần credential hay DSN.
 
 ```bash
-python -m codology.host_console prepare-fixture \
+python -m codology.host.console prepare-fixture \
   --target .tmp/fixtures/h08-business.sqlite3 \
   --binding declared
 ```
@@ -155,7 +155,7 @@ không mở retention/migration và không thay ACL hay kênh secret do owner qu
 
 ## Reset, disable và khôi phục credential
 
-`codology.host_recovery.HostRecovery` là đường operator thay hoặc thu hồi credential, mở lại tài khoản bị khóa bằng credential mới và xử lý hậu quả của một lần restore kho authority. Nó chạy trên console tin cậy của `host_console`, ngoài OMP; không có tool, callback hay request nghiệp vụ nào được nối vào. Mỗi thao tác cần nhãn operator tự khai và câu xác nhận đúng. Thao tác cài credential mới hỏi passphrase hai lần không echo, không bao giờ hỏi hay hiển thị mật khẩu/hash cũ.
+`codology.host.authority.recovery.HostRecovery` là đường operator thay hoặc thu hồi credential, mở lại tài khoản bị khóa bằng credential mới và xử lý hậu quả của một lần restore kho authority. Nó chạy trên console tin cậy của `host_console`, ngoài OMP; không có tool, callback hay request nghiệp vụ nào được nối vào. Mỗi thao tác cần nhãn operator tự khai và câu xác nhận đúng. Thao tác cài credential mới hỏi passphrase hai lần không echo, không bao giờ hỏi hay hiển thị mật khẩu/hash cũ.
 
 - `reset` thay credential của account đang active và tăng `credential_epoch` trong cùng transaction với audit; account disabled bị từ chối để không mở lại ngầm.
 - `disable` đặt status disabled, xóa hash và tăng epoch trong cùng transaction. Nếu đó là admin host cuối cùng còn active, phải gõ `LOCKOUT` thay vì `DISABLE`; receipt ghi `last_admin_lockout=true`.
@@ -163,25 +163,25 @@ không mở retention/migration và không thay ACL hay kênh secret do owner qu
 - `init-recovery` tạo file anchor một lần; `check-restore` so kho với anchor; `verify-restore` (câu `RESTORE`) khóa lại mọi account cũ hơn anchor và bỏ floor của account đã mất.
 
 ```bash
-python -m codology.host_console init-recovery \
+python -m codology.host.console init-recovery \
   --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
 
-python -m codology.host_console reset \
+python -m codology.host.console reset \
   --store authority.sqlite3 --anchor recovery.sqlite3 \
   --account-id subject-1 --operator operator-a
 
-python -m codology.host_console disable \
+python -m codology.host.console disable \
   --store authority.sqlite3 --anchor recovery.sqlite3 \
   --account-id subject-1 --operator operator-a
 
-python -m codology.host_console recover \
+python -m codology.host.console recover \
   --store authority.sqlite3 --anchor recovery.sqlite3 \
   --account-id subject-1 --operator operator-a
 
-python -m codology.host_console check-restore \
+python -m codology.host.console check-restore \
   --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
 
-python -m codology.host_console verify-restore \
+python -m codology.host.console verify-restore \
   --store authority.sqlite3 --anchor recovery.sqlite3 --operator operator-a
 ```
 
@@ -195,14 +195,14 @@ Giới hạn thực tế:
 - `--operator` là nhãn tự khai; recovery không xác thực danh tính người ngồi console.
 - Mất anchor thì mất khả năng phát hiện rollback; chỉ `init-recovery` lại trên kho có lịch sử thu hồi đã biết. Không re-arm tự động.
 - Profile hiện tại có đúng một host administrator: account của dòng audit `host.bootstrap`. Không có role đa admin mới, không có policy DSL hay thay đổi authorization runtime.
-- Anchor chỉ bảo vệ credential. Phiên `host_session` kiểm incarnation membership hiện hành nên revoke/regrant không hồi sinh phiên cũ; `codology.host_policy` đọc role/grant live ở mỗi operation, còn enforcement cửa nghiệp vụ thuộc T13. Bộ đếm đoán sai của `host_login` không bị reset ở đây và tự hết theo cửa sổ H02.
+- Anchor chỉ bảo vệ credential. Phiên `codology.host.authority.session` kiểm incarnation membership hiện hành nên revoke/regrant không hồi sinh phiên cũ; `codology.host.authority.policy` đọc role/grant live ở mỗi operation, còn enforcement cửa nghiệp vụ thuộc T13. Bộ đếm đoán sai của `codology.host.authority.login` không bị reset ở đây và tự hết theo cửa sổ H02.
 
 ## Phiên local phía host
 
-`codology.host_session.SessionRegistry` giữ phiên trong bộ nhớ của tiến trình parent và chỉ mở từ `LoginIdentity` do `HostLogin` trả. `open()` nhận tenant như selector rõ ràng, phải là membership đang active của subject đã xác thực và không có giá trị mặc định; phiên bind subject, epoch credential, incarnation membership, tenant và child/channel. Không nhận credential, grant hay principal từ agent, không lưu role/permission hay hash trong phiên. Ticket là object rỗng trong process, không có ID, bearer/refresh token hay dạng serialize; registry hay process khác không dùng lại được ticket đó.
+`codology.host.authority.session.SessionRegistry` giữ phiên trong bộ nhớ của tiến trình parent và chỉ mở từ `LoginIdentity` do `HostLogin` trả. `open()` nhận tenant như selector rõ ràng, phải là membership đang active của subject đã xác thực và không có giá trị mặc định; phiên bind subject, epoch credential, incarnation membership, tenant và child/channel. Không nhận credential, grant hay principal từ agent, không lưu role/permission hay hash trong phiên. Ticket là object rỗng trong process, không có ID, bearer/refresh token hay dạng serialize; registry hay process khác không dùng lại được ticket đó.
 
 ```python
-from codology.host_session import SessionRegistry
+from codology.host.authority.session import SessionRegistry
 
 sessions = SessionRegistry(authority, restore_guard=anchor)  # anchor H04, không bắt buộc
 ticket = sessions.open(identity, tenant="tenant-a", child="child-1", channel="pipe-1")
@@ -213,14 +213,14 @@ sessions.logout(ticket)  # hoặc sessions.close() lúc exit
 
 Mỗi `authorize()` kiểm child/channel, hạn idle 15 phút và hạn tuyệt đối 8 giờ từ lúc login bằng đồng hồ monotonic (`time.monotonic`), rồi đọc lại account/membership trong một lần đọc nhất quán. Epoch credential đổi, membership thu hồi hoặc cấp lại với incarnation mới, account/tenant không active, kho lỗi/sai schema hoặc restore guard báo stale đều bị từ chối. Chỉ `record_activity()` gia hạn idle; tool/model chạy nền chỉ gọi `authorize()` nên không kéo dài phiên. Bất kỳ từ chối nào cũng hủy phiên ngay; logout, `close()` hay restart process cũng hủy, không replay hay khôi phục phiên cũ. `SessionGrantSet` trả role/permission đọc tại thời điểm kiểm để host dựng principal ở cửa nghiệp vụ; phiên không cache grant và không xuất ID hay secret ra protocol.
 
-Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Launcher và kênh RPC đã có ở các phần dưới, nhưng phiên này vẫn không tự cấp quyền nghiệp vụ; policy/freshness nằm ở `codology.host_policy`, cửa engine thuộc T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
+Giới hạn thực tế: đây là trạng thái trong một process, không phải OS sandbox; process khác cùng UID/SID không chia sẻ registry nhưng một process đã bị compromise có thể gọi API hoặc đọc memory, nên không có claim phân cách OS/người dùng. Launcher và kênh RPC đã có ở các phần dưới, nhưng phiên này vẫn không tự cấp quyền nghiệp vụ; policy/freshness nằm ở `codology.host.authority.policy`, cửa engine thuộc T13. Nếu không truyền `restore_guard`, phiên không tự phát hiện authority file cũ: operator vẫn phải stop launcher, `verify-restore` rồi mở lại.
 
 ## Nguồn policy hiện hành theo operation
 
-`codology.host_policy.HostPolicyAuthority` là lớp host đổi grant vừa đọc được sang authority của engine. Mỗi `authorize()` đi qua `SessionRegistry`: binding child/channel, hạn và restore guard H04 được kiểm, rồi membership/role/permission/scope được đọc lại từ kho authority trước khi dựng `Principal`, `ReadGrant` hoặc authority của callback. Không có grant hay principal được cache giữa hai operation; thay đổi đã commit tại nguồn thấy ở lần đọc tiếp theo.
+`codology.host.authority.policy.HostPolicyAuthority` là lớp host đổi grant vừa đọc được sang authority của engine. Mỗi `authorize()` đi qua `SessionRegistry`: binding child/channel, hạn và restore guard H04 được kiểm, rồi membership/role/permission/scope được đọc lại từ kho authority trước khi dựng `Principal`, `ReadGrant` hoặc authority của callback. Không có grant hay principal được cache giữa hai operation; thay đổi đã commit tại nguồn thấy ở lần đọc tiếp theo.
 
 ```python
-from codology.host_policy import HostPolicyAuthority, OperationTarget, PermissionClaim
+from codology.host.authority.policy import HostPolicyAuthority, OperationTarget, PermissionClaim
 from codology.model.snapshot import DefinitionKey
 
 policy = HostPolicyAuthority(sessions)
@@ -243,11 +243,11 @@ Giới hạn thực tế: anchor H04 chỉ bảo vệ credential; trạng thái 
 
 ## Khởi chạy child OMP theo profile
 
-`codology.host_launcher.launch_child()` khởi chạy đúng bản OMP đã pin (`omp/19.2.1`, kiểm bằng `--version` trước khi spawn) qua JSONL stdio, không qua shell. Mọi bản khác bị từ chối; không có đường fallback sang công cụ trực tiếp hay môi trường rộng hơn. Child JSONL được decode tường minh bằng UTF-8 với lỗi strict, không phụ thuộc locale mặc định của parent; trên Windows, mặc định cp1252 không còn làm hỏng launch probe khi frame `get_state` chứa ký tự ngoài ASCII.
+`codology.host.launcher.launch_child()` khởi chạy đúng bản OMP đã pin (`omp/19.2.1`, kiểm bằng `--version` trước khi spawn) qua JSONL stdio, không qua shell. Mọi bản khác bị từ chối; không có đường fallback sang công cụ trực tiếp hay môi trường rộng hơn. Child JSONL được decode tường minh bằng UTF-8 với lỗi strict, không phụ thuộc locale mặc định của parent; trên Windows, mặc định cp1252 không còn làm hỏng launch probe khi frame `get_state` chứa ký tự ngoài ASCII.
 
 ```python
 from pathlib import Path
-from codology.host_launcher import LaunchProfile, launch_child
+from codology.host.launcher import LaunchProfile, launch_child
 
 profile = LaunchProfile(workspace=Path("child-runtime"), child_id="child-1", channel_id="pipe-1")
 with launch_child(profile) as child:
@@ -264,10 +264,10 @@ Giới hạn thật: OMP và `ctx` chạy cùng tài khoản OS với parent. C�
 
 ## Kênh RPC local gắn phiền
 
-`codology.host_rpc.HostRpcChannel` nối child đã pin từ `launch_child` với phiên `host_session`: `open()` kiểm binding phiên trước khi gửi lệnh, thương lượng v2, đăng ký đúng danh sách tool do host khai qua `set_host_tools`, rồi đọc `get_state` để đối chiếu tool hiệu dụng. Chỉ tool phi nghiệp vụ với schema `additionalProperties: false`; đối số ngoài schema bị từ chối.
+`codology.host.rpc.HostRpcChannel` nối child đã pin từ `launch_child` với phiên `codology.host.authority.session`: `open()` kiểm binding phiên trước khi gửi lệnh, thương lượng v2, đăng ký đúng danh sách tool do host khai qua `set_host_tools`, rồi đọc `get_state` để đối chiếu tool hiệu dụng. Chỉ tool phi nghiệp vụ với schema `additionalProperties: false`; đối số ngoài schema bị từ chối.
 
 ```python
-from codology.host_rpc import HostRpcChannel, HostToolDefinition, ToolReply
+from codology.host.rpc import HostRpcChannel, HostToolDefinition, ToolReply
 
 channel = HostRpcChannel(child, sessions, ticket, [HostToolDefinition(...)])
 observation = channel.open()  # subject/tenant lấy từ phiên, không từ agent
@@ -284,9 +284,9 @@ Giới hạn: kênh này không phải cửa nghiệp vụ, không xác thực h
 
 ## Entry point phiên operator: login → tenant → child OMP
 
-`codology.host_operator.OperatorSession` ghép các primitive host sẵn có thành một
+`codology.host.operator.OperatorSession` ghép các primitive host sẵn có thành một
 entry point parent dùng lại được: `HostLogin`, `SessionRegistry`, launcher child
-pinned và `HostRpcChannel`. `python -m codology.host_console session` bọc nó cho
+pinned và `HostRpcChannel`. `python -m codology.host.console session` bọc nó cho
 operator trên terminal tin cậy. Một lượt mở phiên đọc passphrase không echo, xác
 thực credential, yêu cầu tenant đã chọn là membership đang active, mở ticket
 in-memory, spawn đúng một child OMP đã pin với `provider_credentials="none"`,
@@ -295,7 +295,7 @@ provider credential, DB nghiệp vụ hay quyền nghiệp vụ nào được ch
 
 ```bash
 mkdir -p .tmp/host-session/child-1/workspace
-python -m codology.host_console session \
+python -m codology.host.console session \
   --store authority.sqlite3 --guard login-guard.sqlite3 \
   --login alice@example.test --tenant-id tenant-a \
   --workspace .tmp/host-session/child-1/workspace
@@ -328,7 +328,7 @@ thay thế ACL; deployment owner vẫn bảo vệ đường dẫn bằng quyền
 Giữ nguyên lệnh đang dùng và chỉ thêm cờ chẩn đoán (ví dụ trong PowerShell):
 
 ```powershell
-python -m codology.host_console session `
+python -m codology.host.console session `
   --store authority.sqlite3 --guard login-guard.sqlite3 `
   --login alice@example.test --tenant-id tenant-a `
   --workspace .tmp/host-session/child-1/workspace `
@@ -346,9 +346,9 @@ với build đã pin `omp/19.2.1`.
 ```python
 from pathlib import Path
 
-from codology.host_authority import AuthorityStore
-from codology.host_console import TerminalConsole
-from codology.host_operator import OperatorDiagnosticLog, OperatorSession, OperatorSessionRequest
+from codology.host.authority.store import AuthorityStore
+from codology.host.console import TerminalConsole
+from codology.host.operator import OperatorDiagnosticLog, OperatorSession, OperatorSessionRequest
 
 store = AuthorityStore("authority.sqlite3")
 with OperatorDiagnosticLog(".tmp/host-session/diagnostics.jsonl") as diagnostics:
@@ -383,7 +383,7 @@ không cần provider credential hay lượt model.
 
 ### Tool đọc nghiệp vụ qua launcher/RPC
 
-`codology.host_business.HostReadToolset` là bề mặt đọc nghiệp vụ gắn một
+`codology.host.business.HostReadToolset` là bề mặt đọc nghiệp vụ gắn một
 `OperatorSession`. Caller cấu hình host truyền `toolset=` khi tạo session; session
 đăng ký đúng hai tool `host_read_query` và `host_read_resolve` qua H07 thay cho
 tool mặc định, rồi bind toolset vào ticket/child/channel sau khi kênh mở. Mỗi
@@ -419,7 +419,7 @@ và không phải OS sandbox. Cùng UID/SID vẫn ngoài guarantee.
 
 ### Biên principal: danh tính đã xác thực → engine
 
-`codology.host_principal.PrincipalBoundary` là cửa duy nhất biến phiên host đã
+`codology.host.authority.principal.PrincipalBoundary` là cửa duy nhất biến phiên host đã
 xác thực thành `Principal` lõi. Mỗi lần `decide()` đọc lại policy live cho
 `OperationTarget` do host chọn, đối chiếu subject/tenant với grant set độc lập
 từ kênh RPC, rồi mới trả authority; phiên hết hạn, bị thu hồi, mất binding,
@@ -458,7 +458,7 @@ IAM ngoài host.
 
 ### Invoke qua claim gốc và claim con qua launcher/RPC
 
-`codology.host_invoke.HostBusinessToolset` ghép bề mặt đọc với
+`codology.host.invoke.HostBusinessToolset` ghép bề mặt đọc với
 `HostInvokeToolset` và đăng ký thêm đúng một tool `host_business_invoke` cạnh
 `host_read_query`/`host_read_resolve` qua cùng kênh H07. Agent chỉ gửi input
 nghiệp vụ (hai handle opaque, reason, số đơn vị tiền và request key); mọi định
@@ -490,7 +490,7 @@ không phải OS sandbox (cùng UID/SID vẫn ngoài guarantee).
 
 ### Tra cứu execution và reconcile độc lập qua launcher/RPC
 
-`codology.host_records.HostRecordToolset` đăng ký đúng một tool
+`codology.host.records.HostRecordToolset` đăng ký đúng một tool
 `host_business_record` cạnh các tool nghiệp vụ khác qua cùng kênh H07. Agent
 chỉ gửi `request_key`; action gốc, claim `execution.read`, tenant, requester và
 scope đều do host chọn từ hợp đồng đã ghim và phiên đã bind, không lấy từ tool
@@ -518,7 +518,7 @@ không lookup đặc quyền.
 
 ### Break-glass approval và resume qua launcher/RPC
 
-`codology.host_approval.HostApprovalToolset` đăng ký `host_approval_pending` và
+`codology.host.approval.HostApprovalToolset` đăng ký `host_approval_pending` và
 `host_approval_decide` cho một approver đăng nhập riêng. Pending kiểm live grant
 `approval`, role `security_officer` trong **mọi** scope của approval, tenant,
 deadline, quy tắc self-approval và bản ghi execution đang chờ, rồi chỉ trả
@@ -528,7 +528,7 @@ authority live qua `ApprovalAuthorityProvider` rồi để engine ghi decision v
 attempt audit trong unit callback riêng; không có business write, outbox hay
 effect nào ở bước này. Mọi từ chối trả đúng một câu `approval refused`.
 
-`codology.host_break_glass.HostBreakGlassToolset` ghép bề mặt đọc với
+`codology.host.break_glass.HostBreakGlassToolset` ghép bề mặt đọc với
 `host_break_glass_invoke` và `host_break_glass_resume`. Invoke kiểm claim gốc
 `access.grant`, claim con `session.record`, cả hai read grant và quyền hiển thị
 `execution.read`; ref chỉ lấy từ handle đã lưu và request được đưa vào pending.
@@ -580,10 +580,10 @@ claim SLA thu hồi, cơ chế cache, IAM tổng quát, PostgreSQL hay OS isolat
 
 ## Lab enrollment for a durable resolver boundary
 
-`codology.host_resolver_trust` keeps resolver-host enrollment separate from the business database and the human `AuthorityStore`. The lab provisioner records stable host IDs, an exact namespace, an issuer's configured resolver audience, a distinct credential per host, expiration and revocation. A configured resolver endpoint authenticates both its own enrollment and the issuer credential on each locator delivery. It forwards the opaque locator to resolver work only after checking current enrollment, expiry, revocation, namespace and exact audience. The call carries no caller-asserted host ID, subject, tenant or audience.
+`codology.host.authority.resolver_trust` keeps resolver-host enrollment separate from the business database and the human `AuthorityStore`. The lab provisioner records stable host IDs, an exact namespace, an issuer's configured resolver audience, a distinct credential per host, expiration and revocation. A configured resolver endpoint authenticates both its own enrollment and the issuer credential on each locator delivery. It forwards the opaque locator to resolver work only after checking current enrollment, expiry, revocation, namespace and exact audience. The call carries no caller-asserted host ID, subject, tenant or audience.
 
 ```python
-from codology.host_resolver_trust import HostResolverBoundary, ResolverTrustStore
+from codology.host.authority.resolver_trust import HostResolverBoundary, ResolverTrustStore
 
 trust = ResolverTrustStore("resolver-trust.sqlite3")  # separate host-owned trust store
 trust.initialize()

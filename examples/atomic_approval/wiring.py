@@ -47,7 +47,7 @@ from codology.adapters.value_codec import (
     MoneySpec,
     ValueCodec,
 )
-from codology.host_keys import HostKeyRegistry
+from codology.host.authority.keys import HostKeyRegistry
 from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
 from codology.read.schema import FieldSpec, LogicalSchema

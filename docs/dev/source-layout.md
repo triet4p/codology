@@ -50,35 +50,38 @@ src/codology/
     resume.py         # Resume: recompute pinned, live checks, guarded finish, reapproval
     outbox.py         # Effect intent: typed snapshot, stable dedup, bound session
     relay.py          # Relay local: outbox đã commit, at-least-once, trạng thái effect riêng
-  host_authority.py       # Kho authority host-local: mutation quản trị và audit
-  host_authority_schema.py # DDL versioned, kiểm schema/FK, lỗi fail-closed
-  host_authority_records.py # Record bất biến account/tenant/membership/grant
-  host_authority_reads.py # Đọc authority live nhất quán: account/membership/grant
-  host_authority_credentials.py # Reset/retire/recover credential trong transaction
-  host_login.py           # Login độc lập console: Argon2id, rehash, chống đoán
-  host_session.py         # Phiên in-memory: binding subject/tenant/child, hạn, authority live
-  host_policy.py          # Policy live theo operation: principal/read grant/approval authority hẹp
-  host_bootstrap.py       # Bootstrap operator: admin đầu tiên, provision, passphrase policy
-  host_grants.py         # Cấp/thu hồi role/permission qua console operator, audit giao dịch
-  host_fixture.py       # Fixture nghiệp vụ tổng hợp: tạo/seed SQLite mới, cô lập, không ghi đè
-  host_recovery.py        # Reset/disable/recover credential có audit, operator console
-  host_recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
-  host_recovery_records.py # Record/error của anchor, không chứa credential
-  host_console.py         # Console terminal tin cậy và CLI quản trị ngoài OMP
-  host_launcher.py       # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
-  host_rpc.py            # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
-  host_operator.py       # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
-  host_business.py      # Tool đọc nghiệp vụ: projection + handle/cursor opaque gắn phiên, policy live
-  host_invoke.py        # Tool invoke: claim gốc/con, ref từ handle đã lưu, guard tenant/scope
-  host_records.py       # Tool record: reconcile độc lập theo request key, execution.read
-  host_approval.py      # Callback approval: material intent, role/scope/tenant/deadline live
-  host_break_glass.py   # Request/resume break-glass: pending, manifest ghim, authority live
+  host/
+    __init__.py
+    authority/
+      __init__.py
+      store.py         # Kho authority host-local: mutation quản trị và audit
+      schema.py        # DDL versioned, kiểm schema/FK, lỗi fail-closed
+      records.py       # Record bất biến account/tenant/membership/grant
+      reads.py         # Đọc authority live nhất quán: account/membership/grant
+      credentials.py   # Reset/retire/recover credential trong transaction
+      login.py         # Login độc lập console: Argon2id, rehash, chống đoán
+      session.py       # Phiên in-memory: binding subject/tenant/child, hạn, authority live
+      principal.py     # PrincipalBoundary: subject/tenant/scope đã xác thực
+      policy.py        # Policy live theo operation: principal/read grant/approval authority hẹp
+      bootstrap.py     # Bootstrap operator: admin đầu tiên, provision, passphrase policy
+      grants.py        # Cấp/thu hồi role/permission qua console operator, audit giao dịch
+      keys.py          # Host key registry: issue/retire cho resolver
+      resolver_trust.py # Enrollment resolver trust, không phải grant đọc
+      recovery.py      # Reset/disable/recover credential có audit, operator console
+      recovery_anchor.py # Anchor bền: floor epoch và kiểm tra restore/rollback
+      recovery_records.py # Record/error của anchor, không chứa credential
+    fixture.py       # Fixture nghiệp vụ tổng hợp: tạo/seed SQLite mới, cô lập, không ghi đè
+    console.py       # Console terminal tin cậy và CLI quản trị ngoài OMP
+    launcher.py      # Child OMP pinned theo version: env/handles/cwd tối thiểu, quan sát cấu hình hiệu dụng
+    rpc.py           # Kênh RPC gắn phiền: negotiate, callback, correlation, cancel/limit
+    operator.py      # Entry point parent: login terminal, chọn tenant, spawn child, kiểm/đóng phiên
+    business.py      # Tool đọc nghiệp vụ: projection + handle/cursor opaque gắn phiên, policy live
+    invoke.py        # Tool invoke: claim gốc/con, ref từ handle đã lưu, guard tenant/scope
+    records.py       # Tool record: reconcile độc lập theo request key, execution.read
+    approval.py      # Callback approval: material intent, role/scope/tenant/deadline live
+    break_glass.py   # Request/resume break-glass: pending, manifest ghim, authority live
 
   money.py          # MinorMoney: số nguyên đơn vị nhỏ, một currency
-  ports.py          # Port lõi: guarded write, transaction, kết quả apply
-  uow.py            # Biên commit do engine/port sở hữu
-  engine.py         # Invoke: authorize, scoped resolve, HandlerCtx, scoped UoW
-  write_scope.py    # Ghim tenant/scope đã authorize từ row đã phát hành + grant live
   adapters/
     __init__.py
     value_codec.py   # Encodings vật lý dùng chung, không mở connection hay truy vấn
@@ -194,11 +197,11 @@ tests/
 
 ## Ranh giới recovery và effect
 
-`src/codology/` là package runtime. Đặt hợp đồng và record dùng chung tại các module sở hữu chúng (`ledger`, `waiting`, `results`, `decision`, `outbox`); bộ điều phối invoke ở `engine` và resume ở `resume`; giao thức relay ở `relay`; provider cụ thể ở `codology.adapters.sqlite.*` hoặc `codology.adapters.postgres.*`. Host composition (`host_*`), ví dụ (`examples/`) và harness đối chứng (`conformance/`) nằm ngoài các hợp đồng runtime. Thay đổi mã mới nên ở module chịu trách nhiệm trực tiếp; không chuyển logic sang ví dụ/harness hoặc provider chỉ để né một cạnh cấm.
+`src/codology/` là package runtime. Đặt hợp đồng và record dùng chung tại các module sở hữu chúng (`ledger`, `waiting`, `results`, `decision`, `outbox`); bộ điều phối invoke ở `engine` và resume ở `resume`; giao thức relay ở `relay`; provider cụ thể ở `codology.adapters.sqlite.*` hoặc `codology.adapters.postgres.*`. Host composition (`codology.host.*`), ví dụ (`examples/`) và harness đối chứng (`conformance/`) nằm ngoài các hợp đồng runtime. Thay đổi mã mới nên ở module chịu trách nhiệm trực tiếp; không chuyển logic sang ví dụ/harness hoặc provider chỉ để né một cạnh cấm.
 
 Check dependency hiện hành áp dụng cho mười một module: `ledger`, `results`, `decision`, `waiting`, `outbox`, `relay`, `engine`, `resume`, `adapters.postgres.relay`, `adapters.postgres.redrive`, `adapters.postgres.containment`. Nó cấm:
 
-- Các hợp đồng `ledger`, `results`, `decision`, `waiting` phụ thuộc ngược vào `engine`/`resume`, `relay`/`relay_adapter`, provider cụ thể (`codology.adapters.sqlite.*` hoặc `codology.adapters.postgres.*`) hoặc wiring `host_*`, `examples`, `conformance`.
+- Các hợp đồng `ledger`, `results`, `decision`, `waiting` phụ thuộc ngược vào `engine`/`resume`, `relay`/`relay_adapter`, provider cụ thể (`codology.adapters.sqlite.*` hoặc `codology.adapters.postgres.*`) hoặc wiring `codology.host.*`, `examples`, `conformance`.
 - `outbox` phụ thuộc vào `relay`/`relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
 - `relay` phụ thuộc vào `outbox`, `engine`, `resume`, `decision`, `relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.
 - `engine`, `resume`, `decision` phụ thuộc vào `relay_adapter`, provider cụ thể hoặc wiring host/example/conformance.

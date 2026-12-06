@@ -17,7 +17,7 @@ from codology import DefinitionKey
 from codology.errors import CodologyError
 from codology.host_function_read import FUNCTION_TOOL_NAME
 from codology.host_link_read import HANDLE_TTL_SECONDS, MAX_LIMIT, MAX_LINKS
-from codology.host_rpc import HostToolCall
+from codology.host.rpc import HostToolCall
 from examples.governed_read import wiring
 from examples.governed_read.wiring import ExampleHost
 
