@@ -39,6 +39,17 @@ Script in các nhóm sau và kết thúc bằng `ALL CHECKS PASSED`; assertion s
 - **Mất ack commit** — resume `UNKNOWN`, `reconcile` theo key và theo execution id thấy `COMMITTED`, retry trả result đã lưu; không giữ ngân sách lần hai.
 - **Lỗi relay** — transient `PENDING_RETRY` rồi retry `DELIVERED`; permanent `FAILED`; mất ack sau khi sink đã ghi thì replay vẫn chỉ một thông báo địa phương.
 
+## Host acceptance lắp ghép
+
+Runner host riêng dùng cùng Action Procurement–Finance, query/Function, handler và consumer declaration thật; nó bao gồm đường commit nhanh, chờ duyệt rồi mở lại host để resume/reconcile, cùng FIELD-remap và các refusal/revocation/replay vectors.
+
+```bash
+uv run python -m examples.conditional_approval.host_acceptance
+uv run pytest tests/test_host_acceptance.py -q
+```
+
+Runner tạo file SQLite disposable trong `.tmp/acceptance-host`, dùng observer SQLite chỉ đọc độc lập và tự dọn fixture khi kết thúc hoặc lỗi. Kết quả JSON `PASS`, `FAIL` hoặc `BLOCKED` đã redacted; runner không gọi relay/delivery và không tuyên bố PostgreSQL, service hay giao effect bên ngoài.
+
 ## Kiểm thử xuyên lớp
 
 ```bash

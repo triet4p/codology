@@ -24,7 +24,8 @@ from types import MappingProxyType
 from typing import Protocol, cast
 
 from codology.actions.binding import SessionPlan
-from codology.actions.ledger import LedgerEntry, RequestScope
+from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope
+from codology.actions.outbox import EffectEnvelope, OutboxUnitOfWork
 from codology.actions.ports import ApplyResult, GuardedWrite, UnitOfWork
 from codology.adapters.sqlite.storage import (
     StorageBinding,
@@ -616,6 +617,19 @@ class _Provider(Protocol):
     def decision_unit(self) -> object: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _LogicalResourceColumns:
+    columns: tuple[str, ...]
+
+
+def _physical_column(codec: ValueCodec, field: str) -> str:
+    physical = codec.columns.get(field)
+    if physical is not None:
+        return physical
+    if field in codec.passthrough:
+        return field
+    raise FieldValueRejected(_UNKNOWN_FIELD)
+
 class TypedProvider:
     """Apply bound codecs to reads and guarded writes of a configured provider."""
 
@@ -647,16 +661,30 @@ class TypedProvider:
         resources: Mapping[str, object] | None = (
             cast(Mapping[str, object], raw) if isinstance(raw, Mapping) else None
         )
+        physical_query_fields: set[str] = set()
+        logical_resources = {} if resources is None else dict(resources)
         if resources is not None:
             for identity, codec in by_identity.items():
                 binding = resources.get(identity)
                 if binding is None or getattr(binding, "version", None) != codec.definition.version:
                     raise CodecBindingError("a codec does not match the provider's pinned version.")
+                columns = getattr(binding, "columns", ())
+                if isinstance(columns, Sequence):
+                    available = set(columns)
+                    logical = set(codec.fields)
+                    physical = set(codec.columns.values())
+                    if not logical <= available and physical <= available and physical != logical:
+                        physical_query_fields.add(identity)
+                        logical_resources[identity] = _LogicalResourceColumns(
+                            tuple(codec.fields)
+                        )
         self._inner = cast(_Provider, inner)
         self._codecs = by_identity
-        self.resources: Mapping[str, object] = (
+        self._physical_query_fields = frozenset(physical_query_fields)
+        self._physical_resources: Mapping[str, object] = (
             resources if resources is not None else MappingProxyType({})
         )
+        self.resources: Mapping[str, object] = MappingProxyType(logical_resources)
 
     def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
         """Delegate the exact storage binding to the wrapped real provider."""
@@ -680,6 +708,21 @@ class TypedProvider:
             return None
         inner = getattr(self._inner, "query_binding_fingerprint", None)
         inner_scope = inner(definition) if callable(inner) else None
+        resource = self._physical_resources.get(definition.identity)
+        resource_columns = getattr(resource, "columns", ())
+        binding_scope = (
+            None
+            if resource is None
+            else [
+                getattr(resource, "version", None),
+                getattr(resource, "table", None),
+                list(resource_columns) if isinstance(resource_columns, Sequence) else [],
+                getattr(resource, "key_column", None),
+                getattr(resource, "version_column", None),
+                getattr(resource, "tenant_column", None),
+                getattr(resource, "scope_column", None),
+            ]
+        )
         fields: list[list[object]] = []
         for name, field_codec in codec.fields.items():
             spec = field_codec.spec
@@ -706,6 +749,8 @@ class TypedProvider:
                 fields,
                 sorted(codec.passthrough),
                 inner_scope,
+                binding_scope,
+                definition.identity in self._physical_query_fields,
             ],
             separators=(",", ":"),
             ensure_ascii=False,
@@ -719,10 +764,32 @@ class TypedProvider:
             raise UnsupportedSecureQuery("no exact typed codec binding for this request.")
         return codec
 
+    def _physical_field(self, codec: ValueCodec, field: str) -> str:
+        return _physical_column(codec, field)
+
+    def _physical_predicate(
+        self, codec: ValueCodec, predicate: QueryPredicate
+    ) -> QueryPredicate:
+        if type(predicate) is Comparison:
+            return replace(
+                predicate, field=self._physical_field(codec, predicate.field)
+            )
+        if type(predicate) is AllOf:
+            return AllOf(
+                tuple(self._physical_predicate(codec, part) for part in predicate.parts)
+            )
+        raise UnsupportedSecureQuery("unsupported query predicate.")
     def _row(self, codec: ValueCodec, row: QueryRow[object]) -> QueryRow[object]:
         if type(row) is not QueryRow or row.definition != codec.definition:
             raise FieldValueRejected(_BAD_STORED_TYPE)
-        values = codec.decode_values(row.values)
+        row_values: Mapping[str, object] = row.values
+        if row.definition.identity in self._physical_query_fields:
+            translated = dict(row.values)
+            for logical, physical in codec.columns.items():
+                if physical in translated:
+                    translated[logical] = translated.pop(physical)
+            row_values = translated
+        values = codec.decode_values(row_values)
         return QueryRow.issue(
             row.definition,
             row.key,
@@ -734,7 +801,12 @@ class TypedProvider:
     def fetch(self, request: QueryRequest) -> QueryPage[object]:
         codec = self._codec(request.definition)
         predicate = None if request.predicate is None else codec.encode_predicate(request.predicate)
-        page = self._inner.fetch(replace(request, predicate=predicate))
+        order = request.order
+        if request.definition.identity in self._physical_query_fields:
+            if predicate is not None:
+                predicate = self._physical_predicate(codec, predicate)
+            order = replace(order, field=self._physical_field(codec, order.field))
+        page = self._inner.fetch(replace(request, predicate=predicate, order=order))
         rows = tuple(self._row(codec, row) for row in page.rows)
         return QueryPage(rows=rows, count=page.count, next_cursor=page.next_cursor)
 
@@ -744,7 +816,9 @@ class TypedProvider:
         return None if row is None else self._row(codec, row)
 
     def begin(self, plan: SessionPlan) -> UnitOfWork:
-        return TypedUnit(self._inner.begin(plan), self._codecs)
+        return TypedUnit(
+            self._inner.begin(plan), self._codecs, self._physical_query_fields
+        )
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
@@ -756,19 +830,46 @@ class TypedProvider:
 class TypedUnit:
     """One open transaction whose values pass through the bound codec."""
 
-    def __init__(self, inner: UnitOfWork, codecs: Mapping[str, ValueCodec]) -> None:
+    def __init__(
+        self,
+        inner: UnitOfWork,
+        codecs: Mapping[str, ValueCodec],
+        physical_query_fields: frozenset[str] = frozenset(),
+    ) -> None:
         self._inner = inner
         self._codecs = codecs
+        self._physical_query_fields = physical_query_fields
 
     @property
     def transaction(self) -> str:
         return self._inner.transaction
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return cast(LedgerUnitOfWork, self._inner).lookup(scope, request_key)
+
+    def record(self, entry: LedgerEntry) -> None:
+        cast(LedgerUnitOfWork, self._inner).record(entry)
+
+    def record_effect(self, envelope: EffectEnvelope) -> bool:
+        return cast(OutboxUnitOfWork, self._inner).record_effect(envelope)
 
     def apply(self, write: GuardedWrite) -> ApplyResult:
         codec = self._codecs.get(write.resource)
         if codec is None:
             raise FieldValueRejected(_UNKNOWN_FIELD)
-        return self._inner.apply(codec.encode_write(write))
+        encoded = codec.encode_write(write)
+        if write.resource in self._physical_query_fields:
+            encoded = replace(
+                encoded,
+                changes=tuple(
+                    replace(item, column=_physical_column(codec, item.column))
+                    for item in encoded.changes
+                ),
+                conditions=tuple(
+                    replace(item, column=_physical_column(codec, item.column))
+                    for item in encoded.conditions
+                ),
+            )
+        return self._inner.apply(encoded)
 
     def commit(self) -> None:
         self._inner.commit()

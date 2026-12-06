@@ -687,3 +687,57 @@ def test_governed_callers_issue_typed_predicates(tmp_path: Path) -> None:
     assert [item.key for item in typed.objects] == ["PO-1", "PO-3"]
     assert typed.count == 2
     assert all(type(item.values["status"]) is str for item in typed.objects)
+
+def test_typed_provider_maps_raw_sqlite_fields_and_keeps_cursor_scope(tmp_path: Path) -> None:
+    path = _database(tmp_path / "raw-typed.sqlite3")
+    raw = SQLiteProvider(
+        path,
+        _SESSION,
+        (
+            ResourceBinding(
+                _DEFINITION.identity,
+                _DEFINITION.version,
+                "po_doc",
+                ("po_status", "po_active", "po_rate", "created_us", "valid_day"),
+                key_column="po_key",
+                version_column="rev",
+                tenant_column="tenant_id",
+                scope_column="scope_id",
+            ),
+        ),
+        ledger_table="ledger_entry",
+    )
+    provider = TypedProvider(raw, (_codec(),), database=path)
+    before = _state(path)
+    predicate = Comparison("status", "==", "PENDING")
+    order = OrderBy("created_at")
+    policy = _policy("raw-physical-fields")
+
+    first = _read(provider, predicate=predicate, order=order, policy=policy, limit=1)
+    assert _keys(first) == ["PO-1"]
+    assert first.rows[0].values["status"] == "PENDING"
+    assert first.rows[0].values["created_at"] == _EARLY
+    assert first.count == 3 and first.next_cursor is not None
+
+    second = _read(
+        provider,
+        predicate=predicate,
+        order=order,
+        policy=policy,
+        cursor=first.next_cursor,
+        limit=1,
+    )
+    assert _keys(second) == ["PO-3"]
+    assert second.rows[0].values["created_at"] == _EARLY
+    assert second.count == 3
+    assert _state(path) == before
+
+    with pytest.raises(InvalidCursor):
+        _read(
+            _provider(path),
+            predicate=predicate,
+            order=order,
+            policy=policy,
+            cursor=first.next_cursor,
+            limit=1,
+        )

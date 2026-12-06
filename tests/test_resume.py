@@ -5,16 +5,21 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from resume_support import (
     APPROVE_PERMISSION,
+    APPROVER,
     RESERVE_KEY,
     ROLE,
     ROOT_KEY,
+    HookedProvider,
     approver,
     case,
     principal,
     resume_case,
     rows,
+    sqlite,
     update,
 )
 
@@ -87,6 +92,80 @@ def test_resume_requires_live_approver_role_and_permission(tmp_path: Path) -> No
         assert rows(target.path, "approval_resume_outcomes") == []
     target.authority.permissions = (APPROVE_PERMISSION,)
     assert resume_case(target).attempt.code == "COMMITTED"
+
+
+@pytest.mark.parametrize("attribute", ("roles", "permissions"))
+def test_commit_gate_approver_grant_loss_requires_reapproval(
+    tmp_path: Path, attribute: str
+) -> None:
+    target = case(tmp_path)
+    old_key = target.callback_key
+    orders_before = rows(target.path, "purchase_orders")
+    budgets_before = rows(target.path, "budgets")
+
+    def revoke_grant() -> None:
+        setattr(target.authority, attribute, ())
+
+    hooked = HookedProvider(sqlite(target.path), before_unit=revoke_grant)
+    result = resume_case(target, pro=hooked)
+
+    assert result.attempt.code == "AWAITING_APPROVAL"
+    assert result.attempt.reason == "REAPPROVAL_REQUIRED"
+    assert result.execution is not None and result.execution.required_approval is not None
+    assert result.execution.required_approval.callback_key != old_key
+    assert target.authority.checks.count(APPROVER) >= 2
+    assert rows(target.path, "purchase_orders") == orders_before
+    assert rows(target.path, "budgets") == budgets_before
+    assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
+    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert rows(target.path, "outbox") == []
+    assert rows(target.path, "approval_resume_outcomes")[0][2] == "REAPPROVAL"
+
+
+def test_commit_gate_scope_loss_remains_denied(tmp_path: Path) -> None:
+    target = case(tmp_path)
+    orders_before = rows(target.path, "purchase_orders")
+    budgets_before = rows(target.path, "budgets")
+
+    def remove_scope() -> None:
+        target.authority.scopes = ()
+
+    hooked = HookedProvider(sqlite(target.path), before_unit=remove_scope)
+    result = resume_case(target, pro=hooked)
+
+    assert result.attempt.code == "DENIED"
+    assert target.authority.checks.count(APPROVER) >= 2
+    assert rows(target.path, "purchase_orders") == orders_before
+    assert rows(target.path, "budgets") == budgets_before
+    assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
+    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert rows(target.path, "outbox") == []
+    assert rows(target.path, "approval_resume_outcomes") == []
+
+
+def test_commit_gate_expiry_mints_new_approval_with_no_business_effect(tmp_path: Path) -> None:
+    planning_time = datetime.now(UTC)
+    expiry = planning_time + timedelta(minutes=1)
+    commit_time = expiry + timedelta(seconds=1)
+    moments = iter((planning_time, commit_time))
+    target = case(tmp_path, expires_at=expiry.isoformat().replace("+00:00", "Z"))
+    orders_before = rows(target.path, "purchase_orders")
+    budgets_before = rows(target.path, "budgets")
+
+    hooked = HookedProvider(sqlite(target.path))
+    result = resume_case(target, pro=hooked, clock=lambda: next(moments))
+
+    assert result.attempt.code == "AWAITING_APPROVAL"
+    assert result.attempt.reason == "REAPPROVAL_REQUIRED"
+    assert result.execution is not None and result.execution.required_approval is not None
+    assert result.execution.required_approval.callback_key != target.callback_key
+    assert target.authority.checks.count(APPROVER) >= 2
+    assert rows(target.path, "purchase_orders") == orders_before
+    assert rows(target.path, "budgets") == budgets_before
+    assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
+    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert rows(target.path, "outbox") == []
+    assert rows(target.path, "approval_resume_outcomes")[0][2] == "REAPPROVAL"
 
 
 def test_material_change_mints_new_approval_and_old_key_cannot_commit(tmp_path: Path) -> None:

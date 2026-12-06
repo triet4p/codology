@@ -551,6 +551,7 @@ def resume_case(
     revisions: tuple[LinkedDeclarations, ...] | None = None,
     callback_key: str | None = None,
     now: datetime | None = None,
+    clock: Callable[[], datetime] | None = None,
     expires_at: str | None = None,
 ) -> ActionResult:
     return resume(
@@ -563,6 +564,7 @@ def resume_case(
         callback_key=callback_key or target.callback_key,
         authority_provider=authority or target.authority,
         now=now,
+        clock=clock,
         approval_expires_at=expires_at,
     )
 

@@ -91,6 +91,7 @@ class InvokeContract:
     record_claim: PermissionClaim
     scopes: tuple[str, ...]
     currency: str
+    amount_parameter: str | None = "amount"
 
     def __post_init__(self) -> None:
         for key in (self.action, self.order, self.budget):
@@ -131,10 +132,27 @@ class InvokeContract:
             ):
                 raise ValueError("field-write claims must be distinct and name their resource.")
             resource = self.provider.resources.get(key.identity)
+            codec_lookup = getattr(self.provider, "codec_for", None)
+            codec = codec_lookup(key) if callable(codec_lookup) else None
+            mapped_fields = getattr(codec, "fields", None)
+            columns = (
+                set(mapped_fields)
+                if isinstance(mapped_fields, Mapping)
+                else set(resource.columns)
+                if resource is not None
+                else set()
+            )
             if resource is None or any(
-                claim.action not in resource.columns for claim in claims_for_resource
+                claim.action not in columns for claim in claims_for_resource
             ):
                 raise ValueError("field-write claims must name mapped logical fields.")
+        money_parameter = self.amount_parameter
+        if money_parameter is not None and (
+            not isinstance(cast(object, money_parameter), str)
+            or not money_parameter.strip()
+            or money_parameter in {"order", "budget", "reason"}
+        ):
+            raise ValueError("amount_parameter must name a distinct Action input or be None.")
         scopes = tuple(self.scopes)
         if not scopes or len(set(scopes)) != len(scopes):
             raise ValueError("scopes must hold distinct, explicit scope names.")
@@ -191,6 +209,16 @@ class HostInvokeToolset:
         self._boundary: PrincipalBoundary | None = None
         self._child = ""
         self._channel = ""
+        properties: dict[str, object] = {
+            "order_handle": {"type": "string"},
+            "budget_handle": {"type": "string"},
+            "reason": {"type": "string"},
+            "request_key": {"type": "string"},
+        }
+        required = ["order_handle", "budget_handle", "reason", "request_key"]
+        if contract.amount_parameter is not None:
+            properties["amount_minor"] = {"type": "integer"}
+            required.append("amount_minor")
         self._definitions: tuple[HostToolDefinition, ...] = (
             HostToolDefinition(
                 name=INVOKE_TOOL_NAME,
@@ -201,20 +229,8 @@ class HostInvokeToolset:
                 ),
                 parameters={
                     "type": "object",
-                    "properties": {
-                        "order_handle": {"type": "string"},
-                        "budget_handle": {"type": "string"},
-                        "reason": {"type": "string"},
-                        "amount_minor": {"type": "integer"},
-                        "request_key": {"type": "string"},
-                    },
-                    "required": [
-                        "order_handle",
-                        "budget_handle",
-                        "reason",
-                        "amount_minor",
-                        "request_key",
-                    ],
+                    "properties": properties,
+                    "required": required,
                     "additionalProperties": False,
                 },
             ),
@@ -288,19 +304,15 @@ class HostInvokeToolset:
             raise InvokeRefused("tool")
         contract = self._contract
         keys = set(call.arguments)
-        if keys != {
-            "order_handle",
-            "budget_handle",
-            "reason",
-            "amount_minor",
-            "request_key",
-        }:
+        expected_keys = {"order_handle", "budget_handle", "reason", "request_key"}
+        if contract.amount_parameter is not None:
+            expected_keys.add("amount_minor")
+        if keys != expected_keys:
             raise InvokeRefused("arguments")
         order_handle = _text(call.arguments["order_handle"], MAX_TEXT_LENGTH)
         budget_handle = _text(call.arguments["budget_handle"], MAX_TEXT_LENGTH)
         reason = _text(call.arguments["reason"], MAX_TEXT_LENGTH)
         request_key = _text(call.arguments["request_key"], MAX_REQUEST_KEY_LENGTH)
-        amount_minor = _amount(call.arguments["amount_minor"])
 
         root = self._authorize_invoke(call.arguments, grants)
         order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
@@ -326,8 +338,11 @@ class HostInvokeToolset:
             "order": order_ref,
             "budget": budget_ref,
             "reason": reason,
-            "amount": MinorMoney(contract.currency, amount_minor),
         }
+        if contract.amount_parameter is not None:
+            parameters[contract.amount_parameter] = MinorMoney(
+                contract.currency, _amount(call.arguments["amount_minor"])
+            )
 
         def authorize_write(definition: DefinitionKey, fields: frozenset[str]) -> None:
             claims = contract.write_claims.get(definition)

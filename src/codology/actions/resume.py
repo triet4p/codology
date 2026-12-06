@@ -214,6 +214,8 @@ class _Context:
     intent: MaterialIntent
     verdict: AuthorityVerdict
     moment: datetime
+    clock: Callable[[], datetime] | None
+    fixed_moment: datetime | None
 
     authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None
     @property
@@ -302,6 +304,11 @@ def _fresh_intent(ctx: _Context, cycle: int) -> MaterialIntent:
     )
 
 
+def _commit_moment(ctx: _Context) -> datetime:
+    if ctx.fixed_moment is not None:
+        return ctx.fixed_moment
+    return (ctx.clock() if ctx.clock is not None else datetime.now(UTC)).astimezone(UTC)
+
 def _verdict_at_commit(ctx: _Context) -> AuthorityVerdict | ActionResult:
     """Recheck live approver authority immediately before any guarded write."""
     try:
@@ -360,18 +367,17 @@ def _commit_body(ctx: _Context, unit: ResumeUnitOfWork, state: _UnitState) -> Ac
         or decision.decision != "APPROVE"
     ):
         raise _Raced()
+    ctx = replace(ctx, moment=_commit_moment(ctx))
     verdict = _verdict_at_commit(ctx)
     if isinstance(verdict, ActionResult):
         return verdict
+    if verdict.expired or verdict.revoked:
+        detail = verdict.detail or (
+            "the approval has expired." if verdict.expired else "the approval was revoked."
+        )
+        return _reapprove_body(ctx, unit, state, detail)
     if verdict.detail is not None:
         return _denied(verdict.detail)
-    if verdict.expired or verdict.revoked:
-        return _reapprove_body(
-            ctx,
-            unit,
-            state,
-            "the approval has expired." if verdict.expired else "the approval was revoked.",
-        )
     writes = guard_recomputed(
         ctx.plan.registrations, ctx.bound, ctx.provider, ctx.principal, ctx.grants
     )
@@ -575,10 +581,11 @@ def _preflight(
     callback_key: str,
     authority_provider: ApprovalAuthorityProvider,
     now: datetime | None,
+    clock: Callable[[], datetime] | None,
     approval_expires_at: str | None,
     authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None,
 ) -> _Context | ActionResult:
-    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    moment = (now or (clock() if clock is not None else datetime.now(UTC))).astimezone(UTC)
     snapshot = provider.find_execution(execution_id)
     if snapshot is None:
         return _denied("no execution matches this callback.")
@@ -711,6 +718,8 @@ def _preflight(
         intent=intent,
         verdict=verdict,
         moment=moment,
+        clock=clock,
+        fixed_moment=moment if now is not None else None,
         authorize_commit=authorize_commit,
     )
 
@@ -726,6 +735,7 @@ def resume(
     callback_key: str,
     authority_provider: ApprovalAuthorityProvider,
     now: datetime | None = None,
+    clock: Callable[[], datetime] | None = None,
     approval_expires_at: str | None = None,
     authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
 ) -> ActionResult:
@@ -745,6 +755,7 @@ def resume(
         execution_id=execution_id,
         callback_key=callback_key,
         authority_provider=authority_provider,
+        clock=clock,
         now=now,
         approval_expires_at=approval_expires_at,
         authorize_commit=authorize_commit,

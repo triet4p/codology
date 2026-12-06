@@ -274,7 +274,20 @@ def authority_verdict(
         check_revocation=False,
     )
     if detail is not None:
-        return AuthorityVerdict(detail, False, False, authority.revision)
+        valid_actor_scope = (
+            principal.tenant == approval.tenant == authority.tenant
+            and bool(approval.scope)
+            and set(approval.scope) <= set(authority.scopes)
+            and (approval.self_approval or principal.identity != approval.requester.identity)
+        )
+        lost_grant = (
+            valid_actor_scope
+            and (
+                approval.permission not in authority.permissions
+                or approval.role not in authority.roles
+            )
+        )
+        return AuthorityVerdict(detail, False, lost_grant, authority.revision)
     expired, expiry_detail = _expiry(approval, now)
     return AuthorityVerdict(expiry_detail, expired, authority.revoked, authority.revision)
 
