@@ -13,10 +13,11 @@ from codology.adapter import ResourceBinding
 from codology.declarations import Link, Module, ObjectType
 from codology.linking import LinkedDeclarations, link
 from codology.loading import ModuleDeclarations, load
+from codology.model.value_types import LogicalType
 from codology.query import LinkBinding
 from codology.schema import FieldSpec, LogicalSchema
 from codology.snapshot import DefinitionKey
-from codology.value_codec import LogicalType, StorageProfile, ValueCodec
+from codology.value_codec import StorageProfile, ValueCodec
 
 ROUTE_SESSION = "sqlite:link-routes"
 ROUTE_SOURCE_KEY = DefinitionKey("conformance.route_source", "1.0.0")

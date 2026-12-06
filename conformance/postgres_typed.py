@@ -19,6 +19,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
+from codology.model.value_types import LogicalType
 from codology.query import (
     QueryPage,
     QueryRequest,
@@ -30,7 +31,6 @@ from codology.query import (
 from codology.snapshot import DefinitionKey
 from codology.value_codec import (
     CodecBindingError,
-    LogicalType,
     StorageProfile,
     ValueCodec,
 )

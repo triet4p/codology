@@ -51,6 +51,7 @@ from codology.host_read_authority import (
 )
 from codology.host_session import SessionRegistry
 from codology.linking import LinkedDeclarations
+from codology.model.value_types import LogicalType
 from codology.query import QueryPage
 from codology.read_manifest import (
     PinnedReadManifest,
@@ -90,7 +91,7 @@ from codology.set_read_sqlite import (
     SQLiteSetReadDriver,
 )
 from codology.typed_object import KeyEntry, KeyLedger, KeyUniquenessProof, inspect_unique_key
-from codology.value_codec import FieldCodec, LogicalType, ValueCodec
+from codology.value_codec import FieldCodec, ValueCodec
 from examples.domain_read import declarations
 from examples.domain_read.manifest import DomainSpec, LayoutSpec, TableSpec, load_manifest
 from examples.domain_read.request import PROJECTION
