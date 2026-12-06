@@ -554,22 +554,23 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
                     )
 
             before = _record_count()
-            try:
-                host.reader.read(spec.source, links=spec.links, count=True)
-                result["read_code"] = "OK"
-            except CodologyError as error:
-                result["read_code"] = str(error.code)
-            try:
-                host.reader.issue(
-                    spec.source,
-                    operation_ref=f"lifecycle-{lifecycle}",
-                    links=spec.links,
-                    count=True,
-                )
-                result["issue_code"] = "OK"
-            except CodologyError as error:
-                result["issue_code"] = str(error.code)
+            read_page = host.reader.read(spec.source, links=spec.links, count=True)
+            issue_page = host.reader.issue(
+                spec.source,
+                operation_ref=f"lifecycle-{lifecycle}",
+                links=spec.links,
+                count=True,
+            )
+            result["read_empty"] = (
+                not read_page.rows and read_page.count == 0 and read_page.next_cursor is None
+            )
+            result["issue_empty"] = (
+                not issue_page.rows
+                and issue_page.count == 0
+                and issue_page.next_cursor is None
+            )
             result["records_unchanged"] = _record_count() == before
+    if role == "domain-key-lifecycle":
         return result
     if role == "domain-restart":
         page = host.reader.read(spec.source, links=spec.links, count=True)
@@ -1123,8 +1124,8 @@ def _run_domain_refusal_matrix(
         if lifecycle == "retired" and prepared is not None:
             passed = (
                 passed
-                and prepared.get("read_code") == "DENIED"
-                and prepared.get("issue_code") == "DENIED"
+                and prepared.get("read_empty") is True
+                and prepared.get("issue_empty") is True
                 and prepared.get("records_unchanged") is True
             )
         if shadow_scope is not None:
@@ -1154,11 +1155,11 @@ def _run_domain_refusal_matrix(
                     "handle_refused_in_fresh_process"
                 ),
                 "key_active_after_reopen": outcome.get("key_active_after_reopen"),
-                "lifecycle_read_code": (
-                    None if prepared is None else prepared.get("read_code")
+                "lifecycle_read_empty": (
+                    None if prepared is None else prepared.get("read_empty")
                 ),
-                "lifecycle_issue_code": (
-                    None if prepared is None else prepared.get("issue_code")
+                "lifecycle_issue_empty": (
+                    None if prepared is None else prepared.get("issue_empty")
                 ),
                 "lifecycle_records_unchanged": (
                     None if prepared is None else prepared.get("records_unchanged")

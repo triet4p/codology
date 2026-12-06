@@ -197,7 +197,7 @@ class HostKeyRegistry:
                 raise HostKeyRegistryError("the mapped host key changed during retirement.")
 
     def purge(self, entry: KeyEntry) -> None:
-        """Explicitly delete only the retired target, without FK cascades.
+        """Delete a retired target only after its mapped foreign keys are cleared.
 
         The tombstone remains durable after deletion. Repeating purge after that
         state is a no-op, so a later row with the same key is never retargeted.
@@ -229,6 +229,50 @@ class HostKeyRegistry:
             if count is None or int(count[0]) > 1:
                 raise HostKeyRegistryError("the mapped host key is not unique.")
             if int(count[0]) == 1:
+                for child_table_row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ):
+                    child_table_name = str(child_table_row[0])
+                    child_table = _quote(child_table_name)
+                    foreign_keys = connection.execute(
+                        f"PRAGMA foreign_key_list({child_table})"
+                    ).fetchall()
+                    references = [
+                        foreign_key
+                        for foreign_key in foreign_keys
+                        if str(foreign_key[2]) == mapping.table
+                    ]
+                    for foreign_key in references:
+                        foreign_key_id = int(foreign_key[0])
+                        columns = [
+                            item
+                            for item in references
+                            if int(item[0]) == foreign_key_id
+                        ]
+                        parent_columns = tuple(str(item[4]) for item in columns)
+                        if parent_columns != (
+                            mapping.tenant_column,
+                            mapping.key_column,
+                        ):
+                            continue
+                        child_columns = tuple(str(item[3]) for item in columns)
+                        child_predicate = " AND ".join(
+                            f"{_quote(column)} = ?" for column in child_columns
+                        )
+                        values = (
+                            (tenant, key)
+                            if parent_columns
+                            == (mapping.tenant_column, mapping.key_column)
+                            else (key, tenant)
+                        )
+                        if connection.execute(
+                            f"SELECT 1 FROM {child_table} "
+                            f"WHERE {child_predicate} LIMIT 1",
+                            values,
+                        ).fetchone() is not None:
+                            raise HostKeyRegistryError(
+                                "the mapped host key is still referenced."
+                            )
                 deleted = connection.execute(
                     f"DELETE FROM {table} "
                     f"WHERE {tenant_column} = ? AND {key_column} = ?",
@@ -241,7 +285,6 @@ class HostKeyRegistry:
                 "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
                 (identity, tenant, key),
             )
-
     def _entry(self, entry: KeyEntry) -> tuple[str, str, str]:
         if type(entry) is not KeyEntry or entry.definition.identity not in self._mappings:
             raise HostKeyRegistryError("the key type is not registered by this host.")

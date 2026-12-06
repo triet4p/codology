@@ -607,9 +607,15 @@ def test_dangling_reference_still_refuses_after_retirement_filter(tmp_path: Path
 
     page = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
     assert [row.key for row in page.rows] == ["C-2"]
-    assert page.count == 1
-    assert page.next_cursor is None
-    env.fixture.key_registry.purge(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+    # Model pre-existing corruption independently of host purge: bypass SQLite
+    # foreign-key enforcement to create the dangling target under observation.
+    with sqlite3.connect(env.fixture.database) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute(
+            "DELETE FROM route_targets WHERE tenant = ? AND id = ?",
+            (ROUTE_TENANT, "C-1"),
+        )
+        connection.commit()
     with pytest.raises(CodologyError) as dangling:
         reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=10)
     assert (dangling.value.code, dangling.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)

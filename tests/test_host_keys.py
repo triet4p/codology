@@ -204,55 +204,96 @@ def test_retirement_guards_revision_tenant_and_mapped_target(tmp_path: Path) -> 
         ).fetchone() == ("retired",)
 
 
-def test_registry_requires_retirement_and_purge_neither_cascades_nor_retargets(
+def test_registry_purge_refuses_references_then_preserves_tombstone_across_reopen(
     tmp_path: Path,
 ) -> None:
     database = _build_cascade_database(tmp_path / "lifecycle.sqlite3")
-    registry = HostKeyRegistry(sqlite_provider(database), (ORDER_KEY,))
+    provider = sqlite_provider(database)
+    registry = HostKeyRegistry(provider, (ORDER_KEY,))
     entry = KeyEntry(ORDER_KEY, TENANT_A, "retired")
-    registry.issue(entry)
 
+    registry.issue(entry)
     with pytest.raises(HostKeyRegistryError):
         registry.purge(entry)
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(
-            "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+            "SELECT status, approved_amount, version FROM purchase_orders "
+            "WHERE tenant = ? AND id = ?",
             (TENANT_A, "retired"),
-        ).fetchone() == (1,)
-
+        ).fetchone() == ("PENDING_APPROVAL", None, 1)
+        assert connection.execute(
+            "SELECT note FROM order_children WHERE tenant = ? AND order_id = ?",
+            (TENANT_A, "retired"),
+        ).fetchone() == ("keep",)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "retired"),
+        ).fetchone() == ("active",)
     registry.retire(entry, expected_revision=1)
-    assert not registry.permits(ORDER_KEY, TENANT_A, "retired")
-    with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute(
-            "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
-            (TENANT_A, "retired"),
-        ).fetchone() == (1,)
+    with pytest.raises(HostKeyRegistryError):
+        registry.purge(entry)
 
-    registry.purge(entry)
+    def observe() -> tuple[object, object, object]:
+        with closing(sqlite3.connect(database)) as connection:
+            parent = connection.execute(
+                "SELECT status, approved_amount, version FROM purchase_orders "
+                "WHERE tenant = ? AND id = ?",
+                (TENANT_A, "retired"),
+            ).fetchone()
+            child = connection.execute(
+                "SELECT note FROM order_children WHERE tenant = ? AND order_id = ?",
+                (TENANT_A, "retired"),
+            ).fetchone()
+            state = connection.execute(
+                "SELECT state FROM codology_host_key_registry "
+                "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+                (ORDER_KEY.identity, TENANT_A, "retired"),
+            ).fetchone()
+            return parent, child, state
+
+    assert observe() == (("PENDING_APPROVAL", None, 2), ("keep",), ("retired",))
+
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute(
-            "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
-            (TENANT_A, "retired"),
-        ).fetchone() == (0,)
-        assert connection.execute(
-            "SELECT COUNT(*) FROM order_children WHERE tenant = ? AND order_id = ?",
-            (TENANT_A, "retired"),
-        ).fetchone() == (1,)
         connection.execute(
-            "INSERT INTO purchase_orders VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("retired", TENANT_A, "team-1", "PENDING_APPROVAL", None, 2, 1),
+            "DELETE FROM order_children WHERE tenant = ? AND order_id = ?",
+            (TENANT_A, "retired"),
         )
         connection.commit()
 
-    with pytest.raises(HostKeyRegistryError):
-        registry.issue(entry)
     registry.purge(entry)
+    reopened = HostKeyRegistry(provider, (ORDER_KEY,))
+    assert observe() == (None, None, ("purged",))
+    with pytest.raises(HostKeyRegistryError):
+        reopened.issue(entry)
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute(
+            "INSERT INTO purchase_orders VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("retired", TENANT_A, "team-1", "PENDING_APPROVAL", None, 3, 1),
+        )
+        connection.execute(
+            "INSERT INTO order_children VALUES (?, ?, ?)",
+            (TENANT_A, "retired", "new"),
+        )
+        connection.commit()
+
+    reopened.purge(entry)
+    reopened.purge(entry)
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(
-            "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+            "SELECT status, version FROM purchase_orders WHERE tenant = ? AND id = ?",
             (TENANT_A, "retired"),
-        ).fetchone() == (1,)
-    assert not registry.permits(ORDER_KEY, TENANT_A, "retired")
+        ).fetchone() == ("PENDING_APPROVAL", 1)
+        assert connection.execute(
+            "SELECT note FROM order_children WHERE tenant = ? AND order_id = ?",
+            (TENANT_A, "retired"),
+        ).fetchone() == ("new",)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "retired"),
+        ).fetchone() == ("purged",)
 
 
 def test_key_column_remap_keeps_the_same_persisted_host_identity(tmp_path: Path) -> None:
