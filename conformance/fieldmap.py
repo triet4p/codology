@@ -302,6 +302,7 @@ class FieldMappedProvider:
                 table=mapping.table,
                 tenant_column=mapping.tenant_column,
                 key_column=mapping.key_column,
+                revision_column=mapping.version_column,
             )
         except StorageIdentityError:
             return None

@@ -654,7 +654,7 @@ def test_retired_host_key_refuses_typed_read(tmp_path: Path) -> None:
     principal = alice()
     provider = _provider(database)
     keys = provision_typed_keys(provider)
-    keys.retire(KeyEntry(ORDER_KEY, TENANT_A, "PO-1"))
+    keys.retire(KeyEntry(ORDER_KEY, TENANT_A, "PO-1"), expected_revision=1)
 
     with pytest.raises(ObjectMaterializationError):
         typed_objects(
@@ -697,7 +697,12 @@ def test_wrong_provider_mapping_or_missing_identity_fails_closed(tmp_path: Path)
     assert binding is not None
     wrong = StorageBinding(
         binding.identity,
-        StorageMapping(binding.mapping.table, binding.mapping.tenant_column, "version"),
+        StorageMapping(
+            binding.mapping.table,
+            binding.mapping.tenant_column,
+            "version",
+            binding.mapping.revision_column,
+        ),
     )
     materializer = _materializer(database)
     principal = alice()

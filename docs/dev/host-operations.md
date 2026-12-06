@@ -652,6 +652,16 @@ The resolved row is then the only source of the fresh in-process ref. The defaul
 
 `HostLinkReadToolset` exposes the same path as `host_link_durable_resolve` when it is constructed with a resolver, returning only the authorized projection; refusal text stays uniform, while an authorized stale target is reported separately. The toolset is otherwise unchanged and the handle path keeps its existing definition-bound semantics. Cross-process restart and authorized-host transfer are not implemented here.
 
+## Retirement có guard revision
+
+`HostKeyRegistry` ghi tombstone host-owned cùng database nghiệp vụ SQLite. Host gọi `retire(entry, expected_revision=...)` với revision đã quan sát từ đúng row; provider phải chứng minh chính xác file và mapping gồm bảng, tenant, key và cột revision. Một transaction kiểm issuance đang active, tenant/target và revision hiện hành, rồi commit `retired` cùng revision tăng đúng một; các field nghiệp vụ không đổi. Revision stale, gọi lặp hoặc target không tồn tại bị từ chối, không đổi row hay issuance. Cùng API hoạt động với cột revision được remap; wrapper provider phải chuyển tiếp đủ mapping vật lý.
+
+```python
+registry.retire(entry, expected_revision=current_revision)
+```
+
+Retirement giữ row nghiệp vụ làm tombstone tham chiếu; nó không purge hay xử lý foreign key. Registry tiếp tục chặn key retired khỏi typed read và các bề mặt Link/handle/durable đã bind.
+
 ## In-process Python reader
 
 `codology.host.read.governed_read.GovernedReader` is the host-issued read surface for an in-process Python consumer. The host builds it from the already-bound `HostLinkReadToolset` and the session grant snapshot it obtained through its own policy, then gives the consumer only the reader. The consumer never supplies a grant, tenant, principal, provider, store or SQL statement.

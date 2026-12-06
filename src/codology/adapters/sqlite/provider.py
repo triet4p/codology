@@ -605,6 +605,7 @@ class SQLiteProvider:
                 table=binding.table,
                 tenant_column=binding.tenant_column,
                 key_column=binding.key_column,
+                revision_column=binding.version_column,
             )
         except StorageIdentityError:
             return None

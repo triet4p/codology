@@ -77,16 +77,17 @@ class StorageMapping:
     table: str
     tenant_column: str
     key_column: str
+    revision_column: str
 
     def __post_init__(self) -> None:
         for label, name in (
             ("table", self.table),
             ("tenant column", self.tenant_column),
             ("key column", self.key_column),
+            ("revision column", self.revision_column),
         ):
             if type(name) is not str or not _IDENTIFIER.fullmatch(name):
                 raise StorageIdentityError(f"a storage mapping needs a plain {label}.")
-
 
 @dataclass(frozen=True, slots=True)
 class StorageBinding:
@@ -106,10 +107,16 @@ def bind_storage(
     table: object,
     tenant_column: object,
     key_column: object,
+    revision_column: object,
 ) -> StorageBinding:
     """Bind one provider file to one physical mapping, or fail closed."""
     identity = StorageIdentity.of(database)
-    mapping = StorageMapping(cast(str, table), cast(str, tenant_column), cast(str, key_column))
+    mapping = StorageMapping(
+        cast(str, table),
+        cast(str, tenant_column),
+        cast(str, key_column),
+        cast(str, revision_column),
+    )
     return StorageBinding(identity, mapping)
 
 

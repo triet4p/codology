@@ -130,9 +130,16 @@ class HostKeyRegistry:
             return False
         return row is not None and row[0] == "active"
 
-    def retire(self, entry: KeyEntry) -> None:
-        """Refuse future reads while retaining the target until explicit purge."""
+    def retire(self, entry: KeyEntry, expected_revision: int) -> None:
+        """Retire an exact mapped row only if its expected revision is current."""
         identity, tenant, key = self._entry(entry)
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise HostKeyRegistryError("the expected revision is invalid.")
+        mapping = self._mappings[identity]
+        table = _quote(mapping.table)
+        tenant_column = _quote(mapping.tenant_column)
+        key_column = _quote(mapping.key_column)
+        revision_column = _quote(mapping.revision_column)
         with self._transaction() as connection:
             row = connection.execute(
                 f"SELECT state FROM {_TABLE} "
@@ -141,16 +148,34 @@ class HostKeyRegistry:
             ).fetchone()
             if row is None:
                 raise HostKeyRegistryError("the key has no host issuance record.")
-            if row[0] == "purged":
-                raise HostKeyRegistryError("a purged key cannot be retired again.")
-            if row[0] == "active":
-                connection.execute(
-                    f"UPDATE {_TABLE} SET state = 'retired' "
-                    "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
-                    (identity, tenant, key),
-                )
-            elif row[0] != "retired":
-                raise HostKeyRegistryError("the host key lifecycle state is invalid.")
+            if row[0] != "active":
+                if row[0] == "purged":
+                    raise HostKeyRegistryError("a purged key cannot be retired again.")
+                raise HostKeyRegistryError("the key is already retired.")
+            target = connection.execute(
+                f"SELECT {revision_column} FROM {table} "
+                f"WHERE {tenant_column} = ? AND {key_column} = ?",
+                (tenant, key),
+            ).fetchone()
+            if target is None or type(target[0]) is not int:
+                raise HostKeyRegistryError("the mapped host key does not exist.")
+            if target[0] != expected_revision:
+                raise HostKeyRegistryError("the mapped host key revision is stale.")
+            updated = connection.execute(
+                f"UPDATE {_TABLE} SET state = 'retired' "
+                "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ? "
+                "AND state = 'active'",
+                (identity, tenant, key),
+            )
+            if updated.rowcount != 1:
+                raise HostKeyRegistryError("the host key lifecycle state changed.")
+            changed = connection.execute(
+                f"UPDATE {table} SET {revision_column} = {revision_column} + 1 "
+                f"WHERE {tenant_column} = ? AND {key_column} = ? AND {revision_column} = ?",
+                (tenant, key, expected_revision),
+            )
+            if changed.rowcount != 1:
+                raise HostKeyRegistryError("the mapped host key changed during retirement.")
 
     def purge(self, entry: KeyEntry) -> None:
         """Explicitly delete only the retired target, without FK cascades.

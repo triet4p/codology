@@ -118,13 +118,90 @@ def test_registry_separates_type_and_tenant_but_not_version_scope_or_revision(
         connection.commit()
 
     assert registry.permits(ORDER_KEY, TENANT_A, "shared")
-    registry.retire(versioned_entry)
+    registry.retire(versioned_entry, expected_revision=2)
     assert not registry.permits(ORDER_KEY, TENANT_A, "shared")
     assert not registry.permits(later_version, TENANT_A, "shared")
     assert registry.permits(ORDER_KEY, TENANT_B, "shared")
     assert registry.permits(BUDGET_KEY, TENANT_A, "shared")
     with pytest.raises(HostKeyRegistryError):
         registry.issue(original)
+
+
+def test_retirement_guards_revision_tenant_and_mapped_target(tmp_path: Path) -> None:
+    database = _build_host_database(tmp_path / "retirement-guard.sqlite3")
+    registry = HostKeyRegistry(sqlite_provider(database), (ORDER_KEY,))
+    entry = KeyEntry(ORDER_KEY, TENANT_A, "shared")
+    wrong_tenant = KeyEntry(ORDER_KEY, TENANT_B, "shared")
+    missing_target = KeyEntry(ORDER_KEY, TENANT_A, "missing")
+    registry.issue(entry)
+    registry.issue(missing_target)
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute(
+            "UPDATE purchase_orders SET version = version + 1 WHERE tenant = ? AND id = ?",
+            (TENANT_A, "shared"),
+        )
+        connection.commit()
+
+    with pytest.raises(HostKeyRegistryError):
+        registry.retire(entry, expected_revision=1)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT status, approved_amount, version FROM purchase_orders "
+            "WHERE tenant = ? AND id = ?",
+            (TENANT_A, "shared"),
+        ).fetchone() == ("PENDING_APPROVAL", None, 2)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "shared"),
+        ).fetchone() == ("active",)
+
+    with pytest.raises(HostKeyRegistryError):
+        registry.retire(wrong_tenant, expected_revision=1)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT status, approved_amount, version FROM purchase_orders "
+            "WHERE tenant = ? AND id = ?",
+            (TENANT_B, "shared"),
+        ).fetchone() == ("PENDING_APPROVAL", None, 1)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "shared"),
+        ).fetchone() == ("active",)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_B, "shared"),
+        ).fetchone() is None
+
+    with pytest.raises(HostKeyRegistryError):
+        registry.retire(missing_target, expected_revision=1)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+            (TENANT_A, "missing"),
+        ).fetchone() == (0,)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "missing"),
+        ).fetchone() == ("active",)
+    registry.retire(entry, expected_revision=2)
+    with pytest.raises(HostKeyRegistryError):
+        registry.retire(entry, expected_revision=2)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT status, approved_amount, version FROM purchase_orders "
+            "WHERE tenant = ? AND id = ?",
+            (TENANT_A, "shared"),
+        ).fetchone() == ("PENDING_APPROVAL", None, 3)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "shared"),
+        ).fetchone() == ("retired",)
 
 
 def test_registry_requires_retirement_and_purge_neither_cascades_nor_retargets(
@@ -143,7 +220,7 @@ def test_registry_requires_retirement_and_purge_neither_cascades_nor_retargets(
             (TENANT_A, "retired"),
         ).fetchone() == (1,)
 
-    registry.retire(entry)
+    registry.retire(entry, expected_revision=1)
     assert not registry.permits(ORDER_KEY, TENANT_A, "retired")
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(
@@ -186,6 +263,7 @@ def test_key_column_remap_keeps_the_same_persisted_host_identity(tmp_path: Path)
 
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("ALTER TABLE purchase_orders RENAME COLUMN id TO canonical_key")
+        connection.execute("ALTER TABLE purchase_orders RENAME COLUMN version TO row_revision")
         connection.commit()
 
     remapped_binding = ResourceBinding(
@@ -196,13 +274,32 @@ def test_key_column_remap_keeps_the_same_persisted_host_identity(tmp_path: Path)
         key_column="canonical_key",
         tenant_column="tenant",
         scope_column="scope",
+        version_column="row_revision",
     )
     remapped_provider = SQLiteProvider(database, SESSION, (remapped_binding,))
     remapped_registry = HostKeyRegistry(remapped_provider, (ORDER_KEY,))
     remapped_registry.issue(entry)
     assert remapped_registry.permits(ORDER_KEY, TENANT_A, "shared")
 
-    remapped_registry.retire(entry)
+    with closing(sqlite3.connect(database)) as connection:
+        before = connection.execute(
+            "SELECT status, approved_amount, row_revision FROM purchase_orders "
+            "WHERE tenant = ? AND canonical_key = ?",
+            (TENANT_A, "shared"),
+        ).fetchone()
+    assert before is not None
+    remapped_registry.retire(entry, expected_revision=before[2])
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT status, approved_amount, row_revision FROM purchase_orders "
+            "WHERE tenant = ? AND canonical_key = ?",
+            (TENANT_A, "shared"),
+        ).fetchone() == (before[0], before[1], before[2] + 1)
+        assert connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (ORDER_KEY.identity, TENANT_A, "shared"),
+        ).fetchone() == ("retired",)
     remapped_registry.purge(entry)
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(

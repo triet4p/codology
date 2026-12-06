@@ -329,7 +329,9 @@ def test_retirement_blocks_governed_read_resolve_and_issue(tmp_path: Path) -> No
         row.handle for row in before.rows if row.key == "C-1" and row.handle is not None
     )
 
-    env.fixture.key_registry.retire(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+    env.fixture.key_registry.retire(
+        KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"), expected_revision=1
+    )
 
     with pytest.raises(CodologyError) as read:
         reader.read(ROUTE_SOURCE_KEY, links=("children", "target"))
@@ -472,7 +474,9 @@ def test_retired_target_is_counted_and_strands_later_pages_until_purge(
 ) -> None:
     env = DurableEnv(tmp_path)
     reader, _ = _reader(env)
-    env.fixture.key_registry.retire(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"))
+    env.fixture.key_registry.retire(
+        KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-1"), expected_revision=1
+    )
 
     first = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1)
     assert [row.key for row in first.rows] == ["C-2"]
