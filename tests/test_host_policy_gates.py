@@ -209,6 +209,9 @@ def provision(root: Path) -> AuthorityStore:
         ("query", BUDGET_KEY.identity, "read"),
         ("invoke", APPROVE_KEY.identity, "approve"),
         ("invoke", RESERVE_KEY.identity, "reserve"),
+        ("write", ORDER_KEY.identity, "status"),
+        ("write", ORDER_KEY.identity, "approved_amount"),
+        ("write", BUDGET_KEY.identity, "reserved"),
         ("record", APPROVE_KEY.identity, "approve"),
     ):
         authority.grant_permission(
@@ -256,6 +259,15 @@ def contract(provider: SQLiteProvider) -> InvokeContract:
         read_claims={
             ORDER_KEY: PermissionClaim(ORDER_KEY.identity, "read", READ_ORDER),
             BUDGET_KEY: PermissionClaim(BUDGET_KEY.identity, "read", READ_BUDGET),
+        },
+        write_claims={
+            ORDER_KEY: (
+                PermissionClaim(ORDER_KEY.identity, "status", "field.write"),
+                PermissionClaim(ORDER_KEY.identity, "approved_amount", "field.write"),
+            ),
+            BUDGET_KEY: (
+                PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),
+            ),
         },
         record_claim=PermissionClaim(APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION),
         scopes=(SCOPE_A,),

@@ -31,6 +31,13 @@ Host cũng có thể cấp `PinnedSetReadQuery` như bề mặt query host-issue
 
 Host cũng có thể cấp một Function read-only có `dependency` trỏ đúng một `Composition` đã pin: `call_function(..., set_reads=...)` kiểm live `Function.invoke` và quyền đọc mọi member trước handler, rồi gọi lại cùng cổng `PinnedSetReadQuery` cho từng page. Context chỉ trả `FunctionSetPage` typed với row concrete, count và continuation có HMAC riêng của Function; raw request, cursor của query trực tiếp, revoke giữa entry/read, provider refusal hay cancellation bị từ chối không trả kết quả một phần, và quyền Function không mở Action/write. Xem [engine](docs/dev/engine.md).
 
+Action qua host yêu cầu grant live riêng cho `write` trên từng resource field
+logic và scope; quyền invoke/read không ngầm cấp quyền ghi. Host resolve ref
+concrete đã phát hành, kiểm đúng field handler đăng ký và giữ guard
+revision/tenant/scope trong mutation plan. Quyền write không thay declaration,
+delegation, effect hay enlistment; reauthorization tại physical commit là cửa
+riêng.
+
 Hai fixture độc lập [`examples/domain_read/`](examples/domain_read/) chạy cùng một consumer Python trên Procurement–Finance và Library: cùng `Interface@version`, ý nghĩa `status`/UTC instant và logical projection, nhưng Composition, grant, pin và layout vật lý riêng (chuẩn và FIELD-remap). Query, Function read-only và concrete ref đi chung một đường; membership chỉ từ `implements` đã khai, shape trùng không tự gia nhập, và cursor/Function token không dùng chéo giữa hai miền. Đây là bằng chứng local SQLite, không phải runner một lệnh hay support claim mới.
 Một lệnh không tương tác `uv run python -m conformance.queue_read_matrix` chạy toàn bộ ma trận đọc có quản trị trên SQLite file-backed cho cả hai miền và hai layout chuẩn/FIELD-remap. Runner tự cấp/thu hồi authority lab ngắn hạn, so consumer dùng chung với oracle đọc trực tiếp manifest và observer SQLite riêng, rồi ghi báo cáo JSON đã che kèm source/closure digest, phiên bản Python/SQLite, case thực chạy, expected/observed và refusal code/phase. Exit `0` chỉ khi mọi case chạy và đạt; `1` là case đã chạy sai kỳ vọng, `2` là case bị chặn/không đánh giá. Đây là bằng chứng local disposable, không phải support hay production claim. Xem [hướng dẫn kiểm tra](docs/dev/testing.md#ma-trận-runner-sqlite-một-lệnh).
 

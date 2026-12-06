@@ -59,7 +59,7 @@ _GATE = "procurement.effect_gate"
 _GATE_KEY = DefinitionKey(_GATE, "1.0.0")
 _ORDER_KEY = DefinitionKey(ORDER, "1.0.0")
 
-_mode: Literal["valid", "undeclared", "wrong_type", "live"] = "valid"
+_mode: Literal["valid", "undeclared", "wrong_type", "live", "no_key"] = "valid"
 
 
 class PurchaseOrder(ObjectType):
@@ -91,6 +91,12 @@ class NotDeclared(Effect):
     payload = Notice
     dedupKey = ("order",)
 
+class NoKeyNotice(Effect):
+    identity = "procurement.gate_notice_per_execution"
+    version = "1.0.0"
+    payload = Notice
+    dedupKey: tuple[str, ...] = ()
+
 
 class EffectGate(Action):
     identity = _GATE
@@ -107,12 +113,16 @@ class EffectGate(Action):
         role="finance_director",
         self_approval=False,
     )
-    effects = (NotifyWarehouse,)
+    effects = (NotifyWarehouse, NoKeyNotice)
 
     def handler(self, ctx: HandlerCtx, order: PurchaseOrder, reason: str) -> None:
         ctx.require(order.status == "PENDING", reason="order_not_pending")
         ctx.uow.register_mutation(order, status="APPROVED", expectedVersion=order.version)
-        if _mode == "undeclared":
+        if _mode == "no_key":
+            ctx.uow.enqueue_effect(
+                NoKeyNotice, payload=payload_of(Notice, order="PO-1")
+            )
+        elif _mode == "undeclared":
             ctx.uow.enqueue_effect(NotDeclared, payload=payload_of(Notice, order="PO-1"))
         elif _mode == "wrong_type":
             ctx.uow.enqueue_effect(NotifyWarehouse, payload="raw string")
@@ -128,7 +138,7 @@ class EffectGate(Action):
 class GateModule(Module):
     identity = "procurement"
     version = "1.0.0"
-    exports = (PurchaseOrder, EffectGate, Notice, NotifyWarehouse, NotDeclared)
+    exports = (PurchaseOrder, EffectGate, Notice, NotifyWarehouse, NotDeclared, NoKeyNotice)
 
 
 GATE_GRAPH = link(load(ModuleDeclarations(GateModule, GateModule.exports)))
@@ -359,6 +369,26 @@ def test_dedup_id_is_stable_for_a_declared_key_across_executions(tmp_path: Path)
     second_row = _outbox(second_path)[0]
     assert first_row[1] == second_row[1]
     assert first_row[0] != second_row[0]
+
+def test_no_key_effect_dedup_ids_include_each_execution_id(tmp_path: Path) -> None:
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first_path = database(first_dir, amount=50_000)
+    second_path = database(second_dir, amount=50_000)
+
+    global _mode
+    _mode = "no_key"
+    try:
+        first = _gate_invoke(first_path)
+        second = _gate_invoke(second_path)
+    finally:
+        _mode = "valid"
+
+    assert first.attempt.code == second.attempt.code == "COMMITTED"
+    assert len(_outbox(first_path)) == len(_outbox(second_path)) == 1
+    assert _outbox(first_path)[0][1] != _outbox(second_path)[0][1]
 
 
 def test_undeclared_effect_fails_closed_before_any_write(tmp_path: Path) -> None:

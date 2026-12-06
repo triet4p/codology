@@ -234,7 +234,7 @@ target = OperationTarget(
 decision = policy.authorize(ticket, child="child-1", channel="pipe-1", target=target)
 ```
 
-`PermissionClaim` nối một quyền khai báo trong engine với các trường grant thật của host (operation/definition/action/scope); mọi scope yêu cầu cần grant hiện hành cho **mọi** claim. Operation nằm trong allowlist cố định `query`, `invoke`, `record`, `approval`; giá trị mơ hồ, trùng, có wildcard hoặc ngoài allowlist bị từ chối. `decision.principal` và `decision.read_grant` chỉ chứa các quyền đã yêu cầu và đã được cấp, không chứa hash, credential hay role thô. `approval_provider()` trả authority đọc lại ngay tại callback cho `ApprovalAuthorityProvider` hiện có, kể cả khi replay; principal sai subject/tenant hoặc nguồn lỗi đều trả revoked.
+`PermissionClaim` nối một quyền khai báo trong engine với các trường grant thật của host (operation/definition/action/scope); mọi scope yêu cầu cần grant hiện hành cho **mọi** claim. Operation nằm trong allowlist cố định `query`, `invoke`, `write`, `record`, `approval`; `write` dùng definition là resource identity và action là tên field logic, tách biệt quyền invoke/read. Giá trị mơ hồ, trùng, có wildcard hoặc ngoài allowlist bị từ chối. `decision.principal` và `decision.read_grant` chỉ chứa các quyền đã yêu cầu và đã được cấp, không chứa hash, credential hay role thô. `approval_provider()` trả authority đọc lại ngay tại callback cho `ApprovalAuthorityProvider` hiện có, kể cả khi replay; principal sai subject/tenant hoặc nguồn lỗi đều trả revoked.
 
 Operator thu hồi bằng API quản trị thật trên cùng kho (`revoke_permission`, `revoke_role`, `revoke_membership`, audit trong transaction): lượt gọi ngay sau commit không còn thấy grant cũ. Membership bị thu hồi hoặc cấp lại với incarnation mới cũng khóa ticket cũ; đăng nhập và grant mới phải được thiết lập lại. Mọi từ chối dùng một thông điệp chung, lý do chỉ dành cho audit được bảo vệ của host.
 
@@ -464,10 +464,12 @@ IAM ngoài host.
 nghiệp vụ (hai handle opaque, reason, số đơn vị tiền và request key); mọi định
 danh, tenant, permission, grant, scope và phiên bản do host chọn. Trước mỗi
 callback, host kiểm live claim gốc (`purchase_order.approve`), claim con
-(`budget.reserve`) theo từng scope và cả hai `ReadGrant` riêng của read set,
-rồi mới lấy ref đã lưu từ `HostReadToolset.ref_for()` (không dựng ref từ JSON)
-và gọi `engine.invoke` với `DefinitionKey` ghim. Ref/rows vẫn nằm trong parent.
-
+(`budget.reserve`) theo từng scope và cả hai `ReadGrant` riêng của read set.
+Host cũng giữ field-write claim riêng theo resource identity, logical field và
+scope; chỉ field thực tế handler đăng ký mới được kiểm qua authority hiện hành,
+không suy quyền ghi từ read hay cột được map. Sau đó host lấy ref đã lưu từ
+`HostReadToolset.ref_for()` (không dựng ref từ JSON) và gọi `engine.invoke` với
+`DefinitionKey` ghim. Ref/rows vẫn nằm trong parent.
 Engine chạy handler gốc và child đã khai báo trong một transaction, ghi cả đơn
 hàng và ngân sách với guard tenant/scope/key/revision và claim request key vào
 sổ yêu cầu cùng transaction. Gọi lại cùng key trả execution đã lưu thay vì chạy
@@ -475,14 +477,14 @@ lại handler; intent đổi dưới cùng key bị từ chối. Kết quả ch�
 `execution.read` riêng còn hiệu lực; mọi từ chối trả đúng một câu `invoke refused`,
 không kèm chi tiết backend, không retry mù và không có API đi tắt engine.
 
-Bằng chứng: `tests/test_host_invoke.py` (commit xuyên module có observer câu
+Bằng chứng: `tests/test_host_invoke.py` (commit xuyên module với observer câu
 `UPDATE` có tenant/scope/version, tenant khác trùng key không đổi, replay không
-chạy lại handler, thiếu claim con/đọc/quyền hiển thị, sai scope, ref stale,
-handle giả, input tự khai và đóng phiên). Lượt OMP thật nằm ở
-`tests/test_host_invoke_live.py` (chỉ chạy với `CODOLOGY_HOST_INVOKE_LIVE=1`):
-login host, child OMP thật sinh query đơn hàng, query ngân sách, invoke và replay
-cùng key; execution được đối chiếu bằng SQLite độc lập và correlate bằng ID
-không mang secret. Không đọc/copy/in profile provider.
+chạy lại handler, thiếu claim invoke/đọc/field/display, field grant bị thu hồi,
+sai scope, ref stale, handle giả, input tự khai và đóng phiên). Lượt OMP thật
+nằm ở `tests/test_host_invoke_live.py` (chỉ chạy với
+`CODOLOGY_HOST_INVOKE_LIVE=1`): login host, child OMP thật sinh query đơn hàng,
+query ngân sách, invoke và replay cùng key; observer SQLite độc lập đối chiếu
+state. T03 vẫn sở hữu reauthorization của guarded plan sát physical commit.
 
 Giới hạn: chỉ lát cắt Procurement/Finance tier-2 trên SQLite declared binding,
 một session; chưa có approval/reconcile, chưa phải T13 hay support matrix, và

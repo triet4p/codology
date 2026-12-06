@@ -167,6 +167,9 @@ def provision(root: Path) -> AuthorityStore:
         ("query", BUDGET_KEY.identity, "read"),
         ("invoke", APPROVE_KEY.identity, "approve"),
         ("invoke", RESERVE_KEY.identity, "reserve"),
+        ("write", ORDER_KEY.identity, "status"),
+        ("write", ORDER_KEY.identity, "approved_amount"),
+        ("write", BUDGET_KEY.identity, "reserved"),
         ("record", APPROVE_KEY.identity, "approve"),
     )
     for operation, definition, action in grants:
@@ -191,6 +194,15 @@ def contract(provider: SQLiteProvider) -> InvokeContract:
         read_claims={
             ORDER_KEY: PermissionClaim(ORDER_KEY.identity, "read", READ_ORDER),
             BUDGET_KEY: PermissionClaim(BUDGET_KEY.identity, "read", READ_BUDGET),
+        },
+        write_claims={
+            ORDER_KEY: (
+                PermissionClaim(ORDER_KEY.identity, "status", "field.write"),
+                PermissionClaim(ORDER_KEY.identity, "approved_amount", "field.write"),
+            ),
+            BUDGET_KEY: (
+                PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),
+            ),
         },
         record_claim=PermissionClaim(APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION),
         scopes=(SCOPE,),
@@ -491,6 +503,27 @@ def test_stale_ref_and_forged_handle_never_write(root: Path) -> None:
     assert _COUNTS == {"root": 0, "child": 0}
     assert ledger_rows(session.business) == []
 
+
+def test_missing_live_field_write_grant_refuses_without_mutation(root: Path) -> None:
+    session = bind_session(root)
+    order_handle, budget_handle = session.handles()
+    before = (state(session.business), budget_state(session.business))
+    session.authority.revoke_permission(
+        SUBJECT_A,
+        TENANT_A,
+        "write",
+        ORDER_KEY.identity,
+        "approved_amount",
+        SCOPE,
+        actor="operator",
+    )
+
+    refused(session.invoke(order_handle, budget_handle))
+
+    assert _COUNTS == {"root": 1, "child": 1}
+    assert (state(session.business), budget_state(session.business)) == before
+    assert session.observed == []
+    assert ledger_rows(session.business) == []
 
 def test_closed_session_cannot_invoke(root: Path) -> None:
     session = bind_session(root)

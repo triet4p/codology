@@ -25,6 +25,7 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Literal, cast, final
 
 from codology.actions.binding import BoundAction
@@ -83,6 +84,7 @@ class InvokeContract:
     provider: ScopedEngineProvider
     claims: tuple[PermissionClaim, ...]
     read_claims: Mapping[DefinitionKey, PermissionClaim]
+    write_claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]]
     record_claim: PermissionClaim
     scopes: tuple[str, ...]
     currency: str
@@ -111,13 +113,33 @@ class InvokeContract:
                 raise TypeError("read claims must be keyed by pinned definitions.")
             if claim.definition != key.identity or claim.action != "read":
                 raise ValueError("a read claim must name its own definition and read action.")
+        write_claims = {
+            key: tuple(resource_claims) for key, resource_claims in self.write_claims.items()
+        }
+        if not self.bound.session or set(write_claims) != set(self.bound.session.writes):
+            raise ValueError("write claims must cover exactly the enlisted write set.")
+        for key, claims_for_resource in write_claims.items():
+            if type(key) is not DefinitionKey or not claims_for_resource:
+                raise ValueError("each enlisted resource needs explicit field-write claims.")
+            if (
+                len(set(claims_for_resource)) != len(claims_for_resource)
+                or any(type(claim) is not PermissionClaim for claim in claims_for_resource)
+                or any(claim.definition != key.identity for claim in claims_for_resource)
+            ):
+                raise ValueError("field-write claims must be distinct and name their resource.")
+            resource = self.provider.resources.get(key.identity)
+            if resource is None or any(
+                claim.action not in resource.columns for claim in claims_for_resource
+            ):
+                raise ValueError("field-write claims must name mapped logical fields.")
         scopes = tuple(self.scopes)
         if not scopes or len(set(scopes)) != len(scopes):
             raise ValueError("scopes must hold distinct, explicit scope names.")
         if not isinstance(cast(object, self.currency), str) or not self.currency.strip():
             raise ValueError("currency must be a pinned, non-empty string.")
         object.__setattr__(self, "claims", claims)
-        object.__setattr__(self, "read_claims", reads)
+        object.__setattr__(self, "read_claims", MappingProxyType(reads))
+        object.__setattr__(self, "write_claims", MappingProxyType(write_claims))
         object.__setattr__(self, "scopes", scopes)
 
 
@@ -303,6 +325,14 @@ class HostInvokeToolset:
             "reason": reason,
             "amount": MinorMoney(contract.currency, amount_minor),
         }
+
+        def authorize_write(definition: DefinitionKey, fields: frozenset[str]) -> None:
+            claims = contract.write_claims.get(definition)
+            by_field = {claim.action: claim for claim in claims or ()}
+            if not fields or not fields <= by_field.keys():
+                raise PermissionError("field write denied.")
+            for field_name in fields:
+                self._authorize_write(definition, by_field[field_name], grants)
         result = invoke(
             linked=contract.linked,
             action=contract.action,
@@ -312,6 +342,7 @@ class HostInvokeToolset:
             grants=read_grants,
             parameters=parameters,
             request_key=request_key,
+            write_authorizer=authorize_write,
         )
         self._authorize_display(grants, principal)
         if result.attempt.code != "COMMITTED" or result.execution is None:
@@ -375,6 +406,28 @@ class HostInvokeToolset:
             grants=grants,
         )
         return decision.authority
+    def _authorize_write(
+        self, definition: DefinitionKey, claim: PermissionClaim, grants: SessionGrantSet
+    ) -> None:
+        assert self._ticket is not None and self._boundary is not None
+        target = OperationTarget(
+            operation="write",
+            definition=definition,
+            claims=(claim,),
+            scopes=self._contract.scopes,
+        )
+        try:
+            self._boundary.decide(
+                self._ticket,
+                child=self._child,
+                channel=self._channel,
+                target=target,
+                declared={},
+                grants=grants,
+            )
+        except (BoundaryRefused, PolicyRefused):
+            raise PermissionError("field write denied.") from None
+
 
     def _checked_grant(
         self, definition: DefinitionKey, decision: HostAuthorityDecision
