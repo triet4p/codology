@@ -85,6 +85,28 @@ The narrow checks are `uv run pytest -q tests/test_approval_candidate_inputs.py`
 and `uv run pytest -q tests/test_candidate_install.py`. This is an input and
 install-seam proof for that candidate, not a process, approval or resume claim.
 
+### Durable Budget dispatch lane
+
+`tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
+its source/candidate pins; `tests/host_durable_approval_support.py` opens the
+host session over those facts.
+The trusted input loader rehashes those pins before any host is opened.
+`ActionBudgetDurableInvoker` takes a bounded `amount_minor` and requires a
+host-wired binding verifier whenever the invoke contract declares an amount
+parameter (the no-amount fast path keeps its earlier behavior). It resolves one
+exact `Budget` without a `budget_handle`, checks the resolver's live operation
+pin against the host-owned `RevisionPin`/`ExecutionBindingTrust` before
+dispatch, and passes that amount to the host-internal `invoke_durable` entry.
+The positive check seals one pending execution through the real closure store;
+the named refusals cover a missing verifier, a swapped-but-self-consistent pin,
+a stale revision, a wrong audience or tenant, a tampered or missing pin,
+revoked authority and invalid amount input.
+
+The narrow checks are `uv run pytest -q tests/test_host_durable_approval.py -k dispatch` and
+`uv run pytest -q tests/test_host_durable_action.py -k 'pin_or_binding_mismatch or stale_budget_revision'`.
+Its staged runtime and trust bytes are synthetic lab fixtures: this proves the dispatch gate, not an
+installed-candidate process, approval decision, resume or restored closure.
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text

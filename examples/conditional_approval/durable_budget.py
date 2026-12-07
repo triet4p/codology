@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+from collections.abc import Callable
 
 from codology.host.authority.keys import HostKeyRegistry
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.principal import PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
-from codology.host.invoke import HostInvokeToolset
+from codology.host.invoke import MAX_AMOUNT_MINOR, HostInvokeToolset
 from codology.host.read.authority import HostReadAuthority, HostReadResource
 from codology.host.read.durable_issuer import (
     DurableLocatorIssueRefused,
@@ -26,6 +27,7 @@ from codology.host.read.durable_resolver import (
 )
 from codology.host.read.operation_pin import VerifiedOperationPin
 from codology.host.rpc import ToolReply
+from codology.model.snapshot import DefinitionKey
 from codology.read.query import OrderBy, SecureQueryProvider, query
 from examples.conditional_approval import declarations as d
 from examples.conditional_approval import wiring
@@ -34,6 +36,21 @@ BUDGET_READ = "budget.read"
 _BUDGET_KEY = "B-1"
 _BUDGET_PROJECTION = ("ceiling", "reserved")
 _REFUSED = ToolReply(("invoke refused",), is_error=True)
+
+_MAX_REQUEST_KEY_LENGTH = 128
+
+
+def _amount_minor(value: object) -> int:
+    """Validate business money before resolution, using the host's own bound."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= MAX_AMOUNT_MINOR:
+        raise ValueError("amount_minor is outside the host's accepted range.")
+    return value
+
+
+def _text(value: object, maximum: int) -> str:
+    if not isinstance(value, str) or not value or len(value) > maximum:
+        raise ValueError("a bounded text argument is required.")
+    return value
 
 
 def budget_read_authority() -> HostReadAuthority:
@@ -151,25 +168,30 @@ class ActionBudgetDurableInvoker:
         *,
         child: str,
         channel: str,
+        budget_definition: DefinitionKey = wiring.BUDGET_KEY,
+        external_verify: Callable[[VerifiedOperationPin], None] | None = None,
     ) -> None:
-        if not child or not channel:
-            raise ValueError("child and channel ids are required.")
+        if not child or not channel or type(budget_definition) is not DefinitionKey:
+            raise ValueError("child, channel and an exact Budget definition are required.")
         self._invoke = invoke
         self._resolver = resolver
         self._policy = policy
         self._ticket = ticket
         self._child = child
         self._channel = channel
+        self._budget_definition = budget_definition
+        self._external_verify = external_verify
         self._boundary = PrincipalBoundary(policy)
 
     def invoke(
         self,
-        locator: str,
-        order_handle: str,
+        locator: object,
+        order_handle: object,
         *,
-        reason: str,
-        request_key: str,
-        grants: SessionGrantSet,
+        reason: object,
+        request_key: object,
+        grants: object,
+        amount_minor: object = None,
     ) -> ToolReply:
         """Invoke the pinned Action, resolving its Budget from the locator."""
         try:
@@ -179,6 +201,7 @@ class ActionBudgetDurableInvoker:
                 reason=reason,
                 request_key=request_key,
                 grants=grants,
+                amount_minor=amount_minor,
             )
         except Exception:
             return _REFUSED
@@ -191,10 +214,21 @@ class ActionBudgetDurableInvoker:
         reason: object,
         request_key: object,
         grants: object,
+        amount_minor: object,
     ) -> ToolReply:
         if not isinstance(grants, SessionGrantSet):
-            raise TypeError("a session grant set is required.")
-        self._invoke.requester_context(grants)
+            raise ValueError("a session grant set is required.")
+        amount: int | None
+        if self._invoke.contract.amount_parameter is None:
+            if amount_minor is not None:
+                raise ValueError("amount_minor is not accepted by this contract.")
+            amount = None
+        else:
+            amount = _amount_minor(amount_minor)
+            if self._external_verify is None:
+                raise DurableResolveRefused("binding")
+        text = _text(reason, 256)
+        key = _text(request_key, _MAX_REQUEST_KEY_LENGTH)
         snapshot = self._resolver.authority.snapshot(
             self._policy,
             self._ticket,
@@ -206,22 +240,27 @@ class ActionBudgetDurableInvoker:
         resolved = self._resolver.resolve(
             locator,  # type: ignore[arg-type]
             snapshot=snapshot,
-            expected_definition=wiring.BUDGET_KEY,
+            expected_definition=self._budget_definition,
             revision="exact",
-            verify_operation=self._verify_binding,
+            verify_operation=self._verify_pin,
         )
-        if resolved.definition != wiring.BUDGET_KEY:
+        if resolved.definition != self._budget_definition:
             raise DurableResolveRefused("definition")
         return self._invoke.invoke_durable(
             order_handle,
             resolved.ref,
-            reason=reason,
-            request_key=request_key,
+            reason=text,
+            request_key=key,
             grants=grants,
+            amount_minor=amount,
         )
 
+    def _verify_pin(self, pin: VerifiedOperationPin) -> None:
+        self._verify_binding(pin)
+        if self._external_verify is not None:
+            self._external_verify(pin)
+
     def _verify_binding(self, pin: VerifiedOperationPin) -> None:
-        """Refuse unless the verified pin names the exact execution binding."""
         contract = self._invoke.contract
         action = contract.action
         linked = contract.linked
