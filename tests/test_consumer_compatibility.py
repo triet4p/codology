@@ -12,8 +12,8 @@ from __future__ import annotations
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
 from uuid import uuid4
+from typing import cast
 
 import pytest
 
@@ -114,6 +114,8 @@ def _same(*values: object) -> None:
     first = values[0]
     for other in values[1:]:
         assert other == first, (other, first)
+
+
 
 
 def test_unchanged_consumer_matches_across_baseline_and_remapped_combinations(
@@ -304,15 +306,19 @@ def test_breaking_definition_revision_is_refused_without_adaptation(
 ) -> None:
     baseline = domain.build_database(workspace_root / "baseline.sqlite3")
     remapped, _ = _migrate(workspace_root, baseline)
+    database = _copy(workspace_root, remapped, "run-major.sqlite3")
+    before = domain.raw_rows(database, mapping="v2")
     report = consumer.run(
         _profile(
             workspace_root,
-            database=_copy(workspace_root, remapped, "run-major.sqlite3"),
+            database=database,
             mapping="v2",
             revision="major",
             served="2.0.0",
         )
     )
+    after = domain.raw_rows(database, mapping="v2")
+
     assert report["served"] == "2.0.0"
     assert report["contract"] == f"{domain.RECORD.identity}@{domain.RECORD.version}"
     binding = cast(dict[str, object], report["host_binding"])
@@ -321,6 +327,7 @@ def test_breaking_definition_revision_is_refused_without_adaptation(
     assert raw["refused"] is True
     assert "query" not in report
     assert "action" not in report
+    assert after == before
 
 
 def test_shared_non_money_validator_redacts_stored_and_input_violations(
