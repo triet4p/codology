@@ -70,6 +70,21 @@ wheelhouse without an index, runs the unchanged B1 query and refusal in each
 candidate, and checks the B2 nullable `source_reference` canary. This is a
 bounded input-compatibility proof, not an exact-binding or lifecycle claim.
 
+### Locked approval candidate input lane
+
+`tests/approval_candidate_inputs.py` provisions a small offline fixture and loads
+one host config that joins an exact operation source pin (manifest, artifact and
+dependency bytes) with one `[host]` candidate wheel set. Its graph is a single
+locked approval version, not a B1/B2 pair. The loader rehashes real bytes before
+any host, admission or installation exists and refuses a missing or wrong hash,
+a missing or changed app file, an unmatched graph/operation pin or extra
+candidate variants. Scratch stays in an ignored `.tmp/` run directory; no
+outside-checkout scratch authority or new installer is introduced.
+
+The narrow checks are `uv run pytest -q tests/test_approval_candidate_inputs.py`
+and `uv run pytest -q tests/test_candidate_install.py`. This is an input and
+install-seam proof for that candidate, not a process, approval or resume claim.
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text
