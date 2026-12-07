@@ -345,3 +345,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** A static writable-field allowlist on the invoke contract, or requiring permission for every mapped field before invoking the Action.
 **Reason:** Read authority does not imply write authority, and the existing host grant store can represent per-field decisions without a schema migration. Live checks allow later reauthorization, while checking only fields actually written avoids rejecting Actions because of unrelated mapped fields.
 **Consequences:** Missing grants fail closed; the consumer cannot issue its own grants, and logical fields remain independent of physical FIELD remapping. Commit-time reauthorization of the enlisted plan remains a separate requirement, not a claim established by this decision.
+
+## [2026-12-07] Preserve the authoritative exact pin for committed replay
+
+**Decision:** Use bounded, durable host-owned exact-pin persistence with an additive SQLite migration so committed requests retain their authoritative pin for replay across process restart and default changes.
+**Alternatives considered:** Return only the committed ledger result and rely on ledger deduplication to avoid executing the handler again.
+**Reason:** The old behavior discards the pin at commit. Returning the old ledger result without re-execution addresses the outcome portion of A5, but cannot satisfy A2: replay must resolve from its authoritative original pin rather than the current default or a compatible-looking candidate.
+**Consequences:** The host must keep the committed result and exact-pin association consistent at the commit boundary; replay uses the original exact binding or refuses without falling back, and does not repeat business effects. The owner approved this bounded persistence and migration for Sprint 20 without changing A1–A5 or introducing a public API, generalized registry, or retention policy.
