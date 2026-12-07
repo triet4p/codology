@@ -18,14 +18,15 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, Protocol, cast, final
 
+from codology.host.authority.resolver_trust import ResolverTrustRefused, ResolverTrustStore
+from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
 from codology.host.read.operation_pin import (
     OperationIdentity,
     OperationPinCatalog,
     OperationPinRefused,
+    VerifiedOperationPin,
     resolve_operation_pin,
 )
-from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
-from codology.host.authority.resolver_trust import ResolverTrustRefused, ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
 from codology.read.durable_locator import (
     DurableLocatorError,
@@ -119,6 +120,7 @@ class DurableResolveContract:
     codec: ProjectedCodec | None = None
     operation: OperationIdentity | None = None
     pins: OperationPinCatalog | None = None
+
     def __post_init__(self) -> None:
 
         if not isinstance(cast(object, self.authority), HostReadAuthority):
@@ -225,10 +227,17 @@ class HostDurableLocatorResolver:
         snapshot: HostReadSnapshot,
         expected_definition: DefinitionKey,
         revision: RevisionPolicy = "exact",
+        verify_operation: Callable[[VerifiedOperationPin], None] | None = None,
     ) -> DurableResolvedObject:
-        """Return the fresh authorized ref for one stored locator."""
+        """Return the fresh authorized ref for one stored locator.
+
+        ``verify_operation`` runs after the stored pin's trusted bytes and
+        closure are verified and before the exact business read. It lets the
+        host compare the verified operation against its real execution
+        binding; any exception becomes a uniform refusal without a read.
+        """
         try:
-            return self._resolve(locator, snapshot, expected_definition, revision)
+            return self._resolve(locator, snapshot, expected_definition, revision, verify_operation)
         except (DurableResolveRefused, DurableTargetStale):
             raise
         except Exception:
@@ -240,7 +249,12 @@ class HostDurableLocatorResolver:
         snapshot: object,
         expected_definition: object,
         revision: object,
+        verify_operation: object,
     ) -> DurableResolvedObject:
+        if verify_operation is not None and not callable(verify_operation):
+            raise DurableResolveRefused("binding")
+        if verify_operation is not None and self._contract.operation is None:
+            raise DurableResolveRefused("pin")
         if not isinstance(locator, str) or not locator or len(locator) > 512:
             raise DurableResolveRefused("locator")
         if not isinstance(snapshot, HostReadSnapshot):
@@ -268,7 +282,14 @@ class HostDurableLocatorResolver:
             raise DurableResolveRefused("target")
         if record.pin_reference != self._pin_reference:
             raise DurableResolveRefused("pin")
-        self._verify_operation_pin(record.pin_reference)
+        verified = self._verify_operation_pin(record.pin_reference)
+        if verified is not None and verify_operation is not None:
+            try:
+                verify_operation(verified)
+            except DurableResolveRefused:
+                raise
+            except Exception:
+                raise DurableResolveRefused("binding") from None
         grant = snapshot.read_grant(resource.definition)
         policy = snapshot.query_policy(resource.definition)
         if grant is None or policy is None:
@@ -349,13 +370,13 @@ class HostDurableLocatorResolver:
         except (ResolverTrustRefused, TypeError, ValueError):
             raise DurableResolveRefused("issuer") from None
 
-    def _verify_operation_pin(self, pin_reference: str | None) -> None:
+    def _verify_operation_pin(self, pin_reference: str | None) -> VerifiedOperationPin | None:
         operation = self._contract.operation
         if operation is None:
-            return
+            return None
         pins = cast(OperationPinCatalog, self._contract.pins)
         try:
-            resolve_operation_pin(pin_reference, operation, pins, required=True)
+            return resolve_operation_pin(pin_reference, operation, pins, required=True)
         except (OperationPinRefused, TypeError, ValueError):
             raise DurableResolveRefused("pin") from None
 
@@ -389,9 +410,7 @@ class HostDurableLocatorResolver:
         if codec is None:
             return dict(row.values)
         try:
-            return {
-                name: codec.decode_value(name, value) for name, value in row.values.items()
-            }
+            return {name: codec.decode_value(name, value) for name, value in row.values.items()}
         except Exception:
             raise DurableResolveRefused("projection") from None
 

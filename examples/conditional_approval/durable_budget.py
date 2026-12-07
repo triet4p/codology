@@ -1,25 +1,58 @@
-"""Host-internal durable issuance for the Action's concrete Budget input.
+"""Host-internal durable issuance and invocation for the Action's Budget input.
 
 This lab seam reuses the existing typed query, live read authority, lifecycle
-registry and durable issuer. It is deliberately not an RPC or tool surface.
+registry, durable issuer and durable resolver. It is deliberately not an RPC
+or a tool surface.
 """
 
 from __future__ import annotations
 
+import hashlib
+import inspect
+
 from codology.host.authority.keys import HostKeyRegistry
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.principal import PrincipalBoundary
-from codology.host.authority.session import HostSession
+from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.invoke import HostInvokeToolset
 from codology.host.read.authority import HostReadAuthority, HostReadResource
 from codology.host.read.durable_issuer import (
     DurableLocatorIssueRefused,
     HostDurableLocatorIssuer,
 )
+from codology.host.read.durable_resolver import (
+    DurableResolveRefused,
+    HostDurableLocatorResolver,
+)
+from codology.host.read.operation_pin import VerifiedOperationPin
+from codology.host.rpc import ToolReply
 from codology.read.query import OrderBy, SecureQueryProvider, query
-from examples.conditional_approval import declarations as d, wiring
+from examples.conditional_approval import declarations as d
+from examples.conditional_approval import wiring
 
 BUDGET_READ = "budget.read"
 _BUDGET_KEY = "B-1"
+_BUDGET_PROJECTION = ("ceiling", "reserved")
+_REFUSED = ToolReply(("invoke refused",), is_error=True)
+
+
+def budget_read_authority() -> HostReadAuthority:
+    """The exact host read configuration shared by issuance and resolution."""
+    return HostReadAuthority(
+        (
+            HostReadResource(
+                wiring.BUDGET_KEY,
+                BUDGET_READ,
+                (wiring.SCOPE,),
+                frozenset({"projection", "order", "cursor", "predicate"}),
+                {
+                    "projection": _BUDGET_PROJECTION,
+                    "order": ("ceiling",),
+                },
+            ),
+        ),
+        (),
+    )
 
 
 class ActionBudgetLocatorIssuer:
@@ -43,21 +76,7 @@ class ActionBudgetLocatorIssuer:
         self._issuer = issuer
         self._child = child
         self._channel = channel
-        self._authority = HostReadAuthority(
-            (
-                HostReadResource(
-                    wiring.BUDGET_KEY,
-                    BUDGET_READ,
-                    (wiring.SCOPE,),
-                    frozenset({"projection", "order", "cursor", "predicate"}),
-                    {
-                        "projection": ("ceiling", "reserved"),
-                        "order": ("ceiling",),
-                    },
-                ),
-            ),
-            (),
-        )
+        self._authority = budget_read_authority()
         self._boundary = PrincipalBoundary(policy)
         self._origin = issuer.bind_origin()
 
@@ -77,9 +96,7 @@ class ActionBudgetLocatorIssuer:
             principal = snapshot.principal((wiring.BUDGET_KEY,))
             if grant is None or query_policy is None or principal is None:
                 raise DurableLocatorIssueRefused()
-            if not self._keys.permits(
-                wiring.BUDGET_KEY, grant.tenant, _BUDGET_KEY
-            ):
+            if not self._keys.permits(wiring.BUDGET_KEY, grant.tenant, _BUDGET_KEY):
                 raise DurableLocatorIssueRefused()
             page = query(
                 provider=self._provider,
@@ -111,4 +128,133 @@ class ActionBudgetLocatorIssuer:
             raise DurableLocatorIssueRefused() from None
 
 
-__all__ = ["ActionBudgetLocatorIssuer"]
+def _source_digest(declaration: type[object]) -> str:
+    source = inspect.getsource(declaration).encode("utf-8")
+    return "sha256:" + hashlib.sha256(source).hexdigest()
+
+
+class ActionBudgetDurableInvoker:
+    """Host-internal Action entry consuming a durable Budget locator.
+
+    The host wires the resolver, the execution-bound invoke toolset and the
+    live session. A caller supplies only the opaque locator, the order handle
+    obtained from an authorized read and business input; no new child tool is
+    registered.
+    """
+
+    def __init__(
+        self,
+        invoke: HostInvokeToolset,
+        resolver: HostDurableLocatorResolver,
+        policy: HostPolicyAuthority,
+        ticket: HostSession,
+        *,
+        child: str,
+        channel: str,
+    ) -> None:
+        if not child or not channel:
+            raise ValueError("child and channel ids are required.")
+        self._invoke = invoke
+        self._resolver = resolver
+        self._policy = policy
+        self._ticket = ticket
+        self._child = child
+        self._channel = channel
+        self._boundary = PrincipalBoundary(policy)
+
+    def invoke(
+        self,
+        locator: str,
+        order_handle: str,
+        *,
+        reason: str,
+        request_key: str,
+        grants: SessionGrantSet,
+    ) -> ToolReply:
+        """Invoke the pinned Action, resolving its Budget from the locator."""
+        try:
+            return self._invoke_durable(
+                locator,
+                order_handle,
+                reason=reason,
+                request_key=request_key,
+                grants=grants,
+            )
+        except Exception:
+            return _REFUSED
+
+    def _invoke_durable(
+        self,
+        locator: object,
+        order_handle: object,
+        *,
+        reason: object,
+        request_key: object,
+        grants: object,
+    ) -> ToolReply:
+        if not isinstance(grants, SessionGrantSet):
+            raise TypeError("a session grant set is required.")
+        self._invoke.requester_context(grants)
+        snapshot = self._resolver.authority.snapshot(
+            self._policy,
+            self._ticket,
+            child=self._child,
+            channel=self._channel,
+            declared={},
+            boundary=self._boundary,
+        )
+        resolved = self._resolver.resolve(
+            locator,  # type: ignore[arg-type]
+            snapshot=snapshot,
+            expected_definition=wiring.BUDGET_KEY,
+            revision="exact",
+            verify_operation=self._verify_binding,
+        )
+        if resolved.definition != wiring.BUDGET_KEY:
+            raise DurableResolveRefused("definition")
+        return self._invoke.invoke_durable(
+            order_handle,
+            resolved.ref,
+            reason=reason,
+            request_key=request_key,
+            grants=grants,
+        )
+
+    def _verify_binding(self, pin: VerifiedOperationPin) -> None:
+        """Refuse unless the verified pin names the exact execution binding."""
+        contract = self._invoke.contract
+        action = contract.action
+        linked = contract.linked
+        if (
+            pin.operation.kind != "Action"
+            or (pin.operation.identity, pin.operation.version) != (action.identity, action.version)
+            or contract.bound.action != action
+        ):
+            raise DurableResolveRefused("binding")
+        loaded_action = linked.definitions.get(action.identity)
+        if (
+            loaded_action is None
+            or loaded_action.definition.version != action.version
+            or _source_digest(loaded_action.definition.declaration) != pin.artifact_digest
+        ):
+            raise DurableResolveRefused("binding")
+        expected: set[tuple[str, str]] = set()
+        for write in contract.bound.writes:
+            expected.add((write.resource.identity, write.resource.version))
+        for call in contract.bound.calls:
+            expected.add((call.callee.identity, call.callee.version))
+        pinned: set[tuple[str, str]] = set()
+        for dependency in pin.dependencies:
+            loaded = linked.definitions.get(dependency.identity)
+            if (
+                loaded is None
+                or loaded.definition.version != dependency.version
+                or _source_digest(loaded.definition.declaration) != dependency.digest
+            ):
+                raise DurableResolveRefused("binding")
+            pinned.add((dependency.identity, dependency.version))
+        if pinned != expected:
+            raise DurableResolveRefused("binding")
+
+
+__all__ = ["ActionBudgetDurableInvoker", "ActionBudgetLocatorIssuer", "budget_read_authority"]

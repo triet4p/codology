@@ -47,7 +47,14 @@ from codology.host.write_gate import authorize_resume_plan as _authorize_resume_
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
-from codology.read.query import Principal, ReadDenied, ReadGrant
+from codology.read.query import (
+    Principal,
+    ReadDenied,
+    ReadGrant,
+    VersionedRef,
+    is_issued_ref,
+    issued_provenance,
+)
 
 INVOKE_TOOL_NAME = "host_business_invoke"
 
@@ -321,7 +328,140 @@ class HostInvokeToolset:
         )
         order_ref = self._read.ref_for(order_handle, contract.order, grants)
         budget_ref = self._read.ref_for(budget_handle, contract.budget, grants)
+        amount_minor = (
+            _amount(call.arguments["amount_minor"])
+            if contract.amount_parameter is not None
+            else None
+        )
+        return self._invoke_refs(
+            root,
+            order,
+            budget,
+            order_ref,
+            budget_ref,
+            reason=reason,
+            request_key=request_key,
+            amount_minor=amount_minor,
+            declared=call.arguments,
+            grants=grants,
+        )
 
+    def invoke_durable(
+        self,
+        order_handle: object,
+        budget_ref: object,
+        *,
+        reason: object,
+        request_key: object,
+        grants: object,
+        amount_minor: object = None,
+    ) -> ToolReply:
+        """Invoke the Action with a resolver-issued Budget ref, never a Budget handle.
+
+        This is a host-internal Python entry, not another child tool. The ref
+        must come from a durable resolution issued under live read authority;
+        the regular invoke claims, dependency read gates, write authorizer,
+        final re-authorization and commit guard all still apply.
+        """
+        try:
+            return self._invoke_durable(
+                order_handle,
+                budget_ref,
+                reason=reason,
+                request_key=request_key,
+                grants=grants,
+                amount_minor=amount_minor,
+            )
+        except (
+            InvokeRefused,
+            ReadRefused,
+            BoundaryRefused,
+            PolicyRefused,
+            ReadDenied,
+            ValueError,
+            KeyError,
+            TypeError,
+            sqlite3.Error,
+        ):
+            return _REFUSED
+        except Exception:
+            return _REFUSED
+
+    def _invoke_durable(
+        self,
+        order_handle: object,
+        budget_ref: object,
+        *,
+        reason: object,
+        request_key: object,
+        grants: object,
+        amount_minor: object,
+    ) -> ToolReply:
+        if not isinstance(grants, SessionGrantSet):
+            raise InvokeRefused("arguments")
+        if self._ticket is None or self._policy is None or self._boundary is None:
+            raise InvokeRefused("binding")
+        contract = self._contract
+        order_token = _text(order_handle, MAX_TEXT_LENGTH)
+        reason_text = _text(reason, MAX_TEXT_LENGTH)
+        request = _text(request_key, MAX_REQUEST_KEY_LENGTH)
+        if not is_issued_ref(budget_ref):
+            raise InvokeRefused("definition")
+        typed = cast(VersionedRef[object], budget_ref)
+        if typed.definition != contract.budget:
+            raise InvokeRefused("definition")
+        if contract.amount_parameter is None:
+            if amount_minor is not None:
+                raise InvokeRefused("arguments")
+            amount: int | None = None
+        else:
+            amount = _amount(amount_minor)
+        declared: dict[str, object] = {"reason": reason_text, "request_key": request}
+        if amount is not None:
+            declared["amount_minor"] = amount
+        root = self._authorize_invoke(declared, grants)
+        order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
+        budget = self._authorize_read(
+            contract.budget, contract.read_claims[contract.budget], grants
+        )
+        provenance = issued_provenance(typed)
+        if (
+            provenance is None
+            or provenance.tenant != budget.principal.tenant
+            or set(provenance.scopes) != set(contract.scopes)
+        ):
+            raise InvokeRefused("scope")
+        order_ref = self._read.ref_for(order_token, contract.order, grants)
+        return self._invoke_refs(
+            root,
+            order,
+            budget,
+            order_ref,
+            typed,
+            reason=reason_text,
+            request_key=request,
+            amount_minor=amount,
+            declared=declared,
+            grants=grants,
+        )
+
+    def _invoke_refs(
+        self,
+        root: HostAuthorityDecision,
+        order: HostAuthorityDecision,
+        budget: HostAuthorityDecision,
+        order_ref: VersionedRef[object],
+        budget_ref: VersionedRef[object],
+        *,
+        reason: str,
+        request_key: str,
+        amount_minor: int | None,
+        declared: Mapping[str, object],
+        grants: SessionGrantSet,
+    ) -> ToolReply:
+        contract = self._contract
+        if order_ref.definition != contract.order or budget_ref.definition != contract.budget:
+            raise InvokeRefused("definition")
         permissions = frozenset(
             root.principal.permissions | order.principal.permissions | budget.principal.permissions
         )
@@ -340,9 +480,9 @@ class HostInvokeToolset:
             "reason": reason,
         }
         if contract.amount_parameter is not None:
-            parameters[contract.amount_parameter] = MinorMoney(
-                contract.currency, _amount(call.arguments["amount_minor"])
-            )
+            if amount_minor is None:
+                raise InvokeRefused("arguments")
+            parameters[contract.amount_parameter] = MinorMoney(contract.currency, amount_minor)
 
         def authorize_write(definition: DefinitionKey, fields: frozenset[str]) -> None:
             claims = contract.write_claims.get(definition)
@@ -369,13 +509,9 @@ class HostInvokeToolset:
                 raise PermissionError("field write denied.")
             observed: set[str] = set()
             try:
-                self._authorize_invoke(call.arguments, grants)
-                self._authorize_read(
-                    contract.order, contract.read_claims[contract.order], grants
-                )
-                self._authorize_read(
-                    contract.budget, contract.read_claims[contract.budget], grants
-                )
+                self._authorize_invoke(declared, grants)
+                self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
+                self._authorize_read(contract.budget, contract.read_claims[contract.budget], grants)
                 for write in writes:
                     target = expected.get(write.resource)
                     if (
@@ -387,17 +523,12 @@ class HostInvokeToolset:
                     ):
                         raise PermissionError("field write denied.")
                     observed.add(write.resource)
-                    by_field = {
-                        claim.action: claim
-                        for claim in contract.write_claims[target[0]]
-                    }
+                    by_field = {claim.action: claim for claim in contract.write_claims[target[0]]}
                     fields = {assignment.column for assignment in write.changes}
                     if not fields or not fields <= by_field.keys():
                         raise PermissionError("field write denied.")
                     for field_name in fields:
-                        self._authorize_write(
-                            target[0], by_field[field_name], grants
-                        )
+                        self._authorize_write(target[0], by_field[field_name], grants)
             except (BoundaryRefused, PolicyRefused):
                 raise PermissionError("field write denied.") from None
 
@@ -487,6 +618,7 @@ class HostInvokeToolset:
             grants=grants,
         )
         return decision.authority
+
     def _authorize_write(
         self, definition: DefinitionKey, claim: PermissionClaim, grants: SessionGrantSet
     ) -> None:
@@ -508,7 +640,6 @@ class HostInvokeToolset:
             )
         except (BoundaryRefused, PolicyRefused):
             raise PermissionError("field write denied.") from None
-
 
     def _checked_grant(
         self, definition: DefinitionKey, decision: HostAuthorityDecision
@@ -544,6 +675,7 @@ class HostInvokeToolset:
             or decision.authority.principal.tenant != principal.tenant
         ):
             raise InvokeRefused("scope")
+
     @property
     def contract(self) -> InvokeContract:
         """The immutable host-fixed Action and authority contract."""
@@ -643,6 +775,7 @@ class HostBusinessToolset:
         """Release both toolsets; repeated close is harmless."""
         self._invoke.close()
         self._read.close()
+
     @property
     def invoke_toolset(self) -> HostInvokeToolset:
         """The Action invoke surface paired with this read surface."""
