@@ -5,16 +5,16 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
-from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import cast
-
-from codology import OrderBy
-from codology import __file__ as codology_file
-from codology.actions.waiting import AwaitingExecution
+from codology import OrderBy, ReadGrant, __file__ as codology_file, query
+from codology.actions.waiting import AwaitingExecution, decode_awaiting
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
+from codology.actions.results import reconcile
 from codology.artifacts.build import ArtifactProvenance, verify_artifact
+from codology.read.query import Principal
 from codology.artifacts.candidate import AdmittedWheel, CandidateAdmission
 from codology.artifacts.candidate_install import InstalledCandidate
 from codology.artifacts.channel import ArtifactRef, PulledArtifact
@@ -36,6 +36,7 @@ from codology.host.authority.session import HostSession, SessionGrantSet, Sessio
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
 from codology.host.exact_binding import (
+    ExecutionBindingRefused,
     ExecutionBindingTrust,
     PinAuthority,
     select_pin,
@@ -57,6 +58,7 @@ from codology.host.workflow import (
 from codology.model.snapshot import DefinitionKey
 from examples.atomic_approval import consumer, wiring
 from examples.evolution_pending import lab
+from examples.evolution_binding import lab as evolution_lab
 from examples.procurement_finance import runtime
 
 SUBJECT = "procurement-requester"
@@ -161,19 +163,55 @@ def _admission(
     )
 
 
-def _row_revisions(provider: object) -> tuple[tuple[DefinitionKey, str, int], ...]:
+def _order_key(provider: object) -> DefinitionKey:
     binding_provider = getattr(provider, "binding_provider", provider)
-    principal = wiring.alice()
-    grants = wiring.grants_for(principal)
-    page = consumer.find_orders(binding_provider, principal, grants)  # type: ignore[arg-type]
-    order = next(row for row in page.rows if row.key == "PO-1")
-    budget = consumer.find_budget(binding_provider, principal, grants)  # type: ignore[arg-type]
+    resources = cast(dict[str, object], getattr(binding_provider, "resources"))
+    binding = cast(object, resources[wiring.ORDER_KEY.identity])
+    return DefinitionKey(wiring.ORDER_KEY.identity, cast(str, getattr(binding, "version")))
+
+
+def _order_type(provider: object) -> type[runtime.PurchaseOrder]:
     return (
-        (order.definition, order.key, order.instance_version),
-        (budget.definition, budget.key, budget.instance_version),
+        runtime.PurchaseOrder
+        if _order_key(provider).version == wiring.ORDER_KEY.version
+        else lab.order_type()
     )
 
 
+def _row_revisions(provider: object) -> tuple[tuple[DefinitionKey, str, int], ...]:
+    binding_provider = getattr(provider, "binding_provider", provider)
+    principal = wiring.alice()
+    order_key = _order_key(binding_provider)
+    order_page = query(
+        provider=binding_provider,  # type: ignore[arg-type]
+        principal=principal,
+        grant=ReadGrant(
+            principal.identity, order_key, principal.tenant, (SCOPE,), wiring.READ_ORDER
+        ),
+        from_=order_key,
+        target=_order_type(binding_provider),
+        order=OrderBy("id"),
+        limit=10,
+    )
+    budget_page = query(
+        provider=binding_provider,  # type: ignore[arg-type]
+        principal=principal,
+        grant=ReadGrant(
+            principal.identity,
+            wiring.BUDGET_KEY,
+            principal.tenant,
+            (SCOPE,),
+            wiring.READ_BUDGET,
+        ),
+        from_=wiring.BUDGET_KEY,
+        target=runtime.Budget,
+        order=OrderBy("id"),
+        limit=10,
+    )
+    return tuple(
+        (row.definition, row.key, row.instance_version)
+        for row in (*order_page.rows, *budget_page.rows)
+    )
 def _ensure_authority(database: Path) -> AuthorityStore:
     authority = AuthorityStore(database)
     if database.is_file():
@@ -211,12 +249,13 @@ def _ensure_authority(database: Path) -> AuthorityStore:
     return authority
 
 
-def _read_resources() -> tuple[ReadResource, ...]:
+def _read_resources(provider: SQLiteProvider) -> tuple[ReadResource, ...]:
+    order_key = _order_key(provider)
     return (
         ReadResource(
-            wiring.ORDER_KEY,
-            runtime.PurchaseOrder,
-            (PermissionClaim(wiring.ORDER_KEY.identity, "read", wiring.READ_ORDER),),
+            order_key,
+            _order_type(provider),
+            (PermissionClaim(order_key.identity, "read", wiring.READ_ORDER),),
             (SCOPE,),
             ("status", "approved_amount"),
             OrderBy("id"),
@@ -236,9 +275,10 @@ def _invoke_contract(
     provider: SQLiteProvider,
     seal: Callable[[AwaitingExecution], str] | None = None,
 ) -> InvokeContract:
+    order_key = _order_key(provider)
     return InvokeContract(
         action=wiring.APPROVE_KEY,
-        order=wiring.ORDER_KEY,
+        order=order_key,
         budget=wiring.BUDGET_KEY,
         linked=lab.linked(),
         bound=lab.bound(),
@@ -252,17 +292,15 @@ def _invoke_contract(
             ),
         ),
         read_claims={
-            wiring.ORDER_KEY: PermissionClaim(
-                wiring.ORDER_KEY.identity, "read", wiring.READ_ORDER
-            ),
+            order_key: PermissionClaim(order_key.identity, "read", wiring.READ_ORDER),
             wiring.BUDGET_KEY: PermissionClaim(
                 wiring.BUDGET_KEY.identity, "read", wiring.READ_BUDGET
             ),
         },
         write_claims={
-            wiring.ORDER_KEY: (
-                PermissionClaim(wiring.ORDER_KEY.identity, "status", "field.write"),
-                PermissionClaim(wiring.ORDER_KEY.identity, "approved_amount", "field.write"),
+            order_key: (
+                PermissionClaim(order_key.identity, "status", "field.write"),
+                PermissionClaim(order_key.identity, "approved_amount", "field.write"),
             ),
             wiring.BUDGET_KEY: (
                 PermissionClaim(wiring.BUDGET_KEY.identity, "reserved", "field.write"),
@@ -275,7 +313,6 @@ def _invoke_contract(
         currency="USD",
         seal_pending=seal,
     )
-
 
 def _body(reply: ToolReply) -> dict[str, object]:
     if reply.is_error:
@@ -295,7 +332,12 @@ def _dispatch(
     return toolset.dispatch(HostToolCall("call-" + name, "toolu-" + name, name, arguments), grants)
 
 
-def _handles(toolset: HostActionWorkflowToolset, grants: SessionGrantSet) -> tuple[str, str]:
+def _handles(
+    toolset: HostActionWorkflowToolset,
+    grants: SessionGrantSet,
+    order_id: str,
+    budget_id: str,
+) -> tuple[str, str]:
     def rows(identity: str) -> list[object]:
         reply = _dispatch(
             toolset,
@@ -305,12 +347,21 @@ def _handles(toolset: HostActionWorkflowToolset, grants: SessionGrantSet) -> tup
         )
         return cast(list[object], _body(reply)["rows"])
 
-    order = cast(dict[str, object], rows(wiring.ORDER_KEY.identity)[0])["handle"]
-    budget = cast(dict[str, object], rows(wiring.BUDGET_KEY.identity)[0])["handle"]
+    order_row = next(
+        cast(dict[str, object], row)
+        for row in rows(wiring.ORDER_KEY.identity)
+        if cast(dict[str, object], row).get("key") == order_id
+    )
+    budget_row = next(
+        cast(dict[str, object], row)
+        for row in rows(wiring.BUDGET_KEY.identity)
+        if cast(dict[str, object], row).get("key") == budget_id
+    )
+    order = order_row["handle"]
+    budget = budget_row["handle"]
     if not isinstance(order, str) or not isinstance(budget, str):
         raise AssertionError("host did not issue both read handles")
     return order, budget
-
 
 def _approval_schema(database: Path) -> None:
     with sqlite3.connect(database) as connection:
@@ -322,7 +373,7 @@ def _open_requester(
     *,
     seal: Callable[[AwaitingExecution], str] | None = None,
     closure_gate: PendingClosureGate | None = None,
-    resume_unit_hook: Callable[[], None] | None = None,
+    resume_provider_override: ResumeSQLiteProvider | None = None,
 ) -> tuple[
     HostActionWorkflowToolset,
     HostResumeToolset,
@@ -337,15 +388,11 @@ def _open_requester(
     ticket = registry.open(
         LoginIdentity(SUBJECT, 1), tenant=TENANT, child=CHILD, channel=CHANNEL
     )
-    provider = SQLiteProvider(database, wiring.SESSION, lab.resources())
-    read = HostReadToolset(provider, _read_resources())
+    provider = lab.provider(database)
+    read = HostReadToolset(provider, _read_resources(provider))
     invoke = HostInvokeToolset(read, _invoke_contract(provider, seal))
     business = HostBusinessToolset(read, invoke)
-    resume_provider = (
-        ResumeSQLiteProvider(provider)
-        if resume_unit_hook is None
-        else _ResumeSQLiteProviderHook(provider, resume_unit_hook)
-    )
+    resume_provider = resume_provider_override or ResumeSQLiteProvider(provider)
     resume = HostResumeToolset(
         ResumeContract(
             invoke,
@@ -364,9 +411,7 @@ def _open_requester(
 
 
 class _ResumeSQLiteProviderHook(ResumeSQLiteProvider):
-    def __init__(
-        self, provider: SQLiteProvider, before_resume_unit: Callable[[], None]
-    ) -> None:
+    def __init__(self, provider: SQLiteProvider, before_resume_unit: Callable[[], None]) -> None:
         super().__init__(provider)
         self._before_resume_unit = before_resume_unit
 
@@ -374,6 +419,7 @@ class _ResumeSQLiteProviderHook(ResumeSQLiteProvider):
         unit = super()._new_unit(connection)
         self._before_resume_unit()
         return unit
+
 
 
 class _InterruptedStore(PendingClosureStore):
@@ -402,14 +448,42 @@ def _wait(
     trust_path = Path(str(payload["trust"])).resolve()
     store_root = Path(str(payload["store"])).resolve()
     document = cast(dict[str, object], json.loads(trust_path.read_text(encoding="utf-8")))
-    record = next(
-        item
+    records_by_version = {
+        str(item["candidate_version"]): item
         for item in cast(list[dict[str, object]], document["records"])
-        if str(item["candidate_version"]) == version
+    }
+    record = records_by_version[version]
+    trust_by_version = {
+        candidate_version: ExecutionBindingTrust.from_document(item["trust"])
+        for candidate_version, item in records_by_version.items()
+    }
+    trust = trust_by_version[version]
+    default_version = str(payload.get("default_version", version))
+    default_trust = trust_by_version[default_version]
+    catalog = RevisionCatalog(
+        tuple(candidate_trust.record for candidate_trust in trust_by_version.values()),
+        default_trust.revision,
     )
-    trust = ExecutionBindingTrust.from_document(record["trust"])
-    catalog = RevisionCatalog((trust.record,), trust.revision)
-    pin = select_pin(catalog, PinAuthority.EXPLICIT, revision=trust.revision)
+    case = str(payload.get("case", "wait"))
+    request_key = str(payload.get("request_key", REQUEST_KEY))
+    if case == "replay":
+        from examples.evolution_pending.replay_pin import read_committed_pin
+
+        stored = read_committed_pin(
+            database, TENANT, SUBJECT, wiring.APPROVE_KEY.identity, request_key
+        )
+        if stored is None or stored[0] != "COMMITTED":
+            return {"status": "refused", "reason": "replay has no committed ledger row"}
+        if stored[1] is None:
+            return {"status": "refused", "reason": "committed ledger row has no stored exact pin"}
+        try:
+            pin = select_pin(catalog, PinAuthority.REPLAY, stored=stored[1])
+        except ExecutionBindingRefused as error:
+            return {"status": "refused", "reason": f"stored replay pin:{error.reason}"}
+    else:
+        pin = select_pin(catalog, PinAuthority.NEW_REQUEST)
+    if pin.revision != trust.revision:
+        return {"status": "refused", "reason": "stored pin does not match installed process"}
     try:
         resolved = resolve(
             ResolutionPolicy(
@@ -421,9 +495,10 @@ def _wait(
         )
     except ResolutionRefusal as error:
         return {"status": "refused", "reason": f"resolution:{error.code}"}
-    lab.build_database(database)
+    if bool(payload.get("create_database", True)):
+        lab.build_database(database)
     _approval_schema(database)
-    provider = SQLiteProvider(database, wiring.SESSION, lab.resources())
+    provider = lab.provider(database)
     installed = InstalledCandidate(
         admission=_admission(document, admitted),
         environment=Path(sys.prefix).resolve(),
@@ -449,6 +524,31 @@ def _wait(
         )
     except Exception as error:
         return {"status": "refused", "reason": f"binding:{type(error).__name__}:{error}"}
+    if case == "replay":
+        result = reconcile(
+            provider=ResumeSQLiteProvider(provider),
+            principal=Principal(SUBJECT, TENANT, wiring.alice().permissions),
+            action=lab.APPROVE_KEY,
+            request_key=request_key,
+        )
+        execution = result.execution
+        if result.attempt.code != "COMMITTED" or execution is None:
+            return {"status": "refused", "reason": "committed ledger result is unavailable"}
+        return {
+            "status": "replay",
+            "pin_revision": pin.revision,
+            "reply": {
+                "status": "COMMITTED",
+                "execution_id": execution.execution_id,
+                "request_key": request_key,
+                "deduplicated": execution.deduplicated,
+                "committed": [
+                    {"resource": item.resource, "key": item.key, "version": item.version}
+                    for item in execution.committed
+                ],
+                "children": [item.identity for item in execution.children],
+            },
+        }
     store = (
         _InterruptedStore(store_root, interrupted_after)
         if interrupted_after is not None
@@ -458,7 +558,10 @@ def _wait(
     toolset, _resume, grants, _provider, authority, _registry, _ticket = _open_requester(
         database, seal=binder.seal if binder is not None else None
     )
-    order_handle, budget_handle = _handles(toolset, grants)
+    order_id = str(payload.get("order_id", "PO-1"))
+    budget_id = str(payload.get("budget_id", "B-1"))
+    order_handle, budget_handle = _handles(toolset, grants, order_id, budget_id)
+    request_key = str(payload.get("request_key", REQUEST_KEY))
     reply = _dispatch(
         toolset,
         grants,
@@ -468,7 +571,7 @@ def _wait(
             "budget_handle": budget_handle,
             "reason": "finance review required",
             "amount_minor": AMOUNT,
-            "request_key": REQUEST_KEY,
+            "request_key": request_key,
         },
     )
     if reply.is_error:
@@ -529,7 +632,15 @@ def _wait(
     )
     approver_toolset.close()
     toolset.close()
-    return {"status": "waiting", "execution_id": execution_id, "decision": decision.get("decision")}
+    return {
+        "status": "waiting",
+        "execution_id": execution_id,
+        "decision": decision.get("decision"),
+        "pin_revision": pin.revision,
+        "order_id": order_id,
+        "budget_id": budget_id,
+        "request_key": request_key,
+    }
 
 
 def _resume(
@@ -542,6 +653,22 @@ def _resume(
     database = Path(str(payload["database"])).resolve()
     execution_id = str(payload["execution_id"])
     store_root = Path(str(payload["store"])).resolve()
+    candidate_pin: str | None = None
+    if payload.get("persist_replay_pin"):
+        with closing(
+            sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as connection:
+            pending = connection.execute(
+                "SELECT payload FROM request_ledger WHERE execution_id = ? "
+                "AND status = 'AWAITING_APPROVAL'",
+                (execution_id,),
+            ).fetchone()
+        if pending is None:
+            return {"status": "refused"}
+        waiting = decode_awaiting(cast(str, pending[0]))
+        if waiting is None or waiting.closure is None:
+            return {"status": "refused"}
+        candidate_pin = PendingClosureStore(store_root).load(waiting.closure).pin
     gate = (
         PendingClosureGate(
             PendingClosureStore(store_root),
@@ -553,9 +680,9 @@ def _resume(
         if closure
         else None
     )
-    hook = None
-    if revoke_before_commit:
-        def revoke() -> None:
+
+    def before_resume_unit() -> None:
+        if revoke_before_commit:
             authority = AuthorityStore(database.parent / "authority.sqlite3")
             authority.revoke_permission(
                 SUBJECT,
@@ -567,9 +694,22 @@ def _resume(
                 actor="operator",
             )
 
-        hook = revoke
+    if payload.get("persist_replay_pin"):
+        from examples.evolution_pending.replay_pin import PinnedResumeSQLiteProvider
+
+        if candidate_pin is None:
+            return {"status": "refused"}
+        resume_provider = PinnedResumeSQLiteProvider(
+            lab.provider(database), candidate_pin, before_resume_unit
+        )
+    elif revoke_before_commit:
+        resume_provider = _ResumeSQLiteProviderHook(
+            lab.provider(database), before_resume_unit
+        )
+    else:
+        resume_provider = ResumeSQLiteProvider(lab.provider(database))
     toolset, _resume, grants, _provider, _authority, _registry, _ticket = _open_requester(
-        database, closure_gate=gate, resume_unit_hook=hook
+        database, closure_gate=gate, resume_provider_override=resume_provider
     )
     reply = _dispatch(toolset, grants, RESUME_TOOL_NAME, {"execution_id": execution_id})
     toolset.close()
@@ -577,11 +717,46 @@ def _resume(
         return {"status": "refused"}
     return _body(reply)
 
+def _canary(database: Path) -> str | None:
+    provider = lab.provider(database)
+    principal = wiring.alice()
+    order_key = _order_key(provider)
+    page = query(
+        provider=provider,
+        principal=principal,
+        grant=ReadGrant(
+            principal.identity, order_key, principal.tenant, (SCOPE,), wiring.READ_ORDER
+        ),
+        from_=order_key,
+        target=_order_type(provider),
+        order=OrderBy("id"),
+        limit=10,
+    )
+    order = next(row for row in page.rows if row.key == "PO-2")
+    return cast(str | None, order.values["source_reference"])
+
+
+def _compatibility_projection(database: Path) -> dict[str, object]:
+    provider = SQLiteProvider(database, wiring.SESSION, evolution_lab.resources())
+    principal = wiring.alice()
+    page = consumer.find_orders(provider, principal, wiring.grants_for(principal))
+    return {
+        "keys": sorted(row.key for row in page.rows),
+        "statuses": sorted(str(row.values["status"]) for row in page.rows),
+    }
+
 
 def _run(payload: dict[str, object]) -> dict[str, object]:
     case = str(payload["case"])
-    if case == "wait":
-        return _wait(payload, seal=True)
+    if case == "canary":
+        return {"status": "ok", "canary": _canary(Path(str(payload["database"])))}
+    if case == "compatibility":
+        return {
+            "status": "ok",
+            **_compatibility_projection(Path(str(payload["database"]))),
+        }
+    if case in {"wait", "replay"}:
+        return _wait(payload, seal=case == "wait")
     if case == "wait_unsealed":
         return _wait(payload, seal=False)
     if case == "wait_interrupted":
@@ -600,7 +775,11 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
 def main() -> None:
     payload = cast(dict[str, object], json.load(sys.stdin))
     try:
-        print(json.dumps(_run(payload), sort_keys=True))
+        result = _run(payload)
+        if payload.get("record_runtime"):
+            result["python_prefix"] = str(Path(sys.prefix).resolve())
+            result["codology_origin"] = str(Path(codology_file).resolve())
+        print(json.dumps(result, sort_keys=True))
     except BaseException as error:
         print(json.dumps({"status": "error", "error": f"{type(error).__name__}: {error}"}))
         raise SystemExit(1) from error

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -152,9 +153,14 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
     source_root = source_root.resolve()
     t01_root = t01_root.resolve()
     output_root = output_root.resolve()
-    if not output_root.is_relative_to(source_root) or output_root.exists():
-        raise ValueError("output must be a new directory inside the source workspace")
-    output_root.mkdir(parents=True)
+    scratch_text = os.environ.get("CODOLOGY_EVOLUTION_SCRATCH")
+    if not scratch_text:
+        raise ValueError("the explicit lab scratch root is required")
+    scratch_root = Path(scratch_text).resolve()
+    if output_root.exists() or not (
+        output_root.is_relative_to(source_root) or output_root.is_relative_to(scratch_root)
+    ):
+        raise ValueError("output must be new and inside the source or explicit lab scratch root")
 
     trust, source_manifest = exact._read_t01(t01_root)
     _, t01_record, domains = exact._verify_t01_artifacts(t01_root, trust)

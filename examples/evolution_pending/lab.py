@@ -1,13 +1,10 @@
-"""Approval-bearing Procurement–Finance lab for pending-closure recovery.
-
-The evolution fixtures name the same tier-2 Action without an approval rule.
-This module adds only the declared condition that parks the existing handler at
-the invoke gate, so a lab can observe a real ``AWAITING_APPROVAL`` row.  The
-schema, resources and provider stay those of the evolution lab.
-"""
+"""Approval-bearing Procurement–Finance candidate bindings for lab recovery."""
 
 from __future__ import annotations
 
+import importlib
+import os
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -16,15 +13,10 @@ from codology.actions.binding import BoundAction, Provider, bind_action
 from codology.actions.engine import HandlerCtx
 from codology.adapters.sqlite.preflight import HostPreflight
 from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.value_codec import StorageProfile
 from codology.artifacts.revision_resolution import Compatibility
-from codology.declarations import (
-    Action,
-    Approval,
-    CommitRequirement,
-    Module,
-    ObjectRef,
-    Param,
-)
+from codology.declarations import Action, Approval, CommitRequirement, Module, ObjectRef, Param
+from codology.model.snapshot import DefinitionKey
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.model.validation import AuthorValidation
@@ -38,18 +30,28 @@ APPROVE_KEY = wiring.APPROVE_KEY
 ORDER_KEY = wiring.ORDER_KEY
 BUDGET_KEY = wiring.BUDGET_KEY
 
+_candidate_directory = Path(__file__).resolve().parents[1] / "evolution_candidate"
+_candidate_modules = sorted(_candidate_directory.glob("b*.py"))
+if len(_candidate_modules) != 1:
+    raise RuntimeError("the candidate bundle must contain exactly one B1/B2 module")
+_candidate = importlib.import_module(
+    f"examples.evolution_candidate.{_candidate_modules[0].stem}"
+)
+_order_type = cast(type[runtime.PurchaseOrder], _candidate.PurchaseOrder)
+_is_b2 = str(_candidate.VERSION) == "2.0.0"
+
 
 class WaitingApprove(Action):
-    """The evolution tier-2 Action with a declared finance approval condition."""
+    """The selected candidate Action with a declared finance approval condition."""
 
     identity = APPROVE_KEY.identity
     version = APPROVE_KEY.version
-    order: ObjectRef[runtime.PurchaseOrder]
+    order: ObjectRef[_order_type]
     budget: ObjectRef[runtime.Budget]
     reason: str
     amount: MinorMoney
-    reads = (runtime.PurchaseOrder, runtime.Budget)
-    writes = (runtime.PurchaseOrder,)
+    reads = (_order_type, runtime.Budget)
+    writes = (_order_type,)
     calls = (wiring.RESERVE_KEY.identity,)
     permission = wiring.APPROVE_PERMISSION
     commitRequirement = CommitRequirement.ATOMIC
@@ -62,20 +64,31 @@ class WaitingApprove(Action):
     def handler(
         self,
         ctx: HandlerCtx,
-        order: runtime.PurchaseOrder,
+        order: _order_type,
         budget: runtime.Budget,
         reason: str,
         amount: MinorMoney,
     ) -> None:
+        trace = os.environ.get("CODOLOGY_EVOLUTION_HANDLER_TRACE")
+        if trace:
+            trace_path = Path(trace)
+            trace_path.parent.mkdir(parents=True, exist_ok=True)
+            with trace_path.open("a", encoding="utf-8") as stream:
+                stream.write("called\n")
         runtime.ApprovePurchaseOrder.handler(
-            cast(runtime.ApprovePurchaseOrder, self), ctx, order, budget, reason, amount
+            cast(runtime.ApprovePurchaseOrder, self),
+            ctx,
+            cast(runtime.PurchaseOrder, order),
+            budget,
+            reason,
+            amount,
         )
 
 
 class Procurement(Module):
     identity = "procurement"
-    version = "1.0.0"
-    exports = (runtime.PurchaseOrder, WaitingApprove)
+    version = str(_candidate.VERSION)
+    exports = (_order_type, WaitingApprove)
 
 
 class Finance(Module):
@@ -84,53 +97,83 @@ class Finance(Module):
     exports = (runtime.Budget, runtime.ReserveBudget)
 
 
-def linked() -> LinkedDeclarations:
-    """Link the approval-bearing graph from the verified source bundle."""
-    return link(
-        load(
-            ModuleDeclarations(Procurement, (runtime.PurchaseOrder, WaitingApprove)),
-            ModuleDeclarations(Finance, (runtime.Budget, runtime.ReserveBudget)),
-        )
-    )
-
-
-def validation() -> AuthorValidation:
-    """Validate the approval-bearing graph at the exact tier-2 declarations."""
-    return validate_modules(
-        ModuleDeclarations(Procurement, (runtime.PurchaseOrder, WaitingApprove)),
+def _declarations() -> tuple[ModuleDeclarations, ModuleDeclarations]:
+    return (
+        ModuleDeclarations(Procurement, (_order_type, WaitingApprove)),
         ModuleDeclarations(Finance, (runtime.Budget, runtime.ReserveBudget)),
     )
 
 
+def linked() -> LinkedDeclarations:
+    """Link the approval graph to the single verified candidate in this bundle."""
+    return link(load(*_declarations()))
+
+
+def validation() -> AuthorValidation:
+    """Validate the candidate-specific approval graph."""
+    return validate_modules(*_declarations())
+
+
 def bound() -> BoundAction:
-    """Bind the approval-bearing Action against the existing deployment."""
+    """Bind the candidate-specific Action against the existing host deployment."""
     return bind_action(snapshot(linked()), wiring.deployment(), APPROVE_KEY)
 
 
 def build_database(path: Path, *, drifted: bool = False) -> Path:
-    """Create the same lab database the evolution fixture uses."""
+    """Create the B1 source database; forward migration adds B2's nullable field."""
     return evolution_lab.build_database(path, drifted=drifted)
 
 
 def resources() -> tuple[ResourceBinding, ...]:
-    return evolution_lab.resources()
+    """Return mappings for the candidate's exact schema and logical definition."""
+    base = evolution_lab.resources()
+    order = replace(
+        base[0],
+        version=str(_candidate.VERSION),
+        columns=(*base[0].columns, "source_reference") if _is_b2 else base[0].columns,
+    )
+    return (order, *base[1:])
 
 
 def provider(database: Path) -> SQLiteProvider:
-    return evolution_lab.provider(database)
+    """Open the candidate-specific file-backed SQLite binding."""
+    return SQLiteProvider(database, wiring.SESSION, resources())
 
 
 def host(
     database: Path, *, capabilities: frozenset[object] | None = None
 ) -> HostPreflight:
-    return evolution_lab.host(database, capabilities=capabilities)
+    """Describe the selected candidate's exact bindings for host preflight."""
+    deployment_provider = evolution_lab.deployment_provider()
+    if capabilities is not None:
+        deployment_provider = Provider(
+            deployment_provider.name,
+            deployment_provider.kind,
+            frozenset(capabilities),  # type: ignore[arg-type]
+            deployment_provider.effect_dedup,
+        )
+    return HostPreflight(
+        StorageProfile.SQLITE, database, resources(), deployment_provider
+    )
 
 
-def compatibility(version: str) -> Compatibility:
-    return evolution_lab.compatibility(version)
+def compatibility(version: str | None = None) -> Compatibility:
+    """Return the compatibility axes for this candidate or a named peer."""
+    return evolution_lab.compatibility(version or str(_candidate.VERSION))
 
 
 def deployment_provider() -> Provider:
+    """Return the shared-session SQLite provider declared by the host deployment."""
+    return evolution_lab.deployment_provider()
+
+def order_type() -> type[runtime.PurchaseOrder]:
+    """Return the exact PurchaseOrder declaration shipped in this candidate."""
+    return _order_type
+
+
+def order_key() -> DefinitionKey:
+    """Return the exact resource key for this candidate's PurchaseOrder."""
+    return DefinitionKey(ORDER_KEY.identity, str(_candidate.VERSION))
     return evolution_lab.deployment_provider()
 
 
