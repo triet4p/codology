@@ -22,10 +22,10 @@ environment.
 ## Các bước
 
 1. **Pull theo pin.** Dùng `codology.artifacts.channel.pull()` với `ArtifactRef` có version cụ thể, `ChannelPolicy` trỏ kênh trong workspace và `TrustPolicy` dựng từ evidence build + digest đáng tin ở ngoài kênh. Mọi thao tác với `latest`, digest sai, closure sai, provenance sai hoặc artifact bị đổi bị từ chối; `list_versions()` chỉ để khám phá, không resolve execution.
-2. **Tạo env sạch.** `uv venv <env sibling>` rồi `uv pip install --python <env> --require-hashes -r <requirements>` với dòng wheel đã pull kèm digest đáng tin và các dòng closure đã ghim. Đây là cài non-editable: package nằm trong `site-packages` của env.
-3. **Xác nhận nguồn import và metadata.** Trong env sạch, kiểm `codology.__file__` nằm dưới `site-packages`, `__version__` và `importlib.metadata` khớp version đã pin, `Requires-Python`, `Provides-Extra` và `Requires-Dist` khớp profile đã công bố; danh sách phân phối chỉ gồm package và closure đã ghim.
+2. **Cài từ inventory đã nhận.** `admit_candidate()` lưu wheel đã kiểm trong thư mục riêng và tạo đúng một dòng hash cho từng wheel. `install_candidate()` xác nhận lại requirements và bytes, đòi hỏi đường env chưa tồn tại, rồi gọi `uv venv` mới và `uv pip install --no-index --no-build --require-hashes`. Không có package index, source build hay fallback sang dependency ambient.
+3. **Kiểm child trước khi giao env.** Child chạy bằng Python trong env, `-I`, `cwd` consumer tách khỏi wheel inputs và env, không kế thừa `PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE` hay `VIRTUAL_ENV`, và tắt user site. Chỉ trả env khi `codology` import từ `site-packages` của chính env và toàn bộ inventory tên/version khớp wheel set đã nhận; lệch origin/inventory hoặc wheel đổi bytes làm cài đặt thất bại.
 4. **Smoke công khai.** Từ `cwd` ngoài checkout, dùng bề mặt đã tài liệu hóa để validate một module, inspect graph theo author và chạy một query có policy trên SQLite thật kèm ca từ chối. Không import `examples/`, `conformance/`, `tests/` hay driver PostgreSQL cho đường này.
-5. **Kiểm từ chối.** Digest sai hoặc thiếu, closure dependency sai và bytes artifact bị đổi phải bị chặn trước khi cài/import; hash sai trong requirements làm `uv pip install` dừng với lỗi hash mismatch.
+5. **Kiểm từ chối.** Digest sai hoặc thiếu, closure dependency sai và bytes artifact bị đổi phải bị chặn trước khi cài/import; sai hash hoặc inventory sửa sau admission cũng không giao env cho consumer.
 
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
