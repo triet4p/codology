@@ -52,8 +52,12 @@ the execution/request keys after live result authorization; the host resolves
 the approver callback and exact pinned Action from SQLite. Resume accepts only
 an execution ID, rechecks the requester's live invoke/read/field-write grants
 and the recorded approver at the commit gate, and keeps approval decision and
-business commit separate. This is an embedded host API over the existing
-Procurement–Finance Action, not a transport, service, or effect-delivery claim.
+business commit separate. When the host configures a pending closure store, the
+waiting ledger row also carries the exact artifact/dependency inventory and
+source manifest, the host retains those bytes, and resume revalidates them,
+rebuilds the environment and reruns the exact binding gate before the same live
+transaction. This is an embedded host API over the existing Procurement–Finance
+Action, not a transport, service, or effect-delivery claim.
 
 Hai fixture độc lập [`examples/domain_read/`](examples/domain_read/) chạy cùng một consumer Python trên Procurement–Finance và Library: cùng `Interface@version`, ý nghĩa `status`/UTC instant và logical projection, nhưng Composition, grant, pin và layout vật lý riêng (chuẩn và FIELD-remap). Query, Function read-only và concrete ref đi chung một đường; membership chỉ từ `implements` đã khai, shape trùng không tự gia nhập, và cursor/Function token không dùng chéo giữa hai miền. Đây là bằng chứng local SQLite, không phải runner một lệnh hay support claim mới.
 Một lệnh không tương tác `uv run python -m conformance.queue_read_matrix` chạy toàn bộ ma trận đọc có quản trị trên SQLite file-backed cho cả hai miền và hai layout chuẩn/FIELD-remap. Runner tự cấp/thu hồi authority lab ngắn hạn, so consumer dùng chung với oracle đọc trực tiếp manifest và observer SQLite riêng, rồi ghi báo cáo JSON đã che kèm source/closure digest, phiên bản Python/SQLite, case thực chạy, expected/observed và refusal code/phase. Exit `0` chỉ khi mọi case chạy và đạt; `1` là case đã chạy sai kỳ vọng, `2` là case bị chặn/không đánh giá. Đây là bằng chứng local disposable, không phải support hay production claim. Xem [hướng dẫn kiểm tra](docs/dev/testing.md#ma-trận-runner-sqlite-một-lệnh).

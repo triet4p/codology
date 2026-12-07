@@ -119,6 +119,25 @@ ledger write and are observed through a `mode=ro` SQLite connection. This is a
 host-internal lab seam, not a public execution protocol, registry, signature or
 production trust decision.
 
+The S20-T03 lab seam retains exact closure bytes for one waiting execution.
+`codology.host.pending_closure.PendingClosureStore` copies the resolved root
+wheel, ontology and every admitted dependency wheel into a content-addressed
+store and builds one canonical record containing the exact revision pin,
+execution-binding trust, dependency inventory, source manifest and artifact
+digests. `HostInvokeToolset` seals that record inside the same ledger
+transaction that records `AWAITING_APPROVAL`: bytes are durable first, then the
+row commits, so an interruption can leave unreachable bytes but no serviceable
+pending execution without a closure. `HostResumeToolset` accepts an optional
+`PendingClosureGate`; it re-hashes every retained byte, rebuilds the admitted
+view, relies on `PendingClosureStore.restore()` to install a fresh environment
+from those bytes and then runs the T02 exact-binding gate plus the existing live
+requester/approver transaction before resume work. Missing, changed or absent
+closure receipts, absent dependencies and an environment that is not the
+retained candidate all refuse before handlers or commits. The focused lane is
+`tests/test_pending_candidate_closure.py`, with an independent `mode=ro`
+observer. This adds no garbage collector, registry, retention promise, public
+API or authority source.
+
 ## Owner-approved semantics and remaining scope limits
 
 Owner-approved M1 semantics are consolidated in the [decision log](../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts) and the canonical design contracts linked below. This guide is an implementation handoff, not evidence that any new lane has run.

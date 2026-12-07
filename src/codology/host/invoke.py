@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, cast, final
@@ -99,6 +99,7 @@ class InvokeContract:
     scopes: tuple[str, ...]
     currency: str
     amount_parameter: str | None = "amount"
+    seal_pending: Callable[[AwaitingExecution], str] | None = None
 
     def __post_init__(self) -> None:
         for key in (self.action, self.order, self.budget):
@@ -543,6 +544,7 @@ class HostInvokeToolset:
             request_key=request_key,
             write_authorizer=authorize_write,
             authorize_plan=authorize_plan,
+            seal_pending=contract.seal_pending,
         )
         self._authorize_display(grants, principal)
         if result.attempt.code == "UNKNOWN":

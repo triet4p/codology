@@ -277,6 +277,11 @@ class ResumeSQLiteProvider:
         self.timeout = provider.timeout
         self.resources: Mapping[str, ResourceBinding] = provider.resources
 
+    @property
+    def binding_provider(self) -> SQLiteProvider:
+        """The opened provider whose physical session and mapping are authoritative."""
+        return self._provider
+
     def decision_unit(self) -> SQLiteDecisionUnit:
         return self._provider.decision_unit()
 

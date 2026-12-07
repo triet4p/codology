@@ -20,6 +20,7 @@ from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.authority.store import AuthorityStore
 from codology.host.invoke import HostBusinessToolset, HostInvokeToolset, InvokeRefused
+from codology.host.pending_closure import PendingClosureGate
 from codology.host.pin_gate import pin_catalog
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.linking import LinkedDeclarations
@@ -56,6 +57,7 @@ class ResumeContract:
     approval_action: str
     revisions: tuple[LinkedDeclarations, ...] = ()
     bindings: Mapping[DefinitionKey, BoundAction] | None = None
+    closure_gate: PendingClosureGate | None = None
 
     def __post_init__(self) -> None:
         approval_action = _text(self.approval_action)
@@ -145,6 +147,15 @@ class HostResumeToolset:
             or waiting.requester.tenant != principal.tenant
         ):
             raise InvokeRefused("scope")
+        bindings = cast(Mapping[DefinitionKey, BoundAction], self._contract.bindings)
+        if self._contract.closure_gate is not None:
+            self._contract.closure_gate.verify(
+                waiting.closure,
+                execution_id=execution_id,
+                linked=self._linked(waiting),
+                bound=bindings[waiting.action],
+                provider=self._contract.provider,
+            )
         self._decision(waiting, execution_id)
         recorded = RecordedApprovalAuthority(
             self._contract.authority, waiting.action, self._contract.approval_action
@@ -200,6 +211,13 @@ class HostResumeToolset:
         ):
             raise InvokeRefused("scope")
         return waiting
+
+    def _linked(self, waiting: AwaitingExecution) -> LinkedDeclarations:
+        for graph in self._contract.revisions:
+            loaded = graph.definitions.get(waiting.action.identity)
+            if loaded is not None and loaded.definition.version == waiting.action.version:
+                return graph
+        raise InvokeRefused("definition")
 
     def _decision(self, waiting: AwaitingExecution, execution_id: str) -> None:
         approval = waiting.required_approval

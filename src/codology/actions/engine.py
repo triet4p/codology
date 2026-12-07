@@ -341,6 +341,7 @@ def invoke(
     write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None,
     authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
     authorize_pending: Callable[[AwaitingExecution], None] | None = None,
+    seal_pending: Callable[[AwaitingExecution], str] | None = None,
 ) -> ActionResult:
     """Run one declared handler and its declared children, committing at most once."""
     execution: _Execution | None = None
@@ -441,6 +442,7 @@ def invoke(
                     fingerprint,
                     action.version,
                     awaiting,
+                    seal=seal_pending,
                 )
                 if existing is not None:
                     return _stored_replay(existing, request_key, fingerprint)

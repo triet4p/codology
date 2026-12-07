@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol, cast
 
@@ -169,9 +169,16 @@ class AwaitingExecution:
     material_intent: MaterialIntent
     required_approval: RequiredApproval
     created_at: str
+    closure: str | None = None
+
+    def with_closure(self, closure: str) -> AwaitingExecution:
+        """Return this waiting execution with its host-owned closure receipt."""
+        if not closure.strip():
+            raise InvalidAwaitingRecord("a closure receipt must be a non-empty string.")
+        return replace(self, closure=closure)
 
     def document(self) -> dict[str, object]:
-        return {
+        document: dict[str, object] = {
             "execution_id": self.execution_id,
             "action": {"identity": self.action.identity, "version": self.action.version},
             "requester": self.required_approval.document()["requester"],
@@ -181,6 +188,9 @@ class AwaitingExecution:
             "required_approval": self.required_approval.document(),
             "created_at": self.created_at,
         }
+        if self.closure is not None:
+            document["closure"] = self.closure
+        return document
 
 
 @dataclass(frozen=True, slots=True)
@@ -517,22 +527,24 @@ def decode_awaiting(payload: str) -> AwaitingExecution | None:
     if document is None:
         return None
     try:
-        _exact(
-            document,
-            frozenset(
-                {
-                    "execution_id",
-                    "action",
-                    "requester",
-                    "canonical_input",
-                    "pinned_manifest",
-                    "material_intent",
-                    "required_approval",
-                    "created_at",
-                }
-            ),
-            "awaiting",
+        required_keys = frozenset(
+            {
+                "execution_id",
+                "action",
+                "requester",
+                "canonical_input",
+                "pinned_manifest",
+                "material_intent",
+                "required_approval",
+                "created_at",
+            }
         )
+        keys = frozenset(document)
+        if keys not in (required_keys, required_keys | {"closure"}):
+            raise InvalidAwaitingRecord("awaiting has unexpected or missing fields.")
+        closure = document.get("closure")
+        if closure is not None and (not isinstance(closure, str) or not closure.strip()):
+            raise InvalidAwaitingRecord("awaiting.closure must be a non-empty string.")
         action = _as_document(document["action"], "awaiting.action")
         _exact(action, frozenset({"identity", "version"}), "awaiting.action")
         intent = _decode_material_intent(document["material_intent"])
@@ -550,6 +562,7 @@ def decode_awaiting(payload: str) -> AwaitingExecution | None:
             intent,
             required,
             _text(document["created_at"], "awaiting.created_at"),
+            closure,
         )
     except (InvalidAwaitingRecord, KeyError, TypeError, ValueError):
         return None
@@ -620,14 +633,26 @@ def claim_awaiting_key(
     fingerprint: str,
     action_version: str,
     execution: AwaitingExecution,
+    seal: Callable[[AwaitingExecution], str] | None = None,
 ) -> LedgerEntry | None:
-    """Claim one ledger key, or return the entry another invoke already claimed."""
+    """Claim one ledger key, or return the entry another invoke already claimed.
+
+    ``seal`` runs after the key is known unused and before the ledger record is
+    written, so any closure bytes it retains are durable before one transaction
+    can expose a serviceable waiting row. A failure rolls the claim back.
+    """
     unit = provider.begin(plan)
     try:
         ledger = cast(LedgerUnitOfWork, unit)
         existing = ledger.lookup(scope, request_key)
         if existing is not None:
             return existing
+        if seal is not None:
+            try:
+                execution = execution.with_closure(seal(execution))
+            except BaseException:
+                unit.rollback()
+                raise
         ledger.record(
             LedgerEntry(
                 scope,
