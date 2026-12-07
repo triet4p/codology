@@ -79,7 +79,7 @@ Build or obtain an explicit candidate artifact and verify exact trusted package 
 
 ## Noninteractive clean-candidate runner contract
 
-The full product/lab runner remains a requirement until implemented and observed; this page does not assert that it exists. The artifact-install seam is narrower and available for an admitted local wheel set. A complete runner must provide a single deterministic entry point with no prompt or manual provisioning:
+The full product/lab runner remains a requirement until implemented and observed; a bounded installed-candidate durable-Action lab is narrower and does not satisfy the M3 matrix. It has an explicit noninteractive entry point and tests only the named standard-layout SQLite positive commit and live-authority-revocation cases:
 
 1. Allocate a unique run ID and scratch root. Provision disposable host/database/tenant and synthetic Procurement/Finance and Library fixtures, including duplicate keys in distinct types/tenants, hidden fields, denied members, stale refs and drift cases.
 2. Accept candidate artifact input explicitly; verify trusted digest and dependency closure before installation. Use `codology.artifacts.candidate_install.install_candidate()` only with the resulting admitted inventory: it rechecks wheel bytes/requirements, creates a new environment, runs `uv pip install --no-index --no-build --require-hashes`, and returns only after a child Python verifies package origin and exact installed name/version inventory. Consumer execution remains outside the source checkout with no inherited Python path or user site. Product runtime must not import `src/`, `tests/`, `examples/` or `conformance/` as a dependency.

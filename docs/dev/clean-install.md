@@ -27,6 +27,19 @@ environment.
 4. **Smoke công khai.** Từ `cwd` ngoài checkout, dùng bề mặt đã tài liệu hóa để validate một module, inspect graph theo author và chạy một query có policy trên SQLite thật kèm ca từ chối. Không import `examples/`, `conformance/`, `tests/` hay driver PostgreSQL cho đường này.
 5. **Kiểm từ chối.** Digest sai hoặc thiếu, closure dependency sai và bytes artifact bị đổi phải bị chặn trước khi cài/import; sai hash hoặc inventory sửa sau admission cũng không giao env cho consumer.
 
+
+The bounded durable-Action lab installs a real candidate wheel through the same
+admission and isolation seams, stages its Procurement–Finance application
+outside the checkout, and runs the issuer and resolver in separate processes.
+Its independent, read-only oracle checks only the named SQLite standard-layout
+commit and live-authority-revocation cases; this is evidence for that candidate,
+not a general release or M3 compatibility claim.
+
+The executable acceptance target is `tests/test_installed_durable_action.py`.
+It requires explicit `CODOLOGY_CANDIDATE_WHEELHOUSE`,
+`CODOLOGY_CANDIDATE_WHEEL`, and `CODOLOGY_CANDIDATE_TRUST_INPUT` inputs;
+admission/install use only those local files and do not provision from a
+package index during the test.
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text
