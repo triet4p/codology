@@ -23,6 +23,12 @@ Ba artifact có version riêng: version package không phải version definition
 - Với wheel/sdist: `load_lock_closure()` đọc `uv.lock`, đi từ các `Requires-Dist` đã chọn (kể cả extras như `host`) qua mọi dependency bắc cầu, rồi ghi **toàn bộ** closure vào provenance. Mỗi component có tên chuẩn hóa, version khóa và digest từ lock; component gốc là `dependency`, component đi qua là `transitive`. Thiếu package, version hoặc digest hợp lệ là `MissingDependency`; pin khai khác version khóa là `VersionMismatch`. Digest là wheel khớp môi trường quan sát, nếu không có thì sdist của package đó; cả hai đều lấy từ lock, không lấy từ payload.
 - Marker dependency được đưa vào closure một cách bảo thủ (mọi dependency khai báo), không đánh giá biểu thức marker Python; điều này tránh bỏ sót pin nhưng không phải cam kết đúng mọi implementation. `write_lock_requirements()` ghi `name==version` kèm **mọi** hash wheel/sdist từ lock cho từng component, cộng hash của wheel địa phương. `check_wheel_importable()` dùng file đó với `--require-hashes`, nên bản cài không tự ý lấy dependency ngoài closure.
 
+## Admit bộ wheel local cho candidate
+
+`codology.artifacts.candidate.admit_candidate()` nhận một candidate ref tường minh, provenance giữ ngoài wheelhouse và pin riêng cho từng wheel (root cùng toàn bộ closure của profile `[host]`). Hàm đối chiếu pin với closure chọn từ `uv.lock`, quét wheelhouse đúng một wheel cho mỗi distribution, từ chối wheel thiếu/thừa/trùng, sai Python/platform hoặc sai bytes, rồi kiểm root bằng `verify_artifact()`. Dependency không có provenance riêng được kiểm bằng digest pin và metadata name/version của wheel.
+
+Khi admit, bytes đã kiểm được copy vào thư mục admission và `requirements.txt` được ghi bằng đường dẫn wheel đã admit kèm `--hash` của chính pin. Vì vậy thay đổi wheelhouse sau admission không làm đổi input của installer; admission lại từ wheelhouse đã đổi sẽ bị từ chối. Bước này không liên hệ index, không cài và không import candidate.
+
 ## Fail closed
 
 | Tình huống | Kết quả |
@@ -61,5 +67,5 @@ Bằng chứng chạy thật của bản này nằm ở [worker artifact](../../
 
 ## Liên kết
 
-- [Cấu hình build](../../pyproject.toml) · [Module artifact](../../src/codology/artifacts/build.py) · [Test tập trung](../../tests/test_artifact_build.py)
+- [Cấu hình build](../../pyproject.toml) · [Module artifact](../../src/codology/artifacts/build.py) · [Module candidate](../../src/codology/artifacts/candidate.py) · [Test tập trung](../../tests/test_artifact_build.py) · [Test admission](../../tests/test_candidate_admission.py)
 - [Profile, tương thích và quyết định owner](profile-compatibility.md) · [Cài đặt và môi trường](setup.md) · [Changelog](../../CHANGELOG.md)

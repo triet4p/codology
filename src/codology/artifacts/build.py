@@ -17,10 +17,8 @@ import gzip
 import hashlib
 import io
 import json
-import platform
 import re
 import subprocess
-import sys
 import tarfile
 import tempfile
 import tomllib
@@ -29,6 +27,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
+
+from codology.artifacts.wheels import wheel_matches_platform
 
 WHEEL: Final = "wheel"
 SDIST: Final = "sdist"
@@ -460,40 +460,6 @@ def _canonical_name(name: str) -> str:
     return name.lower().replace("_", "-")
 
 
-def _platform_tokens() -> tuple[str, ...]:
-    machine = platform.machine().lower()
-    system = platform.system()
-    if system == "Windows":
-        if machine in ("amd64", "x86_64"):
-            return ("win_amd64",)
-        return ("win32",) if machine in ("x86", "i386") else ()
-    if system == "Darwin":
-        return ("macosx",)
-    if machine in ("amd64", "x86_64"):
-        return ("manylinux", "musllinux", "linux_x86_64")
-    if machine in ("aarch64", "arm64"):
-        return ("manylinux", "musllinux", "linux_aarch64")
-    return ()
-
-
-def _wheel_matches(filename: str) -> bool:
-    parts = filename.lower().removesuffix(".whl").split("-")
-    if len(parts) < 5:
-        return False
-    python_tag, abi_tag, wheel_platform = parts[2], parts[3], parts[4]
-    if python_tag in ("py3", "py2.py3") and wheel_platform == "any":
-        return True
-    tokens = _platform_tokens()
-    if not tokens or not any(token in wheel_platform for token in tokens):
-        return False
-    if python_tag in ("py3", "py2.py3") or "abi3" in abi_tag:
-        return True
-    current = sys.version_info.major * 100 + sys.version_info.minor
-    if python_tag.startswith("cp") and python_tag[2:].isdigit():
-        return int(python_tag[2:]) <= current
-    return False
-
-
 def _lock_entries(lock_path: Path) -> tuple[dict[str, object], ...]:
     if not lock_path.is_file():
         raise MissingDependency(f"dependency lock is absent: {lock_path}")
@@ -509,7 +475,7 @@ def _locked_digest(entry: Mapping[str, object]) -> str:
         if (
             isinstance(url, str)
             and isinstance(digest, str)
-            and _wheel_matches(url.rsplit("/", 1)[-1])
+            and wheel_matches_platform(url.rsplit("/", 1)[-1])
         ):
             return digest
     if "sdist" in entry:
