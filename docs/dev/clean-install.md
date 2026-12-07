@@ -40,6 +40,36 @@ It requires explicit `CODOLOGY_CANDIDATE_WHEELHOUSE`,
 `CODOLOGY_CANDIDATE_WHEEL`, and `CODOLOGY_CANDIDATE_TRUST_INPUT` inputs;
 admission/install use only those local files and do not provision from a
 package index during the test.
+
+### Offline SQLite evolution input fixtures
+
+The bounded T01 fixture lane provisions a baseline Codology wheel and separate
+versioned Procurement–Finance domain bundles from local inputs only.
+`tests/provision_evolution_candidate_inputs.py` rebuilds the root wheel twice
+with `uv build --offline`, checks identical outputs, verifies every copied
+`[host]` wheel against the baseline `uv.lock`, and builds B1/B2 domain bundles
+twice from their own source snapshots. Root provenance names the selected
+baseline; each domain provenance names its `fixture-source-sha256` snapshot.
+The fixed B1 consumer remains byte-pinned to its baseline source. The trust
+manifest and source manifest stay outside the wheelhouse and must be locked
+independently before running the candidate test.
+
+The provisioner accepts an explicit, already populated dependency wheelhouse;
+it never downloads dependencies:
+
+```text
+uv run --offline --no-sync python tests/provision_evolution_candidate_inputs.py --dependency-wheelhouse <local-wheelhouse> --output .tmp/sprint-20-t01-inputs
+```
+
+`tests/test_evolution_candidate_inputs.py` requires explicit
+`CODOLOGY_EVOLUTION_INPUTS`, `CODOLOGY_EVOLUTION_TRUST`, and
+`CODOLOGY_EVOLUTION_SCRATCH` values. The last points to the authorized
+outside-checkout scratch root for both fresh candidate environments and
+consumer working directories. The test admits and installs from the staged
+wheelhouse without an index, runs the unchanged B1 query and refusal in each
+candidate, and checks the B2 nullable `source_reference` canary. This is a
+bounded input-compatibility proof, not an exact-binding or lifecycle claim.
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text

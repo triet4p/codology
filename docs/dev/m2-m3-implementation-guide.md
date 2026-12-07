@@ -90,6 +90,17 @@ The full product/lab runner remains a requirement until implemented and observed
 
 The runner must distinguish setup failure (`blocked`/`not evaluated`) from an executed scenario that fails its oracle. Missing dependencies never turn into green by substituting a backend or mock.
 
+The narrow S20-T01 input lane is separate from that full runner: it packages a
+baseline Codology root wheel and two independently pinned Procurement–Finance
+domain fixtures, with the unchanged baseline B1 consumer in each domain bundle.
+The offline provisioner and focused test are
+`tests/provision_evolution_candidate_inputs.py` and
+`tests/test_evolution_candidate_inputs.py`; the B2-only nullable
+`source_reference` canary is observed from its own SQLite fixture. This
+establishes only the input/artifact and B1-consumer compatibility seam; it does
+not establish exact execution binding, pending closure recovery, migration
+readiness, or the B1 → B2 → B1 lifecycle.
+
 ## Owner-approved semantics and remaining scope limits
 
 Owner-approved M1 semantics are consolidated in the [decision log](../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts) and the canonical design contracts linked below. This guide is an implementation handoff, not evidence that any new lane has run.
