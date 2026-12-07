@@ -101,6 +101,24 @@ establishes only the input/artifact and B1-consumer compatibility seam; it does
 not establish exact execution binding, pending closure recovery, migration
 readiness, or the B1 → B2 → B1 lifecycle.
 
+The S20-T02 lab seam adds that exact-binding check without changing the public
+artifact or authority contracts. `codology.host.exact_binding.verify_execution_binding()`
+takes a revision pin resolved through `RevisionCatalog`, the admitted and
+installed candidate, the live linked graph, the `BoundAction`, the opened
+SQLite provider, author validation and the host preflight scope. It compares
+them with a separately provisioned `ExecutionBindingTrust` record covering the
+exact operation, graph source digests, binding session/provider/capabilities,
+mapping/schema/codec compatibility, root wheel and installed inventory. The
+record is produced by `tests/provision_exact_binding_inputs.py` from the
+verified T01 source/artifacts and a fresh two-build root wheel, and its digest
+is supplied out of band. `select_pin()` uses the default only for new unpinned
+requests; explicit, pending and replay requests must supply their own exact
+pin and never fall back. The focused lane is
+`tests/test_installed_exact_binding.py`; refusals happen before a handler or
+ledger write and are observed through a `mode=ro` SQLite connection. This is a
+host-internal lab seam, not a public execution protocol, registry, signature or
+production trust decision.
+
 ## Owner-approved semantics and remaining scope limits
 
 Owner-approved M1 semantics are consolidated in the [decision log](../../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts) and the canonical design contracts linked below. This guide is an implementation handoff, not evidence that any new lane has run.
