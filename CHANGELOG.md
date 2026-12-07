@@ -11,6 +11,7 @@
 - Action writes now require a separate live host grant for each exact logical resource field and scope; mutation plans retain revision, tenant, scope, and business-state guards.
 - Host Action invokes now reauthorize the exact enlisted plan's invoke, dependency-read, and field-write claims immediately before physical commit; revoke or unavailable authority rolls back business, ledger, and outbox writes in the business UoW.
 - Host approval rechecks the requester's exact guarded field-write grants and the recorded approver's separate live grant before resume writes; denial preserves the pending execution.
+- Host Action invoke now rechecks the requester's live authority immediately before persisting an approval wait, and resume refuses a sealed pending execution when no pending-closure gate is configured.
 - Host Action invoke now returns a coarse `UNKNOWN` after an unconfirmed commit instead of implying refusal or rollback; its separate `execution.read`-authorized record surface reconciles only the caller's exact scoped request.
 
 ### Added

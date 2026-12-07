@@ -42,12 +42,19 @@ from host_durable_approval_inputs import (
     verify_binding,
 )
 
-from codology import OrderBy, query
-from codology.actions.waiting import AwaitingExecution
+from codology import OrderBy, ReadGrant, query
+from codology.actions.waiting import AwaitingExecution, decode_awaiting
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
-from codology.adapters.sqlite.resume import ResumeSQLiteProvider
-from codology.host.approval import ApprovalContract, HostApprovalToolset
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
+from codology.artifacts.build import digest_path
+from codology.artifacts.candidate_install import InstalledCandidate
+from codology.host.approval import (
+    DECIDE_TOOL_NAME,
+    PENDING_TOOL_NAME,
+    ApprovalContract,
+    HostApprovalToolset,
+)
 from codology.host.authority.keys import HostKeyRegistry
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
@@ -57,7 +64,11 @@ from codology.host.authority.session import HostSession, SessionGrantSet, Sessio
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import HostReadToolset, ReadResource
 from codology.host.invoke import HostBusinessToolset, HostInvokeToolset, InvokeContract
-from codology.host.pending_closure import PendingClosureStore
+from codology.host.pending_closure import (
+    PendingClosureGate,
+    PendingClosureRecord,
+    PendingClosureStore,
+)
 from codology.host.read.authority import HostReadAuthority, HostReadResource
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.durable_resolver import (
@@ -66,12 +77,14 @@ from codology.host.read.durable_resolver import (
     HostDurableLocatorResolver,
 )
 from codology.host.read.operation_pin import TrustedOperationPin, VerifiedOperationPin
-from codology.host.rpc import ToolReply
+from codology.host.rpc import HostToolCall, ToolReply
 from codology.host.workflow import (
+    RESUME_TOOL_NAME,
     HostActionWorkflowToolset,
     HostResumeToolset,
     ResumeContract,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.read.typed_object import KeyEntry
 from examples.atomic_approval import wiring
 from examples.conditional_approval.durable_budget import ActionBudgetDurableInvoker
@@ -165,6 +178,54 @@ def _read_resources(lab: DispatchLab) -> tuple[ReadResource, ...]:
     )
 
 
+def _row_revisions(
+    lab: DispatchLab, provider: object
+) -> tuple[tuple[DefinitionKey, str, int], ...]:
+    binding_provider = getattr(provider, "binding_provider", provider)
+    principal = wiring.alice()
+    order_key = lab.lab.order_key()
+    order_page = query(
+        provider=binding_provider,  # type: ignore[arg-type]
+        principal=principal,
+        grant=ReadGrant(
+            principal.identity, order_key, principal.tenant, (SCOPE,), wiring.READ_ORDER
+        ),
+        from_=order_key,
+        target=lab.lab.order_type(),
+        order=OrderBy("id"),
+        limit=10,
+    )
+    budget_page = query(
+        provider=binding_provider,  # type: ignore[arg-type]
+        principal=principal,
+        grant=ReadGrant(
+            principal.identity,
+            wiring.BUDGET_KEY,
+            principal.tenant,
+            (SCOPE,),
+            wiring.READ_BUDGET,
+        ),
+        from_=wiring.BUDGET_KEY,
+        target=runtime.Budget,
+        order=OrderBy("id"),
+        limit=10,
+    )
+    return tuple(
+        (row.definition, row.key, row.instance_version)
+        for row in (*order_page.rows, *budget_page.rows)
+    )
+
+
+class _ResumeHookProvider(ResumeSQLiteProvider):
+    def __init__(self, provider: object, hook: Callable[[], None]) -> None:
+        super().__init__(provider)  # type: ignore[arg-type]
+        self._hook = hook
+
+    def _new_unit(self, connection: sqlite3.Connection) -> ResumeSQLiteUnit:
+        self._hook()
+        return super()._new_unit(connection)
+
+
 def _invoke_contract(lab: DispatchLab, seal: Callable[[AwaitingExecution], str]) -> InvokeContract:
     order_key = lab.lab.order_key()
     return InvokeContract(
@@ -202,6 +263,17 @@ def _invoke_contract(lab: DispatchLab, seal: Callable[[AwaitingExecution], str])
     )
 
 
+class _StagedClosureStore(PendingClosureStore):
+    """Describe the staged candidate environment that this lab actually serves."""
+
+    def __init__(self, root: Path, *, installed: InstalledCandidate) -> None:
+        super().__init__(root)
+        self._installed = installed
+
+    def installed(self, record: PendingClosureRecord) -> InstalledCandidate:
+        return self._installed
+
+
 @dataclass(frozen=True, slots=True)
 class DispatchHost:
     lab: DispatchLab
@@ -218,6 +290,7 @@ class DispatchHost:
     invoke: HostInvokeToolset
     approval: HostApprovalToolset
     keys: HostKeyRegistry
+    closure: PendingClosureStore
 
 
 def open_host(
@@ -231,26 +304,55 @@ def open_host(
     trust_suffix: str = "main",
     omit_pin: bool = False,
     subject: str = SUBJECT,
+    closure_root: Path | None = None,
+    closure_store: PendingClosureStore | None = None,
+    policy_factory: Callable[[SessionRegistry], HostPolicyAuthority] | None = None,
+    resume_unit_hook: Callable[[], None] | None = None,
+    wrong_graph: bool = False,
+    wrong_provider: bool = False,
+    omit_closure_gate: bool = False,
 ) -> DispatchHost:
     """Open one live session over the staged candidate's real host toolsets."""
     authority = _authority(lab.root, lab.lab.order_key().identity)
     registry = SessionRegistry(authority)
     ticket = registry.open(LoginIdentity(subject, 1), tenant=tenant, child=CHILD, channel=CHANNEL)
-    policy = HostPolicyAuthority(registry)
-    binder = PendingClosureStore(lab.closure_root).bind(
-        trust=lab.trust, resolved=lab.resolved, installed=lab.installed
+    policy = (
+        policy_factory(registry) if policy_factory is not None else HostPolicyAuthority(registry)
     )
+    closure = closure_store or _StagedClosureStore(
+        closure_root or lab.closure_root, installed=lab.installed
+    )
+    binder = closure.bind(trust=lab.trust, resolved=lab.resolved, installed=lab.installed)
     read = HostReadToolset(lab.provider, _read_resources(lab))
     invoke = HostInvokeToolset(read, _invoke_contract(lab, binder.seal))
     business = HostBusinessToolset(read, invoke)
+    resume_provider = (
+        _ResumeHookProvider(lab.provider, resume_unit_hook)
+        if resume_unit_hook is not None
+        else ResumeSQLiteProvider(lab.provider)
+    )
+    gate = None
+    if not omit_closure_gate:
+        gate = PendingClosureGate(
+            closure,
+            validation=lab.lab.validation(),
+            host=(
+                lab.lab.host(lab.database, capabilities=frozenset())
+                if wrong_provider
+                else lab.lab.host(lab.database)
+            ),
+            active=lab.lab.compatibility(),
+            row_revisions=lambda provider: _row_revisions(lab, provider),
+        )
     resume = HostResumeToolset(
         ResumeContract(
             invoke,
-            ResumeSQLiteProvider(lab.provider),
+            resume_provider,
             authority,
             approval_action="approve",
-            revisions=(lab.lab.linked(),),
+            revisions=(wiring.linked_graph(),) if wrong_graph else (lab.lab.linked(),),
             bindings={wiring.APPROVE_KEY: lab.bound},
+            closure_gate=gate,
         )
     )
     workflow = HostActionWorkflowToolset(business, resume)
@@ -370,6 +472,7 @@ def open_host(
         invoke=invoke,
         approval=approval,
         keys=keys,
+        closure=closure,
     )
 
 
@@ -486,7 +589,120 @@ def observe(database: Path) -> dict[str, object]:
             "ledger": tuple(connection.execute("SELECT * FROM request_ledger").fetchall()),
             "decisions": tuple(connection.execute("SELECT * FROM approval_decisions").fetchall()),
             "audit": tuple(connection.execute("SELECT * FROM approval_audit").fetchall()),
+            "outbox": tuple(
+                connection.execute("SELECT id, dedup_id, status FROM outbox ORDER BY id")
+            ),
         }
+
+
+def approval_call(host: DispatchHost, tool_name: str, arguments: dict[str, object]) -> ToolReply:
+    return host.approval.dispatch(
+        HostToolCall("call-" + tool_name, "toolu-" + tool_name, tool_name, arguments),
+        host.grants,
+    )
+
+
+def pending_intent(host: DispatchHost, execution_id: str) -> dict[str, object]:
+    return body(approval_call(host, PENDING_TOOL_NAME, {"execution_id": execution_id}))
+
+
+def decide(
+    host: DispatchHost,
+    execution_id: str,
+    fingerprint: object,
+    *,
+    decision: str = "approve",
+) -> ToolReply:
+    return approval_call(
+        host,
+        DECIDE_TOOL_NAME,
+        {
+            "execution_id": execution_id,
+            "intent_fingerprint": fingerprint,
+            "decision": decision,
+            "reason": "budget confirmed",
+        },
+    )
+
+
+def resume(host: DispatchHost, execution_id: str) -> ToolReply:
+    return host.workflow.dispatch(
+        HostToolCall(
+            "call-resume-lifecycle",
+            "toolu-resume-lifecycle",
+            RESUME_TOOL_NAME,
+            {"execution_id": execution_id},
+        ),
+        host.grants,
+    )
+
+
+def refused_callback(reply: ToolReply, *canaries: str) -> None:
+    assert reply.is_error is True
+    assert reply.texts == ("approval refused",)
+    for canary in canaries:
+        assert canary not in " ".join(reply.texts)
+
+
+def refused_resume(reply: ToolReply, *canaries: str) -> None:
+    assert reply.is_error is True
+    assert reply.texts == ("resume refused",)
+    for canary in canaries:
+        assert canary not in " ".join(reply.texts)
+
+
+def ledger_payload(database: Path, execution_id: str) -> tuple[str, str, str]:
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT payload, intent_fingerprint, status FROM request_ledger WHERE execution_id = ?",
+            (execution_id,),
+        ).fetchone()
+    if row is None:
+        raise AssertionError("no ledger row carries this execution")
+    return cast(tuple[str, str, str], row)
+
+
+def set_ledger_document(database: Path, execution_id: str, document: dict[str, object]) -> None:
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE request_ledger SET payload = ? WHERE execution_id = ?",
+            (json.dumps(document, sort_keys=True, separators=(",", ":")), execution_id),
+        )
+        connection.commit()
+
+
+def waiting_record(database: Path, execution_id: str) -> AwaitingExecution:
+    payload = ledger_payload(database, execution_id)[0]
+    waiting = decode_awaiting(payload)
+    if waiting is None:
+        raise AssertionError("the ledger payload is not a waiting execution")
+    return waiting
+
+
+def closure_record(host: DispatchHost, execution_id: str) -> object:
+    waiting = waiting_record(host.lab.database, execution_id)
+    if waiting.closure is None:
+        raise AssertionError("the pending execution has no closure receipt")
+    return host.closure.load(waiting.closure)
+
+
+def closure_blobs(lab: DispatchLab) -> tuple[tuple[str, str], ...]:
+    root = lab.closure_root / "blobs"
+    if not root.is_dir():
+        return ()
+    return tuple(
+        sorted((path.name, digest_path(path)) for path in root.iterdir() if path.is_file())
+    )
+
+
+def approval_outcomes(database: Path) -> tuple[tuple[object, ...], ...]:
+    with sqlite3.connect(database) as connection:
+        return tuple(
+            connection.execute(
+                "SELECT callback_key, execution_id, outcome FROM approval_resume_outcomes "
+                "ORDER BY callback_key"
+            ).fetchall()
+        )
 
 
 def _tampered_pin(lab: DispatchLab) -> TrustedOperationPin:

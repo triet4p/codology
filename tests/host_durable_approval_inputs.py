@@ -28,7 +28,14 @@ from approval_candidate_inputs import CONFIG_NAME, ApprovalCandidateInputs, load
 
 from codology.actions.binding import BoundAction
 from codology.adapters.sqlite.provider import SQLiteProvider
-from codology.artifacts.build import ONTOLOGY, ArtifactProvenance, digest_path
+from codology.artifacts.build import (
+    ONTOLOGY,
+    PROVENANCE_FORMAT,
+    ArtifactFile,
+    ArtifactProvenance,
+    PinnedComponent,
+    digest_path,
+)
 from codology.artifacts.candidate import (
     PACKAGE,
     AdmittedWheel,
@@ -319,27 +326,6 @@ def _stage_artifacts(
         digest=pins.provenance.digest,
         closure=pins.provenance.closure,
     )
-    ontology_bytes = (inputs.root / "operation-manifest.json").read_bytes()
-    ontology_path = root / "operation-manifest.json"
-    shutil.copy2(inputs.root / "operation-manifest.json", ontology_path)
-    ontology_ref = ArtifactRef(ONTOLOGY, "approval-graph", inputs.operation.version)
-    ontology = PulledArtifact(
-        ref=ontology_ref,
-        revision=pins.revision,
-        path=ontology_path,
-        provenance=ArtifactProvenance(
-            format="codology.artifact-ontology/1",
-            kind=ONTOLOGY,
-            name=ontology_ref.name,
-            version=ontology_ref.version,
-            digest=_digest(ontology_bytes),
-            revision=pins.revision,
-            files=(),
-            closure=pins.provenance.closure,
-        ),
-        digest=_digest(ontology_bytes),
-        closure=pins.provenance.closure,
-    )
     logic = (
         LogicComponent(
             inputs.operation.identity,
@@ -351,6 +337,36 @@ def _stage_artifacts(
             LogicComponent(item.identity, item.version, "child", item.digest)
             for item in inputs.verified_pin.dependencies
         ),
+    )
+    graph_closure = tuple(
+        PinnedComponent(item.name, item.version, item.role, item.digest) for item in logic
+    )
+    ontology_bytes = (inputs.root / "operation-manifest.json").read_bytes()
+    ontology_path = root / "operation-manifest.json"
+    shutil.copy2(inputs.root / "operation-manifest.json", ontology_path)
+    ontology_ref = ArtifactRef(ONTOLOGY, "approval-graph", inputs.operation.version)
+    ontology = PulledArtifact(
+        ref=ontology_ref,
+        revision=pins.revision,
+        path=ontology_path,
+        provenance=ArtifactProvenance(
+            format=PROVENANCE_FORMAT,
+            kind=ONTOLOGY,
+            name=ontology_ref.name,
+            version=ontology_ref.version,
+            digest=_digest(ontology_bytes),
+            revision=pins.revision,
+            files=(
+                ArtifactFile(
+                    "operation-manifest.json",
+                    _digest(ontology_bytes),
+                    len(ontology_bytes),
+                ),
+            ),
+            closure=graph_closure,
+        ),
+        digest=_digest(ontology_bytes),
+        closure=graph_closure,
     )
     record = RevisionRecord(
         revision=REVISION,
@@ -376,16 +392,38 @@ def build_lab(root: Path) -> DispatchLab:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS approval_decisions (
-                execution_id TEXT PRIMARY KEY, decision TEXT NOT NULL,
-                fingerprint TEXT NOT NULL, reason TEXT, recorded_at TEXT NOT NULL
+                callback_key TEXT PRIMARY KEY,
+                execution_id TEXT NOT NULL,
+                approval_id TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                intent_fingerprint TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                principal TEXT NOT NULL,
+                approval TEXT NOT NULL,
+                authority_revision TEXT,
+                recorded_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS approval_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, execution_id TEXT NOT NULL,
-                event TEXT NOT NULL, detail TEXT, recorded_at TEXT NOT NULL
+                attempt_id TEXT PRIMARY KEY,
+                callback_key TEXT NOT NULL,
+                execution_id TEXT NOT NULL,
+                principal TEXT NOT NULL,
+                code TEXT NOT NULL,
+                detail TEXT,
+                decision TEXT,
+                intent_fingerprint TEXT,
+                recorded_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS approval_resume_outcomes (
-                callback_key TEXT PRIMARY KEY, execution_id TEXT NOT NULL,
-                outcome TEXT NOT NULL, detail TEXT, recorded_at TEXT NOT NULL
+                callback_key TEXT PRIMARY KEY,
+                execution_id TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                detail TEXT,
+                recorded_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS outbox (
+                id TEXT PRIMARY KEY, dedup_id TEXT NOT NULL,
+                payload TEXT NOT NULL, status TEXT NOT NULL
             );
             """
         )

@@ -12,7 +12,8 @@ from typing import cast, final
 from codology.actions.binding import BoundAction
 from codology.actions.decision import ExecutionSnapshot
 from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
-from codology.actions.resume import ResumeProvider, resume as resume_execution
+from codology.actions.resume import ResumeProvider
+from codology.actions.resume import resume as resume_execution
 from codology.actions.waiting import AwaitingExecution, decode_awaiting
 from codology.host.approval import RecordedApprovalAuthority
 from codology.host.authority.policy import HostPolicyAuthority
@@ -64,9 +65,7 @@ class ResumeContract:
         action = self.invoke.contract
         revisions = tuple(self.revisions) or (action.linked,)
         bindings = (
-            dict(self.bindings)
-            if self.bindings is not None
-            else {action.action: action.bound}
+            dict(self.bindings) if self.bindings is not None else {action.action: action.bound}
         )
         pin_catalog(action.action, action.bound, action.linked, revisions, bindings)
         object.__setattr__(self, "approval_action", approval_action)
@@ -129,6 +128,8 @@ class HostResumeToolset:
             raise InvokeRefused("arguments")
         execution_id = _text(call.arguments["execution_id"])
         invoke = self._contract.invoke
+        if invoke.contract.seal_pending is not None and self._contract.closure_gate is None:
+            raise InvokeRefused("definition")
         principal, read_grants = invoke.requester_context(grants)
         invoke.authorize_display(grants, principal)
         snapshot = self._stored(execution_id)

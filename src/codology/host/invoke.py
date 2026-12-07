@@ -32,6 +32,7 @@ from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.actions.ports import GuardedWrite
 from codology.actions.waiting import AwaitingExecution
+from codology.host import write_gate as _write_gate
 from codology.host.authority.policy import (
     HostAuthorityDecision,
     HostPolicyAuthority,
@@ -43,7 +44,6 @@ from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.business import HostReadToolset, ReadRefused
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.host.write_gate import authorize_resume_plan as _authorize_resume_plan
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
@@ -143,8 +143,8 @@ class InvokeContract:
             codec_lookup = getattr(self.provider, "codec_for", None)
             codec = codec_lookup(key) if callable(codec_lookup) else None
             mapped_fields = getattr(codec, "fields", None)
-            columns = (
-                set(mapped_fields)
+            columns: set[str] = (
+                set(cast(Mapping[str, object], mapped_fields))
                 if isinstance(mapped_fields, Mapping)
                 else set(resource.columns)
                 if resource is not None
@@ -545,6 +545,9 @@ class HostInvokeToolset:
             write_authorizer=authorize_write,
             authorize_plan=authorize_plan,
             seal_pending=contract.seal_pending,
+            authorize_pending=lambda waiting: _write_gate.authorize_pending_wait(
+                waiting=waiting, invoke=self, principal=principal, grants=grants
+            ),
         )
         self._authorize_display(grants, principal)
         if result.attempt.code == "UNKNOWN":
@@ -720,7 +723,7 @@ class HostInvokeToolset:
         """Apply requester and field-write gates to the recomputed pinned plan."""
         if self._ticket is None or self._boundary is None or self._policy is None:
             raise PermissionError("resume authority denied.")
-        _authorize_resume_plan(
+        _write_gate.authorize_resume_plan(
             boundary=self._boundary,
             ticket=self._ticket,
             child=self._child,

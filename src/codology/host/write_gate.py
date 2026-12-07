@@ -1,17 +1,48 @@
 """Live host authorization for one exact guarded Action write plan."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Mapping
+from typing import Protocol
 
 from codology.actions.ports import GuardedWrite
+from codology.actions.waiting import AwaitingExecution
 from codology.host.authority.policy import OperationTarget, PermissionClaim, PolicyRefused
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.model.snapshot import DefinitionKey
-
-from codology.actions.waiting import AwaitingExecution
 from codology.read.query import Principal
+
+
+class _PendingInvokeContract(Protocol):
+    @property
+    def action(self) -> DefinitionKey: ...
+
+    @property
+    def scopes(self) -> tuple[str, ...]: ...
+
+
+class _PendingInvoke(Protocol):
+    @property
+    def contract(self) -> _PendingInvokeContract: ...
+
+    def requester_context(self, grants: SessionGrantSet) -> tuple[Principal, object]: ...
+
+
+def authorize_pending_wait(
+    *,
+    waiting: AwaitingExecution,
+    invoke: _PendingInvoke,
+    principal: Principal,
+    grants: SessionGrantSet,
+) -> None:
+    """Recheck the live requester before one approval wait is persisted."""
+    authorize_approval_wait(
+        waiting=waiting,
+        action=invoke.contract.action,
+        requester=principal,
+        scopes=invoke.contract.scopes,
+        reauthorize=lambda: invoke.requester_context(grants)[0],
+    )
+
 
 def authorize_approval_wait(
     *,
@@ -34,6 +65,7 @@ def authorize_approval_wait(
     refreshed = reauthorize()
     if (refreshed.identity, refreshed.tenant) != (requester.identity, requester.tenant):
         raise PermissionError("approval wait authority denied.")
+
 
 def authorize_guarded_writes(
     *,
@@ -85,6 +117,8 @@ def authorize_guarded_writes(
                 )
             except (BoundaryRefused, PolicyRefused):
                 raise PermissionError("field write denied.") from None
+
+
 def authorize_resume_plan(
     *,
     boundary: PrincipalBoundary,

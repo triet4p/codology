@@ -107,6 +107,23 @@ The narrow checks are `uv run pytest -q tests/test_host_durable_approval.py -k d
 Its staged runtime and trust bytes are synthetic lab fixtures: this proves the dispatch gate, not an
 installed-candidate process, approval decision, resume or restored closure.
 
+### Pending approval lifecycle lane
+
+`tests/host_durable_approval_support.py` binds the dispatch lane's real approval
+toolset, resume toolset and closure store to separate requester and approver
+sessions. The host rechecks requester authority again immediately before it
+persists `AWAITING_APPROVAL`, and a resume of a sealed pending execution requires
+a configured closure gate. The gate rehashes retained blobs, resolves the exact
+revision pin and rechecks graph, binding, provider and row revisions before any
+handler runs. An independent read-only SQLite observer compares orders, budgets,
+ledger, decisions, audit, resume outcome and outbox around each named refusal,
+revocation and reapproval case.
+
+The narrow checks are `uv run pytest -q tests/test_host_durable_approval.py -k 'pending or resume'`
+and `uv run pytest -q tests/test_host_workflow.py -k 'stored_action_pin or field_revocation'`.
+Its candidate and trust facts remain synthetic lab inputs: this is the lifecycle contract for the staged candidate,
+not an installed-process, second-host or restored-environment proof.
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text
