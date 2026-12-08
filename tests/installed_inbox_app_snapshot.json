@@ -1,0 +1,34 @@
+{
+  "files": [
+    {
+      "digest": "sha256:4e253f6f21a46a2359db9728076b4b2848cb18268d8d9c41a7574cc3f681bf24",
+      "path": "examples/domain_read/__init__.py"
+    },
+    {
+      "digest": "sha256:e88ccec98e0cf00ee10d477da1df0ff868449da85aeab078c2592f3ce298a7fa",
+      "path": "examples/domain_read/consumer.py"
+    },
+    {
+      "digest": "sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628",
+      "path": "examples/domain_read/declarations.py"
+    },
+    {
+      "digest": "sha256:290712eb59ff5edaa6b8753d8bf9b7d3351ac9b3d825824e5cf8f09aba5d6720",
+      "path": "examples/domain_read/fixture.py"
+    },
+    {
+      "digest": "sha256:855017620742177b93362960ee43de461d2f3fcb3029d9371046f5567cd07b66",
+      "path": "examples/domain_read/manifest.json"
+    },
+    {
+      "digest": "sha256:009b17852c77f71e473ccf33bf28002fa2accc3f02ac8813c778e81dfe677ce8",
+      "path": "examples/domain_read/manifest.py"
+    },
+    {
+      "digest": "sha256:eadd6835e0859b2f69f5bd289cb7f19a6218d678a937617f79d5c839849476ce",
+      "path": "examples/domain_read/request.py"
+    }
+  ],
+  "format": "codology.inbox-app-snapshot/1",
+  "revision": "80edfcf8092731183213cd2bff27970aa3787896"
+}

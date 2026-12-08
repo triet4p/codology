@@ -85,6 +85,36 @@ The narrow checks are `uv run pytest -q tests/test_approval_candidate_inputs.py`
 and `uv run pytest -q tests/test_candidate_install.py`. This is an input and
 install-seam proof for that candidate, not a process, approval or resume claim.
 
+### Governed inbox candidate input lane
+
+`tests/inbox_candidate_inputs.py` provisions one offline `[host]` candidate from
+reviewed revision `80edfcf8092731183213cd2bff27970aa3787896` and stages the shared
+S14 queue-read consumer and fixture from a byte-pinned application snapshot
+(`tests/installed_inbox_app_snapshot.json`). The provisioner builds the root wheel
+twice offline and compares digests, copies only dependency wheels whose bytes match
+`uv.lock`, and stages the reviewed application files outside the checkout.
+`tests/inbox_candidate_inputs.load()` rehashes the wheel inventory, root
+provenance, staged lock file and every staged application file before admission;
+a missing or changed record refuses before any environment is created or a
+consumer is launched.
+
+To rebuild the lane inputs (the output root must be new; the dependency wheelhouse
+is local and is never downloaded):
+
+```text
+uv run --offline --no-sync python tests/inbox_candidate_inputs.py --dependency-wheelhouse .tmp/sprint-20-t01-inputs/wheelhouse --output .tmp/sprint-22-t01-inputs
+```
+
+The narrow checks are `uv run pytest -q tests/test_candidate_install.py` and
+`uv run pytest -q tests/test_installed_inbox_inputs.py`. The positive case admits
+and installs from the staged inventory, then runs a child proving the package
+imports from the environment's `site-packages` and the consumer modules from the
+staged application. Named mismatch cases cover a missing or changed application
+file, missing or wrong wheel pin, missing or changed wheel bytes, wrong
+revision/extras, an ambiguous candidate, damaged provenance, fixture-manifest drift
+and a changed lock file. This is an input-provenance and isolation seam for the
+governed read lane, not a matrix, oracle or refusal claim.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
