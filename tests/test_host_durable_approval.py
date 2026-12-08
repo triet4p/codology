@@ -16,7 +16,7 @@ import sqlite3
 # pyright: reportPrivateUsage=false
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from host_durable_approval_support import (
@@ -539,7 +539,23 @@ def test_resume_reopened_session_commits_once_and_replays(lab: DispatchLab) -> N
     assert budget[3] == _row(before, "budgets", "B-1")[3]
     assert ledger_rows(lab.database)[0][4] == "COMMITTED"
     assert after["decisions"] == before["decisions"]
-    assert after["outbox"] == ()
+    outbox = cast(tuple[tuple[object, ...], ...], after["outbox"])
+    assert len(outbox) == 1
+    assert outbox[0][0] == f"{execution_id}:procurement.purchase_order_approved"
+    assert outbox[0][3] == "PENDING"
+    document = cast(dict[str, Any], json.loads(str(outbox[0][2])))
+    assert document["effect"] == {
+        "identity": "procurement.purchase_order_approved",
+        "version": "1.0.0",
+    }
+    assert document["execution_id"] == execution_id
+    assert document["action"] == {
+        "identity": "procurement.approve_purchase_order",
+        "version": "1.1.0",
+    }
+    assert document["approver"] == "finance-approver"
+    assert document["payload"]["approved_amount"] == AMOUNT
+    assert "PO-1" in json.dumps(document["payload"]["order"])
     assert [row[2] for row in approval_outcomes(lab.database)] == ["COMMITTED"]
     outcomes = approval_outcomes(lab.database)
     replay = body(resume(reopened, execution_id))

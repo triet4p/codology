@@ -6,19 +6,36 @@ import importlib
 import os
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-from codology import link, load, snapshot, validate_modules
-from codology.actions.binding import BoundAction, Provider, bind_action
-from codology.actions.engine import HandlerCtx
+from codology import link, load, payload_of, snapshot, validate_modules
+from codology.actions.binding import (
+    OUTBOX_RESOURCE,
+    BoundAction,
+    Capability,
+    Deployment,
+    Enlistment,
+    Provider,
+    bind_action,
+)
+from codology.actions.engine import HandlerCtx, ResolvedObject
 from codology.adapters.sqlite.preflight import HostPreflight
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import StorageProfile
 from codology.artifacts.revision_resolution import Compatibility
-from codology.declarations import Action, Approval, CommitRequirement, Module, ObjectRef, Param
-from codology.model.snapshot import DefinitionKey
+from codology.declarations import (
+    Action,
+    Approval,
+    CommitRequirement,
+    Effect,
+    Module,
+    ObjectRef,
+    Param,
+    Value,
+)
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
+from codology.model.snapshot import DefinitionKey
 from codology.model.validation import AuthorValidation
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding
@@ -34,11 +51,28 @@ _candidate_directory = Path(__file__).resolve().parents[1] / "evolution_candidat
 _candidate_modules = sorted(_candidate_directory.glob("b*.py"))
 if len(_candidate_modules) != 1:
     raise RuntimeError("the candidate bundle must contain exactly one B1/B2 module")
-_candidate = importlib.import_module(
-    f"examples.evolution_candidate.{_candidate_modules[0].stem}"
-)
+_candidate = importlib.import_module(f"examples.evolution_candidate.{_candidate_modules[0].stem}")
 _order_type = cast(type[runtime.PurchaseOrder], _candidate.PurchaseOrder)
 _is_b2 = str(_candidate.VERSION) == "2.0.0"
+
+
+class PurchaseOrderApprovedPayload(Value):
+    """Typed snapshot carried by the post-commit approval notification."""
+
+    identity = "procurement.purchase_order_approved_payload"
+    version = "1.0.0"
+
+    order: ObjectRef[_order_type]
+    approved_amount: int
+
+
+class PurchaseOrderApproved(Effect):
+    """Outbox intent shape; delivery is owned by the relay, not this handler."""
+
+    identity = "procurement.purchase_order_approved"
+    version = "1.0.0"
+    payload = PurchaseOrderApprovedPayload
+    dedupKey = ("order",)
 
 
 class WaitingApprove(Action):
@@ -55,6 +89,7 @@ class WaitingApprove(Action):
     calls = (wiring.RESERVE_KEY.identity,)
     permission = wiring.APPROVE_PERMISSION
     commitRequirement = CommitRequirement.ATOMIC
+    effects = (PurchaseOrderApproved,)
     approval = Approval.conditional(
         when=Param("reason") != "",
         role="finance_director",
@@ -83,12 +118,27 @@ class WaitingApprove(Action):
             reason,
             amount,
         )
+        # _order_type is chosen at import time, so it cannot name a static cast target.
+        order_ref = cast(ResolvedObject[Any], order).ref
+        ctx.uow.enqueue_effect(
+            PurchaseOrderApproved,
+            payload=payload_of(
+                PurchaseOrderApprovedPayload,
+                order=order_ref,
+                approved_amount=amount.minor,
+            ),
+        )
 
 
 class Procurement(Module):
     identity = "procurement"
     version = str(_candidate.VERSION)
-    exports = (_order_type, WaitingApprove)
+    exports = (
+        _order_type,
+        WaitingApprove,
+        PurchaseOrderApprovedPayload,
+        PurchaseOrderApproved,
+    )
 
 
 class Finance(Module):
@@ -99,7 +149,15 @@ class Finance(Module):
 
 def _declarations() -> tuple[ModuleDeclarations, ModuleDeclarations]:
     return (
-        ModuleDeclarations(Procurement, (_order_type, WaitingApprove)),
+        ModuleDeclarations(
+            Procurement,
+            (
+                _order_type,
+                WaitingApprove,
+                PurchaseOrderApprovedPayload,
+                PurchaseOrderApproved,
+            ),
+        ),
         ModuleDeclarations(Finance, (runtime.Budget, runtime.ReserveBudget)),
     )
 
@@ -114,9 +172,27 @@ def validation() -> AuthorValidation:
     return validate_modules(*_declarations())
 
 
+def deployment() -> Deployment:
+    """One shared SQLite session for both business writes and the approval outbox."""
+    base = wiring.deployment()
+    outbox_provider = replace(
+        base.providers[0],
+        capabilities=frozenset({Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}),
+        effect_dedup=wiring.SESSION,
+    )
+    return replace(
+        base,
+        providers=(outbox_provider,),
+        enlistments=(
+            *base.enlistments,
+            Enlistment(OUTBOX_RESOURCE, outbox_provider.name, wiring.SESSION),
+        ),
+    )
+
+
 def bound() -> BoundAction:
-    """Bind the candidate-specific Action against the existing host deployment."""
-    return bind_action(snapshot(linked()), wiring.deployment(), APPROVE_KEY)
+    """Bind the candidate-specific Action against the outbox-capable deployment."""
+    return bind_action(snapshot(linked()), deployment(), APPROVE_KEY)
 
 
 def build_database(path: Path, *, drifted: bool = False) -> Path:
@@ -137,14 +213,18 @@ def resources() -> tuple[ResourceBinding, ...]:
 
 def provider(database: Path) -> SQLiteProvider:
     """Open the candidate-specific file-backed SQLite binding."""
-    return SQLiteProvider(database, wiring.SESSION, resources())
+    return SQLiteProvider(
+        database,
+        wiring.SESSION,
+        resources(),
+        effect_dedup=wiring.SESSION,
+        outbox_table="approval_outbox",
+    )
 
 
-def host(
-    database: Path, *, capabilities: frozenset[object] | None = None
-) -> HostPreflight:
+def host(database: Path, *, capabilities: frozenset[object] | None = None) -> HostPreflight:
     """Describe the selected candidate's exact bindings for host preflight."""
-    deployment_provider = evolution_lab.deployment_provider()
+    deployment_provider = deployment().providers[0]
     if capabilities is not None:
         deployment_provider = Provider(
             deployment_provider.name,
@@ -152,9 +232,7 @@ def host(
             frozenset(capabilities),  # type: ignore[arg-type]
             deployment_provider.effect_dedup,
         )
-    return HostPreflight(
-        StorageProfile.SQLITE, database, resources(), deployment_provider
-    )
+    return HostPreflight(StorageProfile.SQLITE, database, resources(), deployment_provider)
 
 
 def compatibility(version: str | None = None) -> Compatibility:
@@ -164,7 +242,8 @@ def compatibility(version: str | None = None) -> Compatibility:
 
 def deployment_provider() -> Provider:
     """Return the shared-session SQLite provider declared by the host deployment."""
-    return evolution_lab.deployment_provider()
+    return deployment().providers[0]
+
 
 def order_type() -> type[runtime.PurchaseOrder]:
     """Return the exact PurchaseOrder declaration shipped in this candidate."""
@@ -187,6 +266,7 @@ __all__ = [
     "bound",
     "build_database",
     "compatibility",
+    "deployment",
     "deployment_provider",
     "host",
     "linked",

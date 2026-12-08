@@ -124,6 +124,35 @@ and `uv run pytest -q tests/test_host_workflow.py -k 'stored_action_pin or field
 Its candidate and trust facts remain synthetic lab inputs: this is the lifecycle contract for the staged candidate,
 not an installed-process, second-host or restored-environment proof.
 
+### Installed-process approval lane
+
+`tests/test_installed_durable_approval.py` consumes one explicit candidate wheel,
+its `[host]` wheelhouse and an independently held trust record. The pinned
+candidate is built offline from reviewed revision
+`c18446dad92779cca4fcb204c00c68f26ce77227` with root wheel digest
+`sha256:f68ab51bcf86c963b712cafd8277168e0fbcb63bde17861269e879fd2cd20b4e`.
+The test refuses absent or mismatched inputs; it does not build from the current
+checkout, resolve a moving revision, use an index or substitute a default.
+
+Provide `CODOLOGY_CANDIDATE_WHEELHOUSE`,
+`CODOLOGY_CANDIDATE_WHEEL`, and `CODOLOGY_CANDIDATE_TRUST_INPUT`, then run:
+
+```text
+uv run pytest -q tests/test_installed_durable_approval.py
+```
+
+The cases exercise installed-process restart, an independently enrolled
+resolver B, pending approval, refusal vectors, and restoration into a fresh
+environment from retained bytes. The staged approval graph must match the
+checked-in reviewed snapshot `tests/installed_approval_graph_snapshot.json`;
+a staged mutation refuses before any host or install. The approved resume
+commits one typed `procurement.purchase_order_approved` outbox intent with the
+business mutations, and committed replay writes no second row. Each case has
+a separate SQLite fixture and the parent observer opens it read-only. This
+bounded lab evidence is not a production host-isolation, transport, IAM,
+release, or multi-machine claim.
+
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text

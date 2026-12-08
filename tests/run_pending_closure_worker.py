@@ -103,7 +103,11 @@ CREATE TABLE IF NOT EXISTS approval_resume_outcomes (
     detail TEXT,
     recorded_at TEXT NOT NULL
 );
-"""
+CREATE TABLE IF NOT EXISTS approval_outbox (
+    id TEXT PRIMARY KEY, dedup_id TEXT NOT NULL,
+    payload TEXT NOT NULL, status TEXT NOT NULL
+);
+ """
 
 
 class _LocalSource:
@@ -135,9 +139,7 @@ def _record_ref(provenance: ArtifactProvenance) -> ArtifactRef:
     return ArtifactRef(provenance.kind, provenance.name, provenance.version)
 
 
-def _admission(
-    document: dict[str, object], admitted: Path
-) -> CandidateAdmission:
+def _admission(document: dict[str, object], admitted: Path) -> CandidateAdmission:
     root_record = cast(dict[str, object], document["root"])
     provenance = ArtifactProvenance.from_dict(root_record["provenance"])
     wheels: list[AdmittedWheel] = []
@@ -212,6 +214,8 @@ def _row_revisions(provider: object) -> tuple[tuple[DefinitionKey, str, int], ..
         (row.definition, row.key, row.instance_version)
         for row in (*order_page.rows, *budget_page.rows)
     )
+
+
 def _ensure_authority(database: Path) -> AuthorityStore:
     authority = AuthorityStore(database)
     if database.is_file():
@@ -284,12 +288,8 @@ def _invoke_contract(
         bound=lab.bound(),
         provider=provider,
         claims=(
-            PermissionClaim(
-                wiring.APPROVE_KEY.identity, "approve", wiring.APPROVE_PERMISSION
-            ),
-            PermissionClaim(
-                wiring.RESERVE_KEY.identity, "reserve", wiring.RESERVE_PERMISSION
-            ),
+            PermissionClaim(wiring.APPROVE_KEY.identity, "approve", wiring.APPROVE_PERMISSION),
+            PermissionClaim(wiring.RESERVE_KEY.identity, "reserve", wiring.RESERVE_PERMISSION),
         ),
         read_claims={
             order_key: PermissionClaim(order_key.identity, "read", wiring.READ_ORDER),
@@ -313,6 +313,7 @@ def _invoke_contract(
         currency="USD",
         seal_pending=seal,
     )
+
 
 def _body(reply: ToolReply) -> dict[str, object]:
     if reply.is_error:
@@ -363,6 +364,7 @@ def _handles(
         raise AssertionError("host did not issue both read handles")
     return order, budget
 
+
 def _approval_schema(database: Path) -> None:
     with sqlite3.connect(database) as connection:
         connection.executescript(_APPROVAL_SCHEMA)
@@ -385,9 +387,7 @@ def _open_requester(
 ]:
     authority = _ensure_authority(database.parent / "authority.sqlite3")
     registry = SessionRegistry(authority)
-    ticket = registry.open(
-        LoginIdentity(SUBJECT, 1), tenant=TENANT, child=CHILD, channel=CHANNEL
-    )
+    ticket = registry.open(LoginIdentity(SUBJECT, 1), tenant=TENANT, child=CHILD, channel=CHANNEL)
     provider = lab.provider(database)
     read = HostReadToolset(provider, _read_resources(provider))
     invoke = HostInvokeToolset(read, _invoke_contract(provider, seal))
@@ -419,7 +419,6 @@ class _ResumeSQLiteProviderHook(ResumeSQLiteProvider):
         unit = super()._new_unit(connection)
         self._before_resume_unit()
         return unit
-
 
 
 class _InterruptedStore(PendingClosureStore):
@@ -504,9 +503,7 @@ def _wait(
         environment=Path(sys.prefix).resolve(),
         python=Path(sys.executable).resolve(),
         module_origin=Path(codology_file).resolve(),
-        inventory=tuple(
-            (str(name), str(value)) for name, value in trust.runtime.inventory
-        ),
+        inventory=tuple((str(name), str(value)) for name, value in trust.runtime.inventory),
     )
     try:
         verify_execution_binding(
@@ -703,9 +700,7 @@ def _resume(
             lab.provider(database), candidate_pin, before_resume_unit
         )
     elif revoke_before_commit:
-        resume_provider = _ResumeSQLiteProviderHook(
-            lab.provider(database), before_resume_unit
-        )
+        resume_provider = _ResumeSQLiteProviderHook(lab.provider(database), before_resume_unit)
     else:
         resume_provider = ResumeSQLiteProvider(lab.provider(database))
     toolset, _resume, grants, _provider, _authority, _registry, _ticket = _open_requester(
@@ -716,6 +711,7 @@ def _resume(
     if reply.is_error:
         return {"status": "refused"}
     return _body(reply)
+
 
 def _canary(database: Path) -> str | None:
     provider = lab.provider(database)

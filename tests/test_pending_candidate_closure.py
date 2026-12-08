@@ -106,9 +106,7 @@ def _pins(root_record: Mapping[str, object]) -> CandidatePins:
     return CandidatePins(
         ref=ArtifactRef(**cast(dict[str, str], root_record["ref"])),
         revision=str(root_record["revision"]),
-        provenance=ArtifactProvenance.from_dict(
-            cast(dict[str, object], root_record["provenance"])
-        ),
+        provenance=ArtifactProvenance.from_dict(cast(dict[str, object], root_record["provenance"])),
         wheels=tuple(
             WheelPin(**cast(dict[str, str], item))
             for item in cast(list[object], root_record["wheels"])
@@ -269,17 +267,16 @@ def _observe(database: Path) -> dict[str, object]:
         )
         resume_outcomes = (
             connection.execute(
-                "SELECT execution_id, outcome FROM approval_resume_outcomes "
-                "ORDER BY execution_id"
+                "SELECT execution_id, outcome FROM approval_resume_outcomes ORDER BY execution_id"
             ).fetchall()
             if "approval_resume_outcomes" in names
             else []
         )
         outbox = (
             connection.execute(
-                "SELECT id, dedup_id, payload, status FROM outbox ORDER BY id"
+                "SELECT id, dedup_id, payload, status FROM approval_outbox ORDER BY id"
             ).fetchall()
-            if "outbox" in names
+            if "approval_outbox" in names
             else []
         )
     return {
@@ -349,8 +346,26 @@ def _assert_committed(observed: Mapping[str, object]) -> None:
     assert ledger[0][1] == "procurement-requester"
     assert ledger[0][3] == _REQUEST_KEY
     assert ledger[0][6] == "COMMITTED"
-    assert observed["outbox"] == ()
-    _assert_approval_recorded(observed, cast(str, ledger[0][4]))
+    execution_id = cast(str, ledger[0][4])
+    outbox = cast(tuple[tuple[object, ...], ...], observed["outbox"])
+    assert len(outbox) == 1
+    assert outbox[0][0] == f"{execution_id}:procurement.purchase_order_approved"
+    assert outbox[0][3] == "PENDING"
+    document = cast(dict[str, object], json.loads(str(outbox[0][2])))
+    assert document["effect"] == {
+        "identity": "procurement.purchase_order_approved",
+        "version": "1.0.0",
+    }
+    assert document["execution_id"] == execution_id
+    assert document["action"] == {
+        "identity": "procurement.approve_purchase_order",
+        "version": "1.1.0",
+    }
+    assert document["approver"] == "finance-approver"
+    payload = cast(dict[str, object], document["payload"])
+    assert payload["approved_amount"] == _AMOUNT
+    assert "PO-1" in json.dumps(payload["order"])
+    _assert_approval_recorded(observed, execution_id)
 
 
 def _prepare(
@@ -421,9 +436,7 @@ def test_resume_reverifies_closure_and_binding_before_commit(closure_lab: _Lab) 
 def test_interrupted_persist_leaves_no_serviceable_pending(closure_lab: _Lab) -> None:
     root = _scratch_root() / f"pending-closure-case-{uuid4().hex}"
     try:
-        database, _, result = _prepare(
-            closure_lab, root, interrupted_after=1
-        )
+        database, _, result = _prepare(closure_lab, root, interrupted_after=1)
         assert result["status"] == "refused"
         observed = _observe(database)
         assert observed["order"] == ("PENDING_APPROVAL", None, 1)

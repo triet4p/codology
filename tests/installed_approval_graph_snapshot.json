@@ -1,0 +1,174 @@
+{
+  "binding": {
+    "action": {
+      "identity": "procurement.approve_purchase_order",
+      "version": "1.1.0"
+    },
+    "calls": [
+      [
+        {
+          "identity": "procurement.approve_purchase_order",
+          "version": "1.1.0"
+        },
+        {
+          "identity": "finance.reserve_budget",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "commit_requirement": "ATOMIC",
+    "delegations": [
+      [
+        {
+          "identity": "procurement.approve_purchase_order",
+          "version": "1.1.0"
+        },
+        {
+          "identity": "finance.reserve_budget",
+          "version": "1.0.0"
+        },
+        "budget.reserve"
+      ]
+    ],
+    "effects": [
+      [
+        "procurement.purchase_order_approved",
+        "1.0.0",
+        "approval-db",
+        "sqlite:approval",
+        "sqlite:approval"
+      ]
+    ],
+    "session": {
+      "capabilities": [
+        "atomic_transaction",
+        "outbox"
+      ],
+      "provider": "approval-db",
+      "session": "sqlite:approval",
+      "writes": [
+        {
+          "identity": "finance.budget",
+          "version": "1.0.0"
+        },
+        {
+          "identity": "procurement.purchase_order",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "writes": [
+      [
+        "finance.budget",
+        "1.0.0",
+        "approval-db",
+        "sqlite:approval"
+      ],
+      [
+        "procurement.purchase_order",
+        "1.0.0",
+        "approval-db",
+        "sqlite:approval"
+      ]
+    ]
+  },
+  "format": "codology.installed-approval-graph-snapshot/1",
+  "graph": {
+    "digest": "sha256:b5d10e851f9ed6fb7bbd3c7ffa1e1d6c83ca795505f56585b78577a69ab4ebe0",
+    "sources": [
+      {
+        "digest": "sha256:60cc5ab5c2bf8a7b5174c973e49122056911fc3b702e043d7020615003ae4da1",
+        "module": "approval_dispatch_lab"
+      },
+      {
+        "digest": "sha256:2a08f6454ed36cad379ff3c59960a939de87eb0585f7336a458def7bfbc9ad1d",
+        "module": "examples.procurement_finance.runtime"
+      }
+    ]
+  },
+  "graph_files": [
+    {
+      "file": "approve.py",
+      "sha256": "sha256:88654950e87d66bff84bce8eaa9db13d419f445e46518fce3e4ae0ef37845d3a"
+    },
+    {
+      "file": "budget.py",
+      "sha256": "sha256:c333c2437f14f50a923effa30da18046880c8a8f16999fbfde8c3266956892ca"
+    },
+    {
+      "file": "lab.py",
+      "sha256": "sha256:60cc5ab5c2bf8a7b5174c973e49122056911fc3b702e043d7020615003ae4da1"
+    },
+    {
+      "file": "order.py",
+      "sha256": "sha256:313b39ccba7098a1b6774793f364186c9115629be532baf0bcd87933a4296ab9"
+    },
+    {
+      "file": "reserve.py",
+      "sha256": "sha256:70b272640f2c741b973b97144d7c25cb848cb325b93e99b42498695be75bfec4"
+    }
+  ],
+  "manifest": {
+    "document": {
+      "artifact_digest": "sha256:88654950e87d66bff84bce8eaa9db13d419f445e46518fce3e4ae0ef37845d3a",
+      "dependencies": [
+        {
+          "digest": "sha256:c333c2437f14f50a923effa30da18046880c8a8f16999fbfde8c3266956892ca",
+          "identity": "finance.budget",
+          "version": "1.0.0"
+        },
+        {
+          "digest": "sha256:70b272640f2c741b973b97144d7c25cb848cb325b93e99b42498695be75bfec4",
+          "identity": "finance.reserve_budget",
+          "version": "1.0.0"
+        },
+        {
+          "digest": "sha256:313b39ccba7098a1b6774793f364186c9115629be532baf0bcd87933a4296ab9",
+          "identity": "procurement.purchase_order",
+          "version": "1.0.0"
+        }
+      ],
+      "format": "codology.operation-pin/1",
+      "operation": {
+        "identity": "procurement.approve_purchase_order",
+        "kind": "Action",
+        "version": "1.1.0"
+      }
+    },
+    "sha256": "sha256:3f0cbf342c0d86f16ae380492bb179227e1ddd2958ac6374f212707848f1a154"
+  },
+  "note": "Fixed expected pins for the reviewed approval graph. Regenerate only together with a reviewed graph change; the installed lane refuses to stage when live bytes differ.",
+  "operation": {
+    "identity": "procurement.approve_purchase_order",
+    "version": "1.1.0"
+  },
+  "provider": {
+    "capabilities": [
+      "atomic_transaction",
+      "outbox"
+    ],
+    "kind": "sqlite",
+    "name": "approval-db",
+    "session": "sqlite:approval"
+  },
+  "trusted_pin": {
+    "artifact_digest": "sha256:88654950e87d66bff84bce8eaa9db13d419f445e46518fce3e4ae0ef37845d3a",
+    "dependencies": [
+      {
+        "digest": "sha256:c333c2437f14f50a923effa30da18046880c8a8f16999fbfde8c3266956892ca",
+        "identity": "finance.budget",
+        "version": "1.0.0"
+      },
+      {
+        "digest": "sha256:70b272640f2c741b973b97144d7c25cb848cb325b93e99b42498695be75bfec4",
+        "identity": "finance.reserve_budget",
+        "version": "1.0.0"
+      },
+      {
+        "digest": "sha256:313b39ccba7098a1b6774793f364186c9115629be532baf0bcd87933a4296ab9",
+        "identity": "procurement.purchase_order",
+        "version": "1.0.0"
+      }
+    ]
+  }
+}

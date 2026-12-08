@@ -421,7 +421,7 @@ def build_lab(root: Path) -> DispatchLab:
                 detail TEXT,
                 recorded_at TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS outbox (
+            CREATE TABLE IF NOT EXISTS approval_outbox (
                 id TEXT PRIMARY KEY, dedup_id TEXT NOT NULL,
                 payload TEXT NOT NULL, status TEXT NOT NULL
             );

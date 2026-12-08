@@ -302,6 +302,7 @@ def open_host(
     wrong_audience: bool = False,
     external_verify: Callable[[VerifiedOperationPin], None] | None = None,
     trust_suffix: str = "main",
+    issuer_audience: str = RESOLVER,
     omit_pin: bool = False,
     subject: str = SUBJECT,
     closure_root: Path | None = None,
@@ -363,25 +364,28 @@ def open_host(
     keys.issue(KeyEntry(wiring.BUDGET_KEY, TENANT, "B-1"))
     store = SQLiteDurableLocatorStore(lab.store_path, namespace_id=namespace, trust_root=TRUST_ROOT)
     store.initialize()
-    trust = ResolverTrustStore(lab.root / f"resolver-trust-{trust_suffix}.sqlite3")
+    trust_path = lab.root / f"resolver-trust-{trust_suffix}.sqlite3"
+    enroll_trust = not trust_path.is_file()
+    trust = ResolverTrustStore(trust_path)
     trust.initialize()
-    trust.enroll(
-        host_id=ISSUER,
-        role="issuer",
-        namespace=namespace,
-        audience=RESOLVER,
-        credential=ISSUER_CREDENTIAL,
-        expires_at=NOW + 100,
-    )
     audience = "wrong-audience" if wrong_audience else RESOLVER
-    trust.enroll(
-        host_id=RESOLVER,
-        role="resolver",
-        namespace=namespace,
-        audience=audience,
-        credential=RESOLVER_CREDENTIAL,
-        expires_at=NOW + 100,
-    )
+    if enroll_trust:
+        trust.enroll(
+            host_id=ISSUER,
+            role="issuer",
+            namespace=namespace,
+            audience=issuer_audience,
+            credential=ISSUER_CREDENTIAL,
+            expires_at=NOW + 100,
+        )
+        trust.enroll(
+            host_id=RESOLVER,
+            role="resolver",
+            namespace=namespace,
+            audience=audience,
+            credential=RESOLVER_CREDENTIAL,
+            expires_at=NOW + 100,
+        )
     chosen = pin if pin is not None else lab.trusted_pin
 
     class _Catalog:
@@ -590,7 +594,9 @@ def observe(database: Path) -> dict[str, object]:
             "decisions": tuple(connection.execute("SELECT * FROM approval_decisions").fetchall()),
             "audit": tuple(connection.execute("SELECT * FROM approval_audit").fetchall()),
             "outbox": tuple(
-                connection.execute("SELECT id, dedup_id, status FROM outbox ORDER BY id")
+                connection.execute(
+                    "SELECT id, dedup_id, payload, status FROM approval_outbox ORDER BY id"
+                ).fetchall()
             ),
         }
 

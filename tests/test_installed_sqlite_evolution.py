@@ -92,16 +92,13 @@ def _pins(record: Mapping[str, object]) -> CandidatePins:
         revision=str(record["revision"]),
         provenance=ArtifactProvenance.from_dict(cast(dict[str, object], record["provenance"])),
         wheels=tuple(
-            WheelPin(**cast(dict[str, str], item))
-            for item in cast(list[object], record["wheels"])
+            WheelPin(**cast(dict[str, str], item)) for item in cast(list[object], record["wheels"])
         ),
     )
 
 
 def _extract_domain(archive: Path, destination: Path, record: Mapping[str, object]) -> None:
-    provenance = ArtifactProvenance.from_dict(
-        cast(dict[str, object], record["domain_provenance"])
-    )
+    provenance = ArtifactProvenance.from_dict(cast(dict[str, object], record["domain_provenance"]))
     verify_artifact(archive, provenance, trusted_digest=str(record["domain_digest"]))
     with tarfile.open(archive, "r:gz") as bundle:
         for member in bundle.getmembers():
@@ -163,10 +160,12 @@ def _install_pair(
         or profile["platform"] != actual_platform
         or profile["uv"] != uv_version
     ):
-        raise AssertionError("candidate profile differs from the independently provisioned toolchain")
+        raise AssertionError(
+            "candidate profile differs from the independently provisioned toolchain"
+        )
     sidecar_digest = (
-        inputs / "pending-closure-inputs.sha256"
-    ).read_text(encoding="utf-8").split()[0]
+        (inputs / "pending-closure-inputs.sha256").read_text(encoding="utf-8").split()[0]
+    )
     actual_digest = "sha256:" + hashlib.sha256(trust_path.read_bytes()).hexdigest()
     if sidecar_digest != actual_digest:
         raise AssertionError("candidate-pair trust sidecar does not match its manifest")
@@ -288,9 +287,7 @@ def _run_process(
     if process.poll() is None:
         raise AssertionError("candidate process remained alive after its phase")
     handler_calls = (
-        handler_trace.read_text(encoding="utf-8").splitlines()
-        if handler_trace.exists()
-        else []
+        handler_trace.read_text(encoding="utf-8").splitlines() if handler_trace.exists() else []
     )
     process_state = {
         "pid": process.pid,
@@ -311,8 +308,11 @@ def _run_process(
         raise AssertionError("candidate process is not running in the verified environment")
     codology_origin = Path(str(result.get("codology_origin", ""))).resolve()
     if not codology_origin.is_relative_to(candidate.installed.environment):
-        raise AssertionError("candidate process imported Codology outside its installed environment")
+        raise AssertionError(
+            "candidate process imported Codology outside its installed environment"
+        )
     return result, process_state
+
 
 def _observe(database: Path) -> dict[str, object]:
     uri = database.resolve().as_uri() + "?mode=ro"
@@ -321,14 +321,9 @@ def _observe(database: Path) -> dict[str, object]:
         assert connection.execute("PRAGMA query_only").fetchone() == (1,)
         tables = {
             str(row[0])
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-        columns = {
-            str(row[1])
-            for row in connection.execute("PRAGMA table_info(purchase_orders)")
-        }
+        columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(purchase_orders)")}
         source = "source_reference" if "source_reference" in columns else "NULL"
         orders = connection.execute(
             f"SELECT id, tenant, status, approved_amount, version, {source} "
@@ -359,7 +354,14 @@ def _observe(database: Path) -> dict[str, object]:
             "ledger": ledger,
             "foreign_keys": connection.execute("PRAGMA foreign_key_check").fetchall(),
         }
-        for table in ("approval_decisions", "approval_audit", "approval_resume_outcomes", "audit_log", "outbox"):
+        for table in (
+            "approval_decisions",
+            "approval_audit",
+            "approval_resume_outcomes",
+            "audit_log",
+            "outbox",
+            "approval_outbox",
+        ):
             snapshots[table] = (
                 connection.execute(f'SELECT * FROM "{table}" ORDER BY 1').fetchall()
                 if table in tables
@@ -375,6 +377,33 @@ def _pending_row(snapshot: Mapping[str, object], request_key: str) -> tuple[obje
     return row
 
 
+def _assert_outbox_intent(
+    before: Mapping[str, object],
+    after: Mapping[str, object],
+    execution_id: str,
+    order_id: str,
+) -> None:
+    """One resume commit writes exactly one typed approval intent; replay adds none."""
+    before_rows = cast(list[tuple[object, ...]], before["approval_outbox"])
+    after_rows = cast(list[tuple[object, ...]], after["approval_outbox"])
+    assert len(after_rows) == len(before_rows) + 1
+    row = next(item for item in after_rows if str(item[0]).startswith(execution_id + ":"))
+    assert row[0] == f"{execution_id}:procurement.purchase_order_approved"
+    assert row[3] == "PENDING"
+    document = cast(dict[str, object], json.loads(str(row[2])))
+    assert document["effect"] == {
+        "identity": "procurement.purchase_order_approved",
+        "version": "1.0.0",
+    }
+    assert document["execution_id"] == execution_id
+    assert document["action"] == {
+        "identity": "procurement.approve_purchase_order",
+        "version": "1.1.0",
+    }
+    assert document["approver"] == "finance-approver"
+    payload = cast(dict[str, object], document["payload"])
+    assert payload["approved_amount"] == 40_000
+    assert order_id in json.dumps(payload["order"])
 
 
 def _ledger_status(snapshot: Mapping[str, object], request_key: str) -> str:
@@ -386,7 +415,10 @@ def _order_state(snapshot: Mapping[str, object], order_id: str) -> tuple[object,
     orders = cast(list[tuple[object, ...]], snapshot["orders"])
     return next(row for row in orders if row[0] == order_id)
 
-def _closure_evidence(snapshot: Mapping[str, object], store: Path, request_key: str) -> dict[str, object]:
+
+def _closure_evidence(
+    snapshot: Mapping[str, object], store: Path, request_key: str
+) -> dict[str, object]:
     row = _pending_row(snapshot, request_key)
     from codology.actions.waiting import decode_awaiting
 
@@ -402,7 +434,8 @@ def _closure_evidence(snapshot: Mapping[str, object], store: Path, request_key: 
         "ontology_digest": record.ontology_document()["digest"],
         "wheel_inventory": [item.document() for item in record.wheels],
         "wheel_digests": [item.digest for item in record.wheels],
-        "source_manifest_digest": "sha256:" + hashlib.sha256(record.source_manifest.encode()).hexdigest(),
+        "source_manifest_digest": "sha256:"
+        + hashlib.sha256(record.source_manifest.encode()).hexdigest(),
     }
 
 
@@ -432,6 +465,7 @@ def _add_third_order(database: Path) -> None:
             "FROM purchase_orders WHERE tenant = 'tenant-a' AND id = 'PO-2'"
         )
 
+
 def _migrate(database: Path, run_root: Path) -> dict[str, object]:
     original_cwd = Path.cwd()
     os.chdir(run_root)
@@ -445,9 +479,7 @@ def _migrate(database: Path, run_root: Path) -> dict[str, object]:
         assert report.rollback_point.is_file()
         assert _observe(report.rollback_point) == before
         pin_migration = replay_pin_support.migrate_replay_pin(database, run_root)
-        b1_ready = migration.require_binding_version(
-            host, migration._before(), plan.to_version
-        )
+        b1_ready = migration.require_binding_version(host, migration._before(), plan.to_version)
         b2_host = replace(host, validation=migration._b2_validation())
         b2_ready = migration.require_binding_version(
             b2_host, migration._b2_bindings(), plan.to_version
@@ -466,6 +498,7 @@ def _migrate(database: Path, run_root: Path) -> dict[str, object]:
             "approval_resume_outcomes",
             "audit_log",
             "outbox",
+            "approval_outbox",
         ):
             assert after[key] == before[key]
         with closing(
@@ -473,7 +506,8 @@ def _migrate(database: Path, run_root: Path) -> dict[str, object]:
         ) as connection:
             connection.execute("PRAGMA query_only = ON")
             field = next(
-                row for row in connection.execute("PRAGMA table_info(purchase_orders)")
+                row
+                for row in connection.execute("PRAGMA table_info(purchase_orders)")
                 if row[1] == "source_reference"
             )
             assert field[3] == 0
@@ -732,19 +766,21 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             1,
         )
         budget_b1 = next(
-            row for row in cast(list[tuple[object, ...]], snapshot_resume_b1["budgets"])
+            row
+            for row in cast(list[tuple[object, ...]], snapshot_resume_b1["budgets"])
             if row[0] == "B-1"
         )
         assert tuple(budget_b1[3:]) == (40_000, 2)
         budget_b2 = next(
-            row for row in cast(list[tuple[object, ...]], snapshot_resume_b1["budgets"])
+            row
+            for row in cast(list[tuple[object, ...]], snapshot_resume_b1["budgets"])
             if row[0] == "B-2"
         )
         assert tuple(budget_b2[3:]) == (0, 1)
         assert _ledger_status(snapshot_resume_b1, "evolution-b1-pending") == "COMMITTED"
         assert _ledger_status(snapshot_resume_b1, "evolution-b2-pending") == "AWAITING_APPROVAL"
         assert snapshot_resume_b1["audit_log"] == snapshot_wait_b2["audit_log"]
-        assert snapshot_resume_b1["outbox"] == snapshot_wait_b2["outbox"]
+        _assert_outbox_intent(snapshot_wait_b1, snapshot_resume_b1, b1_execution, "PO-1")
         cast(list[object], report["phases"]).append(
             {"name": "snapshot after exact B1 resume", "observed": snapshot_resume_b1}
         )
@@ -767,9 +803,7 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
         assert snapshot_new_b1["budgets"] == before_new_b1["budgets"]
         assert _ledger_status(snapshot_new_b1, "evolution-b1-new-default") == "AWAITING_APPROVAL"
         assert _ledger_status(snapshot_new_b1, "evolution-b2-pending") == "AWAITING_APPROVAL"
-        new_b1_closure = _closure_evidence(
-            snapshot_new_b1, store, "evolution-b1-new-default"
-        )
+        new_b1_closure = _closure_evidence(snapshot_new_b1, store, "evolution-b1-new-default")
         assert new_b1_closure["revision"] == b1.record["trust"]["revision"]
         cast(list[object], report["phases"]).append(
             {
@@ -792,11 +826,13 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
         assert _order_state(snapshot_resume_b2, "PO-2")[2:5] == ("APPROVED", 40_000, 2)
         assert _order_state(snapshot_resume_b2, "PO-1")[2:5] == ("APPROVED", 40_000, 2)
         budget_b1 = next(
-            row for row in cast(list[tuple[object, ...]], snapshot_resume_b2["budgets"])
+            row
+            for row in cast(list[tuple[object, ...]], snapshot_resume_b2["budgets"])
             if row[0] == "B-1"
         )
         budget_b2 = next(
-            row for row in cast(list[tuple[object, ...]], snapshot_resume_b2["budgets"])
+            row
+            for row in cast(list[tuple[object, ...]], snapshot_resume_b2["budgets"])
             if row[0] == "B-2"
         )
         assert tuple(budget_b1[3:]) == (40_000, 2)
@@ -805,11 +841,9 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
         assert _ledger_status(snapshot_resume_b2, "evolution-b2-pending") == "COMMITTED"
         assert _ledger_status(snapshot_resume_b2, "evolution-b1-new-default") == "AWAITING_APPROVAL"
         assert snapshot_resume_b2["audit_log"] == snapshot_wait_b2["audit_log"]
-        assert snapshot_resume_b2["outbox"] == snapshot_wait_b2["outbox"]
+        _assert_outbox_intent(snapshot_new_b1, snapshot_resume_b2, b2_execution, "PO-2")
         before_replay = _observe(database)
-        replay_pin_support.verify_replay_pin_refusals(
-            database, run_phase, b1, handler_calls
-        )
+        replay_pin_support.verify_replay_pin_refusals(database, run_phase, b1, handler_calls)
         replay = replay_pin_support.replay_candidate(
             run_phase, b1, "committed B1 request replay after default change"
         )
