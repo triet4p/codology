@@ -1,0 +1,70 @@
+{
+  "files": [
+    {
+      "digest": "sha256:f71e958ede49df770ec1ffece12ba44704d602182ce5b5c435cb5155c28eab94",
+      "path": "conformance/fixtures.py"
+    },
+    {
+      "digest": "sha256:b1323c35ffc9b629a4391e4c82fe7122c3da59a7579664dc9b21b97aaf9c660b",
+      "path": "conformance/links.py"
+    },
+    {
+      "digest": "sha256:419d54d84f7eeed1c1bfbaa48ac864ce60277e1308bbc1d47095ea258b020570",
+      "path": "examples/__init__.py"
+    },
+    {
+      "digest": "sha256:15e3a22f0d80da695c3d7cba36af9e1924e17222a1eb4ea67a854cd272729cdf",
+      "path": "examples/atomic_approval/__init__.py"
+    },
+    {
+      "digest": "sha256:c77d58e4c6ea06b063b03e1929900760d3d9728f40dc41b51713abdf04001732",
+      "path": "examples/atomic_approval/wiring.py"
+    },
+    {
+      "digest": "sha256:bea9d21eadc4a19858cfece76715320717f4529e39bfc2a93b6c80bcb1c195b8",
+      "path": "examples/governed_read/__init__.py"
+    },
+    {
+      "digest": "sha256:9e492391409fb70bdd3301e4397b25ae227ef057b2b359775f21d9183e82a374",
+      "path": "examples/governed_read/consumer.py"
+    },
+    {
+      "digest": "sha256:80843e6e2019c8b10fa0023e29e35b6aab2945371e256ef1ea187d934c9e749e",
+      "path": "examples/governed_read/mapping.py"
+    },
+    {
+      "digest": "sha256:9b465f411f5dc6f0f2a041315959598b3f11b8882dfb56401b81680d08d1328c",
+      "path": "examples/governed_read/model.py"
+    },
+    {
+      "digest": "sha256:b0bedd91226d311fce4920a2696a11007f03f32ee67e3bd796bbdf373f90c313",
+      "path": "examples/governed_read/wiring.py"
+    },
+    {
+      "digest": "sha256:98b56a7ce7eaf39ac5dff979a364dc67cacb9025f991eaee5e5619b4c1830bd0",
+      "path": "examples/procurement_finance/__init__.py"
+    },
+    {
+      "digest": "sha256:739f1619052763c876e1898f5ff789b82524018ec3e1ad68f7633ae9150b2974",
+      "path": "examples/procurement_finance/common.py"
+    },
+    {
+      "digest": "sha256:b3862e3263e04831137a9efb7235431bbec41f0f7488a29a2b714761a755a462",
+      "path": "examples/procurement_finance/finance.py"
+    },
+    {
+      "digest": "sha256:317ceaefd46464cd6cd6f4b3737c53a217ee27c6531e13105610d7c1f2b636b5",
+      "path": "examples/procurement_finance/model.py"
+    },
+    {
+      "digest": "sha256:4cb646366979ec6b9edd3b8ff03c07239017ab894e06356a4fc6a664bbda224f",
+      "path": "examples/procurement_finance/procurement.py"
+    },
+    {
+      "digest": "sha256:2a08f6454ed36cad379ff3c59960a939de87eb0585f7336a458def7bfbc9ad1d",
+      "path": "examples/procurement_finance/runtime.py"
+    }
+  ],
+  "format": "codology.traversal-app-snapshot/1",
+  "revision": "d51eb5c240c5f291346a2f27339519d40031bb51"
+}
