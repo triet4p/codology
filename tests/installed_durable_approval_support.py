@@ -18,11 +18,10 @@ from typing import Any, Literal, cast
 
 from approval_candidate_inputs import CONFIG_NAME, ApprovalCandidateInputs
 from host_durable_approval_inputs import DispatchLab
+from host_durable_approval_pins import _swapped_pin, _tampered_pin
 from host_durable_approval_support import (
     RESOLVER,
     SUBJECT,
-    _swapped_pin,
-    _tampered_pin,
     body,
     decide,
     invoke_dispatch,

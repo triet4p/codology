@@ -72,6 +72,7 @@ ONTOLOGY_NAME = "approval-graph"
 _CHILD_FILES = (
     "approval_candidate_inputs.py",
     "host_durable_approval_inputs.py",
+    "host_durable_approval_pins.py",
     "host_durable_approval_support.py",
     "installed_durable_approval_inputs.py",
     "installed_durable_approval_support.py",

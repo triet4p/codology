@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from host_durable_approval_pins import _swapped_pin, _tampered_pin
 from host_durable_approval_support import (
     AMOUNT,
     PIN_REFERENCE,
@@ -29,8 +30,6 @@ from host_durable_approval_support import (
     TENANT,
     DispatchHost,
     DispatchLab,
-    _swapped_pin,
-    _tampered_pin,
     approval_call,
     approval_outcomes,
     body,
