@@ -224,6 +224,14 @@ from the checkout only after every file matches the checked-in byte snapshot;
 the checkout `HEAD` may have moved on. The rebuilt root wheel must still match
 the recorded candidate digest
 `sha256:f68ab51bcf86c963b712cafd8277168e0fbcb63bde17861269e879fd2cd20b4e`.
+
+Wheel source and staged application bytes are two separate trust inputs: the
+wheel is built from the recorded revision
+`d51eb5c240c5f291346a2f27339519d40031bb51`, while the application snapshot
+(`tests/installed_traversal_app_snapshot.json`) was refreshed later at commit
+`f846160`. `load()` rehashes each independently; neither the checkout `HEAD` nor
+the wheel revision substitutes for the staged application pin.
+
 Use an already populated local wheelhouse and a new output root:
 
 ```text
