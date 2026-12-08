@@ -254,6 +254,34 @@ issued for another file, post-bind FK/schema drift and a wrong endpoint version
 on both source and target. This is graph/schema binding evidence for one
 candidate, not traversal result parity, live authority or a release claim.
 
+### Installed governed traversal result lane
+
+`tests/test_installed_traversal_results.py` and its noninteractive child entry
+point, `tests/traversal_result_runner.py`, verify positive traversal results on
+the same pinned offline candidate. The parent freezes a literal seed oracle
+before any child runs; the child drives the byte-pinned staged consumer through
+both `read(links=…)` and `read(target=…)`, follows each mode's own cursor to the
+end, reads a `count=False` page and resolves a handle from its current session.
+A fresh parent connection with `mode=ro` and `query_only` derives the target set
+from physical rows through the frozen tenant foreign-key joins, checks the
+committed-row digest is unchanged, and never reads a planner, proof, adapter or
+the other mode's answer as its oracle. Synthetic same-key rows at another
+tenant and scope carry hidden field values; they must not enter any page, count
+or order.
+
+```text
+CODOLOGY_TRAVERSAL_RESULT_REPORT=<report-path> uv run pytest -q tests/test_installed_traversal_results.py
+```
+
+All four Library/Procurement–Finance × primary/remapped combinations must be
+evaluated. The machine-readable report records revision, wheel inventory,
+app/fixture pins, environment, vectors, and per-case expected/observed values
+with redacted page metadata only: no cursor or handle bytes, credentials,
+protected rows, physical table/column names or paths. A failed case is `FAIL`;
+no case is `BLOCKED`; a partial run is explicitly a subset and never a full
+PASS. This is positive traversal-result evidence for one candidate, not live
+authority, refusal-boundary, durable restart or release coverage.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
