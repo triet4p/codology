@@ -282,6 +282,41 @@ no case is `BLOCKED`; a partial run is explicitly a subset and never a full
 PASS. This is positive traversal-result evidence for one candidate, not live
 authority, refusal-boundary, durable restart or release coverage.
 
+### Installed governed traversal authority lane
+
+`tests/test_installed_traversal_authority.py` and its noninteractive child entry
+point, `tests/traversal_authority_runner.py`, check live authority at the
+continuation gate on the same pinned offline candidate. Each combination and
+read mode gets an isolated synthetic SQLite fixture with a first page that
+really issued a cursor and handle; the Finance fixture carries one added
+authorized second target so its continuation is not vacuous. The host revokes
+one exact grant at a time — source, intermediate or destination read; either
+directed edge; the required order field; cursor; optional projection field —
+then reuses the issued cursor or handle. Separate vectors try a stale handle
+after an edge or intermediate revocation, a handle from another session and a
+handle from another tenant. A denied call must return only the uniform
+value-free refusal, with no page, count, cursor or SELECT on a mapped business
+table; a revoked optional field on a same-session resolve must be omitted
+rather than exposed.
+
+```text
+CODOLOGY_TRAVERSAL_AUTHORITY_REPORT=<report-path> uv run pytest -q tests/test_installed_traversal_authority.py
+```
+
+The parent freezes the logical grant tuples and target seed before any child
+runs. A fresh `mode=ro` connection with `query_only` derives the authorized
+targets through the frozen tenant foreign-key joins, counts same-key tenant
+and scope canaries, checks the committed-row digest, and separately counts the
+revoked grant row in the authority file. Revocation and observation are
+synchronous; no sleep or near-boundary timeout creates a race. The report is
+machine-readable, records all four combinations with per-case expected and
+observed values, and exposes only redacted booleans, counts, logical keys,
+projections and digests: no cursor or handle bytes, credential, protected
+value, physical table/column name or path. A mismatch is `FAIL`, an
+unevaluated combination keeps the verdict from a full PASS, and this lane is
+authority evidence for one candidate — not search-limit, durable restart,
+PostgreSQL or release coverage.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
