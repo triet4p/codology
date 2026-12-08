@@ -20,3 +20,17 @@
 **Root cause:** Psycopg auto-prepared the observer's repeated `SELECT *` query and reused its old row descriptor after DDL changed the table shape.
 **Fix / workaround:** Disable automatic statement preparation on the schema-drift observer connection with `prepare_threshold=None`.
 **Watch out for:** A long-lived observer that repeats `SELECT *` across DDL can retain an incompatible prepared result type; avoid auto preparation or reconnect after schema changes.
+
+## [2026-12-08] Resolver test sessions must reuse enrolled trust store
+
+**Symptom:** A resolver reopened in a new process failed with `ValueError: host is already enrolled`; per-session trust databases had also hidden whether enrollment persisted.
+**Root cause:** The host fixture unconditionally enrolled issuer/resolver identities on every open, while session-specific suffixes created separate trust databases.
+**Fix / workaround:** Keep a stable per-case `ResolverTrustStore` path and seed issuer/resolver enrollment only when the file is first created; reopen it across sessions and enroll a second resolver with its own credential and target audience in that same store.
+**Watch out for:** Restart tests must reuse the same host-owned trust database. For a second resolver audience, issue to that host's audience rather than copying or reseeding trust into a new per-process store.
+
+## [2026-12-08] Stale approval bundles resume against the wrong outbox table
+
+**Symptom:** S20 approval resume returned `UNKNOWN` after the intent table was renamed; `record_effect` raised `no such table`.
+**Root cause:** Previously provisioned retained graph/provider bytes still targeted `outbox`, while the new worker created `approval_outbox`.
+**Fix / workaround:** Reprovision the graph and trust inputs from the same final sources as the worker; keep the migration fixture `outbox` separate from the engine intent table.
+**Watch out for:** A graph or provider change invalidates earlier staged closure inputs; do not mix retained bundles with a different deployment configuration.
