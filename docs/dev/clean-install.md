@@ -206,6 +206,34 @@ cả bốn tổ hợp được chạy; subset được ghi `PASS (subset)` kèm 
 không được đánh giá. Đây là bằng chứng A4 cho đúng candidate đó, không phải
 claim delivery, M2/M3 toàn diện hay release.
 
+### Governed traversal candidate input lane
+
+`tests/traversal_candidate_inputs.py` provisions one offline `[host]` candidate
+and stages the reviewed governed-read traversal application outside the
+checkout. `tests/installed_traversal_app_snapshot.json` pins the byte digests of
+the consumer, declarations, host wiring, fixture-provisioning module and the
+small locked lab modules their imports need. `load()` rehashes every wheel,
+provenance, staged file, role pin and lock record before admission; it refuses
+multiple candidates, a different revision or extras, and any missing or changed
+bytes before an environment or consumer exists.
+
+Rebuild only from the reviewed revision and an already populated local
+wheelhouse; the output root must be new:
+
+```text
+uv run --offline --no-sync python tests/traversal_candidate_inputs.py --dependency-wheelhouse .tmp/sprint-20-t01-inputs/wheelhouse --output .tmp/sprint-23-t01-inputs
+```
+
+The narrow checks are `uv run pytest -q tests/test_installed_traversal_inputs.py`
+and `uv run pytest -q tests/test_candidate_install.py`. The positive case admits
+and installs from the staged inventory, then runs an isolated child that proves
+the installed `codology` origin is in the environment's `site-packages`, its
+distribution inventory matches the admitted wheels, and the staged consumer
+bytes are the pinned ones. Named mismatch cases refuse root/dependency bytes,
+staged app bytes, role pins, wheel pins, provenance and lock drift at the input
+boundary. This is input-provenance and isolation evidence for one candidate, not
+traversal results, graph binding, authority or a four-combination claim.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
