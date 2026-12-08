@@ -34,6 +34,7 @@ from codology.actions.waiting import encode_approval
 from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
     StorageBinding,
+    StorageIdentity,
     StorageIdentityError,
     bind_storage,
 )
@@ -41,6 +42,14 @@ from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.read.mapping import ResourceBinding
 from codology.read.query import (
+    ACTIVE_SET_DEFINITION_COLUMN,
+    ACTIVE_SET_KEY_COLUMN,
+    ACTIVE_SET_KNOWN_STATES,
+    ACTIVE_SET_STATE_COLUMN,
+    ACTIVE_SET_TABLE,
+    ACTIVE_SET_TENANT_COLUMN,
+    ActiveSetFilter,
+    ActiveSetUnavailable,
     AllOf,
     Comparison,
     QueryPage,
@@ -690,6 +699,30 @@ class SQLiteProvider:
                 f"no conformance-proven read mapping for "
                 f"{request.definition.identity!r}@{request.definition.version!r}."
             )
+        active = request.active
+        if active is not None:
+            if type(active) is not ActiveSetFilter:
+                raise UnsupportedSecureQuery("the active set claim is invalid.")
+            if (
+                active.definition_identity != request.definition.identity
+                or active.state_table != ACTIVE_SET_TABLE
+                or active.definition_column != ACTIVE_SET_DEFINITION_COLUMN
+                or active.tenant_column != ACTIVE_SET_TENANT_COLUMN
+                or active.key_column != ACTIVE_SET_KEY_COLUMN
+                or active.state_column != ACTIVE_SET_STATE_COLUMN
+                or active.known_states != ACTIVE_SET_KNOWN_STATES
+            ):
+                raise ActiveSetUnavailable("the active set claim does not bind this definition.")
+            if type(active.storage) is not StorageIdentity:
+                raise ActiveSetUnavailable("the active set claim has no storage identity.")
+            try:
+                proven = self.storage_binding(request.definition)
+            except Exception:
+                proven = None
+            if proven is None or active.storage != proven.identity:
+                raise ActiveSetUnavailable("the active set claim does not bind this storage.")
+            if binding.tenant_column is None:
+                raise ActiveSetUnavailable("the active set claim has no mapped tenant column.")
         if request.traverse is not None:
             link = next((item for item in binding.links if item.name == request.traverse), None)
             if link is None:
@@ -731,6 +764,29 @@ class SQLiteProvider:
             parameters.extend(values)
         filtered_where = " AND ".join(predicates)
         filtered_parameters = tuple(parameters)
+        base_where = filtered_where
+        base_parameters = filtered_parameters
+        state_table = ""
+        state_definition = ""
+        state_tenant = ""
+        state_key = ""
+        state_column = ""
+        if active is not None:
+            state_table = _identifier(active.state_table, "state table")
+            state_definition = _identifier(active.definition_column, "definition column")
+            state_tenant = _identifier(active.tenant_column, "state tenant column")
+            state_key = _identifier(active.key_column, "state key column")
+            state_column = _identifier(active.state_column, "state column")
+            predicates.append(
+                f"EXISTS (SELECT 1 FROM {state_table} AS state "
+                f"WHERE state.{state_definition} = ? "
+                f"AND state.{state_tenant} = {tenant_column} "
+                f"AND state.{state_key} = {key_column} "
+                f"AND state.{state_column} = ?)"
+            )
+            parameters.extend([active.definition_identity, active.active_state])
+            filtered_where = " AND ".join(predicates)
+            filtered_parameters = tuple(parameters)
 
         paged_where = filtered_where
         if request.after is not None:
@@ -756,6 +812,45 @@ class SQLiteProvider:
             sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
         ) as conn:
             conn.execute("PRAGMA query_only = ON")
+            if active is not None:
+                actual = tuple(
+                    (str(row[1]), str(row[2]).upper(), int(row[3]), int(row[5]))
+                    for row in conn.execute(f"PRAGMA table_info({state_table})").fetchall()
+                )
+                expected = (
+                    (state_definition, "TEXT", 1, 1),
+                    (state_tenant, "TEXT", 1, 2),
+                    (state_key, "TEXT", 1, 3),
+                    (state_column, "TEXT", 1, 0),
+                )
+                schema = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (state_table,),
+                ).fetchone()
+                normalized = (
+                    ""
+                    if schema is None or schema[0] is None
+                    else " ".join(str(schema[0]).upper().split())
+                )
+                expected_check = (
+                    f"CHECK ({state_column.upper()} IN ("
+                    + ", ".join(f"'{state.upper()}'" for state in active.known_states)
+                    + "))"
+                )
+                if actual != expected or expected_check not in normalized:
+                    raise ActiveSetUnavailable("the lifecycle table no longer matches its claim.")
+                state_placeholders = ", ".join("?" for _ in active.known_states)
+                unproven = conn.execute(
+                    f"SELECT 1 FROM {table} AS business WHERE {base_where} "
+                    f"AND NOT EXISTS (SELECT 1 FROM {state_table} AS state "
+                    f"WHERE state.{state_definition} = ? "
+                    f"AND state.{state_tenant} = business.{tenant_column} "
+                    f"AND state.{state_key} = business.{key_column} "
+                    f"AND state.{state_column} IN ({state_placeholders})) LIMIT 1",
+                    (*base_parameters, active.definition_identity, *active.known_states),
+                ).fetchone()
+                if unproven is not None:
+                    raise ActiveSetUnavailable("a candidate row has no proven lifecycle state.")
             duplicate = conn.execute(
                 f"SELECT {key_column} FROM {table} "
                 f"WHERE {tenant_column} = ? "

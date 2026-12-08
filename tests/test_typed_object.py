@@ -65,11 +65,11 @@ from codology.adapters.sqlite.typed_provider import (
 )
 from codology.adapters.value_codec import ValueCodec
 from codology.declarations import Action, Module, ObjectRef
+from codology.host.authority.keys import HostKeyRegistry
 from codology.read.query import ReadDenied, issue_provenance
 from codology.read.schema import project_row, query_projection
 from codology.read.typed_object import (
     _SEAL,
-    KeyEntry,
 )
 from examples.atomic_approval.consumer import find_orders, typed_objects
 from examples.atomic_approval.wiring import (
@@ -165,6 +165,13 @@ def _keys() -> KeyLedger:
     )
 
 
+def _host_keys(database: Path) -> HostKeyRegistry:
+    registry = HostKeyRegistry(_provider(database), (ORDER_KEY, BUDGET_KEY))
+    for entry in _keys().entries:
+        registry.issue(entry)
+    return registry
+
+
 def _proof(database: Path) -> KeyUniquenessProof:
     codec = _order_codec()
     return inspect_unique_key(
@@ -180,11 +187,11 @@ def _materializer(
     database: Path,
     *,
     authority: FieldGrant | None = None,
-    keys: KeyLedger | None = None,
+    keys: KeyLedger | HostKeyRegistry | None = None,
 ) -> ObjectMaterializer:
     return ObjectMaterializer(
         (_order_codec(),),
-        keys if keys is not None else _keys(),
+        keys if keys is not None else _host_keys(database),
         authority=authority if authority is not None else _authority(),
         proofs=(_proof(database),),
     )
@@ -510,6 +517,7 @@ def test_projection_ref_binding_rejects_mixed_rows(tmp_path: Path) -> None:
     with pytest.raises(ObjectMaterializationError):
         _materializer(database).from_projection(projection, rows[1].as_ref())
 
+
 @pytest.mark.parametrize("contract", ("required", "nullable"))
 def test_typed_projection_refuses_schema_codec_contract_drift_before_provider_access(
     tmp_path: Path, contract: str
@@ -532,7 +540,6 @@ def test_typed_projection_refuses_schema_codec_contract_drift_before_provider_ac
             names=("active",),
             provider=cast(SecureQueryProvider, object()),
         )
-
 
 
 def test_seal_forgery_cannot_gain_data_without_a_live_grant(tmp_path: Path) -> None:
@@ -649,20 +656,31 @@ def test_shipped_consumer_exposes_typed_objects_through_host_gate(tmp_path: Path
     assert type(obj.discount_rate) is Decimal
 
 
-def test_retired_host_key_refuses_typed_read(tmp_path: Path) -> None:
+def test_retired_host_key_is_excluded_from_typed_active_set(tmp_path: Path) -> None:
     database = _build_database(tmp_path / "retired-key.sqlite3")
     principal = alice()
     provider = _provider(database)
     keys = provision_typed_keys(provider)
+    issued = typed_objects(
+        provider, principal, grants_for(principal), gate=typed_read_gate(provider, keys=keys)
+    )
+    retired_ref = next(item.ref for item in issued.objects if item.key == "PO-1")
     keys.retire(KeyEntry(ORDER_KEY, TENANT_A, "PO-1"), expected_revision=1)
 
+    page = typed_objects(
+        provider,
+        principal,
+        grants_for(principal),
+        gate=typed_read_gate(provider, keys=keys),
+    )
+    assert {item.key for item in page.objects} == {"PO-2"}
+    assert page.count == 1
+    assert page.next_cursor is None
+    row = provider.resolve(retired_ref, grants_for(principal)[ORDER_KEY])
+    assert row is not None
+    projection = project_row(_schema(), row, ReadRequest(("status",)), _authority(("status",)))
     with pytest.raises(ObjectMaterializationError):
-        typed_objects(
-            provider,
-            principal,
-            grants_for(principal),
-            gate=typed_read_gate(provider, keys=keys),
-        )
+        _materializer(database, keys=keys).from_projection(projection, retired_ref)
 
 
 def test_proof_from_one_database_does_not_certify_an_unconstrained_database(

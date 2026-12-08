@@ -36,7 +36,73 @@ TraversalKind = Literal["navigable", "internal"]
 
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _EQUALITY_OPS = frozenset({"==", "!="})
+
 _DIRECTIONS = frozenset({"asc", "desc"})
+
+ACTIVE_SET_TABLE = "codology_host_key_registry"
+ACTIVE_SET_DEFINITION_COLUMN = "definition_identity"
+ACTIVE_SET_TENANT_COLUMN = "tenant"
+ACTIVE_SET_KEY_COLUMN = "canonical_key"
+ACTIVE_SET_STATE_COLUMN = "state"
+ACTIVE_SET_KNOWN_STATES = ("active", "retired", "purged")
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveSetFilter:
+    """A host claim the adapter must push into the whole candidate set.
+
+    The claim names the shared lifecycle table and the exact storage whose
+    evidence it carries. It is not authority by itself: the adapter still
+    checks the storage binding and refuses any row whose lifecycle state is
+    missing or unrecognized.
+    """
+
+    definition_identity: str
+    state_table: str
+    definition_column: str
+    tenant_column: str
+    key_column: str
+    state_column: str
+    active_state: str
+    known_states: tuple[str, ...]
+    storage: object
+
+    def __post_init__(self) -> None:
+        for label, name in (
+            ("definition identity", self.definition_identity),
+            ("state table", self.state_table),
+            ("definition column", self.definition_column),
+            ("tenant column", self.tenant_column),
+            ("key column", self.key_column),
+            ("state column", self.state_column),
+            ("active state", self.active_state),
+        ):
+            if type(name) is not str or not name.strip():
+                raise ActiveSetUnavailable(f"the active set claim has no {label}.")
+        if (
+            type(self.known_states) is not tuple
+            or not self.known_states
+            or any(type(state) is not str or not state for state in self.known_states)
+            or self.active_state not in self.known_states
+            or self.storage is None
+        ):
+            raise ActiveSetUnavailable("the active set claim is not usable.")
+
+    def scope(self) -> tuple[object, ...]:
+        """Cursor-bound identity of this claim; never carries row data."""
+        return (
+            self.definition_identity,
+            self.state_table,
+            self.definition_column,
+            self.tenant_column,
+            self.key_column,
+            self.state_column,
+            self.active_state,
+            self.known_states,
+            str(self.storage),
+        )
+
+
 _TRAVERSALS = frozenset({"navigable", "internal"})
 _AGGREGATE_OPERATIONS = frozenset({"count"})
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
@@ -89,6 +155,10 @@ def issued_provenance(handle: object) -> Issuance | None:
 
 class UnsupportedSecureQuery(ValueError):
     """A query cannot be answered without leaking rows outside the policy."""
+
+
+class ActiveSetUnavailable(UnsupportedSecureQuery):
+    """The lifecycle proof for the candidate set cannot be established."""
 
 
 class ReadDenied(PermissionError):
@@ -330,6 +400,7 @@ class QueryRequest:
     count_requested: bool
     traverse: str | None
     cursor_scope: str
+    active: ActiveSetFilter | None = None
 
 
 class SecureQueryProvider(Protocol):
@@ -354,6 +425,7 @@ def query[T](
     count_requested: bool = False,
     traverse: str | None = None,
     policy: QueryPolicy | None = None,
+    active: ActiveSetFilter | None = None,
 ) -> QueryPage[T]:
     """Authorize, validate and push down one typed read of the allowed set."""
     _authorize(principal, grant, from_)
@@ -368,6 +440,8 @@ def query[T](
         raise UnsupportedSecureQuery("limit must be a positive integer.")
     if predicate is not None:
         _validate_predicate(predicate)
+    if active is not None and type(active) is not ActiveSetFilter:
+        raise ActiveSetUnavailable("the active set claim is invalid.")
     if traverse is not None:
         _require_text(traverse, "traverse")
 
@@ -404,6 +478,7 @@ def query[T](
         traverse,
         policy.revision if policy is not None else None,
         binding,
+        active.scope() if active is not None else None,
     )
     after = _decode_cursor(cursor, scope) if cursor is not None else None
     request = QueryRequest(
@@ -416,6 +491,7 @@ def query[T](
         count_requested=count_requested,
         traverse=traverse,
         cursor_scope=scope,
+        active=active,
     )
     page = provider.fetch(request)
     if page.next_cursor is not None:
@@ -667,6 +743,7 @@ def _cursor_scope(
     traverse: str | None,
     policy_revision: str | None = None,
     binding_fingerprint: str | None = None,
+    active_scope: object | None = None,
 ) -> str:
     payload = json.dumps(
         [
@@ -677,6 +754,7 @@ def _cursor_scope(
             traverse,
             policy_revision,
             binding_fingerprint,
+            active_scope,
         ],
         separators=(",", ":"),
         ensure_ascii=False,
@@ -700,6 +778,8 @@ def _decode_cursor(cursor: str, scope: str) -> CursorPosition:
 
 __all__ = [
     "AllOf",
+    "ActiveSetFilter",
+    "ActiveSetUnavailable",
     "aggregate",
     "Comparison",
     "CursorPosition",

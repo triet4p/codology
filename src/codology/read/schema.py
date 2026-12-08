@@ -17,6 +17,7 @@ from typing import Protocol, cast
 
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
+    ActiveSetFilter,
     AllOf,
     Comparison,
     OrderBy,
@@ -401,6 +402,7 @@ def query_projection(
     cursor: str | None = None,
     limit: int = 20,
     count_requested: bool = False,
+    active: ActiveSetFilter | None = None,
 ) -> ProjectedPage:
     """Run the public authorized query, then project each row through the schema.
 
@@ -437,6 +439,7 @@ def query_projection(
         limit=limit,
         count_requested=count_requested,
         policy=policy,
+        active=active,
     )
     return ProjectedPage(
         tuple(

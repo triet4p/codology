@@ -39,6 +39,7 @@ from codology.adapters.sqlite.typed_provider import (
 )
 from codology.adapters.value_codec import DecimalSpec, DecimalUnit, ValueCodec
 from codology.declarations import ObjectType
+from codology.host.authority.keys import HostKeyRegistry
 from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
 from codology.read.query import SecureQueryProvider
@@ -53,7 +54,6 @@ from codology.read.schema import (
 )
 from codology.read.typed_object import (
     KeyEntry,
-    KeyLedger,
 )
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 
@@ -662,17 +662,17 @@ def test_governed_callers_issue_typed_predicates(tmp_path: Path) -> None:
             predicate=predicate,
         )
 
-    keys = KeyLedger(
-        tuple(KeyEntry(_DEFINITION, "A", key) for key in ("PO-1", "PO-2", "PO-3", "PO-4"))
-    )
+    registry = HostKeyRegistry(provider, (_DEFINITION,))
+    for key in ("PO-1", "PO-2", "PO-3", "PO-4"):
+        registry.issue(KeyEntry(_DEFINITION, "A", key))
     proof = inspect_unique_key(
         path,
         _DEFINITION,
-        table="po_doc",
         tenant_column="tenant_id",
+        table="po_doc",
         key_column="po_key",
     )
-    materializer = ObjectMaterializer((_codec(),), keys, authority=authority, proofs=(proof,))
+    materializer = ObjectMaterializer((_codec(),), registry, authority=authority, proofs=(proof,))
     typed = materializer.query_objects(
         provider=provider,
         principal=_principal(),
@@ -687,6 +687,7 @@ def test_governed_callers_issue_typed_predicates(tmp_path: Path) -> None:
     assert [item.key for item in typed.objects] == ["PO-1", "PO-3"]
     assert typed.count == 2
     assert all(type(item.values["status"]) is str for item in typed.objects)
+
 
 def test_typed_provider_maps_raw_sqlite_fields_and_keeps_cursor_scope(tmp_path: Path) -> None:
     path = _database(tmp_path / "raw-typed.sqlite3")

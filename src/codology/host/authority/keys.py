@@ -20,9 +20,18 @@ from codology.adapters.sqlite.storage import (
     StorageMapping,
 )
 from codology.model.snapshot import DefinitionKey
+from codology.read.query import (
+    ACTIVE_SET_DEFINITION_COLUMN,
+    ACTIVE_SET_KEY_COLUMN,
+    ACTIVE_SET_KNOWN_STATES,
+    ACTIVE_SET_STATE_COLUMN,
+    ACTIVE_SET_TABLE,
+    ACTIVE_SET_TENANT_COLUMN,
+    ActiveSetFilter,
+)
 from codology.read.typed_object import KeyEntry
 
-_TABLE = "codology_host_key_registry"
+_TABLE = ACTIVE_SET_TABLE
 _CREATE_TABLE = f"""CREATE TABLE IF NOT EXISTS {_TABLE} (
     definition_identity TEXT NOT NULL,
     tenant TEXT NOT NULL,
@@ -61,7 +70,9 @@ class HostKeyRegistry:
             try:
                 binding = storage_binding(definition)
             except Exception:
-                raise HostKeyRegistryError("the host key store could not bind its provider.") from None
+                raise HostKeyRegistryError(
+                    "the host key store could not bind its provider."
+                ) from None
             if type(binding) is not StorageBinding:
                 raise HostKeyRegistryError("the host key store needs a proven storage mapping.")
             if storage is None:
@@ -70,7 +81,9 @@ class HostKeyRegistry:
                 raise HostKeyRegistryError("host key definitions must share one SQLite file.")
             prior = mappings.get(definition.identity)
             if prior is not None and prior != binding.mapping:
-                raise HostKeyRegistryError("one host key identity has conflicting physical mappings.")
+                raise HostKeyRegistryError(
+                    "one host key identity has conflicting physical mappings."
+                )
             mappings[definition.identity] = binding.mapping
         if storage is None or not mappings:
             raise HostKeyRegistryError("the host key store needs at least one bound definition.")
@@ -129,6 +142,7 @@ class HostKeyRegistry:
         except (HostKeyRegistryError, sqlite3.Error):
             return False
         return row is not None and row[0] == "active"
+
     def is_retired(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
         """Return whether an exact issued key is retired; reject unknown lifecycle state."""
         entry = KeyEntry(definition, tenant, key)
@@ -148,6 +162,22 @@ class HostKeyRegistry:
         if row is None or row[0] not in ("active", "retired"):
             raise HostKeyRegistryError("the host key lifecycle state is unavailable.")
         return row[0] == "retired"
+
+    def active_set(self, definition: DefinitionKey) -> ActiveSetFilter:
+        """Claim the shared lifecycle evidence this host registry can prove."""
+        if type(definition) is not DefinitionKey or definition.identity not in self._mappings:
+            raise HostKeyRegistryError("the key type is not registered by this host.")
+        return ActiveSetFilter(
+            definition_identity=definition.identity,
+            state_table=ACTIVE_SET_TABLE,
+            definition_column=ACTIVE_SET_DEFINITION_COLUMN,
+            tenant_column=ACTIVE_SET_TENANT_COLUMN,
+            key_column=ACTIVE_SET_KEY_COLUMN,
+            state_column=ACTIVE_SET_STATE_COLUMN,
+            active_state="active",
+            known_states=ACTIVE_SET_KNOWN_STATES,
+            storage=self._storage,
+        )
 
     def retire(self, entry: KeyEntry, expected_revision: int) -> None:
         """Retire an exact mapped row only if its expected revision is current."""
@@ -222,8 +252,7 @@ class HostKeyRegistry:
             if row[0] != "retired":
                 raise HostKeyRegistryError("the host key lifecycle state is invalid.")
             count = connection.execute(
-                f"SELECT COUNT(*) FROM {table} "
-                f"WHERE {tenant_column} = ? AND {key_column} = ?",
+                f"SELECT COUNT(*) FROM {table} WHERE {tenant_column} = ? AND {key_column} = ?",
                 (tenant, key),
             ).fetchone()
             if count is None or int(count[0]) > 1:
@@ -244,11 +273,7 @@ class HostKeyRegistry:
                     ]
                     for foreign_key in references:
                         foreign_key_id = int(foreign_key[0])
-                        columns = [
-                            item
-                            for item in references
-                            if int(item[0]) == foreign_key_id
-                        ]
+                        columns = [item for item in references if int(item[0]) == foreign_key_id]
                         parent_columns = tuple(str(item[4]) for item in columns)
                         if parent_columns != (
                             mapping.tenant_column,
@@ -261,21 +286,19 @@ class HostKeyRegistry:
                         )
                         values = (
                             (tenant, key)
-                            if parent_columns
-                            == (mapping.tenant_column, mapping.key_column)
+                            if parent_columns == (mapping.tenant_column, mapping.key_column)
                             else (key, tenant)
                         )
-                        if connection.execute(
-                            f"SELECT 1 FROM {child_table} "
-                            f"WHERE {child_predicate} LIMIT 1",
-                            values,
-                        ).fetchone() is not None:
-                            raise HostKeyRegistryError(
-                                "the mapped host key is still referenced."
-                            )
+                        if (
+                            connection.execute(
+                                f"SELECT 1 FROM {child_table} WHERE {child_predicate} LIMIT 1",
+                                values,
+                            ).fetchone()
+                            is not None
+                        ):
+                            raise HostKeyRegistryError("the mapped host key is still referenced.")
                 deleted = connection.execute(
-                    f"DELETE FROM {table} "
-                    f"WHERE {tenant_column} = ? AND {key_column} = ?",
+                    f"DELETE FROM {table} WHERE {tenant_column} = ? AND {key_column} = ?",
                     (tenant, key),
                 )
                 if deleted.rowcount != 1:
@@ -285,6 +308,7 @@ class HostKeyRegistry:
                 "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
                 (identity, tenant, key),
             )
+
     def _entry(self, entry: KeyEntry) -> tuple[str, str, str]:
         if type(entry) is not KeyEntry or entry.definition.identity not in self._mappings:
             raise HostKeyRegistryError("the key type is not registered by this host.")
@@ -320,9 +344,7 @@ class HostKeyRegistry:
 
     def _validate_schema(self, connection: sqlite3.Connection) -> None:
         rows = connection.execute(f"PRAGMA table_info({_TABLE})").fetchall()
-        actual = tuple(
-            (str(row[1]), str(row[2]).upper(), int(row[3]), int(row[5])) for row in rows
-        )
+        actual = tuple((str(row[1]), str(row[2]).upper(), int(row[3]), int(row[5])) for row in rows)
         expected = (
             ("definition_identity", "TEXT", 1, 1),
             ("tenant", "TEXT", 1, 2),

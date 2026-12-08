@@ -44,6 +44,8 @@ from codology.adapters.value_codec import (
 )
 from codology.model.value_types import LogicalType
 from codology.read.query import (
+    ActiveSetFilter,
+    ActiveSetUnavailable,
     AllOf,
     Comparison,
     DefinitionKey,
@@ -474,6 +476,20 @@ class ObjectMaterializer:
         typed = self._fields(codec, values)
         return self._issue(codec, identity, revision, typed, cast(Issuance, provenance))
 
+    def _active_filter(self, definition: DefinitionKey) -> ActiveSetFilter:
+        method = getattr(self._keys, "active_set", None)
+        if not callable(method):
+            raise ObjectMaterializationError("the host lifecycle authority is unavailable.")
+        try:
+            claim = method(definition)
+        except Exception:
+            raise ObjectMaterializationError(
+                "the host lifecycle authority could not be read."
+            ) from None
+        if type(claim) is not ActiveSetFilter:
+            raise ObjectMaterializationError("the host lifecycle claim is invalid.")
+        return claim
+
     def query_objects(
         self,
         *,
@@ -500,19 +516,24 @@ class ObjectMaterializer:
         codec = self._codec(schema.definition)
         self._check_projection_binding(codec, schema, request)
         self._verify_provider(provider, schema.definition)
-        page = query_projection(
-            provider=provider,
-            principal=principal,
-            grant=grant,
-            schema=schema,
-            request=request,
-            authority=self._authority,
-            order=order,
-            predicate=predicate,
-            cursor=cursor,
-            limit=limit,
-            count_requested=count_requested,
-        )
+        claim = self._active_filter(schema.definition)
+        try:
+            page = query_projection(
+                provider=provider,
+                principal=principal,
+                grant=grant,
+                schema=schema,
+                request=request,
+                authority=self._authority,
+                order=order,
+                predicate=predicate,
+                cursor=cursor,
+                limit=limit,
+                count_requested=count_requested,
+                active=claim,
+            )
+        except ActiveSetUnavailable:
+            raise ObjectMaterializationError("the active set could not be proven.") from None
         prepared: list[tuple[LogicalKey, object, dict[str, object], Issuance]] = []
         seen: set[str] = set()
         for row in page.rows:
@@ -630,6 +651,7 @@ def _physical_column(codec: ValueCodec, field: str) -> str:
         return field
     raise FieldValueRejected(_UNKNOWN_FIELD)
 
+
 class TypedProvider:
     """Apply bound codecs to reads and guarded writes of a configured provider."""
 
@@ -675,9 +697,7 @@ class TypedProvider:
                     physical = set(codec.columns.values())
                     if not logical <= available and physical <= available and physical != logical:
                         physical_query_fields.add(identity)
-                        logical_resources[identity] = _LogicalResourceColumns(
-                            tuple(codec.fields)
-                        )
+                        logical_resources[identity] = _LogicalResourceColumns(tuple(codec.fields))
         self._inner = cast(_Provider, inner)
         self._codecs = by_identity
         self._physical_query_fields = frozenset(physical_query_fields)
@@ -767,18 +787,13 @@ class TypedProvider:
     def _physical_field(self, codec: ValueCodec, field: str) -> str:
         return _physical_column(codec, field)
 
-    def _physical_predicate(
-        self, codec: ValueCodec, predicate: QueryPredicate
-    ) -> QueryPredicate:
+    def _physical_predicate(self, codec: ValueCodec, predicate: QueryPredicate) -> QueryPredicate:
         if type(predicate) is Comparison:
-            return replace(
-                predicate, field=self._physical_field(codec, predicate.field)
-            )
+            return replace(predicate, field=self._physical_field(codec, predicate.field))
         if type(predicate) is AllOf:
-            return AllOf(
-                tuple(self._physical_predicate(codec, part) for part in predicate.parts)
-            )
+            return AllOf(tuple(self._physical_predicate(codec, part) for part in predicate.parts))
         raise UnsupportedSecureQuery("unsupported query predicate.")
+
     def _row(self, codec: ValueCodec, row: QueryRow[object]) -> QueryRow[object]:
         if type(row) is not QueryRow or row.definition != codec.definition:
             raise FieldValueRejected(_BAD_STORED_TYPE)
@@ -816,9 +831,7 @@ class TypedProvider:
         return None if row is None else self._row(codec, row)
 
     def begin(self, plan: SessionPlan) -> UnitOfWork:
-        return TypedUnit(
-            self._inner.begin(plan), self._codecs, self._physical_query_fields
-        )
+        return TypedUnit(self._inner.begin(plan), self._codecs, self._physical_query_fields)
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
@@ -843,6 +856,7 @@ class TypedUnit:
     @property
     def transaction(self) -> str:
         return self._inner.transaction
+
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return cast(LedgerUnitOfWork, self._inner).lookup(scope, request_key)
 
