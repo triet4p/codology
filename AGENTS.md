@@ -1,0 +1,55 @@
+# Repository Guidelines
+
+Before working, consult applicable rules in `~/.agents/rules/` and follow higher-priority instructions when they conflict.
+
+## Project Overview
+
+Codology provides declarative, typed, versioned static modeling primitives for ontology-as-code applications: business entities, relationships, and behavior.
+
+## Architecture & Data Flow
+
+- `src/codology/declarations/` defines backend-independent metadata. `model/loading.py` collects and validates declarations; `model/linking.py` resolves references, visibility, and handler contracts without executing handlers.
+- `actions/engine.py` validates authority and scope, resolves references, executes handlers in a scoped unit of work, and commits a guarded transaction. Request-key replay returns the stored result.
+- `host/invoke.py` applies host-side session and grant checks before invocation and separately gates result access. Keep host authority and adapters outside the portable package boundary; importing `codology` must not require a database or backend SDK.
+
+## Key Directories
+
+- `src/codology/` — library, declarations, model, actions, host, and adapters.
+- `tests/` — pytest tests, including import-boundary checks.
+- `examples/` — runnable scenarios and conformance examples.
+- `docs/dev/` — setup, testing, source layout, and operational guidance; start at `docs/dev/README.md`.
+
+## Development Commands
+
+```sh
+uv sync
+uv run pytest tests/<relevant_test_file>.py
+uv run pyright
+uv run ruff check .
+uv run ruff format --check .
+uv run python -m examples.procurement_finance
+uv build
+```
+
+See `docs/dev/testing.md` for focused checks and other example and conformance commands.
+
+## Code Conventions & Common Patterns
+
+- Preserve the separation between pure declarations, static load/link, runtime execution, and host/adapter authority. Link inspects handlers; execution happens later.
+- Follow existing typed interfaces and local patterns; Pyright runs in strict mode. Ruff targets Python 3.13, uses a 100-character line length, and enforces import sorting and lint rules.
+- Keep credentials and provider dependencies out of declarations and the portable package boundary.
+
+## Important Files
+
+- `pyproject.toml` — dependencies, extras, build, pytest, Pyright, and Ruff configuration.
+- `src/codology/__init__.py` — public package boundary and version.
+- `src/codology/model/loading.py`, `src/codology/model/linking.py` — static model pipeline.
+- `src/codology/actions/engine.py`, `src/codology/host/invoke.py` — action execution and host authorization.
+
+## Runtime/Tooling Preferences
+
+Use Python 3.13 and `uv`; `uv sync` installs the editable package and development dependencies. Hatchling builds the package. Optional `host` and `postgres` extras provide integration dependencies.
+
+## Testing & QA
+
+Use pytest for behavior changes, preferring affected test files and caller tests. Run relevant scoped Pyright checks and Ruff for changed code. `docs/dev/testing.md` documents broader checks, import boundaries, and conformance; it also notes existing repository-wide Pyright errors. No coverage threshold is specified in the inspected configuration.
