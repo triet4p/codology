@@ -115,6 +115,38 @@ revision/extras, an ambiguous candidate, damaged provenance, fixture-manifest dr
 and a changed lock file. This is an input-provenance and isolation seam for the
 governed read lane, not a matrix, oracle or refusal claim.
 
+
+### Exact read-closure pin lane for the governed inbox
+
+`tests/installed_inbox_read_closures.json` holds the four canonical
+Composition/Function manifests for both queue domains, recorded once from the
+reviewed source revision and independently of any graph under test. Each
+entry stores the exact encoded manifest, its payload digest and its canonical
+manifest digest. `tests/inbox_read_closure_inputs.py` rehashes and decodes
+that record, exposes it through the existing `ReadClosureCatalog` protocol,
+and binds it to the host's direct pinned query and read-only Function gates.
+It never calls the graph's own pinning helper as a trust source and adds no
+catalog protocol or installer.
+
+`tests/test_installed_inbox.py` runs each named case in a child of one
+non-editable candidate installed from the governed inbox baseline inputs. The
+positive cases resolve the exact Composition and Function closure on both
+physical layouts and read one real page; the damage cases omit a pin, point a
+pin at the other domain's root, or change one artifact digest while another
+valid deployment is loaded. A refused direct call returns the coarse
+`UNAVAILABLE` preflight outcome and a refused Function call is denied before
+its session opens: neither reaches a business fetch or handler.
+
+With the reviewed baseline inputs in place, run:
+
+```text
+CODOLOGY_INBOX_INPUTS=<trusted-input-root> uv run pytest -q tests/test_installed_inbox.py
+```
+
+Set `CODOLOGY_READ_CLOSURE_REPORT` to a report path to collect one
+machine-readable observation per case. This is exact-closure binding evidence
+for that candidate, not the four-combination parity or live-refusal oracle.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and

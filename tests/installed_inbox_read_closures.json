@@ -1,0 +1,34 @@
+{
+  "domains": {
+    "library": {
+      "composition": {
+        "manifest_digest": "sha256:7ddcda915a1af5e70d2a0c0027ca63277da5f14a308d849dc2d1c42a87bfd998",
+        "payload": "{\"compositions\":[],\"contract\":{\"identity\":\"queue.reviewable\",\"version\":\"1.0.0\"},\"format\":\"codology.manifest/2\",\"functions\":[],\"interfaces\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"queue.reviewable\",\"kind\":\"Interface\",\"version\":\"1.0.0\"}],\"members\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.book_reservation\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"},{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.interlibrary_loan\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"}],\"ontology\":[],\"root\":{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.loan_queue\",\"kind\":\"Composition\",\"version\":\"1.0.0\"}}",
+        "payload_digest": "sha256:7ddcda915a1af5e70d2a0c0027ca63277da5f14a308d849dc2d1c42a87bfd998",
+        "reference": "lib-queue-composition-pin"
+      },
+      "function": {
+        "manifest_digest": "sha256:f155dbc1f17e6e58fab13335eb937d1aab413ec1c3696bcdc31d23ffc2ff7b4a",
+        "payload": "{\"compositions\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.loan_queue\",\"kind\":\"Composition\",\"version\":\"1.0.0\"}],\"contract\":{\"identity\":\"queue.reviewable\",\"version\":\"1.0.0\"},\"format\":\"codology.manifest/2\",\"functions\":[],\"interfaces\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"queue.reviewable\",\"kind\":\"Interface\",\"version\":\"1.0.0\"}],\"members\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.book_reservation\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"},{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.interlibrary_loan\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"}],\"ontology\":[],\"root\":{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"library_fixture.loan_queue_view\",\"kind\":\"Function\",\"version\":\"1.0.0\"}}",
+        "payload_digest": "sha256:f155dbc1f17e6e58fab13335eb937d1aab413ec1c3696bcdc31d23ffc2ff7b4a",
+        "reference": "lib-queue-function-pin"
+      }
+    },
+    "procurement_finance": {
+      "composition": {
+        "manifest_digest": "sha256:0e509ade4b562d7c0377c22f3f4397f415cbdda4b58285f2a6866abe1d2c9e5e",
+        "payload": "{\"compositions\":[],\"contract\":{\"identity\":\"queue.reviewable\",\"version\":\"1.0.0\"},\"format\":\"codology.manifest/2\",\"functions\":[],\"interfaces\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"queue.reviewable\",\"kind\":\"Interface\",\"version\":\"1.0.0\"}],\"members\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"finance_fixture.expense_request\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"},{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"procurement_fixture.purchase_order\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"}],\"ontology\":[],\"root\":{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"finance_fixture.review_queue\",\"kind\":\"Composition\",\"version\":\"1.0.0\"}}",
+        "payload_digest": "sha256:0e509ade4b562d7c0377c22f3f4397f415cbdda4b58285f2a6866abe1d2c9e5e",
+        "reference": "pf-queue-composition-pin"
+      },
+      "function": {
+        "manifest_digest": "sha256:4d76ce188900b9c149abb02b10d5fcd505d0e253c6ac433c1481c44b9501f2a8",
+        "payload": "{\"compositions\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"finance_fixture.review_queue\",\"kind\":\"Composition\",\"version\":\"1.0.0\"}],\"contract\":{\"identity\":\"queue.reviewable\",\"version\":\"1.0.0\"},\"format\":\"codology.manifest/2\",\"functions\":[],\"interfaces\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"queue.reviewable\",\"kind\":\"Interface\",\"version\":\"1.0.0\"}],\"members\":[{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"finance_fixture.expense_request\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"},{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"procurement_fixture.purchase_order\",\"kind\":\"ObjectType\",\"version\":\"1.0.0\"}],\"ontology\":[],\"root\":{\"digest\":\"sha256:caee8dd6139bdd6d4d1f3cfb25bf6c3294038754705a477483bd85e57b7ea628\",\"identity\":\"finance_fixture.review_queue_view\",\"kind\":\"Function\",\"version\":\"1.0.0\"}}",
+        "payload_digest": "sha256:4d76ce188900b9c149abb02b10d5fcd505d0e253c6ac433c1481c44b9501f2a8",
+        "reference": "pf-queue-function-pin"
+      }
+    }
+  },
+  "format": "codology.inbox-read-closures/1",
+  "revision": "80edfcf8092731183213cd2bff27970aa3787896"
+}
