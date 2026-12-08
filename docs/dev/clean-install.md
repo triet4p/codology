@@ -147,6 +147,37 @@ Set `CODOLOGY_READ_CLOSURE_REPORT` to a report path to collect one
 machine-readable observation per case. This is exact-closure binding evidence
 for that candidate, not the four-combination parity or live-refusal oracle.
 
+### Installed inbox read-matrix lane
+
+`tests/inbox_matrix_inputs.py` runs the byte-pinned S14 consumer in one child of
+the same non-editable candidate, with the T02 exact closure catalog bound to the
+host. One child per Procurement–Finance/Library × standard/field_remap
+combination reads the direct page, follows each route's own opaque cursor to the
+end, reads the same logical page through `Function.invoke`, and resolves every
+issued concrete ref. It reports only logical keys, definitions, projected
+values, counts and digests — no cursor bytes, physical names or credentials.
+
+`tests/test_installed_inbox.py -k matrix_positive` holds the independent parent
+oracle. It freezes the fixture data and closure digests before any child runs,
+opens each child's SQLite file through a fresh `mode=ro` connection with
+`PRAGMA query_only = ON`, recomputes filter, global UTC order, tie-break, count
+and pages from the physical columns described in that oracle, and compares both
+direct and Function observations with it. Canaries — the same key under another
+type, another tenant or the shape twin — must stay out of the set; a ref must
+resolve to its exact concrete type, key and revision.
+
+With the reviewed baseline inputs in place, run:
+
+```text
+CODOLOGY_INBOX_INPUTS=<trusted-input-root> CODOLOGY_INBOX_MATRIX_REPORT=<report-path> uv run pytest -q tests/test_installed_inbox.py -k matrix_positive
+```
+
+The redacted report is machine-readable; its verdict is a full PASS only when
+all four combinations were evaluated. A rerun selecting a subset is labelled
+`PASS (subset)` and names the combinations it did not evaluate. This is A3
+read-parity evidence for that one candidate, not a refusal/authority claim or a
+general M3 compatibility claim.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and

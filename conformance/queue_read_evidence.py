@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import cast
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.host.read.function_call import FunctionCallDenied
-from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import HostLogin, ThrottleProfile, hash_credential
+from codology.host.authority.store import AuthorityStore
+from codology.host.read.function_call import FunctionCallDenied
 
 DOMAINS: tuple[str, ...] = ("procurement_finance", "library")
 LAYOUTS: tuple[str, ...] = ("standard", "field_remap")
@@ -255,6 +255,7 @@ def snapshot_state(
     uri = database.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA query_only = ON")
         for raw in names:
             name = _checked_name(raw)
             rows = connection.execute(f"SELECT * FROM {name} ORDER BY 1, 2").fetchall()
