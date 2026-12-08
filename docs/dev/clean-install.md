@@ -234,6 +234,26 @@ staged app bytes, role pins, wheel pins, provenance and lock drift at the input
 boundary. This is input-provenance and isolation evidence for one candidate, not
 traversal results, graph binding, authority or a four-combination claim.
 
+### Governed traversal graph-to-schema binding lane
+
+`tests/test_installed_traversal_binding.py` reuses the pinned offline
+admission above and one byte-pinned application snapshot. Its noninteractive
+entry point, `tests/traversal_binding_runner.py`, is staged beside the consumer;
+the caller selects a domain, a layout and a vector and receives redacted JSON
+with logical definitions, digests and booleans only. An independent frozen
+oracle checks exact definition versions, exports, directed edges, tenant
+foreign keys, physical tables/columns, DDL digest and seed rows.
+
+```text
+CODOLOGY_TRAVERSAL_BINDING_REPORT=<report-path> uv run pytest -q tests/test_installed_traversal_binding.py
+```
+
+The four Library/Procurement–Finance × primary/remapped combinations cover a
+bound page and the named refusals: wrong FK binding, drifted FK schema, a proof
+issued for another file, post-bind FK/schema drift and a wrong endpoint version
+on both source and target. This is graph/schema binding evidence for one
+candidate, not traversal result parity, live authority or a release claim.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and

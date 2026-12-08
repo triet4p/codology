@@ -11,7 +11,7 @@ uv run python -m examples.governed_read
 uv run pytest -q tests/test_governed_read_example.py
 ```
 
-Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*`, in bốn báo cáo: Library mapping gốc, Library mapping đổi vật lý, Clinic, và tuyến Procurement/Finance. `tests/test_governed_read_example.py` kiểm lại Library/Clinic bằng `tmp_path`; T12 process lane đối chiếu cả ba miền bằng observer độc lập.
+Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*`, in bốn báo cáo: Library mapping gốc, Library mapping đổi vật lý, Clinic, và tuyến Procurement/Finance. `tests/test_governed_read_example.py` kiểm lại Library/Clinic bằng `tmp_path`; T12 process lane đối chiếu cả ba miền bằng observer độc lập. Cả hai miền giờ đều có layout `primary` và `remapped`; chế độ sau đổi tên bảng lẫn cột FK của đường đi, không chỉ giá trị hiển thị.
 
 ## Ai làm gì
 
@@ -38,10 +38,12 @@ Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*
 
 `mapping.py` giữ nguyên declarations, authority và consumer khi đổi layout:
 
-- gốc: `lib_members`, `lib_loans`/`lib_reservations` với FK `member_id`, `book_id`;
-- `remapped`: `member_record_v2`, `loan_record_v2`/`reservation_record_v2` với FK `owner_ref`, `title_ref`, seed label/rank khác.
+- Library gốc: `lib_members`, `lib_loans`/`lib_reservations` với FK `member_id`, `book_id`.
+- Library `remapped`: `member_record_v2`, `loan_record_v2`/`reservation_record_v2` với FK `owner_ref`, `title_ref`, seed label/rank khác.
+- Procurement/Finance gốc: `procurement_orders` → `finance_budgets` (`budget_id`) → `finance_budget_pools` (`pool_id`).
+- Procurement/Finance `remapped`: `purchase_order_record_v2` → `budget_record_v2` (`budget_ref`) → `budget_pool_record_v2` (`pool_ref`). Cùng graph, definition version, consumer và seed key/value; chỉ tên vật lý của bảng và FK đường đi đổi.
 
-Cùng `run(host)` trả cùng key và cùng hành vi nhập nhằng/no-path, nhưng giá trị đọc và kết quả Function đổi theo dữ liệu mới (`manual` → `manual-v2`, `rank 1` → `4`, `9` → `21`). Consumer không sửa vì cột vật lý; façade consumer không biết tên bảng hay tên cột FK.
+Cùng `run(host)` trả cùng key và cùng hành vi nhập nhằng/no-path, nhưng giá trị đọc và kết quả Function đổi theo dữ liệu mới (`manual` → `manual-v2`, `rank 1` → `4`, `9` → `21`). Consumer không sửa vì cột vật lý; façade consumer không biết tên bảng hay tên cột FK. Mapping proof gắn với đúng file SQLite: FK/constraint đổi sau khi bind, proof của file khác hoặc endpoint sai version đều bị từ chối, kể cả khi cùng identity logic.
 
 ## Giới hạn
 

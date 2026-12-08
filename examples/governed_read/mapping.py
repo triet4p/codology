@@ -1,7 +1,7 @@
-"""Physical SQLite layouts for the two governed-read domains.
+"""Physical SQLite layouts for governed-read domains.
 
-The remapped layout renames tables and relationship columns and seeds different
-business values; declarations, authority wiring and consumer code stay put.
+Each remapped layout renames tables and relationship columns while keeping the
+declared graph, consumer and logical seed keys unchanged.
 """
 
 from __future__ import annotations
@@ -59,6 +59,37 @@ def _links(layout: str) -> dict[str, str]:
     if layout == _PRIMARY:
         return {"owner": "member_id", "title": "book_id"}
     return {"owner": "owner_ref", "title": "title_ref"}
+
+
+_PF_TABLES: dict[str, dict[str, str]] = {
+    _PRIMARY: {
+        "order": "procurement_orders",
+        "budget": "finance_budgets",
+        "pool": "finance_budget_pools",
+    },
+    _REMAPPED: {
+        "order": "purchase_order_record_v2",
+        "budget": "budget_record_v2",
+        "pool": "budget_pool_record_v2",
+    },
+}
+
+_PF_LINKS: dict[str, dict[str, str]] = {
+    _PRIMARY: {"budget": "budget_id", "pool": "pool_id"},
+    _REMAPPED: {"budget": "budget_ref", "pool": "pool_ref"},
+}
+
+
+def _procurement_finance_tables(layout: str) -> dict[str, str]:
+    if layout not in _PF_TABLES:
+        raise ValueError(f"unknown procurement/finance layout: {layout!r}")
+    return dict(_PF_TABLES[layout])
+
+
+def _procurement_finance_links(layout: str) -> dict[str, str]:
+    if layout not in _PF_LINKS:
+        raise ValueError(f"unknown procurement/finance layout: {layout!r}")
+    return dict(_PF_LINKS[layout])
 
 
 def library_bindings(layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
@@ -142,50 +173,58 @@ CLINIC_BINDINGS = (
 )
 
 
-PROCUREMENT_FINANCE_BINDINGS = (
-    ResourceBinding(
-        PURCHASE_ORDER.identity,
-        PURCHASE_ORDER.version,
-        "procurement_orders",
-        ("status", "budget_id"),
-        tenant_column="tenant",
-        scope_column="scope",
-        links=(
-            LinkBinding(
-                "budget",
-                FINANCE_BUDGET,
-                "navigable",
-                "budget_id",
-                foreign_key_side="source",
+def procurement_finance_bindings(layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
+    """Bind one declared procurement route to either physical SQLite layout."""
+    tables = _procurement_finance_tables(layout)
+    links = _procurement_finance_links(layout)
+    budget_fk, pool_fk = links["budget"], links["pool"]
+    return (
+        ResourceBinding(
+            PURCHASE_ORDER.identity,
+            PURCHASE_ORDER.version,
+            tables["order"],
+            ("status", budget_fk),
+            tenant_column="tenant",
+            scope_column="scope",
+            links=(
+                LinkBinding(
+                    "budget",
+                    FINANCE_BUDGET,
+                    "navigable",
+                    budget_fk,
+                    foreign_key_side="source",
+                ),
             ),
         ),
-    ),
-    ResourceBinding(
-        FINANCE_BUDGET.identity,
-        FINANCE_BUDGET.version,
-        "finance_budgets",
-        ("ceiling", "reserved", "pool_id"),
-        tenant_column="tenant",
-        scope_column="scope",
-        links=(
-            LinkBinding(
-                "pool",
-                FINANCE_POOL,
-                "navigable",
-                "pool_id",
-                foreign_key_side="source",
+        ResourceBinding(
+            FINANCE_BUDGET.identity,
+            FINANCE_BUDGET.version,
+            tables["budget"],
+            ("ceiling", "reserved", pool_fk),
+            tenant_column="tenant",
+            scope_column="scope",
+            links=(
+                LinkBinding(
+                    "pool",
+                    FINANCE_POOL,
+                    "navigable",
+                    pool_fk,
+                    foreign_key_side="source",
+                ),
             ),
         ),
-    ),
-    ResourceBinding(
-        FINANCE_POOL.identity,
-        FINANCE_POOL.version,
-        "finance_budget_pools",
-        ("label", "capacity"),
-        tenant_column="tenant",
-        scope_column="scope",
-    ),
-)
+        ResourceBinding(
+            FINANCE_POOL.identity,
+            FINANCE_POOL.version,
+            tables["pool"],
+            ("label", "capacity"),
+            tenant_column="tenant",
+            scope_column="scope",
+        ),
+    )
+
+
+PROCUREMENT_FINANCE_BINDINGS = procurement_finance_bindings(_PRIMARY)
 
 
 def bindings_for(spec: DomainSpec, layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
@@ -195,9 +234,7 @@ def bindings_for(spec: DomainSpec, layout: str = _PRIMARY) -> tuple[ResourceBind
     if spec is CLINIC:
         return CLINIC_BINDINGS
     if spec is PROCUREMENT_FINANCE:
-        if layout != _PRIMARY:
-            raise ValueError("Procurement/Finance has one physical layout")
-        return PROCUREMENT_FINANCE_BINDINGS
+        return procurement_finance_bindings(layout)
     raise ValueError(f"unknown domain: {spec.name!r}")
 
 
@@ -243,24 +280,29 @@ CREATE TABLE clinic_aliquots (
     FOREIGN KEY (tenant, finding_id) REFERENCES clinic_findings (tenant, id));
 """
 
-PROCUREMENT_FINANCE_SCHEMA = """
-CREATE TABLE finance_budget_pools (
+
+def _procurement_finance_schema(layout: str) -> str:
+    tables = _procurement_finance_tables(layout)
+    links = _procurement_finance_links(layout)
+    pool, budget, order = tables["pool"], tables["budget"], tables["order"]
+    pool_fk, budget_fk = links["pool"], links["budget"]
+    return f"""CREATE TABLE {pool} (
     id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
     label TEXT NOT NULL, capacity INTEGER NOT NULL, version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id));
-CREATE TABLE finance_budgets (
+CREATE TABLE {budget} (
     id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
     ceiling INTEGER NOT NULL, reserved INTEGER NOT NULL,
-    pool_id TEXT, version INTEGER NOT NULL,
+    {pool_fk} TEXT, version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id),
-    FOREIGN KEY (tenant, pool_id)
-        REFERENCES finance_budget_pools (tenant, id));
-CREATE TABLE procurement_orders (
+    FOREIGN KEY (tenant, {pool_fk})
+        REFERENCES {pool} (tenant, id));
+CREATE TABLE {order} (
     id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
-    status TEXT NOT NULL, budget_id TEXT, version INTEGER NOT NULL,
+    status TEXT NOT NULL, {budget_fk} TEXT, version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id),
-    FOREIGN KEY (tenant, budget_id)
-        REFERENCES finance_budgets (tenant, id));
+    FOREIGN KEY (tenant, {budget_fk})
+        REFERENCES {budget} (tenant, id));
 """
 
 
@@ -307,30 +349,42 @@ def _seed(
             )
         return
     if spec is PROCUREMENT_FINANCE:
+        tables = _procurement_finance_tables(layout)
+        links = _procurement_finance_links(layout)
         connection.execute(
-            "INSERT INTO finance_budget_pools VALUES (?, ?, ?, ?, ?, 1)",
+            f"INSERT INTO {tables['pool']} "
+            "(id, tenant, scope, label, capacity, version) VALUES (?, ?, ?, ?, ?, 1)",
             ("POOL-1", tenant, scope, "central-fund", 1200),
         )
         connection.execute(
-            "INSERT INTO finance_budgets VALUES (?, ?, ?, ?, ?, ?, 1)",
+            f"INSERT INTO {tables['budget']} "
+            f"(id, tenant, scope, ceiling, reserved, {links['pool']}, version) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1)",
             ("B-PO-1", tenant, scope, 900, 100, "POOL-1"),
         )
         connection.execute(
-            "INSERT INTO procurement_orders VALUES (?, ?, ?, ?, ?, 1)",
+            f"INSERT INTO {tables['order']} "
+            f"(id, tenant, scope, status, {links['budget']}, version) "
+            "VALUES (?, ?, ?, ?, ?, 1)",
             ("PO-1", tenant, scope, "PENDING_APPROVAL", "B-PO-1"),
         )
         if tenant == TENANT and scope == SCOPE:
             canary_tenant = "tenant-canary"
             connection.execute(
-                "INSERT INTO finance_budget_pools VALUES (?, ?, ?, ?, ?, 1)",
+                f"INSERT INTO {tables['pool']} "
+                "(id, tenant, scope, label, capacity, version) VALUES (?, ?, ?, ?, ?, 1)",
                 ("POOL-1", canary_tenant, scope, "hidden-canary", 9999),
             )
             connection.execute(
-                "INSERT INTO finance_budgets VALUES (?, ?, ?, ?, ?, ?, 1)",
+                f"INSERT INTO {tables['budget']} "
+                f"(id, tenant, scope, ceiling, reserved, {links['pool']}, version) "
+                "VALUES (?, ?, ?, ?, ?, ?, 1)",
                 ("B-PO-1", canary_tenant, scope, 800, 50, "POOL-1"),
             )
             connection.execute(
-                "INSERT INTO procurement_orders VALUES (?, ?, ?, ?, ?, 1)",
+                f"INSERT INTO {tables['order']} "
+                f"(id, tenant, scope, status, {links['budget']}, version) "
+                "VALUES (?, ?, ?, ?, ?, 1)",
                 ("PO-1", canary_tenant, scope, "HIDDEN_CANARY", "B-PO-1"),
             )
         return
@@ -374,9 +428,7 @@ def build_database(
             raise ValueError("Clinic has one physical layout")
         schema = CLINIC_SCHEMA
     elif spec is PROCUREMENT_FINANCE:
-        if layout != _PRIMARY:
-            raise ValueError("Procurement/Finance has one physical layout")
-        schema = PROCUREMENT_FINANCE_SCHEMA
+        schema = _procurement_finance_schema(layout)
     else:
         raise ValueError(f"unknown domain: {spec.name!r}")
     with closing(sqlite3.connect(database)) as connection:
@@ -402,10 +454,12 @@ def observe(database: Path) -> dict[str, int]:
 
 __all__ = [
     "CLINIC_BINDINGS",
+    "PROCUREMENT_FINANCE_BINDINGS",
     "SCOPE",
     "TENANT",
     "bindings_for",
     "build_database",
     "library_bindings",
     "observe",
+    "procurement_finance_bindings",
 ]

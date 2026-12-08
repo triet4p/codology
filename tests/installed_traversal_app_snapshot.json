@@ -29,7 +29,7 @@
       "path": "examples/governed_read/consumer.py"
     },
     {
-      "digest": "sha256:80843e6e2019c8b10fa0023e29e35b6aab2945371e256ef1ea187d934c9e749e",
+      "digest": "sha256:d51d39a4ee72c614b249ed83f0ccb5fa1bc6ead0459a8035e844c8a0aff0ccbe",
       "path": "examples/governed_read/mapping.py"
     },
     {
