@@ -317,6 +317,47 @@ unevaluated combination keeps the verdict from a full PASS, and this lane is
 authority evidence for one candidate — not search-limit, durable restart,
 PostgreSQL or release coverage.
 
+### Installed governed traversal refusal lane
+
+`tests/test_installed_traversal_refusals.py`, its noninteractive child entry
+point `tests/traversal_refusal_runner.py` and the staged synthetic graph in
+`tests/traversal_lab_inputs.py` check bounded Link search and execution on the
+same pinned offline candidate. The parent drives Library on both physical
+layouts; each layout runs one isolated child with explicit, no-path,
+visibility, cycle, limit, cancel and label-phase vectors.
+
+```text
+CODOLOGY_TRAVERSAL_REFUSAL_REPORT=<report-path> uv run pytest -q tests/test_installed_traversal_refusals.py
+```
+
+The ambiguity vector grants exactly two authorized single routes to the same
+endpoint: discovery refuses while explicit retries with the caller-chosen
+chains still match the frozen oracle. A missing direction and a direction whose
+two edge grants were really revoked share one value-free consumer refusal and
+one internal `NoLinkRoute` class. A synthetic lab graph proves that an
+`internal` edge beside a navigable edge does not create ambiguity, an explicit
+cycle is blocked in route planning before any provider read, a cycle-only
+search is a no-path result, and a cross-module reference to an unexported
+definition is refused at Link. Discovery at `max_depth` with an unexamined
+continuation, execution at `max_rows` with another distinct target, and
+pre-set cancel events are deterministic: an interrupted search never concludes
+unique or no-path, and an execution refusal returns no prefix, count or cursor.
+No sleep or near-boundary timeout creates a race.
+
+The parent freezes the logical routes, lab seed and physical map before any
+child runs. Fresh `mode=ro` connections with `query_only` derive the authorized
+target sets through the frozen tenant foreign-key joins, check canaries, table
+sets, foreign keys, committed-row digests and the actually removed grant rows.
+Internal refusal categories exist only as bounded host-side exception class
+names in the child reply; the consumer sees only
+`the requested read is not available.` with no page, count, cursor or existence
+detail. The report is machine-readable and redacted: no cursor or handle bytes,
+credential, protected value, physical table/column name or path. A mismatch is
+`FAIL`, a blocked setup is not a pass, and a partial run is a subset, never a
+full PASS. This is search-refusal evidence for one candidate and two Library
+layouts, with a single-layout synthetic lab graph — not durable restart,
+PostgreSQL, authority-continuation, performance or release coverage.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and
