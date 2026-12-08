@@ -27,10 +27,11 @@ from typing import cast
 
 from codology.declarations.primitives import FieldSpec, Interface, ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host.authority.keys import HostKeyRegistry, HostKeyRegistryError
 from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
 from codology.host.authority.session import HostSession
+from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
 from codology.model.manifest import ManifestError
 from codology.model.read_manifest import (
@@ -41,6 +42,7 @@ from codology.model.read_manifest import (
 )
 from codology.model.snapshot import DefinitionKey, definition_kind
 from codology.read.query import (
+    ActiveSetFilter,
     AllOf,
     Comparison,
     QueryPage,
@@ -91,12 +93,15 @@ class SetReadHost:
     child: object
     channel: object
     boundary: PrincipalBoundary
+    keys: HostKeyRegistry | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.child, str) or not self.child:
             raise TypeError("child must be a non-empty binding name.")
         if not isinstance(self.channel, str) or not self.channel:
             raise TypeError("channel must be a non-empty binding name.")
+        if self.keys is not None and type(self.keys) is not HostKeyRegistry:
+            raise TypeError("keys must be a host key registry or None.")
 
     @classmethod
     def bind(
@@ -107,9 +112,22 @@ class SetReadHost:
         *,
         child: object,
         channel: object,
+        keys: HostKeyRegistry | None = None,
     ) -> SetReadHost:
         """Bind one exact host read configuration to one live session."""
-        return cls(authority, policy, ticket, child, channel, PrincipalBoundary(policy))
+        return cls(authority, policy, ticket, child, channel, PrincipalBoundary(policy), keys)
+
+    def active_set(self, definition: DefinitionKey) -> ActiveSetFilter:
+        """Claim this host's lifecycle evidence for one exact member."""
+        if self.keys is None:
+            raise HostKeyRegistryError("the host has no lifecycle registry.")
+        try:
+            claim = self.keys.active_set(definition)
+        except Exception:
+            raise HostKeyRegistryError("the host lifecycle claim is unavailable.") from None
+        if type(claim) is not ActiveSetFilter:
+            raise HostKeyRegistryError("the host lifecycle claim is invalid.")
+        return claim
 
     def snapshot(self, declared: Mapping[str, object]) -> HostReadSnapshot:
         """Read the current live decision; nothing is cached between calls."""
@@ -333,6 +351,7 @@ def _check_member(
     contract: DefinitionKey,
     member: DefinitionKey,
     binding: SetMemberBinding,
+    active_set: ActiveSetFilter | None,
     request: SetReadRequest,
     specs: Mapping[str, FieldSpec],
     operations: Sequence[str],
@@ -391,6 +410,7 @@ def _check_member(
         order_comparator,
         bounds,
         binding.capabilities,
+        active_set,
     )
 
 
@@ -461,12 +481,17 @@ def admit_set_read(
         binding = deployment.member(member)
         if binding is None:
             raise _unsupported()
+        try:
+            claim = host.active_set(member) if host.keys is not None else None
+        except Exception:
+            raise _unavailable() from None
         members.append(
             _check_member(
                 snapshot=snapshot,
                 contract=facts.contract,
                 member=member,
                 binding=binding,
+                active_set=claim,
                 request=request,
                 specs=facts.specs,
                 operations=operations,

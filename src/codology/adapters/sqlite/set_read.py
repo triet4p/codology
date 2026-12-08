@@ -19,6 +19,7 @@ from json import dumps, loads
 from pathlib import Path
 from typing import cast
 
+from codology.adapters.sqlite.set_read_active import check_active_sets
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
@@ -576,12 +577,40 @@ class SQLiteSetReadDriver:
                     for member in request.members
                 ],
                 [
+                    None if member.active_set is None else list(member.active_set.scope())
+                    for member in request.members
+                ],
+                [
                     compiled.order_codec,
                     _type_id(request.members[0].order_comparator.logical_type),
                     _KEY_COMPARATOR.revision,
                 ],
             ]
         )
+
+    def _base_conditions(
+        self,
+        request: AdmittedSetRead,
+        compiled: _Compiled,
+        members: Sequence[AdmittedMember],
+        tables: Sequence[SetReadTableBinding],
+        index: int,
+    ) -> tuple[list[str], list[object]]:
+        member, table = members[index], tables[index]
+        placeholders = ", ".join("?" for _ in member.scopes)
+        conditions = [
+            f"t.{_quoted(table.tenant_column)} = ?",
+            f"t.{_quoted(table.scope_column)} IN ({placeholders})",
+        ]
+        parameters: list[object] = [member.tenant, *member.scopes]
+        for comparison in _comparisons(request.request.predicate):
+            column = table.member_binding.fields[comparison.field].column
+            codec, _ = self._member_codec(members, tables, comparison.field)
+            conditions.append(
+                f"{compiled.predicates[(index, comparison.field)]}({_quoted(column)}, ?, ?) = 1"
+            )
+            parameters.extend([comparison.op, _value_token(comparison.value, codec)])
+        return conditions, parameters
 
     def _statement(
         self,
@@ -596,7 +625,6 @@ class SQLiteSetReadDriver:
             )
         )
         tables = self._binding.tables
-        comparisons = _comparisons(request.request.predicate)
         projections = request.request.projection
         selects: list[str] = []
         parameters: list[object] = []
@@ -618,19 +646,23 @@ class SQLiteSetReadDriver:
                     f"{index} AS r",
                 ]
             )
-            placeholders = ", ".join("?" for _ in member.scopes)
-            conditions = [
-                f"t.{_quoted(table.tenant_column)} = ?",
-                f"t.{_quoted(table.scope_column)} IN ({placeholders})",
-            ]
-            parameters.extend([member.tenant, *member.scopes])
-            for comparison in comparisons:
-                column = table.member_binding.fields[comparison.field].column
-                codec, _ = self._member_codec(members, tables, comparison.field)
+            conditions, values = self._base_conditions(request, compiled, members, tables, index)
+            parameters.extend(values)
+            claim = member.active_set
+            if claim is not None:
+                state_table = _identifier(claim.state_table, "state table")
+                state_definition = _identifier(claim.definition_column, "definition column")
+                state_tenant = _identifier(claim.tenant_column, "state tenant column")
+                state_key = _identifier(claim.key_column, "state key column")
+                state_column = _identifier(claim.state_column, "state column")
                 conditions.append(
-                    f"{compiled.predicates[(index, comparison.field)]}({_quoted(column)}, ?, ?) = 1"
+                    f"EXISTS (SELECT 1 FROM {_quoted(state_table)} AS state "
+                    f"WHERE state.{_quoted(state_definition)} = ? "
+                    f"AND state.{_quoted(state_tenant)} = t.{_quoted(table.tenant_column)} "
+                    f"AND state.{_quoted(state_key)} = t.{_quoted(table.key_column)} "
+                    f"AND state.{_quoted(state_column)} = ?)"
                 )
-                parameters.extend([comparison.op, _value_token(comparison.value, codec)])
+                parameters.extend([claim.definition_identity, claim.active_state])
             selects.append(
                 f"SELECT {', '.join(selected)} FROM {_quoted(table.table)} AS t "
                 f"WHERE {' AND '.join(conditions)}"
@@ -699,6 +731,22 @@ class SQLiteSetReadDriver:
                 raise _refused() from exc
 
         compiled = self._compile(request)
+        ordered_members = tuple(
+            sorted(
+                request.members,
+                key=lambda member: (member.definition.identity, member.definition.version),
+            )
+        )
+        check_active_sets(
+            connection=self._connection,
+            database=self._database,
+            members=ordered_members,
+            tables=self._binding.tables,
+            conditions_for=lambda index: self._base_conditions(
+                request, compiled, ordered_members, self._binding.tables, index
+            ),
+            run=self._run,
+        )
         scope = self._cursor_scope(request, compiled)
         if request.request.cursor is not None:
             order_token, rank, key_token = _read_cursor(request.request.cursor, scope)

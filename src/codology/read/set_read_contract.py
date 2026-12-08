@@ -24,7 +24,14 @@ from types import MappingProxyType
 from typing import Protocol, cast
 
 from codology.model.snapshot import DefinitionKey
-from codology.read.query import AllOf, Comparison, OrderBy, QueryPage, QueryPredicate
+from codology.read.query import (
+    ActiveSetFilter,
+    AllOf,
+    Comparison,
+    OrderBy,
+    QueryPage,
+    QueryPredicate,
+)
 
 _MAX_NAME_LENGTH = 256
 _MAX_CURSOR_LENGTH = 4096
@@ -296,6 +303,7 @@ class AdmittedMember:
     order_comparator: SetComparator
     bounds: SetBounds
     capabilities: frozenset[SetReadCapability]
+    active_set: ActiveSetFilter | None = None
 
     def __post_init__(self) -> None:
         _key(self.definition, "definition")
@@ -303,6 +311,8 @@ class AdmittedMember:
             raise ValueError("an admitted member needs tenant, scope and policy revision.")
         if not self.mapping_revision:
             raise ValueError("an admitted member needs a sealed mapping revision.")
+        if self.active_set is not None and type(self.active_set) is not ActiveSetFilter:
+            raise TypeError("the active set must be a host lifecycle claim.")
 
     def document(self) -> object:
         """Canonical facts that bind continuation to this member decision."""
@@ -320,6 +330,7 @@ class AdmittedMember:
             ],
             self.bounds.max_limit,
             sorted(capability.value for capability in self.capabilities),
+            None if self.active_set is None else list(self.active_set.scope()),
         ]
 
 

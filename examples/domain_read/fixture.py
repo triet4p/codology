@@ -30,6 +30,7 @@ from codology.adapters.sqlite.typed_provider import (
 )
 from codology.adapters.value_codec import FieldCodec, ValueCodec
 from codology.declarations import ObjectType
+from codology.host.authority.keys import HostKeyRegistry
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.session import SessionRegistry
@@ -89,10 +90,7 @@ from codology.read.set_read_contract import (
     SetReadProvider,
     SetReadRequest,
 )
-from codology.read.typed_object import (
-    KeyEntry,
-    KeyLedger,
-)
+from codology.read.typed_object import KeyEntry
 from examples.domain_read import declarations
 from examples.domain_read.manifest import DomainSpec, LayoutSpec, TableSpec, load_manifest
 from examples.domain_read.request import PROJECTION
@@ -199,6 +197,7 @@ class QueueFixture:
     root: Path
     database: Path
     authority: AuthorityStore
+    keys: HostKeyRegistry
     host: SetReadHost
     linked: LinkedDeclarations
     published: Snapshot
@@ -330,6 +329,12 @@ class QueueFixture:
                 (key, self.spec.tenant, self.spec.scope, status, instant),
             )
             connection.commit()
+        definition = next(
+            member.key
+            for member in self.spec.members
+            if self.spec.layouts[self.layout].tables[member.key.identity] == table
+        )
+        self.keys.issue(KeyEntry(definition, self.spec.tenant, key))
 
     def observe(self) -> tuple[object, ...]:
         """Read business rows and protected state through a separate connection."""
@@ -340,7 +345,11 @@ class QueueFixture:
             )
             ledger = connection.execute("SELECT * FROM ledger ORDER BY id").fetchall()
             outbox = connection.execute("SELECT * FROM outbox ORDER BY id").fetchall()
-        return tables, ledger, outbox
+            states = connection.execute(
+                "SELECT definition_identity, tenant, canonical_key, state "
+                "FROM codology_host_key_registry ORDER BY 1, 2, 3"
+            ).fetchall()
+        return tables, ledger, outbox, states
 
     def _all_tables(self) -> tuple[TableSpec, ...]:
         layout = self.spec.layouts[self.layout]
@@ -489,11 +498,10 @@ def _handoff_binding(
     layout: LayoutSpec,
     database: Path,
     reader: SQLiteExactReader,
+    keys: HostKeyRegistry,
 ) -> HandoffBinding:
     resources: list[HandoffResource] = []
     proofs: list[KeyUniquenessProof] = []
-    keys: list[KeyEntry] = []
-    member_identities = frozenset(member.key.identity for member in spec.members)
     for member in spec.members:
         key = member.key
         table = layout.tables[key.identity]
@@ -521,16 +529,7 @@ def _handoff_binding(
                 key_column=table.key,
             )
         )
-    for row in spec.rows:
-        if row.member in member_identities:
-            keys.append(
-                KeyEntry(
-                    DefinitionKey(row.member, spec.member(row.member).key.version),
-                    row.tenant or spec.tenant,
-                    row.key,
-                )
-            )
-    return HandoffBinding(tuple(resources), KeyLedger(tuple(keys)), tuple(proofs))
+    return HandoffBinding(tuple(resources), keys, tuple(proofs))
 
 
 def build(
@@ -576,12 +575,43 @@ def build(
         (),
         (HostFunctionGrant(function, f"{function.identity}.invoke", (spec.scope,)),),
     )
+    database = root / f"{domain}-{layout}.sqlite3"
+    _create_database(spec, layout_spec, database)
+    session = f"domain-read:{domain}:{layout}"
+    exact_bindings = tuple(
+        ResourceBinding(
+            member.key.identity,
+            member.key.version,
+            layout_spec.tables[member.key.identity].table,
+            (
+                layout_spec.tables[member.key.identity].status,
+                layout_spec.tables[member.key.identity].submitted_at,
+            ),
+            key_column=layout_spec.tables[member.key.identity].key,
+            version_column=layout_spec.tables[member.key.identity].revision,
+            tenant_column=layout_spec.tables[member.key.identity].tenant,
+            scope_column=layout_spec.tables[member.key.identity].scope,
+        )
+        for member in spec.members
+    )
+    storage_provider = SQLiteProvider(database, session, exact_bindings)
+    key_registry = HostKeyRegistry(storage_provider, tuple(member.key for member in spec.members))
+    for row in spec.rows:
+        key_registry.issue(
+            KeyEntry(
+                DefinitionKey(row.member, spec.member(row.member).key.version),
+                row.tenant or spec.tenant,
+                row.key,
+            )
+        )
+
     host = SetReadHost.bind(
         config,
         HostPolicyAuthority(registry),
         ticket,
         child=spec.child,
         channel=spec.channel,
+        keys=key_registry,
     )
 
     linked = link(load(*declarations.groups(domain)))
@@ -593,8 +623,6 @@ def build(
         }
     )
     deployment = _deployment(spec, layout_spec)
-    database = root / f"{domain}-{layout}.sqlite3"
-    _create_database(spec, layout_spec, database)
     connection = sqlite3.connect(database, isolation_level=None)
     driver = SQLiteSetReadDriver(
         database=database,
@@ -641,25 +669,10 @@ def build(
         observer=observer,
     )
 
-    session = f"domain-read:{domain}:{layout}"
-    exact_bindings = tuple(
-        ResourceBinding(
-            member.key.identity,
-            member.key.version,
-            layout_spec.tables[member.key.identity].table,
-            (
-                layout_spec.tables[member.key.identity].status,
-                layout_spec.tables[member.key.identity].submitted_at,
-            ),
-            key_column=layout_spec.tables[member.key.identity].key,
-            version_column=layout_spec.tables[member.key.identity].revision,
-            tenant_column=layout_spec.tables[member.key.identity].tenant,
-            scope_column=layout_spec.tables[member.key.identity].scope,
-        )
-        for member in spec.members
+    reader = SQLiteExactReader(storage_provider)
+    handoff = SetReadHandoff(
+        host, _handoff_binding(spec, layout_spec, database, reader, key_registry)
     )
-    reader = SQLiteExactReader(SQLiteProvider(database, session, exact_bindings))
-    handoff = SetReadHandoff(host, _handoff_binding(spec, layout_spec, database, reader))
 
     return QueueFixture(
         spec=spec,
@@ -667,6 +680,7 @@ def build(
         root=root,
         database=database,
         authority=authority,
+        keys=key_registry,
         host=host,
         linked=linked,
         published=published,
