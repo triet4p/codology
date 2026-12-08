@@ -217,8 +217,14 @@ provenance, staged file, role pin and lock record before admission; it refuses
 multiple candidates, a different revision or extras, and any missing or changed
 bytes before an environment or consumer exists.
 
-Rebuild only from the reviewed revision and an already populated local
-wheelhouse; the output root must be new:
+The provisioner materializes the wheel source revision in a fresh detached
+worktree under the ignored `.tmp/`, verifies that worktree is clean, and builds
+both wheels and the lock closure from those bytes. The application is staged
+from the checkout only after every file matches the checked-in byte snapshot;
+the checkout `HEAD` may have moved on. The rebuilt root wheel must still match
+the recorded candidate digest
+`sha256:f68ab51bcf86c963b712cafd8277168e0fbcb63bde17861269e879fd2cd20b4e`.
+Use an already populated local wheelhouse and a new output root:
 
 ```text
 uv run --offline --no-sync python tests/traversal_candidate_inputs.py --dependency-wheelhouse .tmp/sprint-20-t01-inputs/wheelhouse --output .tmp/sprint-23-t01-inputs

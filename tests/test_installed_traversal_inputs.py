@@ -22,6 +22,7 @@ from traversal_candidate_inputs import (
     APP_FILES,
     CONFIG_NAME,
     EXPECTED_REVISION,
+    EXPECTED_ROOT_DIGEST,
     EXTRAS,
     FIXTURE_INPUT,
     ROLE_FILES,
@@ -310,6 +311,7 @@ def test_provisioned_root_builds_are_independent_and_identical(provisioned: Path
     assert observation["baseline_revision"] == EXPECTED_REVISION
     digests = [item["digest"] for item in observation["root_builds"]]
     assert len(digests) == 2 and digests[0] == digests[1]
+    assert digests[0] == EXPECTED_ROOT_DIGEST
     assert [item["name"] for item in observation["dependency_pins"]] == [
         "argon2-cffi",
         "argon2-cffi-bindings",

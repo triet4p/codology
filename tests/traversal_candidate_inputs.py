@@ -25,6 +25,7 @@ import shutil
 import sqlite3
 import subprocess
 import tomllib
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -58,6 +59,7 @@ CONFIG_NAME = "traversal-candidate-host.json"
 SNAPSHOT_NAME = "installed_traversal_app_snapshot.json"
 LOCK_NAME = "uv.lock"
 EXPECTED_REVISION = "d51eb5c240c5f291346a2f27339519d40031bb51"
+EXPECTED_ROOT_DIGEST = "sha256:f68ab51bcf86c963b712cafd8277168e0fbcb63bde17861269e879fd2cd20b4e"
 EXTRAS: tuple[str, ...] = ("host",)
 ROOTS: tuple[str, ...] = ("argon2-cffi",)
 FIXTURE_INPUT = "examples/governed_read/mapping.py"
@@ -330,17 +332,46 @@ def _run(command: Sequence[str], cwd: Path) -> str:
     return completed.stdout.strip()
 
 
+def _materialize_source(source_root: Path) -> Path:
+    """Check out the reviewed commit in an ignored, detached Git worktree."""
+    source_root = source_root.resolve()
+    observed = _run(
+        ["git", "rev-parse", "--verify", f"{EXPECTED_REVISION}^{{commit}}"], source_root
+    )
+    if observed != EXPECTED_REVISION:
+        raise RuntimeError("reviewed revision is not present in the source repository")
+    source = source_root / ".tmp" / f"traversal-source-{uuid.uuid4().hex[:10]}"
+    if source.exists():
+        raise RuntimeError("materialized source path already exists")
+    source.parent.mkdir(parents=True, exist_ok=True)
+    _run(
+        ["git", "worktree", "add", "--detach", "--quiet", str(source), EXPECTED_REVISION],
+        source_root,
+    )
+    return source
+
+
+def _discard_source(source_root: Path, source: Path) -> None:
+    """Remove the temporary worktree and its Git registration."""
+    completed = subprocess.run(
+        ["git", "worktree", "remove", "--force", str(source)],
+        cwd=source_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        shutil.rmtree(source, ignore_errors=True)
+
+
 def _check_revision(source_root: Path) -> None:
-    """Refuse provisioning from a source tree that is not the reviewed revision."""
+    """Verify the materialized source is exactly the clean reviewed revision."""
     observed = _run(["git", "rev-parse", "HEAD"], source_root)
     if observed != EXPECTED_REVISION:
         raise RuntimeError("provisioning source is not the reviewed revision")
-    dirty = _run(
-        ["git", "status", "--porcelain", "--", "src/codology", "pyproject.toml", "uv.lock"],
-        source_root,
-    )
+    dirty = _run(["git", "status", "--porcelain"], source_root)
     if dirty:
-        raise RuntimeError("provisioning source has uncommitted package or lock changes")
+        raise RuntimeError("provisioning source has uncommitted changes")
 
 
 def _build_root(source_root: Path, output: Path, revision: str) -> tuple[Path, ArtifactProvenance]:
@@ -451,6 +482,17 @@ def provision(
         )
     if not source_root.is_dir():
         raise ValueError("provisioning source is missing")
+    source = _materialize_source(source_root)
+    try:
+        return _provision_from(root, source, source_root, dependency_wheelhouse, revision)
+    finally:
+        _discard_source(source_root, source)
+
+
+def _provision_from(
+    root: Path, source_root: Path, app_source: Path, dependency_wheelhouse: Path, revision: str
+) -> Path:
+    """Build from the materialized revision; stage app bytes only from the pinned snapshot."""
     _check_revision(source_root)
     snapshot = _snapshot()
     root.mkdir(parents=True)
@@ -459,6 +501,8 @@ def provision(
     wheel, provenance = builds[0]
     if provenance.digest != builds[1][1].digest or provenance.files != builds[1][1].files:
         raise RuntimeError("independent offline root builds produced different bytes")
+    if provenance.digest != EXPECTED_ROOT_DIGEST:
+        raise RuntimeError("reviewed wheel digest differs from the recorded candidate proof")
 
     wheelhouse = root / "wheelhouse"
     dependency_pins = _dependency_pins(source_root, dependency_wheelhouse, wheelhouse)
@@ -466,7 +510,7 @@ def provision(
     shutil.copy2(wheel.with_name(wheel.name + ".provenance.json"), root)
 
     app = root / "app"
-    manifest, roles = _stage_app(source_root, app, snapshot)
+    manifest, roles = _stage_app(app_source, app, snapshot)
 
     candidate = {
         "ref": ArtifactRef(WHEEL, "codology", provenance.version).to_dict(),
