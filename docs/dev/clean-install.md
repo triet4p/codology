@@ -178,6 +178,34 @@ all four combinations were evaluated. A rerun selecting a subset is labelled
 read-parity evidence for that one candidate, not a refusal/authority claim or a
 general M3 compatibility claim.
 
+### Installed inbox refusal lane
+
+`tests/inbox_refusal_inputs.py` mở rộng cùng candidate cài sạch với năm ca cô
+lập: thu quyền `cursor` của một member sau page đầu rồi dùng đúng token cũ,
+thu quyền `Function.invoke` trong khi direct vẫn được phép, drift mapping của
+một member, ref sai exact type và ref ngoài tenant hiện hành dù có canary cùng
+key. Mỗi ca có fixture riêng; sau khi chèn điều kiện, child dừng tại cổng đồng
+bộ do parent mở rõ ràng (không dùng sleep để tìm race). Child chỉ trả mã/phases
+thô, boolean page/delta/redaction và provenance nguồn — không cursor, tên bảng
+hay cột vật lý, credential hay giá trị hàng canary.
+
+`tests/test_installed_inbox.py -k matrix_refusal` giữ oracle được đóng băng
+trước run. Observer của parent mở kết nối mới `mode=ro` với
+`PRAGMA query_only = ON`, chụp baseline sau injection và đối chiếu sau lời gọi;
+mỗi vector phải từ chối đúng contract, không trả page/count/cursor, không chạm
+business fetch, Function thiếu invoke không mở handler, và rows/revision/ledger/
+outbox không đổi. Vector ref ngoài tenant có phase `read` theo contract hiện
+hành nhưng vẫn từ chối trước khi đọc hàng canary cùng key.
+
+```text
+CODOLOGY_INBOX_INPUTS=<trusted-input-root> CODOLOGY_INBOX_REFUSAL_REPORT=<report-path> uv run pytest -q tests/test_installed_inbox.py -k matrix_refusal
+```
+
+Report máy đọc được ghi dưới `artifacts/sprint-22/`. Chỉ PASS toàn ma trận khi
+cả bốn tổ hợp được chạy; subset được ghi `PASS (subset)` kèm danh sách tổ hợp
+không được đánh giá. Đây là bằng chứng A4 cho đúng candidate đó, không phải
+claim delivery, M2/M3 toàn diện hay release.
+
 ### Durable Budget dispatch lane
 
 `tests/host_durable_approval_inputs.py` stages one locked B1 approval graph and

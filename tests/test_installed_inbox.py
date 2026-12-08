@@ -37,6 +37,7 @@ from inbox_read_closure_inputs import (
 from inbox_read_closure_inputs import (
     load as load_pins,
 )
+from inbox_refusal_evidence import RefusalReport, build_context, run_and_check
 
 from codology.artifacts.candidate import admit_candidate
 from codology.artifacts.candidate_install import InstalledCandidate, install_candidate
@@ -83,6 +84,8 @@ raise SystemExit(main(sys.argv[2:]))
 _MATRIX_REPORT_ENV = "CODOLOGY_INBOX_MATRIX_REPORT"
 _MATRIX_REPORT_DEFAULT = Path("artifacts/sprint-22/workers/S22-T03-A1-matrix-positive.json")
 _MATRIX_SUPPORT = Path(__file__).with_name("inbox_matrix_inputs.py")
+_REFUSAL_REPORT_ENV = "CODOLOGY_INBOX_REFUSAL_REPORT"
+_REFUSAL_REPORT_DEFAULT = Path("artifacts/sprint-22/workers/S22-T04-A1-refusal.json")
 _MATRIX_CHILD = """\
 import sys
 from pathlib import Path
@@ -748,3 +751,35 @@ def test_matrix_positive(lane: Lane, matrix_report: MatrixReport, domain: str, l
     )
 
     assert not failures, "; ".join(failures)
+
+
+@pytest.fixture(scope="module")
+def refusal_report(lane: Lane) -> Iterator[RefusalReport]:
+    """Freeze the oracle and candidate provenance before any refusal child runs."""
+    path = Path(os.environ.get(_REFUSAL_REPORT_ENV, _REFUSAL_REPORT_DEFAULT))
+    context = build_context(load_inputs(_inputs_root()), lane.app, _REPO)
+    context["report_path"] = path.as_posix()
+    report = RefusalReport(run_id=uuid.uuid4().hex[:12], document=load_oracle(), context=context)
+    yield report
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(report.to_dict(), indent=2, sort_keys=True, default=str) + "\n",
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("domain", DOMAINS)
+@pytest.mark.parametrize("layout", _LAYOUTS)
+def test_matrix_refusal(
+    lane: Lane, refusal_report: RefusalReport, domain: str, layout: str
+) -> None:
+    """Replay five redacted refusal vectors against the pre-frozen oracle."""
+    run_and_check(
+        lane.installed,
+        lane.app,
+        lane.scratch,
+        _clean_environment(),
+        refusal_report,
+        domain,
+        layout,
+    )
