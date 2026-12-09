@@ -40,6 +40,7 @@ from __future__ import annotations
 import uuid
 from typing import NoReturn, cast
 
+from codology.actions.audit import AuditSinkUnavailable, new_audit_fact, record_attempt_fact
 from codology.actions.binding import (
     Capability,
     Deployment,
@@ -50,6 +51,7 @@ from codology.actions.binding import (
 from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.actions.ports import GuardedWrite
 from codology.actions.results import ActionResult
+from codology.adapters.sqlite.audit import SqliteAuditRecorder
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.typed_provider import TypedProvider
 from codology.adapters.value_codec import (
