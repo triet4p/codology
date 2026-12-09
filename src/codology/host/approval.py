@@ -36,8 +36,6 @@ from codology.actions.decision import (
 )
 from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.policy import (
     APPROVAL_OPERATION,
     HostAuthorityDecision,
@@ -46,8 +44,10 @@ from codology.host.authority.policy import (
     PermissionClaim,
     PolicyRefused,
 )
-from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
+from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused
+from codology.host.authority.store import AuthorityStore
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal
 
@@ -489,6 +489,36 @@ class HostApprovalToolset:
             }
         )
 
+    def _decide(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+        """Record one Tier-2 fact when this gate refuses before the core records."""
+        try:
+            return self._decide_inner(arguments, grants)
+        except ApprovalRefused:
+            recorder = self._contract.audit_recorder
+            execution_id = arguments.get("execution_id")
+            if (
+                recorder is not None
+                and isinstance(execution_id, str)
+                and execution_id
+                and not any(
+                    item.decision_class == "DENIED" and item.outcome_class == "DENIED"
+                    for item in _existing_denials(recorder, execution_id)
+                )
+            ):
+                record_attempt_fact(
+                    recorder,
+                    new_audit_fact(
+                        actor_ref=grants.subject,
+                        tenant_id=grants.tenant,
+                        scopes=self._contract.scopes,
+                        operation_kind="approval_decision",
+                        definition=self._contract.action,
+                        decision_class="DENIED",
+                        outcome_class="DENIED",
+                        correlation_id=execution_id,
+                    ),
+                )
+            raise
 
 
 def _reply(payload: Mapping[str, object]) -> ToolReply:
