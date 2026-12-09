@@ -61,6 +61,14 @@ def _links(layout: str) -> dict[str, str]:
     return {"owner": "owner_ref", "title": "title_ref"}
 
 
+def _status_column(layout: str) -> str:
+    if layout == _PRIMARY:
+        return "status"
+    if layout == _REMAPPED:
+        return "status_value"
+    raise ValueError(f"unknown library layout: {layout!r}")
+
+
 _PF_TABLES: dict[str, dict[str, str]] = {
     _PRIMARY: {
         "order": "procurement_orders",
@@ -97,6 +105,7 @@ def library_bindings(layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
     tables = _tables(layout)
     links = _links(layout)
     owner, title = links["owner"], links["title"]
+    status_column = _status_column(layout)
     return (
         ResourceBinding(
             MEMBER.identity,
@@ -116,7 +125,7 @@ def library_bindings(layout: str = _PRIMARY) -> tuple[ResourceBinding, ...]:
             LOAN.identity,
             LOAN.version,
             tables["loan"],
-            ("label", title, owner),
+            ("label", status_column, title, owner),
             tenant_column="tenant",
             scope_column="scope",
             links=(LinkBinding("book", BOOK, "navigable", title),),
@@ -241,6 +250,7 @@ def bindings_for(spec: DomainSpec, layout: str = _PRIMARY) -> tuple[ResourceBind
 def _library_schema(layout: str) -> str:
     tables, links = _tables(layout), _links(layout)
     owner, title = links["owner"], links["title"]
+    status_column = _status_column(layout)
     return f"""
     CREATE TABLE {tables["member"]} (
         id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
@@ -251,7 +261,7 @@ def _library_schema(layout: str) -> str:
         PRIMARY KEY (tenant, id));
     CREATE TABLE {tables["loan"]} (
         id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL,
-        label TEXT NOT NULL, version INTEGER NOT NULL,
+        label TEXT NOT NULL, {status_column} TEXT NOT NULL, version INTEGER NOT NULL,
         {owner} TEXT NOT NULL, {title} TEXT, PRIMARY KEY (tenant, id),
         FOREIGN KEY (tenant, {owner}) REFERENCES {tables["member"]} (tenant, id),
         FOREIGN KEY (tenant, {title}) REFERENCES {tables["book"]} (tenant, id));
@@ -320,6 +330,7 @@ def _seed(
     if spec is LIBRARY:
         tables, links = _tables(layout), _links(layout)
         owner, title = links["owner"], links["title"]
+        status_column = _status_column(layout)
         members = "M-1", "M-2"
         connection.executemany(
             f"INSERT INTO {tables['member']} (id, tenant, scope, label, version) "
@@ -341,12 +352,21 @@ def _seed(
             ("R-2", "reservation-open", "M-2", None),
         )
         for key, label, member, book in links_rows:
-            table = tables["loan"] if key.startswith("L") else tables["reservation"]
-            connection.execute(
-                f"INSERT INTO {table} (id, tenant, scope, label, version, {owner}, {title}) "
-                "VALUES (?, ?, ?, ?, 1, ?, ?)",
-                (key, TENANT, SCOPE, label + suffix, member, book),
-            )
+            if key.startswith("L"):
+                status = "LENT" if book is not None else "DRAFT"
+                connection.execute(
+                    f"INSERT INTO {tables['loan']} "
+                    f"(id, tenant, scope, label, {status_column}, version, {owner}, {title}) "
+                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+                    (key, TENANT, SCOPE, label + suffix, status, member, book),
+                )
+            else:
+                connection.execute(
+                    f"INSERT INTO {tables['reservation']} "
+                    f"(id, tenant, scope, label, version, {owner}, {title}) "
+                    "VALUES (?, ?, ?, ?, 1, ?, ?)",
+                    (key, TENANT, SCOPE, label + suffix, member, book),
+                )
         return
     if spec is PROCUREMENT_FINANCE:
         tables = _procurement_finance_tables(layout)

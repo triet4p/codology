@@ -88,6 +88,7 @@ class Loan(ObjectType):
     identity = LOAN.identity
     version = LOAN.version
     label: str
+    status: str
     book = Link["guide.library_book", "one", "navigable", "optional"]
 
 
@@ -236,7 +237,7 @@ LIBRARY = DomainSpec(
     no_path_target=MEMBER,
     projection={
         MEMBER.identity: ("label",),
-        LOAN.identity: ("label",),
+        LOAN.identity: ("label", "status"),
         RESERVATION.identity: ("label",),
         BOOK.identity: ("label", "rank"),
     },

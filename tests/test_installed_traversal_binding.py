@@ -198,6 +198,7 @@ def _library_expected(layout: str) -> tuple[ResourceBinding, ...]:
         }
     )
     owner, title = ("member_id", "book_id") if layout == "primary" else ("owner_ref", "title_ref")
+    status_column = "status" if layout == "primary" else "status_value"
     loan = _definition("guide.library_loan", "1.0.0")
     reservation = _definition("guide.library_reservation", "1.0.0")
     book = _definition("guide.library_book", "1.0.0")
@@ -220,7 +221,7 @@ def _library_expected(layout: str) -> tuple[ResourceBinding, ...]:
             loan.identity,
             loan.version,
             tables["loan"],
-            ("label", title, owner),
+            ("label", status_column, title, owner),
             tenant_column="tenant",
             scope_column="scope",
             links=(LinkBinding("book", book, "navigable", title),),
