@@ -44,6 +44,8 @@ OutcomeClass = Literal[
     "REJECTED",
     "STALE",
     "UNKNOWN",
+    "STARTED",
+    "FAILED",
 ]
 OperationKind = Literal[
     "action_invoke",
@@ -52,6 +54,7 @@ OperationKind = Literal[
     "function_call",
     "execution_record",
     "audit_read",
+    "audit_export",
 ]
 
 _DECISIONS = frozenset({"ALLOW", "DENIED", "REJECTED", "UNAVAILABLE"})
@@ -65,6 +68,8 @@ _OUTCOMES = frozenset(
         "REJECTED",
         "STALE",
         "UNKNOWN",
+        "STARTED",
+        "FAILED",
     }
 )
 _OPERATIONS = frozenset(
@@ -75,6 +80,7 @@ _OPERATIONS = frozenset(
         "function_call",
         "execution_record",
         "audit_read",
+        "audit_export",
     }
 )
 
@@ -289,6 +295,23 @@ def record_attempt_fact(recorder: AuditRecorder | None, fact: AuditFact) -> bool
     return True
 
 
+def record_mandatory_attempt(recorder: AuditRecorder | None, fact: AuditFact) -> None:
+    """Record one mandatory fact on its own unit or raise ``AuditSinkUnavailable``.
+
+    Used for facts that must exist before a later disclosure may proceed;
+    a missing recorder or a refusing sink fails closed instead of silently
+    degrading to best-effort.
+    """
+    if recorder is None:
+        raise AuditSinkUnavailable("a mandatory audit fact has no recorder.")
+    try:
+        recorder.record_attempt(fact)
+    except AuditSinkUnavailable:
+        raise
+    except TransactionUnavailable as exc:
+        raise AuditSinkUnavailable(f"audit fact could not be recorded: {exc}") from exc
+
+
 def record_denied_attempt(
     recorder: AuditRecorder | None,
     *,
@@ -475,6 +498,7 @@ __all__ = [
     "new_audit_fact",
     "record_attempt_fact",
     "record_denied_attempt",
+    "record_mandatory_attempt",
     "attempt_fact",
     "outcome_fact",
     "record_resolution_fact",

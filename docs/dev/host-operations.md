@@ -653,10 +653,32 @@ thuộc tenant/definition/scope khác — đều nhận một lớp
 phạm vi; trang corrupt không phát một phần. Lần đọc bị từ chối ghi một
 attempt fact `DENIED` loại `audit_read` (best-effort, correlation hệ
 thống mới) khi có recorder; lần đọc thành công không ghi gì. Quyền xuất
-audit vẫn là grant và surface riêng, không suy từ quyền đọc này.
+audit là grant và surface riêng (`host_business_audit_export`): grant
+`audit`/`export` cho đúng definition và mọi scope của contract, không suy
+từ quyền đọc, permission nghiệp vụ, correlation đã giữ hay cursor đọc
+(export không nhận cursor). Selector do host cố định: tenant từ session
+sống, exact definition+scope từ contract, trần số fact và trần khoảng
+`occurred_from`..`occurred_to` (bao gồm hai đầu) của contract; caller chỉ
+chọn tối đa một `correlation_id` hệ thống và/hoặc một khoảng thời gian bị
+chặn đó, tự khai tenant/scope/definition/limit/cursor đều bị từ chối thô.
+Xuất là một lần phát nguyên tử: sau admission, fact `STARTED` bắt buộc
+(correlation là `export_id` hệ thống mới) ghi trước khi thu thập hay phát;
+authority sống được kiểm lại trước mỗi trang quét nội bộ và ngay trước khi
+phát, tập đầy đủ được thu thập và lọc lại đúng cùng visibility/allowlist
+như audit-read, rồi fact `COMPLETED` bắt buộc ghi trước khi reply phát.
+Mọi từ chối — thiếu/thu hồi grant, authority/store unavailable, ứng viên
+corrupt, hay tập vượt trần — không phát fact nào, không tạo bản xuất một
+phần; export đã started mà abort ghi fact cuối `FAILED`. Export bị từ chối
+trước khi started ghi attempt `DENIED` loại `audit_export` (best-effort,
+correlation hệ thống mới) khi có recorder. Fact `STARTED` của chính lần
+xuất không nằm trong payload của lần đó; recording thất bại ở started hay
+completed thì không phát bytes.
 Wiring hiện tại: host invoke/record/approval/resume/Function contracts nhận
 `audit_recorder` tùy chọn, audit-read contract nhận reader lọc theo
-tenant/definition/scope cùng recorder tùy chọn cho denial; example Library `ReturnLoan`, Procurement–Finance
+tenant/definition/scope cùng recorder tùy chọn cho denial, audit-export
+contract nhận cùng reader lọc đó cùng recorder bắt buộc cho trace xuất;
+example hosts chưa đăng ký toolset audit-read/audit-export, việc wiring là
+lựa chọn composition của host cha. Example Library `ReturnLoan`, Procurement–Finance
 fast approval và conditional-approval consumer suy recorder từ SQLite
 provider. Provider không thuộc họ SQLite chưa có recorder: khi được wiring
 recorder mà unit không enlist được fact bắt buộc, outcome bị từ chối thay

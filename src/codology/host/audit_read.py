@@ -163,7 +163,7 @@ def _evidence_missing(correlation_id: str | None) -> ToolReply:
     return _reply({"status": "EVIDENCE_MISSING", "correlation_id": correlation_id})
 
 
-def _project(fact: AuditFact) -> dict[str, object]:
+def project_audit_fact(fact: AuditFact) -> dict[str, object]:
     """The auditor-visible allowlist: exactly the recorded fact fields."""
     return {
         "event_id": fact.event_id,
@@ -186,22 +186,38 @@ def _project(fact: AuditFact) -> dict[str, object]:
     }
 
 
-def _admission_digest(snapshot: HostGrantSnapshot, contract: AuditReadContract) -> str:
+def admission_digest(
+    snapshot: HostGrantSnapshot,
+    *,
+    definition_identity: str,
+    scopes: tuple[str, ...],
+    action: str,
+) -> str:
+    """Digest of the live relevant audit grants for one action on one definition."""
     relevant = sorted(
         (grant.operation, grant.definition, grant.action, grant.scope)
         for grant in snapshot.permissions
         if grant.operation == AUDIT_OPERATION
-        and grant.definition == contract.definition.identity
-        and grant.action == AUDIT_READ_ACTION
+        and grant.definition == definition_identity
+        and grant.action == action
     )
     document = [
         snapshot.subject,
         snapshot.tenant,
         snapshot.membership_incarnation,
         relevant,
-        sorted(contract.scopes),
+        sorted(scopes),
     ]
     return hashlib.sha256(_document(document).encode("utf-8")).hexdigest()
+
+
+def _admission_digest(snapshot: HostGrantSnapshot, contract: AuditReadContract) -> str:
+    return admission_digest(
+        snapshot,
+        definition_identity=contract.definition.identity,
+        scopes=contract.scopes,
+        action=AUDIT_READ_ACTION,
+    )
 
 
 def _issue_cursor(
@@ -468,7 +484,7 @@ class HostAuditReadToolset:
         return _reply(
             {
                 "status": "OK",
-                "facts": [_project(fact) for fact in facts],
+                "facts": [project_audit_fact(fact) for fact in facts],
                 "next_cursor": next_cursor,
             }
         )
@@ -504,4 +520,6 @@ __all__ = [
     "AuditReadRefused",
     "AuditReadRefusalReason",
     "HostAuditReadToolset",
+    "admission_digest",
+    "project_audit_fact",
 ]
