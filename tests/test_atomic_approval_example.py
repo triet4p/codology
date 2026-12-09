@@ -38,6 +38,7 @@ from codology import (
     bind_action,
     query,
 )
+from codology.actions.audit import AuditFact
 from codology.actions.engine import ActionResult, ResourceSpec, ScopedEngineProvider, reconcile
 from codology.actions.ledger import LedgerUnitOfWork
 from codology.actions.ports import FreshnessGuard, GuardCheckingUnitOfWork
@@ -297,6 +298,7 @@ class _FailingUnit:
 
     def commit(self) -> None:
         raise AssertionError("commit must not be reached")
+
     def record_audit(self, fact: AuditFact) -> None:
         cast(SQLiteUnitOfWork, self._inner).record_audit(fact)
 
@@ -368,6 +370,7 @@ class _LostCommitAckUnit:
 
     def record(self, entry: LedgerEntry) -> None:
         cast(LedgerUnitOfWork, self._inner).record(entry)
+
     def record_audit(self, fact: AuditFact) -> None:
         cast(SQLiteUnitOfWork, self._inner).record_audit(fact)
 
