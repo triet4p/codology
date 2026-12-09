@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol, cast
 
+from codology.actions.audit import AuditFact, AuditRecorder, AuditSinkUnavailable, enlist_audit_fact
 from codology.actions.binding import SessionPlan
 from codology.actions.ledger import (
     DuplicateRequest,
