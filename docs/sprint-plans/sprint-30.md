@@ -2,11 +2,11 @@
 
 ## Mục tiêu và trạng thái
 
-**Đề xuất · chưa bắt đầu.** Người kiểm soát nội bộ có thể truy vết một lượt trả sách hoặc một đơn đã duyệt từ quyết định có quyền tới kết quả ghi nhận, và xuất phần được phép cho điều tra. Người thao tác nghiệp vụ, người ngoài phạm vi và grant đã thu không đọc hoặc xuất được dấu vết qua một đường khác. Đây là năng lực audit host nhúng hoàn chỉnh cho một profile lab, không phải công cụ báo cáo chung.
+**Hoàn tất theo profile SQLite lab và candidate đã kiểm.** Người kiểm soát nội bộ có thể truy vết một lượt trả sách hoặc một đơn đã duyệt từ quyết định có quyền tới kết quả ghi nhận, và xuất phần được phép cho điều tra. Audit read/export dùng grant riêng và authority live. [Bằng chứng candidate](../../artifacts/sprint-30/workers/S30-T05-A1.md) giới hạn theo ma trận đã chạy; không suy hỗ trợ PostgreSQL hay đóng M2/M3.
 
 **Căn cứ:** [G1](../m2-closure-matrix.md#lifecycle), [Trust](../official/design/trust-model.md) và [shared-gate vectors](../dev/m2-m3-implementation-guide.md#shared-gate-acceptance-vectors). S16 đã dùng chung hợp đồng authority, có field-write/live reauth; ledger/decision/outbox và [kho authority](../dev/host-operations.md) có dữ liệu nội bộ, không thay cổng audit query/export nghiệp vụ được cấp quyền riêng. Tái dùng kết quả thật S27–S29 làm cases, không lấy stdout/response raw làm audit.
 
-## Phạm vi và tiêu chí nghiệm thu đề xuất
+## Phạm vi và tiêu chí nghiệm thu
 
 T01 xin chốt actor/tenant/scope, quyền audit read và export riêng với quyền nghiệp vụ, bộ sự kiện theo dõi và allowlist redaction. Đề xuất: correlation chính cho request, exact operation/version và actor tham chiếu đã giảm lộ, decision/outcome và revision/commit chỉ khi có căn cứ. Chọn `Function` quyết định đọc, `ReturnLoan`, `ApprovePurchaseOrder` và approval/resume thành công/từ chối; link receipt không thuộc sprint. Quyết định record nào đã có, record nào cần thêm tại ranh giới tin cậy; không thu raw payload, locator/session token, chính sách bí mật hay tất cả truy vấn vì tiện.
 
@@ -23,10 +23,10 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 
 | ID · Một concern | Đầu ra/kiểm tập trung | Phụ thuộc · Route đề xuất |
 | --- | --- | --- |
-| [ ] **S30-T01 · Chốt biên nội dung audit** | Ma trận actor × operation × scope, allowlist và chính sách committed/attempt/export; inventory dữ liệu có sẵn và nơi còn thiếu, tiêu chí audit-store unavailable. | G1, S29; owner chốt quyền/nội dung · Light |
-| [ ] **S30-T02 · Ghi sự kiện nghiệp vụ tại điểm quyết định có căn cứ** | A1: nối đủ facts/correlation ở seam đã chọn, chứng minh success và rollback/deny bằng observer; không thay ledger thành audit API. | T01 · Full |
-| [ ] **S30-T03 · Đọc audit theo quyền riêng** | A2: admission live tại cổng scope/filter và continuation; kiểm canary chống read inference. | T02 · Full |
-| [ ] **S30-T04 · Xuất audit theo quyền riêng** | A3: giữ tập/fields từ cùng gate phân quyền, kiểm export-only rule đã chốt, thu quyền và không partial output. | T03 · Full |
-| [ ] **S30-T05 · Chứng minh host trace và audit trên candidate** | A4, tái dùng runner/vectors S16/S29, đặt negative vectors tại gate tương ứng, không triển khai authority thứ hai. | T04 · Light + review bằng chứng |
+| [x] **S30-T01 · Chốt biên nội dung audit** | Ma trận actor × operation × scope, allowlist và chính sách committed/attempt/export; inventory dữ liệu có sẵn và nơi còn thiếu, tiêu chí audit-store unavailable. [Quyết định owner](../../.agents/memory/decisions.md#2026-12-09-adopt-scoped-host-owned-business-audit-for-sprint-30) · [inventory D1–D11](../../artifacts/sprint-30/workers/S30-T01-A1.md). | G1, S29; owner chốt quyền/nội dung · Light |
+| [x] **S30-T02 · Ghi sự kiện nghiệp vụ tại điểm quyết định có căn cứ** | A1: nối facts/correlation tại seam đã chọn, success và rollback/deny bằng observer. [Review](../../artifacts/sprint-30/reviews/S30-T02-C1-R2.md) · [checkpoint](../../artifacts/sprint-30/checkpoints/S30-T02-C1-R2.md) (`f31a9b2`). | T01 · Full |
+| [x] **S30-T03 · Đọc audit theo quyền riêng** | A2: admission live tại cổng scope/filter và continuation; canary chống read inference. [Review](../../artifacts/sprint-30/reviews/S30-T03-C1-R1.md) · [checkpoint](../../artifacts/sprint-30/checkpoints/S30-T03-C1-R1.md) (`b9fafa0`). | T02 · Full |
+| [x] **S30-T04 · Xuất audit theo quyền riêng** | A3: cùng tập/fields đã phân quyền, quyền export riêng và không partial output. [Review](../../artifacts/sprint-30/reviews/S30-T04-C1-R1.md) · [checkpoint](../../artifacts/sprint-30/checkpoints/S30-T04-C1-R1.md) (`845b537`). | T03 · Full |
+| [x] **S30-T05 · Chứng minh host trace và audit trên candidate** | A4 trên wheel cài sạch, hai miền và layout theo [ma trận cùng giới hạn](../../artifacts/sprint-30/workers/S30-T05-A1.md); [review](../../artifacts/sprint-30/reviews/S30-T05-C1-R2.md). Candidate tái build từ `e3611b7` giữ cùng digest. | T04 · Light + review bằng chứng |
 
 **Ngoài sprint:** privacy policy/retention/legal hold, SIEM, telemetry native, audit store bất biến chống mọi host operator, real IAM/sandbox và independent security certification. Restored audit và các dấu vết cutover được đối chiếu trong S31–S32, không suy từ A4.

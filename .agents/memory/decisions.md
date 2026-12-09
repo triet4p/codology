@@ -373,3 +373,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Split fast execution onto the Sprint 28 graph and approval onto the older Sprint 21 graph, without claiming Sprint 28 freshness for approval.
 **Reason:** The owner selected a unified workflow so that both approval paths exercise the same current Finance source rather than presenting different freshness guarantees under one business journey.
 **Consequences:** Approval, retained closure, live reauthorization and remapped bindings must be implemented and verified on the unified graph. ReturnLoan changes only Loan status from LENT to RETURNED, does not retire it or emit an effect, and remains allowed when its referenced Book is retired.
+
+## [2026-12-09] Adopt scoped host-owned business audit for Sprint 30
+
+**Decision:** Adopt D1–D11 in the [audit boundary inventory](../../artifacts/sprint-30/workers/S30-T01-A1.md#8-lựa-chọn-vật-chất-cần-owner-chốt-d1d11), including separate live read/export grants, minimal allowlisted facts, and transactionally coupled committed facts in the business database.
+**Alternatives considered:** An authority or separate audit store, tenant-wide audit grants, pseudonymous actors or hidden business keys, exposing request fingerprints, buffered denied attempts, unrestricted export selectors, and editing UNKNOWN facts in place.
+**Reason:** The selected boundary enables scoped investigation and independent reconciliation without exposing raw ledger payloads or weakening the atomic business commit; the owner explicitly accepted the availability and information-disclosure tradeoffs.
+**Consequences:** Mandatory business and export facts fail closed when the sink is unavailable; denied attempts remain denied but their audit evidence can be lost during sink failure. Actor account IDs and business keys/revisions are visible to authorized auditors, and UNKNOWN evidence remains append-only when later resolved.
