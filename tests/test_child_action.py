@@ -48,6 +48,7 @@ _RESERVE = "finance.reserve_budget"
 _ROOT = "procurement.approve_purchase_order"
 _ORDER_KEY = DefinitionKey(_ORDER, "1.0.0")
 _BUDGET_KEY = DefinitionKey(_BUDGET, "1.0.0")
+_LIMIT_KEY = DefinitionKey("finance.budget_limit", "1.0.0")
 _RESERVE_KEY = DefinitionKey(_RESERVE, "1.0.0")
 _ROOT_KEY = DefinitionKey(_ROOT, "1.1.0")
 _SESSION = "sqlite:main"
@@ -67,10 +68,11 @@ class ReserveBudgetNext(Action):
     version = "1.1.0"
 
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     amount: MinorMoney
     expectedVersion: int
 
-    reads = (runtime.Budget,)
+    reads = (runtime.Budget, runtime.BudgetLimit)
     writes = (runtime.Budget,)
     permission = _RESERVE_PERMISSION
 
@@ -78,6 +80,7 @@ class ReserveBudgetNext(Action):
         self,
         ctx: HandlerCtx,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         amount: MinorMoney,
         expectedVersion: int,
     ) -> None:
@@ -149,10 +152,11 @@ class NoWriteChild(Action):
     version = "1.0.0"
 
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     amount: MinorMoney
     expectedVersion: int
 
-    reads = (runtime.Budget,)
+    reads = (runtime.Budget, runtime.BudgetLimit)
     writes = ()
     permission = _RESERVE_PERMISSION
 
@@ -160,10 +164,12 @@ class NoWriteChild(Action):
         self,
         ctx: HandlerCtx,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         amount: MinorMoney,
         expectedVersion: int,
     ) -> None:
         ctx.uow.register_mutation(budget, reserved=amount.minor, expectedVersion=expectedVersion)
+
 
 
 class ProcurementVariants(Module):
@@ -180,7 +186,7 @@ class ProcurementVariants(Module):
 class FinanceNext(Module):
     identity = "finance"
     version = "1.0.0"
-    exports = (runtime.Budget, ReserveBudgetNext)
+    exports = (runtime.Budget, runtime.BudgetLimit, ReserveBudgetNext)
 
 
 class FinanceNoExport(Module):
@@ -192,7 +198,7 @@ class FinanceNoExport(Module):
 class FinanceNoWrite(Module):
     identity = "finance"
     version = "1.0.0"
-    exports = (runtime.Budget, NoWriteChild)
+    exports = (runtime.Budget, runtime.BudgetLimit, NoWriteChild)
 
 
 _SCHEMA = """
@@ -210,7 +216,20 @@ CREATE TABLE budgets (
     tenant TEXT NOT NULL,
     scope TEXT NOT NULL,
     ceiling INTEGER NOT NULL,
+    available_after_reservation INTEGER,
+    available_source_key TEXT,
+    available_source_revision INTEGER,
+    available_source_ceiling_minor INTEGER,
+    available_reserved_after_minor INTEGER,
     reserved INTEGER NOT NULL,
+    version INTEGER NOT NULL
+);
+CREATE TABLE budget_limits (
+    id TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    budget_key TEXT NOT NULL,
+    ceiling INTEGER NOT NULL,
     version INTEGER NOT NULL
 );
 """
@@ -229,6 +248,11 @@ def _database(tmp_path: Path, *, ceiling: int = 100_000, name: str = "child.sqli
         connection.execute(
             "INSERT INTO budgets (id, tenant, scope, ceiling, reserved, version) "
             "VALUES ('B-1', 'A', 'team1', ?, 0, 1)",
+            (ceiling,),
+        )
+        connection.execute(
+            "INSERT INTO budget_limits (id, tenant, scope, budget_key, ceiling, version) "
+            "VALUES ('BL-1', 'A', 'team1', 'B-1', ?, 1)",
             (ceiling,),
         )
         connection.commit()
@@ -254,15 +278,30 @@ def _provider(path: Path) -> SQLiteProvider:
                 _BUDGET,
                 "1.0.0",
                 "budgets",
-                ("ceiling", "reserved"),
+                (
+                    "ceiling",
+                    "reserved",
+                    "available_after_reservation",
+                    "available_source_key",
+                    "available_source_revision",
+                    "available_source_ceiling_minor",
+                    "available_reserved_after_minor",
+                ),
+                tenant_column="tenant",
+                scope_column="scope",
+                currency="USD",
+            ),
+            ResourceBinding(
+                "finance.budget_limit",
+                "1.0.0",
+                "budget_limits",
+                ("budget_key", "ceiling"),
                 tenant_column="tenant",
                 scope_column="scope",
                 currency="USD",
             ),
         ),
     )
-
-
 def _linked(
     *,
     procurement_module: type[Module] = runtime.Procurement,
@@ -278,13 +317,13 @@ def _linked(
             StrayBudgetWrite,
         )
     if finance_module is runtime.Finance:
-        finance_definitions = (runtime.Budget, runtime.ReserveBudget)
+        finance_definitions = (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget)
     elif finance_module is FinanceNext:
-        finance_definitions = (runtime.Budget, ReserveBudgetNext)
+        finance_definitions = (runtime.Budget, runtime.BudgetLimit, ReserveBudgetNext)
     elif finance_module is FinanceNoWrite:
-        finance_definitions = (runtime.Budget, NoWriteChild)
+        finance_definitions = (runtime.Budget, runtime.BudgetLimit, NoWriteChild)
     else:
-        finance_definitions = (runtime.Budget, runtime.ReserveBudget)
+        finance_definitions = (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget)
     return link(
         load(
             ModuleDeclarations(procurement_module, procurement_definitions),
@@ -347,6 +386,7 @@ def _parameters(path: Path, *, budget: object | None = None) -> dict[str, object
     return {
         "order": _ref(provider, _ORDER_KEY, runtime.PurchaseOrder),
         "budget": budget if budget is not None else _ref(provider, _BUDGET_KEY, runtime.Budget),
+        "limit": _ref(provider, _LIMIT_KEY, runtime.BudgetLimit),
         "reason": "approved after budget check",
         "amount": _AMOUNT,
     }
@@ -377,7 +417,11 @@ def _invoke(
         principal=principal if principal is not None else _principal(_APPROVE, _RESERVE_PERMISSION),
         grants=grants
         if grants is not None
-        else {_ORDER_KEY: _grant(_ORDER_KEY), _BUDGET_KEY: _grant(_BUDGET_KEY)},
+        else {
+            _ORDER_KEY: _grant(_ORDER_KEY),
+            _BUDGET_KEY: _grant(_BUDGET_KEY),
+            _LIMIT_KEY: _grant(_LIMIT_KEY),
+        },
         parameters=parameters if parameters is not None else _parameters(path),
     )
 
