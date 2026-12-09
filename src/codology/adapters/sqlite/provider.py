@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
+from codology.actions.audit import AuditFact
 from codology.actions.binding import SessionPlan
 from codology.actions.decision import (
     DecisionAttempt,
@@ -262,6 +263,7 @@ class SQLiteUnitOfWork(SQLiteGuardCheck):
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
         observer: WriteObserver | None = None,
+        business_audit_table: str = AUDIT_TABLE,
     ) -> None:
         self._connection = connection
         self._transaction = transaction
@@ -270,6 +272,7 @@ class SQLiteUnitOfWork(SQLiteGuardCheck):
         self._outbox_table = _identifier(outbox_table, "outbox_table")
         self._effect_dedup = effect_dedup
         self._observer = observer
+        self._business_audit_table = _identifier(business_audit_table, "business_audit_table")
         self._guard_encode = _encode
         self._transaction_ended = False
         self._connection_closed = False
@@ -369,6 +372,13 @@ class SQLiteUnitOfWork(SQLiteGuardCheck):
             ) from exc
         except sqlite3.OperationalError as exc:
             raise TransactionUnavailable(f"ledger claim failed before commit: {exc}") from exc
+    def record_audit(self, fact: AuditFact) -> None:
+        """Append one business audit fact inside this transaction."""
+        self._require_open()
+        try:
+            insert_audit_fact(self._connection, self._business_audit_table, fact)
+        except sqlite3.OperationalError as exc:
+            raise TransactionUnavailable(f"audit fact failed before commit: {exc}") from exc
 
     def record_effect(self, envelope: EffectEnvelope) -> bool:
         """Write a pending intent on this same transaction, never deliver it."""
@@ -413,11 +423,13 @@ class SQLiteDecisionUnit:
         ledger_table: str,
         decision_table: str,
         audit_table: str,
+        business_audit_table: str = AUDIT_TABLE,
     ) -> None:
         self._connection = connection
         self._ledger_table = ledger_table
         self._decision_table = decision_table
         self._audit_table = audit_table
+        self._business_audit_table = _identifier(business_audit_table, "business_audit_table")
         self._transaction_ended = False
         self._connection_closed = False
 
@@ -513,6 +525,14 @@ class SQLiteDecisionUnit:
         except sqlite3.OperationalError as exc:
             raise TransactionUnavailable(f"decision audit failed: {exc}") from exc
 
+    def record_audit(self, fact: AuditFact) -> None:
+        """Append one business audit fact inside this transaction."""
+        self._require_open()
+        try:
+            insert_audit_fact(self._connection, self._business_audit_table, fact)
+        except sqlite3.OperationalError as exc:
+            raise TransactionUnavailable(f"audit fact failed before commit: {exc}") from exc
+
     def transition_rejected(self, execution_id: str) -> bool:
         """Guard the terminal transition; a second reject changes no row."""
         self._require_open()
@@ -575,6 +595,7 @@ class SQLiteProvider:
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
         write_observer: WriteObserver | None = None,
+        business_audit_table: str = AUDIT_TABLE,
     ) -> None:
         self.database = Path(database)
         self.session = _require_text(session, "session")
@@ -583,6 +604,7 @@ class SQLiteProvider:
         self.audit_table = _identifier(audit_table, "audit_table")
         self.outbox_table = _identifier(outbox_table, "outbox_table")
         self.write_observer = write_observer
+        self.business_audit_table = _identifier(business_audit_table, "business_audit_table")
         if effect_dedup is not None:
             self.effect_dedup = _require_text(effect_dedup, "effect_dedup")
         else:
@@ -658,6 +680,7 @@ class SQLiteProvider:
             self.outbox_table,
             self.effect_dedup,
             self.write_observer,
+            business_audit_table=self.business_audit_table,
         )
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
@@ -690,7 +713,11 @@ class SQLiteProvider:
             connection.close()
             raise
         return SQLiteDecisionUnit(
-            connection, self.ledger_table, self.decision_table, self.audit_table
+            connection,
+            self.ledger_table,
+            self.decision_table,
+            self.audit_table,
+            business_audit_table=self.business_audit_table,
         )
 
     def fetch(self, request: QueryRequest) -> QueryPage[object]:

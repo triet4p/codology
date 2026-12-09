@@ -9,10 +9,17 @@ transaction and makes no business decision.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
+from codology.actions.audit import (
+    AuditRecorder,
+    new_audit_fact,
+    record_attempt_fact,
+    record_resolution_fact,
+)
 from codology.actions.gate_support import request_scope
 from codology.actions.ledger import (
     EXECUTION_READ_PERMISSION,
@@ -217,6 +224,8 @@ def reconcile(
     principal: Principal,
     action: DefinitionKey,
     request_key: str,
+    audit: AuditRecorder | None = None,
+    audit_scope: Sequence[str] = (),
 ) -> ActionResult:
     """Return a stored authoritative result only to a reader with record authority."""
     if EXECUTION_READ_PERMISSION not in principal.permissions:
@@ -230,7 +239,70 @@ def reconcile(
     if stored is None:
         return outcome("UNKNOWN", UNKNOWN_DETAIL)
     replayed = replay(stored)
-    return replayed if replayed is not None else outcome("UNKNOWN", UNKNOWN_DETAIL)
+    if replayed is None:
+        record_attempt_fact(
+            audit,
+            new_audit_fact(
+                actor_ref=principal.identity,
+                tenant_id=principal.tenant,
+                scopes=audit_scope,
+                operation_kind="execution_record",
+                definition=action,
+                decision_class="UNAVAILABLE",
+                outcome_class="UNKNOWN",
+                correlation_id=stored.execution_id,
+            ),
+        )
+        return outcome("UNKNOWN", UNKNOWN_DETAIL)
+    outcome_class = {
+        "COMMITTED": "COMMITTED",
+        "AWAITING_APPROVAL": "AWAITING_APPROVAL",
+        "REJECTED": "REJECTED",
+    }.get(replayed.attempt.code)
+    if outcome_class is not None:
+        record_resolution_fact(
+            audit,
+            actor_ref=principal.identity,
+            tenant_id=principal.tenant,
+            scopes=audit_scope,
+            operation_kind="execution_record",
+            definition=action,
+            outcome_class=outcome_class,  # type: ignore[arg-type]
+            correlation_id=stored.execution_id,
+        )
+    return replayed
+def transaction_failure(
+    error: TransactionUnavailable | CommitOutcomeUnknown,
+    *,
+    request_key: str | None,
+    intent_fingerprint: str | None,
+) -> ActionResult:
+    """Map a transaction failure to its coarse ``UNKNOWN`` attempt outcome."""
+    if isinstance(error, TransactionUnavailable):
+        return outcome(
+            "UNKNOWN",
+            "the provider did not attempt a commit; no changes from this unit were committed.",
+            reason="NOT_COMMITTED",
+            request_key=request_key,
+            intent_fingerprint=intent_fingerprint,
+        )
+    return outcome(
+        "UNKNOWN",
+        "the commit outcome was not confirmed; reconcile before retrying.",
+        request_key=request_key,
+        intent_fingerprint=intent_fingerprint,
+    )
+
+
+def business_rejected(
+    action: DefinitionKey,
+    principal: Principal,
+    detail: str,
+    children: tuple[DefinitionKey, ...] = (),
+) -> ActionResult:
+    """Build the terminal ``REJECTED`` outcome of one business refusal."""
+    record = ExecutionRecord(uuid.uuid4().hex, "REJECTED", action, principal, (), children)
+    return ActionResult(AttemptOutcome("REJECTED", detail), record)
 
 
 __all__ = [

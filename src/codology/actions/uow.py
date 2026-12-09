@@ -5,6 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import cast
 
+from codology.actions.audit import (
+    AuditFact,
+    AuditRecorder,
+    AuditSinkUnavailable,
+    enlist_audit_fact,
+)
 from codology.actions.binding import BoundAction, SessionPlan
 from codology.actions.ledger import DuplicateRequest, LedgerEntry, LedgerUnitOfWork
 from codology.actions.outbox import (
@@ -38,6 +44,8 @@ def commit_guarded_writes(
     bound: BoundAction | None = None,
     before_commit: Callable[[], None] | None = None,
     guards: Sequence[FreshnessGuard] = (),
+    audit_recorder: AuditRecorder | None = None,
+    audit_fact: AuditFact | None = None,
 ) -> tuple[ApplyResult, ...]:
     """Apply business, ledger and outbox writes before one gated physical commit.
 
@@ -70,6 +78,12 @@ def commit_guarded_writes(
         finally:
             active.close()
         raise EffectNotBound("the bound transaction cannot record outbox intents.")
+    if audit_fact is not None and not callable(getattr(active, "record_audit", None)):
+        try:
+            active.rollback()
+        finally:
+            active.close()
+        raise AuditSinkUnavailable("the bound transaction cannot record audit facts.")
     try:
         ledger = cast(LedgerUnitOfWork, active)
         if entry is not None and ledger.lookup(entry.scope, entry.request_key) is not None:
@@ -87,6 +101,8 @@ def commit_guarded_writes(
                 raise TransactionUnavailable("the transaction cannot verify freshness guards.")
             for guard in guards:
                 checker(guard)
+        if audit_fact is not None:
+            enlist_audit_fact(audit_recorder, active, audit_fact)
         active.commit()
         return results
     except BaseException as exc:

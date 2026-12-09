@@ -616,6 +616,39 @@ break-glass dùng chung ở `tests/host_policy_gates_live_support.py`. Không d�
 `Principal`, không policy mock và không frame tự tạo làm bằng chứng chốt; không
 claim SLA thu hồi, cơ chế cache, IAM tổng quát, PostgreSQL hay OS isolation.
 
+### Ghi audit nghiệp vụ tại điểm quyết định tin cậy
+
+Host ghi một audit fact đã giảm lộ tại các biên quyết định tin cậy
+(`codology.actions.audit`, lưu ở bảng `business_audit` cùng file DB nghiệp
+vụ qua `codology.adapters.sqlite.audit`). Fact committed, waiting, decision
+và resume được enlist trong cùng transaction với business write + ledger,
+waiting record hoặc decision record; ghi không được thì abort toàn bộ
+outcome nghiệp vụ (fail closed, không có commit không vết). Attempt bị
+deny/reject/stale/unknown ghi fact riêng trên unit ngắn độc lập sau khi
+unit nghiệp vụ đã discard/commit; refusal gốc giữ nguyên kể cả khi sink
+chết. Function hoàn tất ghi fact `COMPLETED` trước khi phát giá trị; sink
+chết thì từ chối phát. Replay cùng request key không tạo committed fact
+thứ hai; `UNKNOWN` không bao giờ bị sửa tại chỗ — reconcile xác nhận
+outcome bền thì append fact resolution mới supersede attempt `UNKNOWN`.
+Từ chối invoke trước khi engine chạy (sau khi đã biết principal) và từ chối
+tra cứu record trước khi reconcile tìm thấy bản ghi cũng ghi fact
+`DENIED`/`UNKNOWN` với correlation hệ thống mới; từ chối hiển thị sau commit
+không tạo thêm fact `DENIED`.
+
+Fact chỉ chứa allowlist: `execution_id`/`call_id` hệ thống làm correlation,
+actor-ref là account id nội bộ, tenant, scope, exact
+definition+version, decision/outcome class tách bạch, policy revision, và
+chỉ cho committed fact: resource+key+version đã ghi trong ledger. Không có
+payload, giá trị field, `request_key`/`callback_key`/`intent_fingerprint`,
+credential, locator hay free-text. Recorder là seam lưu trữ; quyền đọc và
+xuất audit của auditor là gate riêng ở các task sau, không đi qua recorder.
+Wiring hiện tại: host invoke/record/approval/resume/Function contracts nhận
+`audit_recorder` tùy chọn; example Library `ReturnLoan`, Procurement–Finance
+fast approval và conditional-approval consumer suy recorder từ SQLite
+provider. Provider không thuộc họ SQLite chưa có recorder: khi được wiring
+recorder mà unit không enlist được fact bắt buộc, outcome bị từ chối thay
+vì commit không vết.
+
 ## Lab enrollment for a durable resolver boundary
 
 `codology.host.authority.resolver_trust` keeps resolver-host enrollment separate from the business database and the human `AuthorityStore`. The lab provisioner records stable host IDs, an exact namespace, an issuer's configured resolver audience, a distinct credential per host, expiration and revocation. A configured resolver endpoint authenticates both its own enrollment and the issuer credential on each locator delivery. It forwards the opaque locator to resolver work only after checking current enrollment, expiry, revocation, namespace and exact audience. The call carries no caller-asserted host ID, subject, tenant or audience.

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
 from codology.actions.binding import SessionPlan
+
+if TYPE_CHECKING:
+    from codology.actions.ledger import LedgerEntry, RequestScope
+    from codology.read.query import QueryRow, ReadGrant, VersionedRef
 
 SetOp = Literal["set", "add"]
 CompareOp = Literal["==", "!=", ">", ">=", "<", "<="]
@@ -232,3 +237,22 @@ class TransactionProvider(Protocol):
     def begin(self, plan: SessionPlan) -> UnitOfWork:
         """Open one transaction on the plan's session."""
         ...
+
+class ResourceSpec(Protocol):
+    """The mapped columns an engine needs to check a registration."""
+
+    @property
+    def columns(self) -> tuple[str, ...]: ...
+
+
+class ScopedEngineProvider(Protocol):
+    """Read-port resolution plus the bound transaction port, owned by an adapter."""
+
+    @property
+    def resources(self) -> Mapping[str, ResourceSpec]: ...
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None: ...
+
+    def begin(self, plan: SessionPlan) -> UnitOfWork: ...
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None: ...

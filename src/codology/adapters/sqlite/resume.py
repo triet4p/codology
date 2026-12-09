@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Mapping
 from contextlib import closing
 
+from codology.actions.audit import AuditFact
 from codology.actions.binding import SessionPlan
 from codology.actions.decision import DecisionRecord, ExecutionSnapshot, stored_decision
 from codology.actions.ledger import LedgerEntry, RequestScope
@@ -157,12 +158,14 @@ class ResumeSQLiteUnit:
         resume_table: str,
         outbox_table: str = "outbox",
         effect_dedup: str | None = None,
+        business_audit_table: str = AUDIT_TABLE,
     ) -> None:
         self._connection = connection
         self._resources = resources
         self._ledger_table = ledger_table
         self._decision_table = decision_table
         self._resume_table = resume_table
+        self._business_audit_table = _identifier(business_audit_table, "business_audit_table")
         self._outbox_table = _identifier(outbox_table, "outbox_table")
         self._effect_dedup = effect_dedup
 
@@ -270,6 +273,14 @@ class ResumeSQLiteUnit:
             raise TransactionUnavailable(f"resume outcome claim failed: {exc}") from exc
         return cursor.rowcount == 1
 
+    def record_audit(self, fact: AuditFact) -> None:
+        """Append one business audit fact inside this transaction."""
+        self._require_open()
+        try:
+            insert_audit_fact(self._connection, self._business_audit_table, fact)
+        except sqlite3.OperationalError as exc:
+            raise TransactionUnavailable(f"audit fact failed before commit: {exc}") from exc
+
     def commit(self) -> None:
         self._require_open()
         try:
@@ -308,6 +319,7 @@ class ResumeSQLiteProvider:
         self.database = provider.database
         self.timeout = provider.timeout
         self.resources: Mapping[str, ResourceBinding] = provider.resources
+        self.business_audit_table = provider.business_audit_table
 
     @property
     def binding_provider(self) -> SQLiteProvider:
@@ -369,6 +381,7 @@ class ResumeSQLiteProvider:
             self.resume_table,
             self._provider.outbox_table,
             self._provider.effect_dedup,
+            business_audit_table=self._provider.business_audit_table,
         )
 
 

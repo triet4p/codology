@@ -14,6 +14,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol, cast
 
+from codology.actions.audit import (
+    AuditRecorder,
+    AuditSinkUnavailable,
+    enlist_audit_fact,
+    new_audit_fact,
+    record_attempt_fact,
+)
 from codology.actions.ledger import DuplicateRequest, RequestScope, deserialize, serialize
 from codology.actions.ports import CommitOutcomeUnknown, TransactionUnavailable
 from codology.actions.results import (
@@ -30,6 +37,7 @@ from codology.actions.waiting import (
     decode_approval,
     decode_awaiting,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal
 
 DecisionKind = Literal["APPROVE", "REJECT"]
@@ -514,13 +522,35 @@ def _decide(
     decision: DecisionKind,
     reason: str = "",
     now: datetime | None = None,
+    audit: AuditRecorder | None = None,
+    audit_definition: DefinitionKey | None = None,
 ) -> DecisionResult:
     moment = (now or datetime.now(UTC)).astimezone(UTC)
+
+    def _attempt_fact(code: str) -> bool:
+        """Tier-2 fact for a callback that recorded no decision."""
+        if audit is None or code not in ("DENIED", "UNKNOWN"):
+            return False
+        return record_attempt_fact(
+            audit,
+            new_audit_fact(
+                actor_ref=principal.identity,
+                tenant_id=principal.tenant,
+                scopes=(),
+                operation_kind="approval_decision",
+                definition=audit_definition,
+                decision_class="DENIED" if code == "DENIED" else "UNAVAILABLE",
+                outcome_class="DENIED" if code == "DENIED" else "UNKNOWN",
+                correlation_id=execution_id,
+            ),
+        )
 
     try:
         unit = provider.decision_unit()
     except (TransactionUnavailable, CommitOutcomeUnknown):
+        _attempt_fact("UNKNOWN")
         return DecisionResult(outcome("UNKNOWN", _UNAVAILABLE_DETAIL).attempt)
+    decided: DecisionResult | None = None
     try:
         result = _evaluate(
             provider_unit=unit,
@@ -544,12 +574,17 @@ def _decide(
             )
         )
         unit.commit()
-        return DecisionResult(attempt=result[0], execution=result[1], decision=result[2])
+        decided = DecisionResult(attempt=result[0], execution=result[1], decision=result[2])
+    except AuditSinkUnavailable:
+        unit.rollback()
+        decided = DecisionResult(AttemptOutcome("DENIED", "the audit sink is unavailable."))
     except (TransactionUnavailable, CommitOutcomeUnknown, DuplicateRequest, AuthorityUnavailable):
         unit.rollback()
-        return DecisionResult(outcome("UNKNOWN", _UNAVAILABLE_DETAIL).attempt)
+        decided = DecisionResult(outcome("UNKNOWN", _UNAVAILABLE_DETAIL).attempt)
     finally:
         unit.close()
+    _attempt_fact(decided.attempt.code)
+    return decided
 
 
 def approve(
@@ -562,6 +597,8 @@ def approve(
     expected_intent_fingerprint: str,
     reason: str = "",
     now: datetime | None = None,
+    audit: AuditRecorder | None = None,
+    audit_definition: DefinitionKey | None = None,
 ) -> DecisionResult:
     """Record an authorized approval decision as input for a later resume."""
     return _decide(
@@ -574,6 +611,8 @@ def approve(
         decision="APPROVE",
         reason=reason,
         now=now,
+        audit=audit,
+        audit_definition=audit_definition,
     )
 
 
@@ -587,6 +626,8 @@ def reject(
     expected_intent_fingerprint: str,
     reason: str = "",
     now: datetime | None = None,
+    audit: AuditRecorder | None = None,
+    audit_definition: DefinitionKey | None = None,
 ) -> DecisionResult:
     """End a waiting execution as REJECTED without any business write."""
     return _decide(
@@ -599,6 +640,8 @@ def reject(
         decision="REJECT",
         reason=reason,
         now=now,
+        audit=audit,
+        audit_definition=audit_definition,
     )
 
 

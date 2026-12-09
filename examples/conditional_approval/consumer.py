@@ -118,6 +118,7 @@ def request_approval(
         parameters={"order": order, "budget": budget, "reason": reason},
         request_key=request_key,
         approval_expires_at=expires_at,
+        audit=recorder_for_provider(provider or host.provider),
     )
 
 
@@ -165,6 +166,8 @@ def decide(
         callback_key=callback_key or approval.callback_key,
         expected_intent_fingerprint=fingerprint or approval.intent_fingerprint,
         reason=reason,
+        audit=recorder_for_provider(host.provider),
+        audit_definition=ROOT_KEY,
     )
 
 
@@ -186,6 +189,7 @@ def resume_execution(
         execution_id=execution_id,
         callback_key=callback_key,
         authority_provider=authority or host.authority,
+        audit=recorder_for_provider(provider or host.provider),
     )
 
 
@@ -194,7 +198,10 @@ def reconcile_execution(
 ) -> ActionResult:
     """Read an authoritative execution by id under the record-read gate."""
     return reconcile_execution_port(
-        provider=provider or host.provider, principal=host.reader, execution_id=execution_id
+        provider=provider or host.provider,
+        principal=host.reader,
+        execution_id=execution_id,
+        audit=recorder_for_provider(provider or host.provider),
     )
 
 
@@ -209,6 +216,7 @@ def reconcile_request(
     return reconcile(
         provider=provider or host.provider,
         principal=host.reader,
+        audit=recorder_for_provider(provider or host.provider),
         action=action,
         request_key=request_key,
     )

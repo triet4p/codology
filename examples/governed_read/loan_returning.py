@@ -37,6 +37,7 @@ unchanged.
 
 from __future__ import annotations
 
+import uuid
 from typing import NoReturn, cast
 
 from codology.actions.binding import (
@@ -158,7 +159,7 @@ def _decide(
     channel: str,
     grants: SessionGrantSet,
     target: OperationTarget,
-) -> tuple[Principal, ReadGrant]:
+) -> tuple[Principal, ReadGrant, str]:
     try:
         decision = boundary.decide(
             ticket,
@@ -173,7 +174,7 @@ def _decide(
     authority = decision.authority
     if authority.principal.tenant != decision.tenant or set(authority.scopes) != set(target.scopes):
         _refuse()
-    return authority.principal, authority.read_grant
+    return authority.principal, authority.read_grant, authority.revision
 
 
 def return_loan(
@@ -238,6 +239,12 @@ def return_loan(
     except LoanLinkBindingRefused:
         _refuse()
     try:
+        audit_recorder = SqliteAuditRecorder(
+            provider.database, provider.business_audit_table, provider.timeout
+        )
+    except AuditSinkUnavailable:
+        _refuse()
+    try:
         ensure_lend_tables(
             provider.database,
             ledger_table=provider.ledger_table,
@@ -284,7 +291,7 @@ def return_loan(
         for field in RETURN_WRITE_FIELDS
     }
 
-    def decide_fresh(target: OperationTarget) -> tuple[Principal, ReadGrant]:
+    def decide_fresh(target: OperationTarget) -> tuple[Principal, ReadGrant, str]:
         return _decide(
             boundary,
             ticket,
@@ -307,10 +314,10 @@ def return_loan(
                 )
             )
 
-    invoke_principal, _ = decide_fresh(invoke_target)
+    invoke_principal, _, invoke_revision = decide_fresh(invoke_target)
     tenant = invoke_principal.tenant
     permissions = set(invoke_principal.permissions)
-    principal, grant = decide_fresh(read_target)
+    principal, grant, _ = decide_fresh(read_target)
     permissions.update(principal.permissions)
     if (
         grant.definition != LOAN
@@ -320,6 +327,20 @@ def return_loan(
         _refuse()
     read_grant = grant
     if not registry.permits(LOAN, tenant, loan.key):
+        record_attempt_fact(
+            audit_recorder,
+            new_audit_fact(
+                actor_ref=invoke_principal.identity,
+                tenant_id=tenant,
+                scopes=checked_scopes,
+                operation_kind="action_invoke",
+                definition=RETURN,
+                decision_class="DENIED",
+                outcome_class="DENIED",
+                correlation_id=uuid.uuid4().hex,
+                policy_revision=invoke_revision,
+            ),
+        )
         _refuse()
     principal = Principal(invoke_principal.identity, tenant, frozenset(permissions))
 
@@ -347,7 +368,7 @@ def return_loan(
                 or not fields <= set(RETURN_WRITE_FIELDS)
             ):
                 raise PermissionError("field write denied.")
-            refreshed, _ = decide_fresh(invoke_target)
+            refreshed, _, _ = decide_fresh(invoke_target)
             if refreshed.identity != principal.identity or refreshed.tenant != tenant:
                 raise PermissionError("field write denied.")
             decide_fresh(read_target)
@@ -371,6 +392,8 @@ def return_loan(
         request_key=request_key,
         write_authorizer=write_authorizer,
         authorize_plan=authorize_plan,
+        audit=audit_recorder,
+        policy_revision=invoke_revision,
     )
 
 

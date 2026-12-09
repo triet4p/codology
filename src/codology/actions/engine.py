@@ -68,6 +68,7 @@ from codology.actions.ports import (
     StalePlan,
     TransactionUnavailable,
     UnitOfWork,
+    ResourceSpec,
 )
 from codology.actions.results import (
     KEY_MISUSE_DETAIL as _KEY_MISUSE_DETAIL,
@@ -94,6 +95,7 @@ from codology.actions.results import (
 from codology.actions.results import (
     stored_result as _stored_result,
 )
+from codology.actions.results import transaction_failure as _transaction_failure
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.actions.uow_context import _SEAL, ResolvedObject, ScopedUoW, _Registration, _Stale
 from codology.actions.waiting import (
@@ -120,50 +122,10 @@ _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."
 
 
-def _transaction_failure(
-    error: TransactionUnavailable | CommitOutcomeUnknown,
-    *,
-    request_key: str | None,
-    intent_fingerprint: str | None,
-) -> ActionResult:
-    if isinstance(error, TransactionUnavailable):
-        return _outcome(
-            "UNKNOWN",
-            "the provider did not attempt a commit; no changes from this unit were committed.",
-            reason="NOT_COMMITTED",
-            request_key=request_key,
-            intent_fingerprint=intent_fingerprint,
-        )
-    return _outcome(
-        "UNKNOWN",
-        "the commit outcome was not confirmed; reconcile before retrying.",
-        request_key=request_key,
-        intent_fingerprint=intent_fingerprint,
-    )
 
 
 class BusinessRejected(ValueError):
     """A handler's ``ctx.require`` failed; this is a business outcome."""
-
-
-class ResourceSpec(Protocol):
-    """The mapped columns an engine needs to check a registration."""
-
-    @property
-    def columns(self) -> tuple[str, ...]: ...
-
-
-class ScopedEngineProvider(Protocol):
-    """Read-port resolution plus the bound transaction port, owned by an adapter."""
-
-    @property
-    def resources(self) -> Mapping[str, ResourceSpec]: ...
-
-    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None: ...
-
-    def begin(self, plan: SessionPlan) -> UnitOfWork: ...
-
-    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None: ...
 
 
 @dataclass(slots=True)
@@ -341,6 +303,8 @@ def invoke(
     authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
     authorize_pending: Callable[[AwaitingExecution], None] | None = None,
     seal_pending: Callable[[AwaitingExecution], str] | None = None,
+    audit: AuditRecorder | None = None,
+    policy_revision: str = "",
 ) -> ActionResult:
     """Run one declared handler and its declared children, committing at most once."""
     execution: _Execution | None = None
@@ -348,6 +312,29 @@ def invoke(
     scope: RequestScope | None = None
     fingerprint: str | None = None
     execution_id = uuid.uuid4().hex
+    audit_scopes = tenant_grant_scopes(grants, principal.tenant)
+    _attempt_kwargs = {
+        "actor_ref": principal.identity,
+        "tenant_id": principal.tenant,
+        "scopes": audit_scopes,
+        "operation_kind": "action_invoke",
+        "definition": action,
+        "correlation_id": execution_id,
+        "policy_revision": policy_revision,
+    }
+    def _finish(result: ActionResult) -> ActionResult:
+        finish_attempt(
+            audit,
+            result.attempt.code,
+            deduplicated=bool(result.execution and result.execution.deduplicated),
+            **_attempt_kwargs,  # type: ignore[arg-type]
+        )
+        return result
+    def _denied(detail: str, reason: str | None = None) -> ActionResult:
+        return _outcome(
+            "DENIED", detail, reason=reason, request_key=request_key, intent_fingerprint=fingerprint
+        )
+
     try:
         entry = linked_action(linked, action, bound)
         declaration = cast(type[Action], entry.definition.declaration)
@@ -374,7 +361,7 @@ def invoke(
                 if replayed is None:
                     raise InvokeDenied("the stored execution cannot be verified.")
                 discard_unit(unit)
-                return replayed
+                return _finish(replayed)
             if intent_fingerprint is not None and intent_fingerprint != fingerprint:
                 raise InvokeDenied(_KEY_MISUSE_DETAIL)
             if approval is not None:
@@ -444,23 +431,25 @@ def invoke(
                     seal=seal_pending,
                 )
                 if existing is not None:
-                    return _stored_replay(existing, request_key, fingerprint)
+                    return _finish(_stored_replay(existing, request_key, fingerprint))
                 intent = awaiting.material_intent
-                return ActionResult(
-                    AttemptOutcome("AWAITING_APPROVAL", None, request_key, fingerprint),
-                    ExecutionRecord(
-                        awaiting.execution_id,
-                        "AWAITING_APPROVAL",
-                        awaiting.action,
-                        awaiting.requester,
-                        (),
-                        intent.child_keys,
-                        False,
-                        awaiting.pinned_manifest,
-                        intent,
-                        awaiting.required_approval,
-                        awaiting.canonical_input,
-                    ),
+                return _finish(
+                    ActionResult(
+                        AttemptOutcome("AWAITING_APPROVAL", None, request_key, fingerprint),
+                        ExecutionRecord(
+                            awaiting.execution_id,
+                            "AWAITING_APPROVAL",
+                            awaiting.action,
+                            awaiting.requester,
+                            (),
+                            intent.child_keys,
+                            False,
+                            awaiting.pinned_manifest,
+                            intent,
+                            awaiting.required_approval,
+                            awaiting.canonical_input,
+                        ),
+                    )
                 )
         registrations = tuple(execution.registrations)
         if not registrations:
@@ -506,30 +495,18 @@ def invoke(
 
     except BusinessRejected as exc:
         discard_unit(unit)
-        return _rejected(
-            action, principal, str(exc), tuple(execution.children) if execution is not None else ()
-        )
+        children = tuple(execution.children) if execution is not None else ()
+        return _finish(_rejected(action, principal, str(exc), children))
     except OutboxError as exc:
         discard_unit(unit)
-        return _outcome(
-            "DENIED",
-            str(exc),
-            request_key=request_key,
-            intent_fingerprint=fingerprint,
-        )
+        return _finish(_denied(str(exc)))
     except DuplicateRequest:
-        return _duplicate_outcome(provider, scope, request_key, fingerprint)
-
+        return _finish(_duplicate_outcome(provider, scope, request_key, fingerprint))
     except (InvokeDenied, UnboundWriteAttempt, ValueError, PermissionError) as exc:
         discard_unit(unit)
         detail = str(exc) if isinstance(exc, InvokeDenied) else _DENIED_DETAIL
-        return _outcome(
-            "DENIED",
-            detail,
-            reason="KEY_MISUSE" if detail == _KEY_MISUSE_DETAIL else None,
-            request_key=request_key,
-            intent_fingerprint=fingerprint,
-        )
+        reason = "KEY_MISUSE" if detail == _KEY_MISUSE_DETAIL else None
+        return _finish(_denied(detail, reason))
     except (_Stale, StalePlan):
         discard_unit(unit)
         return _outcome(
@@ -539,10 +516,12 @@ def invoke(
         discard_unit(unit)
         return _transaction_failure(error, request_key=request_key, intent_fingerprint=fingerprint)
 
-    return ActionResult(
-        attempt=AttemptOutcome("COMMITTED", None, request_key, fingerprint),
-        execution=record,
-        writes=tuple(results),
+    return _finish(
+        ActionResult(
+            attempt=AttemptOutcome("COMMITTED", None, request_key, fingerprint),
+            execution=record,
+            writes=tuple(results),
+        )
     )
 
 
@@ -685,18 +664,6 @@ def _guarded(
     return tuple(writes)
 
 
-@dataclass(frozen=True, slots=True)
-class RecomputedPlan:
-    """A fresh handler run: guarded registrations, children, effects and args."""
-
-    registrations: tuple[_Registration, ...]
-    children: tuple[DefinitionKey, ...]
-    arguments: Mapping[str, object]
-    declaration: type[Action]
-    guards: GuardRegistrations = ()
-    effects: tuple[EffectIntent, ...] = ()
-
-
 def recompute_action(
     *,
     linked: LinkedDeclarations,
@@ -763,14 +730,6 @@ def recompute_action(
     )
 
 
-def _rejected(
-    action: DefinitionKey,
-    principal: Principal,
-    detail: str,
-    children: tuple[DefinitionKey, ...] = (),
-) -> ActionResult:
-    record = ExecutionRecord(uuid.uuid4().hex, "REJECTED", action, principal, (), children)
-    return ActionResult(AttemptOutcome("REJECTED", detail), record)
 
 
 def guard_recomputed(

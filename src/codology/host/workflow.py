@@ -59,10 +59,15 @@ class ResumeContract:
     revisions: tuple[LinkedDeclarations, ...] = ()
     bindings: Mapping[DefinitionKey, BoundAction] | None = None
     closure_gate: PendingClosureGate | None = None
+    audit_recorder: AuditRecorder | None = None
 
     def __post_init__(self) -> None:
         approval_action = _text(self.approval_action)
         action = self.invoke.contract
+        if self.audit_recorder is not None and not isinstance(
+            cast(object, self.audit_recorder), AuditRecorder
+        ):
+            raise TypeError("audit_recorder must implement the audit recorder seam.")
         revisions = tuple(self.revisions) or (action.linked,)
         bindings = (
             dict(self.bindings) if self.bindings is not None else {action.action: action.bound}
@@ -176,6 +181,7 @@ class HostResumeToolset:
             callback_key=waiting.required_approval.callback_key,
             authority_provider=recorded,
             authorize_commit=authorize_commit,
+            audit=self._contract.audit_recorder,
         )
         invoke.authorize_display(grants, principal)
         code = result.attempt.code

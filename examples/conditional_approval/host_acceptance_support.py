@@ -579,7 +579,10 @@ def _function_contract(provider: object) -> HostFunctionReadContract:
         (),
         (HostFunctionGrant(FUNCTION_KEY, FUNCTION_PERMISSION, (SCOPE,)),),
     )
-    return HostFunctionReadContract(published, graph, bound, contract, authority, provider)
+    return HostFunctionReadContract(
+        published, graph, bound, contract, authority, provider,
+        audit_recorder=recorder_for_provider(provider),
+    )
 
 
 def _invoke_contract(
@@ -608,6 +611,7 @@ def _invoke_contract(
         scopes=(SCOPE,),
         currency="USD",
         amount_parameter=None,
+        audit_recorder=recorder_for_provider(provider),
     )
 
 
@@ -676,6 +680,7 @@ def _requester(
             action=action_key,
             provider=resume_provider,
             claim=PermissionClaim(d.ROOT, APPROVAL_ACTION, EXECUTION_READ_PERMISSION),
+            audit_recorder=recorder_for_provider(resume_provider),
             scopes=(SCOPE,),
         )
     )
@@ -706,6 +711,7 @@ def _approver(
             action_name=APPROVAL_ACTION,
             provider=provider,
             scopes=(SCOPE,),
+            audit_recorder=recorder_for_provider(provider),
         )
     )
     toolset.bind(ticket, child=child, channel=channel, policy=HostPolicyAuthority(registry))

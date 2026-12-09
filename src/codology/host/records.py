@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast, final
@@ -67,6 +68,7 @@ class RecordContract:
     provider: LedgerProvider
     claim: PermissionClaim
     scopes: tuple[str, ...]
+    audit_recorder: AuditRecorder | None = None
 
     def __post_init__(self) -> None:
         if type(self.action) is not DefinitionKey:
@@ -79,6 +81,10 @@ class RecordContract:
             raise ValueError("the record claim must name the original action identity.")
         if not callable(getattr(self.provider, "lookup", None)):
             raise TypeError("the record contract needs a live ledger provider with lookup.")
+        if self.audit_recorder is not None and not isinstance(
+            cast(object, self.audit_recorder), AuditRecorder
+        ):
+            raise TypeError("audit_recorder must implement the audit recorder seam.")
         scopes = tuple(self.scopes)
         if not scopes or len(set(scopes)) != len(scopes):
             raise ValueError("scopes must hold distinct, explicit scope names.")
@@ -89,6 +95,28 @@ class RecordContract:
 
 _REFUSED = ToolReply(("record refused",), is_error=True)
 
+
+@dataclass(slots=True)
+class _RecordLookupState:
+    """Per-call recording state shared by the dispatch wrapper and reconcile."""
+
+    reconcile_recorded: bool = False
+    policy_revision: str = ""
+
+
+class _TrackingRecorder:
+    """Delegate that notes when reconcile records a fact for this lookup."""
+
+    def __init__(self, inner: AuditRecorder, state: _RecordLookupState) -> None:
+        self._inner = inner
+        self._state = state
+
+    def record_attempt(self, fact: AuditFact) -> None:
+        self._inner.record_attempt(fact)
+        self._state.reconcile_recorded = True
+
+    def find_correlation(self, correlation_id: str) -> tuple[AuditFact, ...]:
+        return self._inner.find_correlation(correlation_id)
 
 def _request_key(value: object) -> str:
     if (
@@ -182,9 +210,14 @@ class HostRecordToolset:
         self._boundary = None
 
     def dispatch(self, call: HostToolCall, grants: SessionGrantSet) -> ToolReply:
-        """Answer one accepted callback without leaking detail on refusal."""
+        """Answer one accepted callback without leaking detail on refusal.
+
+        A refusal raised before reconcile records anything for this lookup
+        is recorded as one DENIED attempt under a fresh system correlation.
+        """
+        state = _RecordLookupState()
         try:
-            return self._dispatch(call, grants)
+            return self._dispatch(call, grants, state)
         except (
             RecordRefused,
             BoundaryRefused,
@@ -194,11 +227,30 @@ class HostRecordToolset:
             TypeError,
             sqlite3.Error,
         ):
+            if not state.reconcile_recorded:
+                self._record_refusal(grants, state)
             return _REFUSED
         except Exception:
             return _REFUSED
 
-    def _dispatch(self, call: object, grants: object) -> ToolReply:
+    def _record_refusal(self, grants: object, state: _RecordLookupState) -> None:
+        if not isinstance(grants, SessionGrantSet):
+            return
+        record_denied_attempt(
+            self._contract.audit_recorder,
+            actor_ref=grants.subject,
+            tenant_id=grants.tenant,
+            scopes=self._contract.scopes,
+            operation_kind="execution_record",
+            definition=self._contract.action,
+            policy_revision=state.policy_revision,
+        )
+
+    def _dispatch(
+        self, call: object, grants: object, state: _RecordLookupState | None = None
+    ) -> ToolReply:
+        if state is None:
+            state = _RecordLookupState()
         if not isinstance(call, HostToolCall) or not isinstance(grants, SessionGrantSet):
             raise RecordRefused("arguments")
         if self._ticket is None or self._policy is None or self._boundary is None:
@@ -210,13 +262,33 @@ class HostRecordToolset:
         request_key = _request_key(call.arguments["request_key"])
 
         authority = self._authorize(call.arguments, grants)
+        state.policy_revision = authority.revision
         self._check_binding(authority, grants)
+        recorder = self._contract.audit_recorder
         result = reconcile(
             provider=self._contract.provider,
             principal=authority.principal,
             action=self._contract.action,
             request_key=request_key,
+            audit=_TrackingRecorder(recorder, state) if recorder is not None else None,
+            audit_scope=self._contract.scopes,
         )
+        if result.execution is not None:
+            state.reconcile_recorded = True
+        elif not state.reconcile_recorded and result.attempt.code in ("DENIED", "UNKNOWN"):
+            fact = attempt_fact(
+                code=result.attempt.code,
+                actor_ref=authority.principal.identity,
+                tenant_id=authority.principal.tenant,
+                scopes=self._contract.scopes,
+                operation_kind="execution_record",
+                definition=self._contract.action,
+                correlation_id=uuid.uuid4().hex,
+                policy_revision=authority.revision,
+            )
+            if fact is not None:
+                record_attempt_fact(recorder, fact)
+            state.reconcile_recorded = True
         return self._project(result, authority, request_key)
 
     def _authorize(

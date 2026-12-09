@@ -41,7 +41,7 @@ from codology import (
 from codology.actions.engine import ActionResult, ResourceSpec, ScopedEngineProvider, reconcile
 from codology.actions.ledger import LedgerUnitOfWork
 from codology.actions.ports import FreshnessGuard, GuardCheckingUnitOfWork
-from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.money import MinorMoney
 from examples.atomic_approval import consumer
 from examples.atomic_approval.__main__ import main
@@ -297,6 +297,8 @@ class _FailingUnit:
 
     def commit(self) -> None:
         raise AssertionError("commit must not be reached")
+    def record_audit(self, fact: AuditFact) -> None:
+        cast(SQLiteUnitOfWork, self._inner).record_audit(fact)
 
     def rollback(self) -> None:
         self._inner.rollback()
@@ -366,6 +368,8 @@ class _LostCommitAckUnit:
 
     def record(self, entry: LedgerEntry) -> None:
         cast(LedgerUnitOfWork, self._inner).record(entry)
+    def record_audit(self, fact: AuditFact) -> None:
+        cast(SQLiteUnitOfWork, self._inner).record_audit(fact)
 
     def commit(self) -> None:
         self._inner.commit()

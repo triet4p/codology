@@ -19,7 +19,14 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import cast
 
+from codology.actions.audit import (
+    AuditRecorder,
+    AuditSinkUnavailable,
+    new_audit_fact,
+    record_attempt_fact,
+)
 from codology.actions.gate_support import ref_target
+from codology.actions.ports import TransactionUnavailable
 from codology.adapters.value_codec import FieldCodec, StorageProfile
 from codology.declarations import Function, ObjectRef, ObjectType, Value
 from codology.host.read.function_set_read import (
@@ -380,7 +387,7 @@ class FunctionResult[T]:
     provenance: FunctionProvenance
 
 
-def call_function(
+def _call_function_core(
     *,
     published: Snapshot,
     bound: BoundFunction,
@@ -504,6 +511,79 @@ def call_function(
         uuid.uuid4().hex,
     )
     return FunctionResult(result, provenance)
+
+
+def call_function(
+    *,
+    published: Snapshot,
+    bound: BoundFunction,
+    linked: LinkedDeclarations,
+    principal: Principal,
+    contract: FunctionContract,
+    parameters: Mapping[str, object],
+    reads: FunctionReads | None = None,
+    set_reads: FunctionSetReads | None = None,
+    audit: AuditRecorder | None = None,
+    audit_scope: Sequence[str] = (),
+) -> FunctionResult[object]:
+    """Run one Function, recording its decision fact at this trusted gate.
+
+    A refused call records one best-effort denied attempt fact and then
+    raises the gate's original uniform refusal. A completed call records
+    its ``COMPLETED`` fact before the value is released; when a recorder
+    is wired and the sink cannot accept that fact, the call is refused
+    instead of disclosing an unaudited value.
+    """
+    try:
+        result = _call_function_core(
+            published=published,
+            bound=bound,
+            linked=linked,
+            principal=principal,
+            contract=contract,
+            parameters=parameters,
+            reads=reads,
+            set_reads=set_reads,
+        )
+    except (FunctionCallDenied, FunctionUnavailable, FunctionContractError) as exc:
+        if (
+            audit is not None
+            and isinstance(cast(object, bound), BoundFunction)
+            and isinstance(cast(object, principal), Principal)
+        ):
+            record_attempt_fact(
+                audit,
+                new_audit_fact(
+                    actor_ref=principal.identity,
+                    tenant_id=principal.tenant,
+                    scopes=audit_scope,
+                    operation_kind="function_call",
+                    definition=bound.function,
+                    decision_class="UNAVAILABLE"
+                    if isinstance(exc, FunctionUnavailable)
+                    else "DENIED",
+                    outcome_class="DENIED",
+                    correlation_id=uuid.uuid4().hex,
+                ),
+            )
+        raise
+    if audit is not None:
+        try:
+            audit.record_attempt(
+                new_audit_fact(
+                    actor_ref=principal.identity,
+                    tenant_id=principal.tenant,
+                    scopes=audit_scope,
+                    operation_kind="function_call",
+                    definition=bound.function,
+                    decision_class="ALLOW",
+                    outcome_class="COMPLETED",
+                    correlation_id=result.provenance.call_id,
+                )
+            )
+        except (AuditSinkUnavailable, TransactionUnavailable):
+            raise FunctionCallDenied(_DENIED) from None
+    return result
 
 
 def _published_dependency_keys(published: Snapshot, entry: object) -> tuple[DefinitionKey, ...]:

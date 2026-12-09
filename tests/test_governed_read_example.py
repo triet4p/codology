@@ -28,8 +28,9 @@ def test_example_flow_returns_the_same_authorized_set_in_both_route_modes(
         "guide.library_summary",
         9,
     )
-    assert observe(host.database) == before
-
+    after = observe(host.database)
+    assert after.pop("business_audit", 0) == before.pop("business_audit", 0) + 1
+    assert after == before
 
 def test_ambiguity_is_refused_then_retried_explicitly_and_no_path_is_safe(
     tmp_path: Path,
@@ -48,7 +49,9 @@ def test_ambiguity_is_refused_then_retried_explicitly_and_no_path_is_safe(
         "result": "refused",
         "detail": "the requested read is not available.",
     }
-    assert observe(host.database) == before
+    after = observe(host.database)
+    assert after.pop("business_audit", 0) == before.pop("business_audit", 0) + 1
+    assert after == before
 
     consumer = GovernedReadConsumer(host)
     assert [row.key for row in consumer.read(model.MEMBER, target=model.BOOK).rows] == [

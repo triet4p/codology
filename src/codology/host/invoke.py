@@ -21,12 +21,11 @@ sandbox or a full conformance result.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal, cast, final
+from typing import cast, final
 
 from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
@@ -43,6 +42,14 @@ from codology.host.authority.policy import (
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.business import HostReadToolset, ReadRefused
+from codology.host.invoke_arguments import (
+    MAX_AMOUNT_MINOR,
+    InvokeRefusalReason,
+    REFUSED_REPLY as _REFUSED,
+    invoke_amount as _amount,
+    invoke_reply as _reply,
+    invoke_text as _text,
+)
 from codology.host.invoke_limit import (
     LimitPorts,
     ResolvedLimit,
@@ -75,26 +82,18 @@ INVOKE_TOOL_NAME = "host_business_invoke"
 
 MAX_TEXT_LENGTH = 256
 MAX_REQUEST_KEY_LENGTH = 128
-MAX_AMOUNT_MINOR = 1_000_000_000
 
-InvokeRefusalReason = Literal[
-    "arguments",
-    "binding",
-    "definition",
-    "grant",
-    "scope",
-    "authority",
-    "tool",
-    "unavailable",
-]
-
-
-class InvokeRefused(Exception):
-    """A uniform refusal; the reason belongs to the protected host audit only."""
-
-    def __init__(self, reason: InvokeRefusalReason) -> None:
-        super().__init__("business invoke refused")
-        self.reason = reason
+_HOST_REFUSALS = (
+    InvokeRefused,
+    ReadRefused,
+    BoundaryRefused,
+    PolicyRefused,
+    ReadDenied,
+    ValueError,
+    KeyError,
+    TypeError,
+    sqlite3.Error,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +115,13 @@ class InvokeContract:
     amount_parameter: str | None = "amount"
     limit: DefinitionKey | None = None
     seal_pending: Callable[[AwaitingExecution], str] | None = None
+    audit_recorder: AuditRecorder | None = None
 
     def __post_init__(self) -> None:
+        if self.audit_recorder is not None and not isinstance(
+            cast(object, self.audit_recorder), AuditRecorder
+        ):
+            raise TypeError("audit_recorder must implement the audit recorder seam.")
         for key in (self.action, self.order, self.budget, self.limit):
             if key is not None and type(key) is not DefinitionKey:
                 raise TypeError("invoke contract keys must be version-explicit.")
@@ -189,34 +193,6 @@ class InvokeContract:
         object.__setattr__(self, "scopes", scopes)
 
 
-_REFUSED = ToolReply(("invoke refused",), is_error=True)
-
-
-def _text(value: object, maximum: int) -> str:
-    if (
-        not isinstance(value, str)
-        or not value
-        or len(value) > maximum
-        or value != value.strip()
-        or any(ord(character) < 0x20 or ord(character) == 0x7F for character in value)
-    ):
-        raise InvokeRefused("arguments")
-    return value
-
-
-def _amount(value: object) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= MAX_AMOUNT_MINOR:
-        raise InvokeRefused("arguments")
-    return value
-
-
-def _reply(payload: Mapping[str, object]) -> ToolReply:
-    try:
-        text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    except (TypeError, ValueError, UnicodeEncodeError):
-        raise InvokeRefused("authority") from None
-    return ToolReply((text,))
-
 
 @final
 class HostInvokeToolset:
@@ -283,17 +259,7 @@ class HostInvokeToolset:
         """Answer one accepted callback without leaking detail on refusal."""
         try:
             return self._dispatch(call, grants)
-        except (
-            InvokeRefused,
-            ReadRefused,
-            BoundaryRefused,
-            PolicyRefused,
-            ReadDenied,
-            ValueError,
-            KeyError,
-            TypeError,
-            sqlite3.Error,
-        ):
+        except _HOST_REFUSALS:
             return _REFUSED
         except Exception:
             return _REFUSED
@@ -315,19 +281,27 @@ class HostInvokeToolset:
         reason = _text(call.arguments["reason"], MAX_TEXT_LENGTH)
         request_key = _text(call.arguments["request_key"], MAX_REQUEST_KEY_LENGTH)
 
-        root = self._authorize_invoke(call.arguments, grants)
-        order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
-        budget = self._authorize_read(
-            contract.budget, contract.read_claims[contract.budget], grants
-        )
-        limit = resolve_limit_handle(contract, call.arguments, grants, self._limit_ports)
-        order_ref = self._read.ref_for(order_handle, contract.order, grants)
-        budget_ref = self._read.ref_for(budget_handle, contract.budget, grants)
-        amount_minor = (
-            _amount(call.arguments["amount_minor"])
-            if contract.amount_parameter is not None
-            else None
-        )
+        root_actor: tuple[str, str, str] | None = None
+        try:
+            root = self._authorize_invoke(call.arguments, grants)
+            root_actor = (root.principal.identity, root.principal.tenant, root.revision)
+            order = self._authorize_read(
+                contract.order, contract.read_claims[contract.order], grants
+            )
+            budget = self._authorize_read(
+                contract.budget, contract.read_claims[contract.budget], grants
+            )
+            limit = resolve_limit_handle(contract, call.arguments, grants, self._limit_ports)
+            order_ref = self._read.ref_for(order_handle, contract.order, grants)
+            budget_ref = self._read.ref_for(budget_handle, contract.budget, grants)
+            amount_minor = (
+                _amount(call.arguments["amount_minor"])
+                if contract.amount_parameter is not None
+                else None
+            )
+        except _HOST_REFUSALS:
+            self._record_denied(root_actor, grants)
+            raise
         return self._invoke_refs(
             root,
             order,
@@ -370,17 +344,7 @@ class HostInvokeToolset:
                 amount_minor=amount_minor,
                 limit_ref=limit_ref,
             )
-        except (
-            InvokeRefused,
-            ReadRefused,
-            BoundaryRefused,
-            PolicyRefused,
-            ReadDenied,
-            ValueError,
-            KeyError,
-            TypeError,
-            sqlite3.Error,
-        ):
+        except _HOST_REFUSALS:
             return _REFUSED
         except Exception:
             return _REFUSED
@@ -418,17 +382,25 @@ class HostInvokeToolset:
         declared: dict[str, object] = {"reason": reason_text, "request_key": request}
         if amount is not None:
             declared["amount_minor"] = amount
-        root = self._authorize_invoke(declared, grants)
-        order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
-        budget = self._authorize_read(
-            contract.budget, contract.read_claims[contract.budget], grants
-        )
-        if issued_scope_refusal(typed, budget.principal.tenant, contract.scopes) is not None:
-            raise InvokeRefused("scope")
-        limit = resolve_issued_limit(contract, limit_ref, grants, self._limit_ports)
-        if isinstance(limit, str):
-            raise InvokeRefused(limit)
-        order_ref = self._read.ref_for(order_token, contract.order, grants)
+        root_actor: tuple[str, str, str] | None = None
+        try:
+            root = self._authorize_invoke(declared, grants)
+            root_actor = (root.principal.identity, root.principal.tenant, root.revision)
+            order = self._authorize_read(
+                contract.order, contract.read_claims[contract.order], grants
+            )
+            budget = self._authorize_read(
+                contract.budget, contract.read_claims[contract.budget], grants
+            )
+            if issued_scope_refusal(typed, budget.principal.tenant, contract.scopes) is not None:
+                raise InvokeRefused("scope")
+            limit = resolve_issued_limit(contract, limit_ref, grants, self._limit_ports)
+            if isinstance(limit, str):
+                raise InvokeRefused(limit)
+            order_ref = self._read.ref_for(order_token, contract.order, grants)
+        except _HOST_REFUSALS:
+            self._record_denied(root_actor, grants)
+            raise
         return self._invoke_refs(
             root,
             order,
@@ -552,6 +524,8 @@ class HostInvokeToolset:
             write_authorizer=authorize_write,
             authorize_plan=authorize_plan,
             seal_pending=contract.seal_pending,
+            audit=contract.audit_recorder,
+            policy_revision=root.revision,
             authorize_pending=lambda waiting: _write_gate.authorize_pending_wait(
                 waiting=waiting, invoke=self, principal=principal, grants=grants
             ),

@@ -386,6 +386,7 @@ def build(
             adapter=adapter,
             limits=limits,
             keys=key_registry,
+            audit_recorder=recorder_for_provider(provider),
         )
         function_tools = HostFunctionToolset(function_contract)
         function_tools.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)

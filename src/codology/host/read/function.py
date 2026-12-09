@@ -17,11 +17,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast, final
 
+from codology.actions.audit import (
+    AuditRecorder,
+    new_audit_fact,
+    record_attempt_fact,
+)
 from codology.host.authority.policy import (
     HostPolicyAuthority,
     OperationTarget,
@@ -88,6 +94,8 @@ class HostFunctionReadContract:
     set_reads: FunctionSetReads | None = None
     keys: KeyAuthority | None = None
 
+    audit_recorder: AuditRecorder | None = None
+
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.published), Snapshot):
             raise TypeError("published must be a Snapshot.")
@@ -130,6 +138,10 @@ class HostFunctionReadContract:
                 raise ValueError("set read binding uses another host authority.")
         if self.keys is not None and not callable(getattr(self.keys, "permits", None)):
             raise TypeError("keys must implement permits().")
+        if self.audit_recorder is not None and not isinstance(
+            cast(object, self.audit_recorder), AuditRecorder
+        ):
+            raise TypeError("audit_recorder must implement the audit recorder seam.")
 
 
 _REFUSED = ToolReply(("function call refused",), is_error=True)
@@ -248,6 +260,22 @@ class HostFunctionToolset:
         """Answer one accepted callback without leaking detail on refusal."""
         try:
             return self._dispatch(call, grants)
+        except FunctionToolRefused as exc:
+            if exc.reason != "result":
+                record_attempt_fact(
+                    self._contract.audit_recorder,
+                    new_audit_fact(
+                        actor_ref=grants.subject,
+                        tenant_id=grants.tenant,
+                        scopes=(),
+                        operation_kind="function_call",
+                        definition=self._contract.bound.function,
+                        decision_class="DENIED",
+                        outcome_class="DENIED",
+                        correlation_id=uuid.uuid4().hex,
+                    ),
+                )
+            return _REFUSED
         except Exception:
             return _REFUSED
 
@@ -374,6 +402,8 @@ class HostFunctionToolset:
                 parameters=dict(typed_arguments),
                 reads=reads,
                 set_reads=contract.set_reads,
+                audit=contract.audit_recorder,
+                audit_scope=function_grant.scopes,
             )
         except (
             FunctionCallDenied,

@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol, cast, final
 
+from codology.actions.audit import AuditFact, AuditRecorder, new_audit_fact, record_attempt_fact
 from codology.actions.decision import (
     ApprovalAuthority,
     DecisionRecord,
@@ -101,6 +102,7 @@ class ApprovalContract:
     action_name: str
     provider: ApprovalStore
     scopes: tuple[str, ...]
+    audit_recorder: AuditRecorder | None = None
 
     def __post_init__(self) -> None:
         if type(self.action) is not DefinitionKey:
@@ -115,6 +117,10 @@ class ApprovalContract:
         for method in ("find_execution", "read_decision", "decision_unit"):
             if not callable(getattr(self.provider, method, None)):
                 raise TypeError("the approval store must implement its waiting and decision ports.")
+        if self.audit_recorder is not None and not isinstance(
+            cast(object, self.audit_recorder), AuditRecorder
+        ):
+            raise TypeError("audit_recorder must implement the audit recorder seam.")
         scopes = tuple(self.scopes)
         if not scopes or len(set(scopes)) != len(scopes):
             raise ValueError("scopes must hold distinct, explicit scope names.")
@@ -429,7 +435,7 @@ class HostApprovalToolset:
             }
         )
 
-    def _decide(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
+    def _decide_inner(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
         if set(arguments) != {"execution_id", "intent_fingerprint", "decision", "reason"}:
             raise ApprovalRefused("arguments")
         execution_id = _text(arguments["execution_id"], "execution_id")
@@ -459,6 +465,8 @@ class HostApprovalToolset:
             callback_key=approval.callback_key,
             expected_intent_fingerprint=approval.intent_fingerprint,
             reason=reason,
+            audit=self._contract.audit_recorder,
+            audit_definition=self._contract.action,
         )
         if result.decision is None or result.decision.principal.identity != principal.identity:
             raise ApprovalRefused("authority")
@@ -482,12 +490,21 @@ class HostApprovalToolset:
         )
 
 
+
 def _reply(payload: Mapping[str, object]) -> ToolReply:
     try:
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     except (TypeError, ValueError, UnicodeEncodeError):
         raise ApprovalRefused("authority") from None
     return ToolReply((text,))
+
+
+def _existing_denials(recorder: AuditRecorder, execution_id: str) -> tuple[AuditFact, ...]:
+    """Facts already recorded for this execution; unreadable sink means none."""
+    try:
+        return recorder.find_correlation(execution_id)
+    except Exception:
+        return ()
 
 
 __all__ = [

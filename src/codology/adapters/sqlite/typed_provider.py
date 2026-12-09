@@ -26,7 +26,7 @@ from typing import Protocol, cast
 from codology.actions.binding import SessionPlan
 from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope
 from codology.actions.outbox import EffectEnvelope, OutboxUnitOfWork
-from codology.actions.ports import ApplyResult, GuardedWrite, UnitOfWork
+from codology.actions.ports import ApplyResult, GuardedWrite, TransactionUnavailable, UnitOfWork
 from codology.adapters.sqlite.guard_check import TypedGuardCheck
 from codology.adapters.sqlite.storage import (
     StorageBinding,
@@ -863,6 +863,12 @@ class TypedUnit(TypedGuardCheck):
 
     def record_effect(self, envelope: EffectEnvelope) -> bool:
         return cast(OutboxUnitOfWork, self._inner).record_effect(envelope)
+
+    def record_audit(self, fact: AuditFact) -> None:
+        record_audit = getattr(self._inner, "record_audit", None)
+        if not callable(record_audit):
+            raise TransactionUnavailable("the wrapped transaction cannot record audit facts.")
+        record_audit(fact)
 
     def apply(self, write: GuardedWrite) -> ApplyResult:
         codec = self._codecs.get(write.resource)

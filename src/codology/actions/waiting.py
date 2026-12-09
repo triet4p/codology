@@ -634,6 +634,8 @@ def claim_awaiting_key(
     action_version: str,
     execution: AwaitingExecution,
     seal: Callable[[AwaitingExecution], str] | None = None,
+    audit_recorder: AuditRecorder | None = None,
+    audit_fact: AuditFact | None = None,
 ) -> LedgerEntry | None:
     """Claim one ledger key, or return the entry another invoke already claimed.
 
@@ -664,6 +666,12 @@ def claim_awaiting_key(
                 encode_awaiting(execution),
             )
         )
+        if audit_fact is not None:
+            try:
+                enlist_audit_fact(audit_recorder, unit, audit_fact)
+            except AuditSinkUnavailable:
+                unit.rollback()
+                raise
         unit.commit()
         return None
     except DuplicateRequest:

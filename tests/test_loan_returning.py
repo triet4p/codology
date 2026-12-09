@@ -11,6 +11,7 @@ the ``Loan`` read grant alone, independent of the return invoke/write grants.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass

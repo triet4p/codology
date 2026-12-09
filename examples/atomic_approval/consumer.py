@@ -32,6 +32,7 @@ from codology import (
     query,
 )
 from codology.actions.engine import ActionResult, ScopedEngineProvider, invoke
+from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.storage import StorageBoundProvider
 from codology.adapters.sqlite.typed_provider import ObjectReadGate
 from examples.atomic_approval.wiring import (
@@ -233,6 +234,7 @@ def approve(
             "amount": amount,
         },
         request_key=request_key,
+        audit=recorder_for_provider(provider),
     )
 
 
