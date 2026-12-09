@@ -322,15 +322,18 @@ def recorder_for_provider(provider: object) -> AuditRecorder | None:
     and fail closed when a fact cannot be enlisted. A provider whose sink
     cannot be provisioned yields a recorder that refuses every fact, so a
     mandatory recording still fails closed inside the business unit.
+    A wrapper without its own audit table (for example a field-mapping
+    provider) derives the recorder from its inner provider instead.
     """
     database = getattr(provider, "database", None)
     table = getattr(provider, "business_audit_table", None)
-    if database is None:
+    if database is None or table is None:
         for attribute in ("_inner", "inner"):
             inner = getattr(provider, attribute, None)
             if inner is not None:
-                return recorder_for_provider(inner)
-    if database is None or table is None:
+                derived = recorder_for_provider(inner)
+                if derived is not None:
+                    return derived
         return None
     timeout = getattr(provider, "timeout", 10.0)
     try:

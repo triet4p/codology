@@ -634,6 +634,14 @@ Từ chối invoke trước khi engine chạy (sau khi đã biết principal) v�
 tra cứu record trước khi reconcile tìm thấy bản ghi cũng ghi fact
 `DENIED`/`UNKNOWN` với correlation hệ thống mới; từ chối hiển thị sau commit
 không tạo thêm fact `DENIED`.
+Cổng Library `ReturnLoan` cũng ghi một attempt `DENIED` khi quyết định invoke/read tại
+đăng ký bị từ chối (actor là subject của session khi quyết định invoke lỗi),
+trước khi engine chạy; từ chối do field-write mất hiệu lực ngay trước commit vẫn
+là fact `DENIED` của engine. Provider bọc ngoài (ví dụ field-mapping trên layout
+đã đổi tên cột) suy recorder từ provider SQLite bên trong qua
+`recorder_for_provider`, và unit của nó ủy thác `record_audit` xuống unit bên
+trong, nên commit trên layout FIELD cũng enlist committed fact cùng transaction
+thay vì commit không vết.
 
 Fact chỉ chứa allowlist: `execution_id`/`call_id` hệ thống làm correlation,
 actor-ref là account id nội bộ, tenant, scope, exact

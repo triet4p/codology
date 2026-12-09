@@ -32,15 +32,20 @@ Engine outcomes are returned as the engine's own ``ActionResult``; a refusal
 raised before the engine runs (authority, proof, lifecycle, malformed refs)
 is one uniform :class:`LoanReturnRefused` that discloses nothing. A refusal
 at any phase leaves business rows, the request ledger and the outbox
-unchanged.
+unchanged. A denied invoke or read registration decision additionally records
+one best-effort ``DENIED`` audit attempt (fresh system correlation); the audit
+table is not a business row and never turns a refusal into a write.
 """
-
-from __future__ import annotations
 
 import uuid
 from typing import NoReturn, cast
 
-from codology.actions.audit import AuditSinkUnavailable, new_audit_fact, record_attempt_fact
+from codology.actions.audit import (
+    AuditSinkUnavailable,
+    new_audit_fact,
+    record_attempt_fact,
+    record_denied_attempt,
+)
 from codology.actions.binding import (
     Capability,
     Deployment,
@@ -316,10 +321,34 @@ def return_loan(
                 )
             )
 
-    invoke_principal, _, invoke_revision = decide_fresh(invoke_target)
+    def _decide_registration(
+        target: OperationTarget, *, actor_ref: str, tenant_id: str, policy_revision: str
+    ) -> tuple[Principal, ReadGrant, str]:
+        try:
+            return decide_fresh(target)
+        except LoanReturnRefused:
+            record_denied_attempt(
+                audit_recorder,
+                actor_ref=actor_ref,
+                tenant_id=tenant_id,
+                scopes=checked_scopes,
+                operation_kind="action_invoke",
+                definition=RETURN,
+                policy_revision=policy_revision,
+            )
+            raise
+
+    invoke_principal, _, invoke_revision = _decide_registration(
+        invoke_target, actor_ref=grants.subject, tenant_id=grants.tenant, policy_revision=""
+    )
     tenant = invoke_principal.tenant
     permissions = set(invoke_principal.permissions)
-    principal, grant, _ = decide_fresh(read_target)
+    principal, grant, _ = _decide_registration(
+        read_target,
+        actor_ref=invoke_principal.identity,
+        tenant_id=tenant,
+        policy_revision=invoke_revision,
+    )
     permissions.update(principal.permissions)
     if (
         grant.definition != LOAN

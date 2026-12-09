@@ -38,7 +38,7 @@ from codology.actions.ports import (
     GuardedWrite,
     UnitOfWork,
 )
-from codology.adapters.sqlite.audit import SqliteAuditRecorder
+from codology.adapters.sqlite.audit import SqliteAuditRecorder, recorder_for_provider
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.host.invoke import INVOKE_TOOL_NAME
 from codology.host.read.function_call import FunctionCallDenied, call_function
@@ -694,3 +694,31 @@ def test_invoke_display_refusal_after_commit_adds_no_denied_fact(tmp_path: Path)
         assert [row for row in facts if row[8] == "DENIED"] == []
     finally:
         host.close()
+
+
+def test_field_mapped_fast_approve_records_committed_fact(tmp_path: Path) -> None:
+    from conformance.field_fixture import build_field_database, field_provider
+
+    database = build_field_database(tmp_path / "field.sqlite3")
+    provider = field_provider(database)
+    # The wrapper derives its recorder from the inner SQLite provider.
+    assert recorder_for_provider(provider) is not None
+
+    principal = alice()
+    refs = _atomic_refs(provider, principal)  # type: ignore[arg-type]
+    result = _atomic_approve(provider, principal, refs=refs)  # type: ignore[arg-type]
+
+    assert result.attempt.code == "COMMITTED"  # type: ignore[attr-defined]
+    assert result.execution is not None  # type: ignore[attr-defined]
+    facts = _facts(database)
+    committed = [row for row in facts if row[9] == "COMMITTED"]
+    assert len(committed) == 1
+    assert committed[0][11] == result.execution.execution_id  # type: ignore[attr-defined]
+    # Independent observer over the renamed physical tables.
+    assert _rows(
+        database,
+        "SELECT po_status, rev FROM po_doc WHERE po_key = 'PO-1' AND tenant_id = 'tenant-a'",
+    ) == [("APPROVED", 2)]
+    assert _rows(database, "SELECT execution_id, status FROM ledger_entry") == [
+        (result.execution.execution_id, "COMMITTED")  # type: ignore[attr-defined]
+    ]

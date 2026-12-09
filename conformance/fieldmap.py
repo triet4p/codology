@@ -20,6 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
 
+from codology.actions.audit import AuditFact
 from codology.actions.binding import SessionPlan
 from codology.actions.ledger import LedgerEntry, RequestScope
 from codology.actions.outbox import EffectEnvelope
@@ -255,6 +256,12 @@ class FieldMappedUnit:
 
     def record_effect(self, envelope: EffectEnvelope) -> bool:
         return self._inner.record_effect(envelope)
+
+    def record_audit(self, fact: AuditFact) -> None:
+        record = getattr(self._inner, "record_audit", None)
+        if not callable(record):
+            raise MappingError("the wrapped unit cannot record audit facts.")
+        record(fact)
 
     def commit(self) -> None:
         self._inner.commit()
