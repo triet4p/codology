@@ -9,18 +9,16 @@ never relays an outbox intent or claims external delivery.
 from __future__ import annotations
 
 import json
-import shutil
 import sqlite3
-import tempfile
 from collections.abc import Callable, Mapping
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.actions.binding import bind_action
 from codology.actions.ledger import EXECUTION_READ_PERMISSION
 from codology.actions.ports import CommitOutcomeUnknown
+from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
 from codology.adapters.sqlite.typed_provider import TypedProvider
@@ -37,15 +35,24 @@ from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
-from codology.host.invoke import INVOKE_TOOL_NAME, HostBusinessToolset, HostInvokeToolset, InvokeContract
-from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.invoke import (
+    INVOKE_TOOL_NAME,
+    HostBusinessToolset,
+    HostInvokeToolset,
+    InvokeContract,
+)
 from codology.host.read.authority import HostFunctionGrant, HostReadAuthority, HostReadResource
-from codology.host.read.function import FUNCTION_TOOL_NAME, HostFunctionReadContract, HostFunctionToolset
+from codology.host.read.function import (
+    FUNCTION_TOOL_NAME,
+    HostFunctionReadContract,
+    HostFunctionToolset,
+)
 from codology.host.read.function_call import (
     FunctionContext,
     bind_function,
     bind_function_contract,
 )
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host.rpc import HostToolCall, ToolReply
 from codology.host.workflow import HostActionWorkflowToolset, HostResumeToolset, ResumeContract
 from codology.model.linking import link
@@ -55,8 +62,8 @@ from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
 from codology.read.query import OrderBy
 from codology.read.schema import FieldSpec, LogicalSchema
-from codology.adapters.value_codec import ValueCodec
-from examples.conditional_approval import database, declarations as d, wiring
+from examples.conditional_approval import database, wiring
+from examples.conditional_approval import declarations as d
 
 TENANT = database.TENANT
 SCOPE = database.SCOPE
