@@ -72,10 +72,12 @@ from codology.actions.results import (
 from codology.actions.resume_replay import (
     ResumeOutcome,
     ResumeOutcomeCode,
+    ResumeRace,
     denied_result,
     finished_result,
     ledger_entry,
     recorded_result,
+    stored_outcome,
     unavailable_result,
     waiting_result,
 )
@@ -791,7 +793,3 @@ __all__ = [
     "resume",
     "stored_outcome",
 ]
-
-from typing import Literal, Protocol, cast
-    LedgerEntry,
-    LedgerStatus,
