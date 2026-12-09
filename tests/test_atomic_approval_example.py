@@ -40,6 +40,7 @@ from codology import (
 )
 from codology.actions.engine import ActionResult, ResourceSpec, ScopedEngineProvider, reconcile
 from codology.actions.ledger import LedgerUnitOfWork
+from codology.actions.ports import FreshnessGuard, GuardCheckingUnitOfWork
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.money import MinorMoney
 from examples.atomic_approval import consumer
@@ -96,7 +97,10 @@ def _approve(
     grants = grants_for(principal)
     try:
         limit_ref: VersionedRef[runtime.BudgetLimit] = consumer.find_budget_limit(
-            provider, principal, grants, budget.key  # type: ignore[arg-type]
+            provider,  # type: ignore[arg-type]
+            principal,
+            grants,
+            budget.key,
         ).as_ref()
     except (ReadDenied, LookupError):
         limit_ref = cast(VersionedRef[runtime.BudgetLimit], budget)
@@ -285,6 +289,9 @@ class _FailingUnit:
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return cast(LedgerUnitOfWork, self._inner).lookup(scope, request_key)
 
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        cast(GuardCheckingUnitOfWork, self._inner).check_guard(guard)
+
     def record(self, entry: LedgerEntry) -> None:
         cast(LedgerUnitOfWork, self._inner).record(entry)
 
@@ -316,9 +323,9 @@ class _FailingProvider:
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
+
     def storage_binding(self, definition: DefinitionKey) -> object:
         return self._inner.storage_binding(definition)
-
 
     def begin(self, plan: SessionPlan) -> _FailingUnit:
         return _FailingUnit(self._inner.begin(plan))
@@ -354,6 +361,9 @@ class _LostCommitAckUnit:
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return cast(LedgerUnitOfWork, self._inner).lookup(scope, request_key)
 
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        cast(GuardCheckingUnitOfWork, self._inner).check_guard(guard)
+
     def record(self, entry: LedgerEntry) -> None:
         cast(LedgerUnitOfWork, self._inner).record(entry)
 
@@ -381,12 +391,12 @@ class _LostCommitAckProvider:
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
+
     def fetch(self, request: object) -> object:
         return cast(SQLiteProvider, self._inner).fetch(request)  # type: ignore[arg-type]
 
     def storage_binding(self, definition: DefinitionKey) -> object:
         return cast(SQLiteProvider, self._inner).storage_binding(definition)
-
 
     def begin(self, plan: SessionPlan) -> UnitOfWork:
         return _LostCommitAckUnit(self._inner.begin(plan))

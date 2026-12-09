@@ -119,9 +119,12 @@ class ReserveBudget(Action):
     ``Budget.ceiling`` column. The requester supplies the amount and the
     refs only; the derived value and its provenance are computed here and
     staged in the same guarded mutation as ``reserved``, so the row either
-    carries the whole result or none of it. Every refusal is raised before
-    registration: nothing is coerced and no partial write is planned.
-    """
+    carries the whole result or none of it. The limit read is also pinned
+    as a freshness guard: its key, revision, tenant, scopes and ceiling
+    values are rechecked inside the committing transaction, so a Finance
+    change landed after this decision refuses the whole commit instead of
+    persisting a stale derived result. Every refusal is raised before
+    registration: nothing is coerced and no partial write is planned."""
 
     identity = "finance.reserve_budget"
     version = "1.0.0"
@@ -181,6 +184,7 @@ class ReserveBudget(Action):
             reason="amount_out_of_range",
         )
         ctx.require(reserved_after <= ceiling_minor, reason="budget_insufficient")
+        ctx.uow.register_guard(limit)
         ctx.uow.register_mutation(
             budget,
             reserved=reserved_after,
@@ -235,7 +239,6 @@ class ApprovePurchaseOrder(Action):
             approved_amount=amount.minor,
             expectedVersion=order.version,
         )
-
 
 
 class Procurement(Module):

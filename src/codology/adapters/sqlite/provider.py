@@ -31,6 +31,7 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.waiting import encode_approval
+from codology.adapters.sqlite.guard_check import SQLiteGuardCheck
 from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
     StorageBinding,
@@ -249,7 +250,7 @@ def _pushdown_predicate(
     raise UnsupportedSecureQuery(f"unsupported predicate type {type(predicate).__name__}.")
 
 
-class SQLiteUnitOfWork:
+class SQLiteUnitOfWork(SQLiteGuardCheck):
     """One open ``BEGIN IMMEDIATE`` transaction on one SQLite connection."""
 
     def __init__(
@@ -269,6 +270,7 @@ class SQLiteUnitOfWork:
         self._outbox_table = _identifier(outbox_table, "outbox_table")
         self._effect_dedup = effect_dedup
         self._observer = observer
+        self._guard_encode = _encode
         self._transaction_ended = False
         self._connection_closed = False
 
@@ -887,9 +889,7 @@ class SQLiteProvider:
         next_cursor: str | None = None
         if len(fetched) > request.limit and rows:
             next_cursor = issue_cursor(
-                request.cursor_scope,
-                page[-1][selected.index(order_column)],
-                rows[-1].key,
+                request.cursor_scope, page[-1][selected.index(order_column)], rows[-1].key
             )
         return QueryPage(rows=rows, count=count, next_cursor=next_cursor)
 

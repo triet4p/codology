@@ -32,6 +32,7 @@ Script in ra, theo thứ tự:
 
 - query `PENDING_APPROVAL` đã áp policy (count trước phân trang) và budget nhìn thấy được;
 - `invoke` trả `COMMITTED`, execution id, child revision `finance.reserve_budget@1.0.0`, hai write cùng một transaction và `rowcount=1`; budget row còn lưu `available_after_reservation` cùng provenance (key/revision nguồn limit, ceiling đã dùng, reserved sau ghi) trong cùng mutation — derived này chỉ lưu ở raw row để auditor đối chiếu, không được serve qua typed projection/Function;
+- freshness tại commit: `ReserveBudget` đăng ký guard trên nguồn limit; engine kiểm lại key, revision, tenant, scope và các giá trị ceiling ngay trong transaction commit cùng business/ledger/intent — Finance đổi ceiling sau khi handler tính (kể cả khi revision Budget không đổi) thì toàn bộ commit rollback thành `StalePlan` mà không ghi dở derived/provenance; nguồn thiếu, sai mapping hoặc tách session cũng từ chối tương tự. Sau `AWAITING_APPROVAL`, resume tính lại theo nguồn hiện hành với pin cũ: nguồn đổi vật chất thì phải duyệt lại và chỉ commit derived mới khi hạn mức còn đủ, không đủ thì từ chối không sinh mutation nghiệp vụ;
 - replay cùng `request_key`/intent trả `deduplicated=True`, `writes=0`, cùng execution id;
 - `reconcile` đọc bản ghi đã commit qua connection mới;
 - query sau commit: PO-1 đã `APPROVED` ở version 2, PO-2 vẫn `PENDING_APPROVAL`, PO-9 của tenant khác không xuất hiện;

@@ -1,0 +1,124 @@
+"""In-transaction freshness guard checks shared by the SQLite units.
+
+The engine proves a handler's pinned read dependencies on the connection
+that will commit. These helpers run that proof for the plain SQLite unit
+and for the codec-typed wrapper: both execute the guard predicate on the
+open transaction and raise ``StalePlan`` when the guarded row no longer
+matches its pinned key, revision, tenant, scopes and values.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from typing import Protocol
+
+from codology.actions.ports import (
+    Condition,
+    FreshnessGuard,
+    StalePlan,
+    TransactionUnavailable,
+    UnitOfWork,
+)
+from codology.adapters.sqlite.guarded_sql import build_guard_select
+from codology.adapters.value_codec import (
+    _UNKNOWN_FIELD,  # pyright: ignore[reportPrivateUsage]
+    FieldValueRejected,
+    ValueCodec,
+)
+from codology.read.mapping import ResourceBinding
+
+
+def verify_sqlite_guard(
+    connection: sqlite3.Connection,
+    resources: Mapping[str, ResourceBinding],
+    guard: FreshnessGuard,
+    encode: Callable[[object, ResourceBinding], object],
+    transaction: str,
+) -> None:
+    """Run one guard predicate on an open SQLite transaction."""
+    binding = resources.get(guard.resource)
+    if binding is None:
+        raise TransactionUnavailable(f"no adapter mapping for resource {guard.resource!r}.")
+    allowed = set(binding.columns)
+    for condition in guard.conditions:
+        if condition.column not in allowed:
+            raise TransactionUnavailable(
+                f"column {condition.column!r} is not mapped for resource {binding.identity!r}."
+            )
+    statement, bound = build_guard_select(binding, guard, lambda value: encode(value, binding))
+    try:
+        found = connection.execute(statement, bound).fetchone()
+    except sqlite3.OperationalError as exc:
+        raise TransactionUnavailable(f"guard check failed before commit: {exc}") from exc
+    if found is None:
+        raise StalePlan(guard.resource, guard.key, guard.expected_version, 0, transaction)
+
+
+class SQLiteGuardCheck(Protocol):
+    """The unit surface the in-transaction guard check executes against."""
+
+    _connection: sqlite3.Connection
+    _resources: Mapping[str, ResourceBinding]
+    _transaction: str
+    _guard_encode: Callable[[object, ResourceBinding], object]
+
+    def _require_open(self) -> None: ...
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        """Prove one guarded row still matches on this transaction."""
+        self._require_open()
+        verify_sqlite_guard(
+            self._connection, self._resources, guard, self._guard_encode, self._transaction
+        )
+
+
+def verify_typed_guard(
+    inner: object,
+    codecs: Mapping[str, ValueCodec],
+    physical_fields: frozenset[str],
+    guard: FreshnessGuard,
+    physical_column: Callable[[ValueCodec, str], str],
+) -> None:
+    """Encode one guard through the bound codecs and delegate the check."""
+    codec = codecs.get(guard.resource)
+    if codec is None:
+        raise FieldValueRejected(_UNKNOWN_FIELD)
+    conditions: list[Condition] = []
+    for condition in guard.conditions:
+        if condition.column in codec.fields:
+            encoded = Condition(
+                condition.column,
+                condition.op,
+                codec.encode_value(condition.column, condition.value),
+            )
+        elif condition.column in codec.passthrough:
+            encoded = condition
+        else:
+            raise FieldValueRejected(_UNKNOWN_FIELD)
+        if guard.resource in physical_fields:
+            encoded = replace(encoded, column=physical_column(codec, encoded.column))
+        conditions.append(encoded)
+    checker = getattr(inner, "check_guard", None)
+    if not callable(checker):
+        raise TransactionUnavailable("the wrapped transaction cannot verify freshness guards.")
+    checker(replace(guard, conditions=tuple(conditions)))
+
+
+class TypedGuardCheck(Protocol):
+    """The wrapper surface the codec-typed guard check executes against."""
+
+    _inner: UnitOfWork
+    _codecs: Mapping[str, ValueCodec]
+    _physical_query_fields: frozenset[str]
+    _physical_column: Callable[[ValueCodec, str], str]
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        """Prove one guarded row still matches through the bound codecs."""
+        verify_typed_guard(
+            self._inner, self._codecs, self._physical_query_fields, guard, self._physical_column
+        )
+
+
+__all__ = ["SQLiteGuardCheck", "TypedGuardCheck", "verify_sqlite_guard", "verify_typed_guard"]

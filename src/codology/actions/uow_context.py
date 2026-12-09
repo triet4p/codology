@@ -68,10 +68,19 @@ class _Registration:
     guards: tuple[Condition, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _GuardRegistration:
+    """One resolved read dependency the commit must prove still current."""
+
+    target: ResolvedObject[object]
+    guards: tuple[Condition, ...]
+
+
 class ScopedUoW:
     """Mutation and effect registration only; commit and rollback stay with the engine."""
 
     __slots__ = (
+        "_guards",
         "_allowed",
         "_columns",
         "_effects",
@@ -90,6 +99,7 @@ class ScopedUoW:
         effects: tuple[DeclaredEffect, ...] = (),
         execution_id: str = "",
         pending: list[EffectIntent] | None = None,
+        guards: list[_GuardRegistration] | None = None,
         write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None,
     ) -> None:
         self._allowed = allowed
@@ -99,6 +109,7 @@ class ScopedUoW:
         self._execution_id = execution_id
         self._pending = [] if pending is None else pending
         self._write_authorizer = write_authorizer
+        self._guards = [] if guards is None else guards
 
     def register_mutation(self, obj: object, **fields: object) -> None:
         """Register one guarded intent on a resolved object the action may write."""
@@ -128,6 +139,30 @@ class ScopedUoW:
         self._registrations.append(
             _Registration(cast(ResolvedObject[object], obj), changes, guards)
         )
+
+    def register_guard(self, obj: object) -> None:
+        """Pin one resolved read dependency for recheck at commit time.
+
+        The engine proves inside the committing transaction that the row
+        still carries this revision, tenant, scopes and mapped values; a
+        source changed after the handler decision refuses the whole commit
+        instead of persisting a stale derived result.
+        """
+        if not isinstance(obj, ResolvedObject):
+            raise InvokeDenied("guards need an object resolved by this execution.")
+        mapped = self._columns.get(obj.definition.identity, ())
+        guards = tuple(
+            Condition(column, "==", value)
+            for column in mapped
+            if (value := obj.values.get(column)) is not None
+            and isinstance(value, str | int | MinorMoney)
+            and not isinstance(value, bool)
+        )
+        self._guards.append(_GuardRegistration(cast(ResolvedObject[object], obj), guards))
+
+    @property
+    def guard_registrations(self) -> tuple[_GuardRegistration, ...]:
+        return tuple(self._guards)
 
     @property
     def registrations(self) -> tuple[_Registration, ...]:

@@ -63,6 +63,7 @@ CHANNEL = "procurement-channel"
 REQUEST_KEY = "procurement-approval-1"
 AMOUNT = 40_000
 _COUNTS = {"root": 0, "child": 0}
+_reserve_hook: Callable[[int], None] | None = None
 
 
 class WaitingApprove(Action):
@@ -145,6 +146,8 @@ class CountingReserve(Action):
         runtime.ReserveBudget.handler(
             cast(runtime.ReserveBudget, self), ctx, budget, limit, amount, expectedVersion
         )
+        if _reserve_hook is not None:
+            _reserve_hook(_COUNTS["child"])
 
 
 class Procurement(Module):
@@ -201,6 +204,7 @@ class Requester:
         budget_handle = cast(dict[str, object], cast(list[object], budget)[0])["handle"]
         assert isinstance(order_handle, str) and isinstance(budget_handle, str)
         return order_handle, budget_handle
+
     def limit_handle(self) -> str:
         rows = _body(
             self.dispatch(
@@ -224,9 +228,7 @@ def _graph(*, next_default: bool = False) -> LinkedDeclarations:
     )
 
 
-def _contract(
-    provider: SQLiteProvider, *, next_default: bool = False
-) -> InvokeContract:
+def _contract(provider: SQLiteProvider, *, next_default: bool = False) -> InvokeContract:
     current = NEXT_APPROVE_KEY if next_default else APPROVE_KEY
     graph = _graph(next_default=next_default)
     bound = bind_action(snapshot(graph), deployment(), current)
@@ -266,9 +268,7 @@ def _contract(
             ),
         },
         currency="USD",
-        record_claim=PermissionClaim(
-            APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION
-        ),
+        record_claim=PermissionClaim(APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION),
         scopes=(SCOPE,),
     )
 
@@ -300,6 +300,7 @@ def _resources() -> tuple[ReadResource, ...]:
             OrderBy("id"),
         ),
     )
+
 
 def _authority(root: Path) -> AuthorityStore:
     authority = AuthorityStore(root / "authority.sqlite3")
@@ -381,9 +382,7 @@ def _create_approval_schema(path: Path) -> None:
 
 
 class _ResumeSQLiteProviderHook(ResumeSQLiteProvider):
-    def __init__(
-        self, provider: SQLiteProvider, before_resume_unit: Callable[[], None]
-    ) -> None:
+    def __init__(self, provider: SQLiteProvider, before_resume_unit: Callable[[], None]) -> None:
         super().__init__(provider)
         self._before_resume_unit = before_resume_unit
 
@@ -498,8 +497,7 @@ def order_state(path: Path) -> tuple[object, ...]:
 def budget_state(path: Path) -> tuple[object, ...]:
     return rows(
         path,
-        "SELECT reserved, version FROM budgets "
-        "WHERE tenant = 'tenant-a' AND id = 'B-1'",
+        "SELECT reserved, version FROM budgets WHERE tenant = 'tenant-a' AND id = 'B-1'",
     )[0]
 
 
@@ -531,7 +529,15 @@ def handler_counts() -> dict[str, int]:
 
 
 def reset_handler_counts() -> None:
+    global _reserve_hook
     _COUNTS.update(root=0, child=0)
+    _reserve_hook = None
+
+
+def set_reserve_hook(hook: Callable[[int], None] | None) -> None:
+    """Install a hook fired after the reserve child registers its plan."""
+    global _reserve_hook
+    _reserve_hook = hook
 
 
 __all__ = [

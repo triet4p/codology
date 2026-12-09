@@ -32,6 +32,7 @@ from codology.actions.decision import (
     approve,
     reject,
 )
+from codology.actions.freshness import GuardRegistrationList, GuardRegistrations, freshness_guards
 from codology.actions.gate_support import (
     InvokeDenied,
     WriteNotDeclared,
@@ -94,7 +95,7 @@ from codology.actions.results import (
     stored_result as _stored_result,
 )
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
-from codology.actions.uow_context import ResolvedObject, ScopedUoW, _Registration, _SEAL, _Stale
+from codology.actions.uow_context import _SEAL, ResolvedObject, ScopedUoW, _Registration, _Stale
 from codology.actions.waiting import (
     AwaitingExecution,
     ObjectVersion,
@@ -118,6 +119,7 @@ from codology.read.query import (
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."
 
+
 def _transaction_failure(
     error: TransactionUnavailable | CommitOutcomeUnknown,
     *,
@@ -140,10 +142,8 @@ def _transaction_failure(
     )
 
 
-
 class BusinessRejected(ValueError):
     """A handler's ``ctx.require`` failed; this is a business outcome."""
-
 
 
 class ResourceSpec(Protocol):
@@ -166,7 +166,6 @@ class ScopedEngineProvider(Protocol):
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None: ...
 
 
-
 @dataclass(slots=True)
 class _Execution:
     """State shared by one root handler and every declared child handler."""
@@ -181,10 +180,9 @@ class _Execution:
     effects: tuple[DeclaredEffect, ...] = ()
     bound_effects: tuple[BoundEffect, ...] = ()
     execution_id: str = ""
-    pending_effects: list[EffectIntent] = field(default_factory=list)
+    pending_effects: list[EffectIntent] = field(default_factory=lambda: list[EffectIntent]())
     write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None
-
-
+    guards: GuardRegistrationList = field(default_factory=lambda: cast(GuardRegistrationList, []))
 
 
 class HandlerCtx:
@@ -226,6 +224,7 @@ class HandlerCtx:
             effects=effects,
             write_authorizer=execution.write_authorizer,
             execution_id=execution.execution_id,
+            guards=execution.guards,
             pending=execution.pending_effects,
         )
 
@@ -467,6 +466,7 @@ def invoke(
         if not registrations:
             raise InvokeDenied("a write-declaring action registered no mutation.")
         writes = _guarded(registrations, bound, provider, principal, grants)
+        guard_pairs = freshness_guards(tuple(execution.guards), bound, provider, principal, grants)
         changes = tuple(
             CommittedChange(
                 item.target.definition.identity, item.target.key, item.target.version, item.changes
@@ -501,11 +501,14 @@ def invoke(
             effects=envelopes,
             bound=bound,
             before_commit=(lambda: authorize_plan(writes)) if authorize_plan is not None else None,
+            guards=tuple(guard for _, guard in guard_pairs),
         )
 
     except BusinessRejected as exc:
         discard_unit(unit)
-        return _rejected(action, principal, str(exc), _children(execution))
+        return _rejected(
+            action, principal, str(exc), tuple(execution.children) if execution is not None else ()
+        )
     except OutboxError as exc:
         discard_unit(unit)
         return _outcome(
@@ -534,9 +537,7 @@ def invoke(
         )
     except (TransactionUnavailable, CommitOutcomeUnknown) as error:
         discard_unit(unit)
-        return _transaction_failure(
-            error, request_key=request_key, intent_fingerprint=fingerprint
-        )
+        return _transaction_failure(error, request_key=request_key, intent_fingerprint=fingerprint)
 
     return ActionResult(
         attempt=AttemptOutcome("COMMITTED", None, request_key, fingerprint),
@@ -692,6 +693,7 @@ class RecomputedPlan:
     children: tuple[DefinitionKey, ...]
     arguments: Mapping[str, object]
     declaration: type[Action]
+    guards: GuardRegistrations = ()
     effects: tuple[EffectIntent, ...] = ()
 
 
@@ -756,13 +758,9 @@ def recompute_action(
         tuple(execution.children),
         arguments,
         declaration,
-        tuple(execution.pending_effects),
+        guards=tuple(execution.guards),
+        effects=tuple(execution.pending_effects),
     )
-
-
-def _children(execution: _Execution | None) -> tuple[DefinitionKey, ...]:
-    """Return the child revisions a handler run reached, if any."""
-    return () if execution is None else tuple(execution.children)
 
 
 def _rejected(

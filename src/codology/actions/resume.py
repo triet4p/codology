@@ -34,6 +34,7 @@ from codology.actions.engine import (
     guard_recomputed,
     recompute_action,
 )
+from codology.actions.freshness import freshness_guards, verify_freshness_guards
 from codology.actions.ledger import (
     EXECUTION_READ_PERMISSION,
     LedgerEntry,
@@ -218,6 +219,7 @@ class _Context:
     fixed_moment: datetime | None
 
     authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None
+
     @property
     def action(self) -> DefinitionKey:
         return self.resolved.manifest.root.key
@@ -294,34 +296,6 @@ def _waiting_result(
     return ActionResult(AttemptOutcome(status, detail, request_key, fingerprint, reason), record)
 
 
-def _fresh_intent(ctx: _Context, cycle: int) -> MaterialIntent:
-    return build_material_intent(
-        canonical_input=ctx.waiting.canonical_input,
-        comparisons=ctx.comparisons,
-        object_versions=ctx.versions,
-        pinned=ctx.resolved.manifest,
-        cycle=cycle,
-    )
-
-
-def _commit_moment(ctx: _Context) -> datetime:
-    if ctx.fixed_moment is not None:
-        return ctx.fixed_moment
-    return (ctx.clock() if ctx.clock is not None else datetime.now(UTC)).astimezone(UTC)
-
-def _verdict_at_commit(ctx: _Context) -> AuthorityVerdict | ActionResult:
-    """Recheck live approver authority immediately before any guarded write."""
-    try:
-        authority = live_authority(
-            ctx.authority_provider, ctx.decision.principal, ctx.decision.approval
-        )
-    except AuthorityUnavailable:
-        return _unavailable()
-    return authority_verdict(
-        authority, ctx.decision.principal, ctx.decision.approval, now=ctx.moment
-    )
-
-
 def _recorded(
     principal: Principal,
     record: ResumeOutcome,
@@ -367,8 +341,21 @@ def _commit_body(ctx: _Context, unit: ResumeUnitOfWork, state: _UnitState) -> Ac
         or decision.decision != "APPROVE"
     ):
         raise _Raced()
-    ctx = replace(ctx, moment=_commit_moment(ctx))
-    verdict = _verdict_at_commit(ctx)
+    ctx = replace(
+        ctx,
+        moment=ctx.fixed_moment
+        if ctx.fixed_moment is not None
+        else (ctx.clock() if ctx.clock is not None else datetime.now(UTC)).astimezone(UTC),
+    )
+    try:
+        authority = live_authority(
+            ctx.authority_provider, ctx.decision.principal, ctx.decision.approval
+        )
+    except AuthorityUnavailable:
+        return _unavailable()
+    verdict = authority_verdict(
+        authority, ctx.decision.principal, ctx.decision.approval, now=ctx.moment
+    )
     if isinstance(verdict, ActionResult):
         return verdict
     if verdict.expired or verdict.revoked:
@@ -383,6 +370,10 @@ def _commit_body(ctx: _Context, unit: ResumeUnitOfWork, state: _UnitState) -> Ac
     )
     if ctx.authorize_commit is not None:
         ctx.authorize_commit(writes)
+    guard_pairs = freshness_guards(
+        ctx.plan.guards, ctx.bound, ctx.provider, ctx.principal, ctx.grants
+    )
+    verify_freshness_guards(guard_pairs, unit)
     changes = tuple(
         CommittedChange(
             item.target.definition.identity,
@@ -498,7 +489,13 @@ def _reapprove_body(
         return _recorded(ctx.principal, stored, snapshot, decision)
     if snapshot is None or snapshot.status != "AWAITING_APPROVAL":
         raise _Raced()
-    intent = _fresh_intent(ctx, ctx.waiting.material_intent.cycle + 1)
+    intent = build_material_intent(
+        canonical_input=ctx.waiting.canonical_input,
+        comparisons=ctx.comparisons,
+        object_versions=ctx.versions,
+        pinned=ctx.resolved.manifest,
+        cycle=ctx.waiting.material_intent.cycle + 1,
+    )
     approval = new_approval(
         role=ctx.waiting.required_approval.role,
         tenant=ctx.waiting.required_approval.tenant,

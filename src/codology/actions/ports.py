@@ -92,6 +92,46 @@ class GuardedWrite:
 
 
 @dataclass(frozen=True, slots=True)
+class FreshnessGuard:
+    """One read dependency rechecked inside the committing transaction.
+
+    The guard names the exact row a handler decision depended on: its key,
+    the revision observed at resolution, the authorized tenant and scopes,
+    and the mapped values carrying the decision. A unit that cannot prove
+    the row still matches refuses the whole commit; nothing is applied
+    beside a stale decision.
+    """
+
+    resource: str
+    key: str
+    expected_version: int
+    conditions: tuple[Condition, ...] = ()
+    tenant: str | None = None
+    scopes: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_text(self.resource, "FreshnessGuard.resource")
+        _require_text(self.key, "FreshnessGuard.key")
+        expected_version = cast(object, self.expected_version)
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int):
+            raise TypeError("FreshnessGuard.expected_version must be an integer.")
+        if self.expected_version < 0:
+            raise ValueError("FreshnessGuard.expected_version cannot be negative.")
+        tenant = self.tenant
+        if tenant is not None:
+            _require_text(tenant, "FreshnessGuard.tenant")
+        scopes = tuple(self.scopes)
+        for scope in scopes:
+            _require_text(scope, "FreshnessGuard.scopes entry")
+        if (tenant is None) != (not scopes):
+            raise ValueError(
+                "a freshness guard needs the authorized tenant and its scopes together."
+            )
+        object.__setattr__(self, "conditions", tuple(self.conditions))
+        object.__setattr__(self, "scopes", scopes)
+
+
+@dataclass(frozen=True, slots=True)
 class ApplyResult:
     """Observable outcome of one accepted write inside a transaction."""
 
@@ -167,6 +207,22 @@ class UnitOfWork(Protocol):
 
     def close(self) -> None:
         """Release the session; never writes after this."""
+        ...
+
+
+class GuardCheckingUnitOfWork(Protocol):
+    """A unit that can recheck freshness guards on its own transaction.
+
+    Adapters implementing this port prove, on the connection that will
+    commit, that each guarded row still matches the key, revision, tenant,
+    scopes and values the handler decision observed. A unit without this
+    port cannot enlist a guard in its transaction: any commit carrying
+    guards through it refuses outright, because a freshness claim made
+    outside the committing transaction is never proof.
+    """
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        """Raise `StalePlan` when the guarded row no longer matches."""
         ...
 
 

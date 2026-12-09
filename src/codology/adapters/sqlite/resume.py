@@ -19,13 +19,14 @@ from codology.actions.outbox import EffectEnvelope
 from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
+    FreshnessGuard,
     GuardedWrite,
     StalePlan,
     TransactionUnavailable,
     UnitOfWork,
 )
 from codology.actions.resume import ResumeOutcome, stored_outcome
-from codology.adapters.sqlite.guarded_sql import build_guarded_update
+from codology.adapters.sqlite.guarded_sql import build_guard_select, build_guarded_update
 from codology.adapters.sqlite.provider import (
     _DECISION_COLUMNS,  # pyright: ignore[reportPrivateUsage]
     _LEDGER_SELECT,  # pyright: ignore[reportPrivateUsage]
@@ -75,6 +76,33 @@ def _apply_guarded(
             transaction,
         )
     return ApplyResult(write.resource, write.key, cursor.rowcount, transaction)
+
+
+def _check_guard(
+    connection: sqlite3.Connection,
+    resources: Mapping[str, ResourceBinding],
+    guard: FreshnessGuard,
+    transaction: str,
+) -> None:
+    """Prove one guarded row still matches; a mismatch changes no row."""
+    binding = resources.get(guard.resource)
+    if binding is None:
+        raise TransactionUnavailable(f"no adapter mapping for resource {guard.resource!r}.")
+    allowed = set(binding.columns)
+    for condition in guard.conditions:
+        if condition.column not in allowed:
+            raise TransactionUnavailable(
+                f"column {condition.column!r} is not mapped for resource {binding.identity!r}."
+            )
+    statement, parameters = build_guard_select(
+        binding, guard, lambda value: _encode(value, binding)
+    )
+    try:
+        found = connection.execute(statement, parameters).fetchone()
+    except sqlite3.OperationalError as exc:
+        raise TransactionUnavailable(f"guard check failed before commit: {exc}") from exc
+    if found is None:
+        raise StalePlan(guard.resource, guard.key, guard.expected_version, 0, transaction)
 
 
 def _execution_snapshot(
@@ -170,6 +198,10 @@ class ResumeSQLiteUnit:
     def apply(self, write: GuardedWrite) -> ApplyResult:
         self._require_open()
         return _apply_guarded(self._connection, self._resources, write, self._transaction)
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        self._require_open()
+        _check_guard(self._connection, self._resources, guard, self._transaction)
 
     def record_effect(self, envelope: EffectEnvelope) -> bool:
         self._require_open()

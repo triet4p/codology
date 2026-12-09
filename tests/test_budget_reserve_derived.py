@@ -20,12 +20,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from codology import DefinitionKey, Principal, ReadGrant
 from codology.actions.binding import bind_action
-from codology.actions.engine import invoke
+from codology.actions.engine import HandlerCtx, invoke
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.money import MinorMoney
 from conformance.field_fixture import build_field_database, field_provider
@@ -304,9 +305,14 @@ def test_typed_limit_ceiling_uses_the_same_formula(tmp_path: Path) -> None:
     """A typed ``MinorMoney`` ceiling from the codec path computes identically."""
     registered: dict[str, object] = {}
 
+    guarded: list[object] = []
+
     class _UoW:
         def register_mutation(self, obj: object, **fields: object) -> None:
             registered.update(fields)
+
+        def register_guard(self, obj: object) -> None:
+            guarded.append(obj)
 
     class _Ctx:
         uow = _UoW()
@@ -324,7 +330,11 @@ def test_typed_limit_ceiling_uses_the_same_formula(tmp_path: Path) -> None:
         ceiling=MinorMoney("USD", 90_000),
     )
     runtime.ReserveBudget().handler(
-        _Ctx(), budget, limit, MinorMoney("USD", 25_000), 3  # type: ignore[arg-type]
+        cast(HandlerCtx, _Ctx()),
+        cast(runtime.Budget, budget),
+        cast(runtime.BudgetLimit, limit),
+        MinorMoney("USD", 25_000),
+        3,
     )
     assert registered == {
         "reserved": 35_000,
@@ -335,6 +345,7 @@ def test_typed_limit_ceiling_uses_the_same_formula(tmp_path: Path) -> None:
         "available_reserved_after_minor": 35_000,
         "expectedVersion": 3,
     }
+    assert guarded == [limit]
 
 
 def test_field_layout_persists_derived_on_renamed_columns(tmp_path: Path) -> None:
@@ -412,4 +423,3 @@ def test_reserve_without_reserve_permission_is_denied(tmp_path: Path) -> None:
     # A limit read (and even limit write) grant never implies reserve authority.
     assert result.attempt.code == "DENIED"
     assert _budget_row(world.database) == before
-

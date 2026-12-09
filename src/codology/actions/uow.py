@@ -13,7 +13,14 @@ from codology.actions.outbox import (
     OutboxUnitOfWork,
     require_envelopes_bound,
 )
-from codology.actions.ports import ApplyResult, GuardedWrite, TransactionProvider, UnitOfWork
+from codology.actions.ports import (
+    ApplyResult,
+    FreshnessGuard,
+    GuardedWrite,
+    TransactionProvider,
+    TransactionUnavailable,
+    UnitOfWork,
+)
 
 
 class UnboundWriteAttempt(ValueError):
@@ -30,12 +37,15 @@ def commit_guarded_writes(
     effects: Sequence[EffectEnvelope] = (),
     bound: BoundAction | None = None,
     before_commit: Callable[[], None] | None = None,
+    guards: Sequence[FreshnessGuard] = (),
 ) -> tuple[ApplyResult, ...]:
     """Apply business, ledger and outbox writes before one gated physical commit.
 
     The optional callback runs after every enlisted value has been staged in
-    the unit and immediately before commit. Any failure at that gate rolls the
-    complete unit back.
+    the unit and immediately before commit. Freshness guards are then proven
+    on the same unit; a unit without a guard port refuses the commit instead
+    of accepting a claim made outside its transaction. Any failure at those
+    gates rolls the complete unit back.
     """
     intents = tuple(effects)
     if intents:
@@ -46,11 +56,11 @@ def commit_guarded_writes(
     pending = tuple(writes)
     if not pending:
         raise ValueError("at least one guarded write is required.")
-    bound = {resource.identity for resource in plan.writes}
+    enlisted = {resource.identity for resource in plan.writes}
     for write in pending:
-        if write.resource not in bound:
+        if write.resource not in enlisted:
             raise UnboundWriteAttempt(
-                f"write to {write.resource!r} is not in the bound write set {sorted(bound)!r}."
+                f"write to {write.resource!r} is not in the bound write set {sorted(enlisted)!r}."
             )
 
     active = provider.begin(plan) if unit is None else unit
@@ -71,6 +81,12 @@ def commit_guarded_writes(
             cast(OutboxUnitOfWork, active).record_effect(intent)
         if before_commit is not None:
             before_commit()
+        if guards:
+            checker = getattr(active, "check_guard", None)
+            if not callable(checker):
+                raise TransactionUnavailable("the transaction cannot verify freshness guards.")
+            for guard in guards:
+                checker(guard)
         active.commit()
         return results
     except BaseException as exc:

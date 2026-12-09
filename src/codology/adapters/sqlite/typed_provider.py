@@ -27,6 +27,7 @@ from codology.actions.binding import SessionPlan
 from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope
 from codology.actions.outbox import EffectEnvelope, OutboxUnitOfWork
 from codology.actions.ports import ApplyResult, GuardedWrite, UnitOfWork
+from codology.adapters.sqlite.guard_check import TypedGuardCheck
 from codology.adapters.sqlite.storage import (
     StorageBinding,
     StorageIdentity,
@@ -806,11 +807,7 @@ class TypedProvider:
             row_values = translated
         values = codec.decode_values(row_values)
         return QueryRow.issue(
-            row.definition,
-            row.key,
-            row.instance_version,
-            values,
-            provenance=issued_provenance(row),
+            row.definition, row.key, row.instance_version, values, provenance=issued_provenance(row)
         )
 
     def fetch(self, request: QueryRequest) -> QueryPage[object]:
@@ -840,7 +837,7 @@ class TypedProvider:
         return self._inner.decision_unit()
 
 
-class TypedUnit:
+class TypedUnit(TypedGuardCheck):
     """One open transaction whose values pass through the bound codec."""
 
     def __init__(
@@ -852,6 +849,7 @@ class TypedUnit:
         self._inner = inner
         self._codecs = codecs
         self._physical_query_fields = physical_query_fields
+        self._physical_column = _physical_column
 
     @property
     def transaction(self) -> str:

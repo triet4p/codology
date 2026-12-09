@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from codology.actions.ports import CompareOp, GuardedWrite
+from codology.actions.ports import CompareOp, FreshnessGuard, GuardedWrite
 
 _COMPARE_SQL: dict[CompareOp, str] = {
     "==": "=",
@@ -120,10 +120,43 @@ def build_guarded_update(
     return statement, tuple(parameters)
 
 
+def build_guard_select(
+    binding: WriteMapping,
+    guard: FreshnessGuard,
+    encode: Callable[[object], object],
+) -> tuple[str, tuple[object, ...]]:
+    """Build the one freshness SELECT for a resource mapping.
+
+    The predicate always names the key, the expected revision, the
+    authorized tenant and scopes beside the pinned business values, so a
+    row changed by another writer after the handler decision cannot pass
+    as current. An unscoped guard refuses like an unscoped write.
+    """
+    if binding.tenant_column is None or binding.scope_column is None:
+        raise UnscopedWrite(f"resource {binding.identity!r} has no tenant/scope write mapping.")
+    if guard.tenant is None or not guard.scopes:
+        raise UnscopedWrite(
+            f"the freshness guard to {binding.identity!r} carries no authorized tenant/scope."
+        )
+    predicates = [f"{binding.key_column} = ?", f"{binding.version_column} = ?"]
+    parameters: list[object] = [guard.key, guard.expected_version]
+    predicates.append(f"{binding.tenant_column} = ?")
+    parameters.append(guard.tenant)
+    placeholders = ", ".join("?" for _ in guard.scopes)
+    predicates.append(f"{binding.scope_column} IN ({placeholders})")
+    parameters.extend(guard.scopes)
+    for condition in guard.conditions:
+        predicates.append(f"{condition.column} {_COMPARE_SQL[condition.op]} ?")
+        parameters.append(encode(condition.value))
+    statement = f"SELECT 1 FROM {binding.table} WHERE {' AND '.join(predicates)}"
+    return statement, tuple(parameters)
+
+
 __all__ = [
     "UnscopedWrite",
     "WriteMapping",
     "WriteObserver",
     "WriteStatement",
+    "build_guard_select",
     "build_guarded_update",
 ]

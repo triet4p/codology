@@ -35,6 +35,7 @@ from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
     CompareOp,
+    FreshnessGuard,
     GuardedWrite,
     SessionMismatch,
     StalePlan,
@@ -389,6 +390,49 @@ class PostgresUnitOfWork:
                 self._transaction,
             )
         return result
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        self._require_open()
+        mapping = self._maps.get(guard.resource)
+        if mapping is None:
+            raise UnknownResource(f"no adapter mapping for resource {guard.resource!r}.")
+        for condition in guard.conditions:
+            if condition.column not in mapping.fields:
+                raise InvalidColumn(
+                    f"column {condition.column!r} is not mapped for resource {mapping.identity!r}."
+                )
+        if guard.tenant is None or not guard.scopes:
+            raise UnscopedWrite(
+                f"the freshness guard to {mapping.identity!r} carries no authorized tenant/scope."
+            )
+        predicates = [
+            sql.SQL("{} = %s").format(sql.Identifier(mapping.key_column)),
+            sql.SQL("{} = %s").format(sql.Identifier(mapping.version_column)),
+            sql.SQL("{} = %s").format(sql.Identifier(mapping.tenant_column)),
+            sql.SQL("{} IN ({})").format(
+                sql.Identifier(mapping.scope_column),
+                sql.SQL(", ").join(sql.SQL("%s") for _ in guard.scopes),
+            ),
+        ]
+        parameters: list[object] = [guard.key, guard.expected_version, guard.tenant, *guard.scopes]
+        for condition in guard.conditions:
+            predicates.append(
+                sql.SQL("{} {} %s").format(
+                    sql.Identifier(mapping.physical(condition.column)),
+                    _COMPARE_SQL[condition.op],
+                )
+            )
+            parameters.append(_bind(condition.value))
+        statement = sql.SQL("SELECT 1 FROM {} WHERE {}").format(
+            sql.Identifier(mapping.table),
+            sql.SQL(" AND ").join(predicates),
+        )
+        try:
+            found = self._connection.execute(statement, tuple(parameters)).fetchone()
+        except psycopg.Error as exc:
+            raise TransactionUnavailable("the freshness guard failed before commit.") from exc
+        if found is None:
+            raise StalePlan(guard.resource, guard.key, guard.expected_version, 0, self._transaction)
 
     def commit(self) -> None:
         self._require_open()

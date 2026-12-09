@@ -24,12 +24,12 @@ from codology.actions.outbox import EffectConflict, EffectEnvelope, EffectNotBou
 from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
+    FreshnessGuard,
     GuardedWrite,
     SessionMismatch,
     StalePlan,
     TransactionUnavailable,
 )
-from codology.model.snapshot import DefinitionKey
 from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
     ConnectionLike,
@@ -45,6 +45,7 @@ from codology.adapters.postgres.binding import (
     recheck,
     session_facts,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.read.query import QueryRow, ReadGrant, VersionedRef
 
 _PROVIDER = "codology.postgres"
@@ -337,6 +338,43 @@ class PostgresUnit:
                 self.transaction,
             )
         return ApplyResult(write.resource, write.key, 1, self.transaction)
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        """Prove one guarded row still matches on this transaction."""
+        self._ensure_open()
+        tenant = guard.tenant
+        if tenant is None or not guard.scopes:
+            raise MappingDrift("a freshness guard must carry its authorized scopes.")
+        self._remember_tenant(tenant)
+        resource = self._bound.resource_named(guard.resource)
+        codec = resource.codec
+        revision = _quoted(resource.revision_column)
+        predicates = [
+            f"{_quoted(resource.key_column)} = %s",
+            f"{revision} = %s",
+            f"{_quoted(resource.tenant_column)} = %s",
+            f"{_quoted(resource.scope_column)} IN ({', '.join('%s' for _ in guard.scopes)})",
+        ]
+        parameters: list[object] = [guard.key, guard.expected_version, tenant, *guard.scopes]
+        for condition in guard.conditions:
+            column = self._physical(resource, condition.column)
+            value = (
+                codec.encode_value(condition.column, condition.value)
+                if condition.column in codec.fields
+                else _plain(condition.value)
+            )
+            predicates.append(f"{_quoted(column)} {_COMPARE[condition.op]} %s")
+            parameters.append(value)
+        statement = (
+            f"SELECT 1 FROM {_qualified(self._bound.proof.schema, resource.table)} "
+            f"WHERE {' AND '.join(predicates)}"
+        )
+        try:
+            found = _one(_execute(self._connection, statement, parameters))
+        except Exception as exc:
+            raise TransactionUnavailable("the freshness guard failed before any commit.") from exc
+        if found is None:
+            raise StalePlan(guard.resource, guard.key, guard.expected_version, 0, self.transaction)
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         """Read the scoped entry on this transaction before claiming it."""

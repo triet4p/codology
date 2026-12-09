@@ -23,7 +23,7 @@ from typing import Protocol, cast
 from codology.actions.binding import SessionPlan
 from codology.actions.ledger import LedgerEntry, RequestScope
 from codology.actions.outbox import EffectEnvelope
-from codology.actions.ports import ApplyResult, GuardedWrite, UnitOfWork
+from codology.actions.ports import ApplyResult, FreshnessGuard, GuardedWrite, UnitOfWork
 from codology.adapters.sqlite.guarded_sql import WriteObserver
 from codology.adapters.sqlite.provider import SQLiteDecisionUnit, SQLiteProvider
 from codology.adapters.sqlite.storage import (
@@ -234,6 +234,18 @@ class FieldMappedUnit:
         )
         translated = replace(write, changes=changes, conditions=conditions)
         return self._inner.apply(translated)
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        mapping = self._maps.get(guard.resource)
+        if mapping is None:
+            raise UnmappedField(f"resource {guard.resource!r} has no field mapping.")
+        conditions = tuple(
+            replace(item, column=mapping.physical(item.column)) for item in guard.conditions
+        )
+        checker = getattr(self._inner, "check_guard", None)
+        if not callable(checker):
+            raise MappingError("the wrapped unit cannot verify freshness guards.")
+        checker(replace(guard, conditions=conditions))
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
