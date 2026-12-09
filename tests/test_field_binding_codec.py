@@ -270,6 +270,11 @@ def test_guarded_write_uses_declared_fields_on_renamed_columns(tmp_path: Path) -
         "scope_id",
         "ceiling_minor",
         "reserved_minor",
+        "avail_after_minor",
+        "avail_src_key",
+        "avail_src_rev",
+        "avail_ceiling_minor",
+        "avail_reserved_minor",
         "rev",
     }
 

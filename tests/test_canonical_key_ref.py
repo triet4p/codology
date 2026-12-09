@@ -77,6 +77,12 @@ def _invoke(
     *,
     request_key: str = "canonical:approve:001",
 ) -> object:
+    try:
+        limit_ref: object = consumer.find_budget_limit(
+            provider, principal, grants, str(getattr(budget, "key", "B-1"))
+        ).as_ref()
+    except Exception:
+        limit_ref = budget
 
     return invoke(
         linked=linked_graph(),
@@ -88,6 +94,7 @@ def _invoke(
         parameters={
             "order": order,
             "budget": budget,
+            "limit": limit_ref,
             "reason": "canonical key check",
             "amount": AMOUNT,
         },
@@ -313,6 +320,7 @@ def test_valid_refs_still_commit_through_the_shared_consumer(tmp_path: Path) -> 
         grants=grants,
         order=order.as_ref(),
         budget=budget.as_ref(),
+        limit=consumer.find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="canonical key round trip",
         amount=AMOUNT,
         request_key="canonical:commit:001",

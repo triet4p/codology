@@ -40,8 +40,10 @@ from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     READ_BUDGET,
+    READ_LIMIT,
     READ_ORDER,
     RESERVE_PERMISSION,
     SESSION,
@@ -58,7 +60,7 @@ def _principal(identity: str, tenant: str) -> Principal:
     return Principal(
         identity,
         tenant,
-        frozenset({READ_ORDER, READ_BUDGET, APPROVE_PERMISSION, RESERVE_PERMISSION}),
+        frozenset({READ_ORDER, READ_BUDGET, READ_LIMIT, APPROVE_PERMISSION, RESERVE_PERMISSION}),
     )
 
 
@@ -68,6 +70,7 @@ def _grants(principal: Principal, scopes: tuple[str, ...]) -> dict[DefinitionKey
         BUDGET_KEY: ReadGrant(
             principal.identity, BUDGET_KEY, principal.tenant, scopes, READ_BUDGET
         ),
+        LIMIT_KEY: ReadGrant(principal.identity, LIMIT_KEY, principal.tenant, scopes, READ_LIMIT),
     }
 
 
@@ -79,6 +82,12 @@ def _invoke(
     budget: object,
     request_key: str,
 ) -> object:
+    try:
+        limit_ref: object = consumer.find_budget_limit(
+            provider, principal, grants, str(getattr(budget, "key", "B-1"))
+        ).as_ref()
+    except Exception:
+        limit_ref = budget
     return invoke(
         linked=linked_graph(),
         action=APPROVE_KEY,
@@ -89,6 +98,7 @@ def _invoke(
         parameters={
             "order": order,
             "budget": budget,
+            "limit": limit_ref,
             "reason": "ref resolve check",
             "amount": AMOUNT,
         },

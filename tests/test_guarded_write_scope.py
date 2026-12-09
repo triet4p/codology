@@ -34,12 +34,13 @@ from conformance.guarded_writes import (
     field_guarded_provider,
     guarded_provider,
 )
-from examples.atomic_approval.consumer import approve, find_budget, find_orders
+from examples.atomic_approval.consumer import approve, find_budget, find_budget_limit, find_orders
 from examples.atomic_approval.wiring import (
     APPROVE_PERMISSION,
     BUDGET_KEY,
     ORDER_KEY,
     READ_BUDGET,
+    READ_LIMIT,
     READ_ORDER,
     RESERVE_PERMISSION,
     SESSION,
@@ -115,6 +116,7 @@ def test_engine_write_carries_tenant_and_scope_into_the_predicate(tmp_path: Path
         grants=grants,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="within budget",
         amount=AMOUNT,
         request_key=REQUEST_KEY,
@@ -173,7 +175,7 @@ def test_same_key_and_revision_in_another_tenant_targets_one_row(tmp_path: Path)
     principal = Principal(
         "bob",
         TENANT_B,
-        frozenset({READ_ORDER, READ_BUDGET, APPROVE_PERMISSION, RESERVE_PERMISSION}),
+        frozenset({READ_ORDER, READ_BUDGET, READ_LIMIT, APPROVE_PERMISSION, RESERVE_PERMISSION}),
     )
     grants = grants_for(principal, scopes=(SCOPE_TEAM_2,))
     order = find_orders(provider, principal, grants).rows[0].as_ref()
@@ -187,6 +189,7 @@ def test_same_key_and_revision_in_another_tenant_targets_one_row(tmp_path: Path)
         grants=grants,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="tenant-b approval",
         amount=AMOUNT,
         request_key="tenant-b:bob:approve:PO-1:001",
@@ -270,6 +273,7 @@ def test_scope_changed_after_read_does_not_commit(tmp_path: Path) -> None:
         grants=grants,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="scope moved",
         amount=AMOUNT,
         request_key="tenant-a:alice:approve:PO-1:002",
@@ -308,6 +312,7 @@ def test_revoked_scope_after_read_denies_write(tmp_path: Path) -> None:
         grants=revoked,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="revoked scope",
         amount=AMOUNT,
         request_key="tenant-a:alice:approve:PO-1:003",
@@ -413,6 +418,7 @@ def test_field_mapping_keeps_the_scope_guard_on_renamed_columns(tmp_path: Path) 
         grants=grants,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="renamed columns",
         amount=AMOUNT,
         request_key="tenant-a:alice:approve:PO-1:004",
@@ -467,6 +473,7 @@ def test_ledger_and_business_writes_share_the_scoped_transaction(tmp_path: Path)
         grants=grants,
         order=order,
         budget=budget,
+        limit=find_budget_limit(provider, principal, grants, "B-1").as_ref(),
         reason="ledger beside writes",
         amount=AMOUNT,
         request_key=REQUEST_KEY,

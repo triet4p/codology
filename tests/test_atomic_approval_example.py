@@ -94,6 +94,12 @@ def _approve(
     reason: str = "approved after budget check",
 ) -> ActionResult:
     grants = grants_for(principal)
+    try:
+        limit_ref: VersionedRef[runtime.BudgetLimit] = consumer.find_budget_limit(
+            provider, principal, grants, budget.key  # type: ignore[arg-type]
+        ).as_ref()
+    except (ReadDenied, LookupError):
+        limit_ref = cast(VersionedRef[runtime.BudgetLimit], budget)
     return consumer.approve(
         provider=provider,
         linked=linked_graph(),
@@ -102,6 +108,7 @@ def _approve(
         grants=grants,
         order=order,
         budget=budget,
+        limit=limit_ref,
         reason=reason,
         amount=amount,
         request_key=request_key,
@@ -301,11 +308,17 @@ class _FailingProvider:
     def resources(self) -> Mapping[str, ResourceSpec]:
         return self._inner.resources
 
+    def fetch(self, request: object) -> object:
+        return self._inner.fetch(request)  # type: ignore[arg-type]
+
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
         return self._inner.resolve(ref, grant)
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
+    def storage_binding(self, definition: DefinitionKey) -> object:
+        return self._inner.storage_binding(definition)
+
 
     def begin(self, plan: SessionPlan) -> _FailingUnit:
         return _FailingUnit(self._inner.begin(plan))
@@ -368,6 +381,12 @@ class _LostCommitAckProvider:
 
     def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
         return self._inner.lookup(scope, request_key)
+    def fetch(self, request: object) -> object:
+        return cast(SQLiteProvider, self._inner).fetch(request)  # type: ignore[arg-type]
+
+    def storage_binding(self, definition: DefinitionKey) -> object:
+        return cast(SQLiteProvider, self._inner).storage_binding(definition)
+
 
     def begin(self, plan: SessionPlan) -> UnitOfWork:
         return _LostCommitAckUnit(self._inner.begin(plan))
