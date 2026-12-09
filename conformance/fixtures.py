@@ -40,6 +40,15 @@ CREATE TABLE budgets (
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
 );
+CREATE TABLE budget_limits (
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    budget_key TEXT NOT NULL,
+    ceiling INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
+);
 CREATE TABLE request_ledger (
     tenant TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -106,6 +115,14 @@ BUDGETS: tuple[BudgetSeed, ...] = (
     BudgetSeed("PO-1", TENANT_A, SCOPE_TEAM_2, 100_000, 0, version=7),
     BudgetSeed("B-9", TENANT_B, SCOPE_TEAM_1, 100_000, 0),
     BudgetSeed("B-1", TENANT_B, SCOPE_TEAM_2, 100_000, 0, version=7),
+)
+
+# One independently versioned Finance limit per seeded budget, plus a
+# cross-tenant copy of the B-1 key that tenant-scoped reads must never serve.
+LIMITS: tuple[tuple[str, str, str, str, int, int], ...] = (
+    ("BL-1", TENANT_A, SCOPE_TEAM_1, "B-1", 100_000, 1),
+    ("BL-9", TENANT_B, SCOPE_TEAM_1, "B-9", 100_000, 1),
+    ("BL-1", TENANT_B, SCOPE_TEAM_2, "B-1", 5_000, 7),
 )
 
 
@@ -178,6 +195,11 @@ def build_database(path: Path) -> Path:
                 (row.key, row.tenant, row.scope, row.ceiling, row.reserved, row.version)
                 for row in BUDGETS
             ),
+        )
+        connection.executemany(
+            "INSERT INTO budget_limits (id, tenant, scope, budget_key, ceiling, version) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            LIMITS,
         )
         connection.commit()
     return target

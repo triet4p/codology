@@ -47,6 +47,56 @@ class Budget(ObjectType):
     commitment_limit: MinorMoney
 
 
+class BudgetLimit(ObjectType):
+    """A Finance-owned budget ceiling source with its own row revision.
+
+    One row serves one budget in the same tenant and scope, named by
+    ``budget_key``. Its ``version`` advances independently of the budget it
+    serves, so a ceiling change is observable without touching the budget.
+    """
+
+    identity = "finance.budget_limit"
+    version = "1.0.0"
+    keyType = "BL"
+
+    budget_key: str
+    ceiling: MinorMoney
+
+
+class SetBudgetLimit(Action):
+    """The authorized Finance writer of ``BudgetLimit.ceiling``.
+
+    Only a principal holding the live ``budget.limit.write`` permission may
+    invoke it; a read grant on the limit never implies this write.
+    """
+
+    identity = "finance.set_budget_limit"
+    version = "1.0.0"
+
+    limit: ObjectRef[BudgetLimit]
+    ceiling: MinorMoney
+    expectedVersion: int
+
+    reads = (BudgetLimit,)
+    writes = (BudgetLimit,)
+    permission = "budget.limit.write"
+
+    def handler(
+        self,
+        ctx: HandlerCtx,
+        limit: BudgetLimit,
+        ceiling: MinorMoney,
+        expectedVersion: int,
+    ) -> None:
+        ctx.require(ceiling.minor >= 0, reason="ceiling_negative")
+        ctx.require(ceiling.minor <= 9_223_372_036_854_775_807, reason="ceiling_out_of_range")
+        ctx.uow.register_mutation(
+            limit,
+            ceiling=ceiling,
+            expectedVersion=expectedVersion,
+        )
+
+
 class ReserveBudget(Action):
     """The Finance-owned child action: the only writer of ``Budget``."""
 
@@ -132,14 +182,16 @@ class Finance(Module):
 
     identity = "finance"
     version = "1.0.0"
-    exports = (Budget, ReserveBudget)
+    exports = (Budget, BudgetLimit, ReserveBudget, SetBudgetLimit)
 
 
 __all__ = [
     "ApprovePurchaseOrder",
     "Budget",
+    "BudgetLimit",
     "Finance",
     "Procurement",
     "PurchaseOrder",
     "ReserveBudget",
+    "SetBudgetLimit",
 ]

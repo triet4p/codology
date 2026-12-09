@@ -17,7 +17,7 @@ from conformance.backends import Backend, probe_backend
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 from conformance.fixtures import BUDGETS, EXPECTED, ORDERS, ExpectedOutcome
 from conformance.topology import Topology
-from examples.atomic_approval.wiring import BUDGET_KEY, ORDER_KEY, SESSION
+from examples.atomic_approval.wiring import BUDGET_KEY, LIMIT_KEY, ORDER_KEY, SESSION
 
 # Physical names differ from the declared names everywhere: business tables,
 # key/revision/tenant/scope columns and every mapped property column. The
@@ -41,6 +41,15 @@ CREATE TABLE budget_doc (
     reserved_minor INTEGER NOT NULL,
     rev INTEGER NOT NULL,
     PRIMARY KEY (tenant_id, budget_key)
+);
+CREATE TABLE limit_doc (
+    limit_row_key TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    budget_ref TEXT NOT NULL,
+    ceiling_minor INTEGER NOT NULL,
+    rev INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, limit_row_key)
 );
 CREATE TABLE ledger_entry (
     tenant TEXT NOT NULL,
@@ -104,7 +113,30 @@ BUDGET_FIELDS = FieldMap(
     currency="USD",
 )
 
-FIELD_MAPS = (ORDER_FIELDS, BUDGET_FIELDS)
+LIMIT_FIELDS = FieldMap(
+    identity=LIMIT_KEY.identity,
+    definition_version=LIMIT_KEY.version,
+    table="limit_doc",
+    fields={
+        "id": "limit_row_key",
+        "version": "rev",
+        "tenant": "tenant_id",
+        "scope": "scope_id",
+        "budget_key": "budget_ref",
+        "ceiling": "ceiling_minor",
+    },
+    value_types={
+        "id": str,
+        "version": int,
+        "tenant": str,
+        "scope": str,
+        "budget_key": str,
+        "ceiling": int,
+    },
+    currency="USD",
+)
+
+FIELD_MAPS = (ORDER_FIELDS, BUDGET_FIELDS, LIMIT_FIELDS)
 FIELD_LEDGER_TABLE = "ledger_entry"
 
 
@@ -122,6 +154,13 @@ _ORDER_SEED_FIELDS = (
     "version",
 )
 _BUDGET_SEED_FIELDS = ("id", "tenant", "scope", "ceiling", "reserved", "version")
+_LIMIT_SEED_FIELDS = ("id", "tenant", "scope", "budget_key", "ceiling", "version")
+
+_LIMITS = (
+    ("BL-1", "tenant-a", "team-1", "B-1", 100_000, 1),
+    ("BL-9", "tenant-b", "team-1", "B-9", 100_000, 1),
+    ("BL-1", "tenant-b", "team-2", "B-1", 5_000, 7),
+)
 
 
 def build_field_database(path: Path, *, schema: str = FIELD_SCHEMA) -> Path:
@@ -157,6 +196,12 @@ def build_field_database(path: Path, *, schema: str = FIELD_SCHEMA) -> Path:
                 (row.key, row.tenant, row.scope, row.ceiling, row.reserved, row.version)
                 for row in BUDGETS
             ),
+        )
+        connection.executemany(
+            "INSERT INTO limit_doc "
+            f"({_insert_columns(LIMIT_FIELDS, _LIMIT_SEED_FIELDS)}) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            _LIMITS,
         )
         connection.commit()
     return target
@@ -197,6 +242,7 @@ class FieldObserver:
         self._tables: Mapping[str, _ObservedTable] = {
             "purchase_orders": _ObservedTable("po_doc", "id", ORDER_FIELDS),
             "budgets": _ObservedTable("budget_doc", "id", BUDGET_FIELDS),
+            "budget_limits": _ObservedTable("limit_doc", "id", LIMIT_FIELDS),
             "request_ledger": _ObservedTable(FIELD_LEDGER_TABLE, "request_key", None),
         }
 
@@ -259,6 +305,7 @@ def field_topology(expected: ExpectedOutcome = EXPECTED) -> Topology:
 
 __all__ = [
     "BUDGET_FIELDS",
+    "LIMIT_FIELDS",
     "FIELD_MAPS",
     "ORDER_FIELDS",
     "FIELD_SCHEMA",

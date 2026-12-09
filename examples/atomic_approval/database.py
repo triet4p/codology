@@ -32,6 +32,15 @@ CREATE TABLE budgets (
     reserved INTEGER NOT NULL,
     version INTEGER NOT NULL
 );
+CREATE TABLE budget_limits (
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    budget_key TEXT NOT NULL,
+    ceiling INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
+);
 CREATE TABLE request_ledger (
     tenant TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -57,6 +66,12 @@ _BUDGETS = (
     ("B-9", TENANT_B, SCOPE, 100_000, 0, 1),
 )
 
+_BUDGET_LIMITS = (
+    ("BL-1", TENANT_A, SCOPE, "B-1", 100_000, 1),
+    ("BL-9", TENANT_B, SCOPE, "B-9", 100_000, 1),
+    ("BL-1", TENANT_B, "team-2", "B-1", 5_000, 7),
+)
+
 
 def build_database(path: Path) -> Path:
     """Create a fresh seeded database, replacing any file at ``path``."""
@@ -76,6 +91,11 @@ def build_database(path: Path) -> Path:
             "INSERT INTO budgets (id, tenant, scope, ceiling, reserved, version) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             _BUDGETS,
+        )
+        connection.executemany(
+            "INSERT INTO budget_limits (id, tenant, scope, budget_key, ceiling, version) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            _BUDGET_LIMITS,
         )
         connection.commit()
     return target

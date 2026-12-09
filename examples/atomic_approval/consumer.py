@@ -32,13 +32,16 @@ from codology import (
     query,
 )
 from codology.actions.engine import ActionResult, ScopedEngineProvider, invoke
+from codology.adapters.sqlite.storage import StorageBoundProvider
 from codology.adapters.sqlite.typed_provider import ObjectReadGate
 from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     typed_order_schema,
     typed_value_codecs,
+    validate_budget_limit_binding,
 )
 from examples.procurement_finance import runtime
 
@@ -87,6 +90,33 @@ def find_budget(
     )
     if not page.rows:
         raise LookupError(f"budget {key!r} is not visible to {principal.identity!r}.")
+    return page.rows[0]
+
+
+def find_budget_limit(
+    provider: SecureQueryProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    budget_key: str = "B-1",
+) -> QueryRow[runtime.BudgetLimit]:
+    """Read the one visible limit serving a budget; missing or duplicate refuses."""
+    validate_budget_limit_binding(cast(StorageBoundProvider, provider))
+    page = query(
+        provider=provider,
+        principal=principal,
+        grant=grants[LIMIT_KEY],
+        from_=LIMIT_KEY,
+        target=runtime.BudgetLimit,
+        order=OrderBy("id"),
+        predicate=Comparison("budget_key", "==", budget_key),
+        limit=1,
+        count_requested=True,
+    )
+    if page.count != 1 or not page.rows:
+        raise LookupError(
+            f"budget limit for {budget_key!r} does not resolve to exactly one "
+            f"visible row for {principal.identity!r}."
+        )
     return page.rows[0]
 
 
@@ -197,6 +227,7 @@ __all__ = [
     "typed_objects",
     "approve",
     "find_budget",
+    "find_budget_limit",
     "find_orders",
     "find_orders_by_settlement",
     "typed_settlement",

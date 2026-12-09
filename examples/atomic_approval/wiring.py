@@ -37,7 +37,7 @@ from codology import (
     snapshot,
 )
 from codology.adapters.sqlite.provider import SQLiteProvider
-from codology.adapters.sqlite.storage import StorageBoundProvider
+from codology.adapters.sqlite.storage import StorageBinding, StorageBoundProvider
 from codology.adapters.sqlite.typed_provider import (
     ObjectMaterializer,
     ObjectReadGate,
@@ -59,6 +59,8 @@ ORDER_KEY = DefinitionKey("procurement.purchase_order", "1.0.0")
 BUDGET_KEY = DefinitionKey("finance.budget", "1.0.0")
 RESERVE_KEY = DefinitionKey("finance.reserve_budget", "1.0.0")
 APPROVE_KEY = DefinitionKey("procurement.approve_purchase_order", "1.1.0")
+LIMIT_KEY = DefinitionKey("finance.budget_limit", "1.0.0")
+SET_LIMIT_KEY = DefinitionKey("finance.set_budget_limit", "1.0.0")
 
 TENANT_A = "tenant-a"
 TENANT_B = "tenant-b"
@@ -69,6 +71,8 @@ READ_ORDER = "purchase_order.read"
 READ_BUDGET = "finance.budget.read"
 APPROVE_PERMISSION = "purchase_order.approve"
 RESERVE_PERMISSION = "budget.reserve"
+READ_LIMIT = "finance.budget_limit.read"
+LIMIT_WRITE_PERMISSION = "budget.limit.write"
 MONEY_CURRENCY = "USD"
 MONEY_EXPONENT = 2
 DISCOUNT_SCALE = 2
@@ -88,6 +92,15 @@ _RESOURCES = (
         BUDGET_KEY.version,
         "budgets",
         ("ceiling", "reserved"),
+        tenant_column="tenant",
+        scope_column="scope",
+        currency="USD",
+    ),
+    ResourceBinding(
+        LIMIT_KEY.identity,
+        LIMIT_KEY.version,
+        "budget_limits",
+        ("budget_key", "ceiling"),
         tenant_column="tenant",
         scope_column="scope",
         currency="USD",
@@ -131,6 +144,51 @@ def typed_budget_schema() -> LogicalSchema:
             "commitment_limit": FieldSpec(money.accepts),
         },
     )
+
+
+def typed_budget_limit_schema() -> LogicalSchema:
+    """The logical limit shape pinned with the typed codec binding."""
+    money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
+    return LogicalSchema(
+        LIMIT_KEY,
+        runtime.BudgetLimit,
+        {
+            "budget_key": FieldSpec(lambda value: type(value) is str and bool(value.strip())),
+            "ceiling": FieldSpec(money.accepts),
+        },
+    )
+
+
+def budget_limit_codec() -> ValueCodec:
+    """Codec binding for the limit fields on the renamed FIELD layout.
+
+    The standard layout binds the same fields through ``_RESOURCES`` with
+    plain column names; both pin USD at exponent 2 and never coerce units.
+    """
+    money = MoneySpec(MONEY_CURRENCY, MONEY_EXPONENT)
+    return ValueCodec.bind(
+        typed_budget_limit_schema(),
+        types={"budget_key": LogicalType.TEXT, "ceiling": LogicalType.MONEY},
+        specs={"ceiling": money},
+        columns={"budget_key": "budget_ref", "ceiling": "ceiling_minor"},
+        table="limit_doc",
+        passthrough=("id", "version", "tenant", "scope"),
+    )
+
+
+def validate_budget_limit_binding(provider: StorageBoundProvider) -> StorageBinding:
+    """Prove the limit and budget read from one exact SQLite file.
+
+    Fails closed when either definition has no proven storage binding at
+    its pinned version or the two bindings name different files.
+    """
+    limit = provider.storage_binding(LIMIT_KEY)
+    budget = provider.storage_binding(BUDGET_KEY)
+    if limit is None or budget is None or limit.identity != budget.identity:
+        raise ObjectMaterializationError(
+            "the budget limit cannot be proven in the budget's SQLite file."
+        )
+    return limit
 
 
 def provision_typed_keys(provider: StorageBoundProvider) -> HostKeyRegistry:
@@ -199,9 +257,7 @@ def typed_value_codecs() -> tuple[ValueCodec, ValueCodec]:
     return order, budget
 
 
-def typed_read_gate(
-    provider: StorageBoundProvider, *, keys: KeyAuthority
-) -> ObjectReadGate:
+def typed_read_gate(provider: StorageBoundProvider, *, keys: KeyAuthority) -> ObjectReadGate:
     """Host-bound typed read gate with explicitly provisioned key authority."""
     binding = provider.storage_binding(ORDER_KEY)
     if binding is None:
@@ -230,7 +286,15 @@ def linked_graph() -> LinkedDeclarations:
             ModuleDeclarations(
                 runtime.Procurement, (runtime.PurchaseOrder, runtime.ApprovePurchaseOrder)
             ),
-            ModuleDeclarations(runtime.Finance, (runtime.Budget, runtime.ReserveBudget)),
+            ModuleDeclarations(
+                runtime.Finance,
+                (
+                    runtime.Budget,
+                    runtime.BudgetLimit,
+                    runtime.ReserveBudget,
+                    runtime.SetBudgetLimit,
+                ),
+            ),
         )
     )
 
@@ -247,6 +311,7 @@ def deployment() -> Deployment:
         enlistments=(
             Enlistment(ORDER_KEY.identity, "approval-db", SESSION),
             Enlistment(BUDGET_KEY.identity, "approval-db", SESSION),
+            Enlistment(LIMIT_KEY.identity, "approval-db", SESSION),
         ),
         delegations=(
             DelegationGrant(
@@ -267,6 +332,7 @@ def split_deployment() -> Deployment:
             Provider("budget-db", "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),
         ),
         enlistments=(
+            Enlistment(LIMIT_KEY.identity, "budget-db", "sqlite:budget"),
             Enlistment(ORDER_KEY.identity, "orders-db", "sqlite:orders"),
             Enlistment(BUDGET_KEY.identity, "budget-db", "sqlite:budget"),
         ),
@@ -284,6 +350,11 @@ def split_deployment() -> Deployment:
 def bound_approval() -> BoundAction:
     """Bind the example action against the shared-session deployment."""
     return bind_action(published_snapshot(), deployment(), APPROVE_KEY)
+
+
+def bound_set_budget_limit() -> BoundAction:
+    """Bind the Finance limit writer against the shared-session deployment."""
+    return bind_action(published_snapshot(), deployment(), SET_LIMIT_KEY)
 
 
 def sqlite_provider(database: Path) -> SQLiteProvider:
@@ -316,6 +387,20 @@ def bob() -> Principal:
 def outsider() -> Principal:
     """Principal with no permissions at all."""
     return Principal("mallory", TENANT_A, frozenset())
+
+
+def finance_officer() -> Principal:
+    """Finance principal holding the live limit-write permission and limit reads."""
+    return Principal(
+        "frank",
+        TENANT_A,
+        frozenset({READ_LIMIT, READ_BUDGET, LIMIT_WRITE_PERMISSION}),
+    )
+
+
+def limit_grant(principal: Principal, *, scopes: tuple[str, ...] = (SCOPE,)) -> ReadGrant:
+    """Host-issued read grant for the budget limit resource."""
+    return ReadGrant(principal.identity, LIMIT_KEY, principal.tenant, scopes, READ_LIMIT)
 
 
 def grants_for(
@@ -362,4 +447,14 @@ __all__ = [
     "DISCOUNT_SCALE",
     "DISCOUNT_UNIT",
     "typed_value_codecs",
+    "LIMIT_KEY",
+    "SET_LIMIT_KEY",
+    "READ_LIMIT",
+    "LIMIT_WRITE_PERMISSION",
+    "bound_set_budget_limit",
+    "budget_limit_codec",
+    "finance_officer",
+    "limit_grant",
+    "typed_budget_limit_schema",
+    "validate_budget_limit_binding",
 ]
