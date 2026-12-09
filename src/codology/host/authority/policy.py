@@ -22,14 +22,20 @@ from typing import Literal, cast, final
 
 from codology.actions.decision import ApprovalAuthority, RequiredApproval
 from codology.host.authority.records import PermissionGrant, RoleGrant
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused, SessionRegistry
+from codology.host.authority.session import (
+    HostSession,
+    SessionGrantSet,
+    SessionRefused,
+    SessionRegistry,
+)
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, ReadGrant
 
 MAX_TEXT_LENGTH = 256
 APPROVAL_OPERATION = "approval"
+AUDIT_OPERATION = "audit"
 SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
-    {"query", "invoke", "write", "record", "function", APPROVAL_OPERATION}
+    {"query", "invoke", "write", "record", "function", APPROVAL_OPERATION, AUDIT_OPERATION}
 )
 
 PolicyReason = Literal[
@@ -385,6 +391,7 @@ class HostApprovalAuthorityProvider:
 
 __all__ = [
     "APPROVAL_OPERATION",
+    "AUDIT_OPERATION",
     "SUPPORTED_OPERATIONS",
     "HostApprovalAuthorityProvider",
     "HostAuthorityDecision",

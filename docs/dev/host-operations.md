@@ -640,10 +640,23 @@ actor-ref là account id nội bộ, tenant, scope, exact
 definition+version, decision/outcome class tách bạch, policy revision, và
 chỉ cho committed fact: resource+key+version đã ghi trong ledger. Không có
 payload, giá trị field, `request_key`/`callback_key`/`intent_fingerprint`,
-credential, locator hay free-text. Recorder là seam lưu trữ; quyền đọc và
-xuất audit của auditor là gate riêng ở các task sau, không đi qua recorder.
+credential, locator hay free-text. Quyền đọc audit của auditor là gate
+riêng (`host_business_audit_read`): grant `audit`/`read` cho đúng
+definition và mọi scope của contract, kiểm từ snapshot sống ở mọi trang
+và mọi continuation; cursor buộc subject, tenant, definition, scope,
+filter và tập grant liên quan đang sống, nên thu hồi/hết hạn giữa hai
+trang từ chối continuation bằng đúng một thông điệp thô, không
+row/count/cursor. Auditor đã được cấp mà tra correlation không thấy fact
+trong phạm vi nhìn thấy — vắng, corrupt ở ứng viên thuộc phạm vi, hay
+thuộc tenant/definition/scope khác — đều nhận một lớp
+`EVIDENCE_MISSING` giống hệt nhau, không xác nhận sự tồn tại ở ngoài
+phạm vi; trang corrupt không phát một phần. Lần đọc bị từ chối ghi một
+attempt fact `DENIED` loại `audit_read` (best-effort, correlation hệ
+thống mới) khi có recorder; lần đọc thành công không ghi gì. Quyền xuất
+audit vẫn là grant và surface riêng, không suy từ quyền đọc này.
 Wiring hiện tại: host invoke/record/approval/resume/Function contracts nhận
-`audit_recorder` tùy chọn; example Library `ReturnLoan`, Procurement–Finance
+`audit_recorder` tùy chọn, audit-read contract nhận reader lọc theo
+tenant/definition/scope cùng recorder tùy chọn cho denial; example Library `ReturnLoan`, Procurement–Finance
 fast approval và conditional-approval consumer suy recorder từ SQLite
 provider. Provider không thuộc họ SQLite chưa có recorder: khi được wiring
 recorder mà unit không enlist được fact bắt buộc, outcome bị từ chối thay

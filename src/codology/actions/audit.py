@@ -51,6 +51,7 @@ OperationKind = Literal[
     "action_resume",
     "function_call",
     "execution_record",
+    "audit_read",
 ]
 
 _DECISIONS = frozenset({"ALLOW", "DENIED", "REJECTED", "UNAVAILABLE"})
@@ -67,7 +68,14 @@ _OUTCOMES = frozenset(
     }
 )
 _OPERATIONS = frozenset(
-    {"action_invoke", "approval_decision", "action_resume", "function_call", "execution_record"}
+    {
+        "action_invoke",
+        "approval_decision",
+        "action_resume",
+        "function_call",
+        "execution_record",
+        "audit_read",
+    }
 )
 
 
@@ -196,6 +204,58 @@ class AuditRecorder(Protocol):
     def record_attempt(self, fact: AuditFact) -> None: ...
 
     def find_correlation(self, correlation_id: str) -> tuple[AuditFact, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AuditFactsPage:
+    """One page of stored facts after tenant/definition/scope filtering.
+
+    ``next_after`` is the storage position to resume from, or ``None`` when
+    the filtered scan is exhausted. ``corrupt`` marks a stored row that
+    matched the filter but could not be decoded; the page then carries no
+    facts, so a reader can never present a partial result around corrupt
+    evidence.
+    """
+
+    facts: tuple[AuditFact, ...]
+    next_after: int | None
+    corrupt: bool = False
+
+    def __post_init__(self) -> None:
+        facts = tuple(self.facts)
+        object.__setattr__(self, "facts", facts)
+        if self.next_after is not None and (
+            type(self.next_after) is not int or self.next_after < 0
+        ):
+            raise ValueError("next_after must be a non-negative storage position.")
+        if self.corrupt and facts:
+            raise ValueError("a corrupt page must not carry facts.")
+
+
+@runtime_checkable
+class AuditFactReader(Protocol):
+    """The read seam behind the separately authorized auditor gate.
+
+    ``read_facts`` returns only facts whose tenant, exact definition and
+    scopes all fall inside the caller-supplied visibility set, in append
+    order, starting after ``after_rowid``. Scope matching is subset based:
+    a fact is visible only when every scope it carries is in ``scopes``.
+    Raises :class:`AuditSinkUnavailable` when the store cannot be read;
+    a row that matches the filter but cannot be decoded yields a corrupt
+    page instead of a partial result.
+    """
+
+    def read_facts(
+        self,
+        *,
+        tenant_id: str,
+        definition_identity: str,
+        definition_version: str,
+        scopes: Sequence[str],
+        correlation_id: str | None,
+        after_rowid: int,
+        limit: int,
+    ) -> AuditFactsPage: ...
 
 
 def enlist_audit_fact(recorder: AuditRecorder | None, unit: object, fact: AuditFact) -> None:
@@ -402,6 +462,8 @@ def outcome_fact(
 __all__ = [
     "AuditChange",
     "AuditFact",
+    "AuditFactReader",
+    "AuditFactsPage",
     "AuditRecorder",
     "AuditSinkUnavailable",
     "DecisionClass",

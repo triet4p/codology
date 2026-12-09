@@ -22,6 +22,7 @@ from typing import cast
 from codology.actions.audit import (
     AuditChange,
     AuditFact,
+    AuditFactsPage,
     AuditRecorder,
     AuditSinkUnavailable,
     DecisionClass,
@@ -49,6 +50,20 @@ _COLUMNS = (
     "changes_json",
     "supersedes_event_id",
 )
+
+_READ_CHUNK = 64
+
+
+def _scope_visible(raw_scopes: object, visible: frozenset[str]) -> bool:
+    """Whether a stored scope list parses and falls inside ``visible``."""
+    try:
+        parsed = json.loads(str(raw_scopes))
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(parsed, list) or not parsed:
+        return False
+    values: list[object] = cast(list[object], parsed)
+    return all(isinstance(scope, str) and scope in visible for scope in values)
 
 
 def _identifier(value: object, label: str) -> str:
@@ -123,13 +138,13 @@ def insert_audit_fact(connection: sqlite3.Connection, table: str, fact: AuditFac
 
 def decode_audit_fact(row: Mapping[str, object]) -> AuditFact:
     """Decode one stored row, failing closed on malformed content."""
-    scopes = cast(Sequence[object], json.loads(str(row["scopes_json"])))
-    raw_changes = cast(Sequence[object], json.loads(str(row["changes_json"])))
-    changes = tuple(
-        AuditChange(str(item[0]), str(item[1]), int(item[2]))  # type: ignore[index]
-        for item in cast(Sequence[Sequence[object]], raw_changes)
-    )
     try:
+        scopes = cast(Sequence[object], json.loads(str(row["scopes_json"])))
+        raw_changes = cast(Sequence[object], json.loads(str(row["changes_json"])))
+        changes = tuple(
+            AuditChange(str(item[0]), str(item[1]), int(item[2]))  # type: ignore[index]
+            for item in cast(Sequence[Sequence[object]], raw_changes)
+        )
         return AuditFact(
             event_id=str(row["event_id"]),
             occurred_at=str(row["occurred_at"]),
@@ -146,7 +161,7 @@ def decode_audit_fact(row: Mapping[str, object]) -> AuditFact:
             changes=changes,
             supersedes_event_id=str(row["supersedes_event_id"]),
         )
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+    except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise AuditSinkUnavailable(f"a stored audit fact cannot be trusted: {exc}") from exc
 
 
@@ -197,6 +212,84 @@ class SqliteAuditRecorder:
             raise AuditSinkUnavailable(f"audit facts cannot be read back: {exc}") from exc
         return tuple(decode_audit_fact(dict(zip(_COLUMNS, row, strict=True))) for row in rows)
 
+    def read_facts(
+        self,
+        *,
+        tenant_id: str,
+        definition_identity: str,
+        definition_version: str,
+        scopes: Sequence[str],
+        correlation_id: str | None,
+        after_rowid: int,
+        limit: int,
+    ) -> AuditFactsPage:
+        """Read one filtered page in append order after ``after_rowid``.
+
+        Tenant, exact definition and optional correlation filter in SQL;
+        the scope subset test runs on the decoded scope list before a row
+        counts as a candidate, so a fact outside the visible scopes is
+        skipped without marking the page corrupt. A candidate row that
+        cannot be decoded corrupts the whole page: no partial facts are
+        returned around it.
+        """
+        visible = frozenset(scopes)
+        collected: list[tuple[int, AuditFact]] = []
+        after = after_rowid
+        exhausted = False
+        try:
+            with closing(
+                sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
+            ) as connection:
+                connection.execute("PRAGMA query_only = ON")
+                while len(collected) <= limit and not exhausted:
+                    parameters: list[object] = [
+                        tenant_id,
+                        definition_identity,
+                        definition_version,
+                    ]
+                    correlation_clause = ""
+                    if correlation_id is not None:
+                        correlation_clause = "AND correlation_id = ? "
+                        parameters.append(correlation_id)
+                    parameters.append(after)
+                    parameters.append(_READ_CHUNK)
+                    rows = connection.execute(
+                        f"SELECT rowid, {', '.join(_COLUMNS)} FROM {self.table} "
+                        "WHERE tenant_id = ? AND definition_identity = ? "
+                        f"AND definition_version = ? {correlation_clause}"
+                        "AND rowid > ? ORDER BY rowid LIMIT ?",
+                        parameters,
+                    ).fetchall()
+                    if not rows:
+                        exhausted = True
+                        break
+                    if len(rows) < _READ_CHUNK:
+                        exhausted = True
+                    for row in rows:
+                        rowid = int(cast(int, row[0]))
+                        after = rowid
+                        record: dict[str, object] = dict(zip(_COLUMNS, row[1:], strict=True))
+                        if not _scope_visible(record["scopes_json"], visible):
+                            continue
+                        try:
+                            fact = decode_audit_fact(record)
+                        except AuditSinkUnavailable:
+                            return AuditFactsPage(facts=(), next_after=None, corrupt=True)
+                        if not fact.scopes or not frozenset(fact.scopes) <= visible:
+                            continue
+                        collected.append((rowid, fact))
+                        if len(collected) > limit:
+                            break
+        except sqlite3.Error as exc:
+            raise AuditSinkUnavailable(f"audit facts cannot be read back: {exc}") from exc
+        if len(collected) > limit:
+            page = collected[:limit]
+            return AuditFactsPage(facts=tuple(fact for _, fact in page), next_after=page[-1][0])
+        return AuditFactsPage(
+            facts=tuple(fact for _, fact in collected),
+            next_after=None if exhausted else after,
+        )
+
 
 class _UnavailableRecorder:
     """A recorder whose sink could not be provisioned; every use fails closed."""
@@ -205,6 +298,19 @@ class _UnavailableRecorder:
         raise AuditSinkUnavailable("the audit sink is unavailable.")
 
     def find_correlation(self, correlation_id: str) -> tuple[AuditFact, ...]:
+        raise AuditSinkUnavailable("the audit sink is unavailable.")
+
+    def read_facts(
+        self,
+        *,
+        tenant_id: str,
+        definition_identity: str,
+        definition_version: str,
+        scopes: Sequence[str],
+        correlation_id: str | None,
+        after_rowid: int,
+        limit: int,
+    ) -> AuditFactsPage:
         raise AuditSinkUnavailable("the audit sink is unavailable.")
 
 
