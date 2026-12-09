@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from codology.actions.binding import SessionPlan
 
@@ -237,6 +237,7 @@ class TransactionProvider(Protocol):
     def begin(self, plan: SessionPlan) -> UnitOfWork:
         """Open one transaction on the plan's session."""
         ...
+
 
 class ResourceSpec(Protocol):
     """The mapped columns an engine needs to check a registration."""
