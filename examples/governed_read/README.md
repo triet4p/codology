@@ -29,6 +29,75 @@ Admission tạo `Book` (`book_creation_admission.py`, phía host): `admit_book_c
 
 Ghi nguyên tử `Book` (`book_creation_write.py`, phía host): `create_book()` nhận admission context đã kiểm, canonical key do host cấp, provider + `HostKeyRegistry` đã bind cùng file, và một `BookLayout` bằng chứng vật lý (`book_mapping.py`: layout chuẩn và layout đổi tên bảng cùng mọi cột key/tenant/scope/revision/`rank`). Nó kiểm lại admission ngay tại biên ghi, đối chiếu storage binding đã chứng minh của provider với layout (đúng file, bảng, cột tenant/key/revision và cột scope của resource binding), rồi mở đúng file đó trong một transaction: kiểm tra kết nối đang ghi đúng file và bảng có đủ cột vật lý của layout, ghi row nghiệp vụ gồm `label`/`rank` đã chuẩn hóa với tenant/scope/revision khởi tạo từ admission, và chèn record `active` — cả hai cùng commit hoặc cùng rollback qua `HostKeyRegistry.create_atomically()`. Tạo trùng cùng `(type, tenant, key)` kể cả khác scope, key đã tombstone `retired`/`purged`, row có sẵn nhưng thiếu registry và registry active nhưng thiếu row đều bị từ chối thống nhất không lộ thông tin đích, không overwrite, không repair ngầm; `issue()` giữ nguyên hợp đồng bootstrap idempotent cho caller cũ. Lỗi ở lần ghi thứ hai (record đăng ký) rollback lần ghi đầu (row), và bằng chứng sai file/sai mapping bị từ chối trước khi ghi gì.
 
+## Hợp đồng lượt mượn Library (`Loan`/`Member`/`Book`) — hợp đồng đã chốt, runtime thuộc T02–T04
+
+Phần này ghi hợp đồng lượt mượn đã chốt cho [Sprint 27](../../docs/sprint-plans/sprint-27.md) (A1–A3), là đầu ra của S27-T01: đề xuất miền trong sprint được dùng làm baseline đã duyệt để triển khai, các tên gọi thông thường (field, literal trạng thái, permission, cột vật lý) được chọn theo quy ước sẵn có của fixture và ghi tường minh bên dưới. Runtime chưa có: các khai báo trong [`model.py`](model.py) và mapping trong [`mapping.py`](mapping.py) **chưa đổi ở T01**; phần thêm field trạng thái, tạo draft, bind ghi và Action `LendBook` thuộc các task triển khai sau (T02–T04). Phần cuối mục này liệt kê các điểm fixture hiện hành chưa có và cách xử lý ở task triển khai, phân biệt với quyết định binding có từ trước vốn không thay đổi.
+
+### Thực thể, hướng Link, FK và cardinality
+
+Các definition hiện hành giữ nguyên: `guide.library_member` (`Member`: `label`), `guide.library_loan` (`Loan`: `label` và field trạng thái `status` sẽ thêm ở T02 — xem cuối mục), `guide.library_book` (`Book`: `label`, `rank`), đều version `1.0.0`. Hai cạnh của tuyến `Member → Loan → Book` đã khai và đã bind như sau:
+
+| Cạnh đã khai | Hướng | Phía giữ FK vật lý | Cột FK (chuẩn / remapped) | Cardinality khai báo | min/max cho mỗi source | Optionality |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Member.loans` → `Loan` | `Member → Loan` | target-FK: cột owner nằm trên hàng `Loan` | `member_id` / `owner_ref` | `many`, `navigable` | 0..n `Loan` cho mỗi `Member` | `optional` |
+| `Loan.book` → `Book` | `Loan → Book` | source-FK: cột title nằm trên hàng `Loan` | `book_id` / `title_ref` | `one`, `navigable` | 0..1 `Book` cho mỗi `Loan` | `optional` |
+
+Quy tắc vật lý đi kèm, đối chiếu với DDL hiện hành của fixture:
+
+- Hàng `Loan` giữ **đúng một** `Member` ở tầng vật lý: cột owner `NOT NULL` và FK hợp phần `(tenant, owner) → Member (tenant, id)`. `Member` không active, sai tenant hoặc thiếu quan hệ này đều là lỗi ở tầng tạo/lưu, không phải absence hợp lệ.
+- Cột title trỏ `Book` là **nullable** với FK hợp phần `(tenant, title) → Book (tenant, id)`: draft chưa gắn sách (`title`/`book_id` là `NULL`) là ca hợp lệ, phân biệt rõ với FK trỏ tới đích không tồn tại (dangling), vốn là hỏng dữ liệu chứ không phải “không có sách”.
+- Không có `UNIQUE` trên cột title và không có cạnh ngược khai trên `Book`: nhiều `Loan` có thể cùng trỏ một `Book` (fixture seed hiện hành đã có hai `Loan` cùng một `Book`). Đây là nghĩa đã chốt: không áp ràng buộc duy nhất trên `Book`, không tự suy inverse hay cascade; hai lượt mượn cùng một bản sách ở tầng dữ liệu là hợp lệ trong phạm vi sprint này.
+- Hai FK đều không khai `ON DELETE`: retire không xóa hàng đích, không xóa hàng `Loan` và không xóa/chỉnh FK; purge là thao tác host riêng và bị từ chối khi còn hàng con tham chiếu. Không tự suy cascade hay inverse từ FK.
+- Không thêm cạnh khai báo `Loan.member`: “đúng một `Member`” được giữ bởi cột owner `NOT NULL` + FK hợp phần và kiểm tra active/cùng tenant/cùng scope của host lúc tạo, phía khai báo chỉ có `Member.loans` (0..n). Exact graph/binding hiện hành giữ nguyên, không suy inverse từ FK.
+
+### Trạng thái, chuyển trạng thái và actor
+
+`Loan` có field logic `status: str` với hai literal theo quy ước sẵn có của repo (chuỗi hoa, gạch dưới như `PENDING_APPROVAL`/`APPROVED`):
+
+| Giá trị `status` | Ý nghĩa | `Book` gắn kèm |
+| --- | --- | --- |
+| `DRAFT` (mới tạo) | Hồ sơ mượn do host mở; host **luôn ghi `DRAFT` lưu thật** lúc tạo (không synthesize khi đọc, người tạo không được đặt/ghi đè) | trống (`NULL`), cũng là giá trị duy nhất lúc tạo |
+| `LENT` (sau `LendBook`) | Đã cho mượn một cuốn sách xác định | đúng một `Book` đang active |
+
+Chuyển trạng thái duy nhất trong sprint này là Action concrete `LendBook` (`guide.library_lend_book` `1.0.0`, permission `guide.library_loan.lend`, tham số `loan: ObjectRef[Loan]` và `book: ObjectRef[Book]`, `reads = (Member, Loan, Book)`, `writes = (Loan,)`): chỉ từ `DRAFT`, gắn đúng một `Book` active cùng tenant và scope được cấp, và ghi FK sách + `status = LENT` + revision cùng một ledger commit. `NULL` ở cột sách hợp lệ cho draft nhưng **không hợp lệ cho lần cho mượn**: đó là guard của lần chuyển trạng thái, không phải đổi khai báo `Loan.book` thành `required` (đổi khai báo sẽ phá ca draft trống sách). Trả sách/hủy/hết hạn nằm ngoài Sprint 27: không có trạng thái hay Action đó trong hợp đồng này.
+
+Input tạo draft gồm đúng `label` (bắt buộc, `str`, không null — giữ yêu cầu `label` hiện hành của `Loan`) và `Member` đích do host xác minh; mọi field khác (gồm `status`, `Book`, key/tenant/scope/revision do host sở hữu) đều bị từ chối toàn bộ, nên gắn sách không thể lách qua `LendBook` bằng đường tạo.
+
+Actor theo hợp đồng:
+
+- **Host/actor nội bộ được host cấp quyền tạo**: mở draft `Loan` bằng capability `write`/`create` trên exact `Loan` (`guide.library_loan.create`, cùng mẫu với `guide.library_book.create`), ở đúng tenant của session và một scope đã cấp. Tạo hồ sơ không phải CRUD chung cho consumer và quyền đọc không suy ra quyền tạo.
+- **Thủ thư (principal của Action)**: gọi `LendBook` bằng permission `guide.library_loan.lend`, tách khỏi quyền đọc; quyền ghi cạnh Link (`book`) và field `status` phải còn hiệu lực tại thời điểm commit.
+- **Consumer chỉ đọc**: đọc typed `Loan` đã commit rồi theo `Member → Loan → Book`, và gọi `LibrarySummary` qua cùng cổng đọc; không tự ghép kết quả ở app.
+- **Host**: cấp key, gán tenant/scope/revision khởi tạo (`1`), ghi `status = DRAFT` lúc tạo và retire `Loan`/`Book`.
+
+### Chính sách retire
+
+Retire giữ nguyên nghĩa hiện hành của host: thao tác riêng theo expected revision, hàng nghiệp vụ và FK còn nguyên, registry chuyển retired, key không tái dùng, không purge và không cascade ngầm. Áp cho lượt mượn:
+
+- Retire một `Loan` hoặc một `Book` làm mất các đường traversal chỉ đi qua node đã retire đó; đích còn đường active khác vẫn được trả theo tập đường mới, đúng với hành vi traversal đã kiểm trước đó.
+- Hàng `Loan` đã retire rời khỏi tập typed active và không còn được đọc/traverse như đang hoạt động; ref/handle phiên cũ không lách qua cổng kiểm cũ.
+- Retire không dùng để che lỗi registry/proof sai hay quyền đã thu hồi: thiếu/sai bằng chứng vòng đời hoặc drift binding vẫn từ chối toàn request, không biến thành trang rỗng hay tập đã lọc ngầm.
+- Host được retire `Loan` ở cả hai trạng thái (`DRAFT` hay `LENT`) và retire `Book` kể cả khi đang được một `Loan` tham chiếu: FK còn nguyên, chỉ các đường đi qua node đã retire bị loại khỏi tập đọc/traversal như trên.
+
+### Ma trận dương/âm A1–A3
+
+Ma trận dưới đây là hợp đồng kiểm mà các task triển khai phải chứng minh; cột “kỳ vọng” phân biệt `NULL` hợp lệ với lỗi.
+
+| Nhóm | Ca dương (hợp lệ) | Ca âm (phải từ chối, không đổi state/ledger/registry) |
+| --- | --- | --- |
+| A1 · Host mở draft | Đúng quyền tạo một draft với `status = DRAFT` đã lưu và đúng một `Member` active cùng tenant/scope; hàng `Loan`, FK owner và registry key cùng một commit; `Book` trống là hợp lệ | Sai tenant/scope; `Member` không active/không tồn tại; thiếu quan hệ bắt buộc (owner `NULL`); key trùng hoặc đã tombstone; lỗi ghi registry; tạo ngoài quyền; input đặt `status`/`Book` hoặc field host sở hữu (key/tenant/scope/revision) |
+| A2 · `LendBook` gắn sách | Fresh concrete refs/grants và checked revision; ghi FK sách, trạng thái đang mượn và revision cùng ledger trong một commit | Sách thiếu/`NULL` cho lần cho mượn; FK dangling; sai type/tenant; sách đã retire; sách ở scope chưa được cấp; request thứ hai trên trạng thái/revision cũ (stale); mất quyền Link/field-write tại commit; mapping/FK drift (sai phía FK, sai `ON DELETE`, `foreign_key_check` lệch) bị từ chối thay vì suy tên cột |
+| A3 · Đọc và vòng đời | Từ chính `Loan` đã commit (không reseed): đọc typed `Loan`, theo `Member → Loan → Book`; `LibrarySummary` trả kết quả qua cùng cổng; sau retire vẫn còn đường active khác thì đích đó vẫn đúng | Đích chỉ tới được qua `Loan`/`Book` đã retire phải vắng khỏi page/count/continuation; `Loan` đã retire vắng khỏi tập typed active; handle phiên cũ bị từ chối; Function cho đúng kết quả theo tập đường mới, không ghép ở app |
+
+### Điểm fixture hiện hành chưa có — việc của task triển khai, không phải quyết định mở
+
+Đối chiếu hợp đồng trên với fixture đang chạy cho thấy các điểm sau chưa có sẵn; chúng được xử lý tường minh ở task triển khai tương ứng, không đổi ngầm:
+
+- **Field `status`.** `Loan` hiện chỉ khai `label`; bảng `Loan`, `ResourceBinding` và projection (`("label",)`) chưa có `status`. T02 thêm field logic `status: str` vào khai báo, DDL, binding và projection (kỳ vọng chiếu `label` + `status`), đồng thời seed hiện hành nhận giá trị tương ứng (`LENT` khi đã có sách, `DRAFT` khi trống). Tên cột vật lý: layout chuẩn `status`, layout remapped `status_value` (theo mẫu `rank` → `rank_value` ở fixture `Book` FIELD remap), được bind và chứng minh ở T03 chứ không suy từ tên logic.
+- **Action `LendBook`** và đường tạo draft chưa tồn tại trong fixture (`model.py` chưa khai Action, chưa có module tạo `Loan`): thuộc T02/T04 như trên.
+
+Không có mâu thuẫn với quyết định binding có từ trước: optionality và FK side của `Member.loans`/`Loan.book` giữ nguyên (`optional` source-FK cho `book` là điều kiện của ca draft trống sách), exact graph không thêm cạnh, và nghĩa retire/active giữ nguyên hành vi host hiện hành. Các lựa chọn đã chốt trong mục này: literal `DRAFT`/`LENT` và host luôn ghi mặc định (không override lúc tạo); không thêm `Loan.member`; `label` bắt buộc khi tạo draft và input tạo không gồm `Book`/`status`; permission `guide.library_loan.create` và `guide.library_loan.lend` với tuple `reads=(Member, Loan, Book)`, `writes=(Loan,)` của `LendBook`; retire `Loan` mọi trạng thái và `Book` đang được tham chiếu đều được phép với FK còn nguyên; trả/hủy ngoài phạm vi sprint; nhiều `Loan` cùng một `Book` hợp lệ; cột vật lý `status`/`status_value` cho hai layout.
+
 ## Consumer dùng hợp đồng nào
 
 - **Chuỗi Link chỉ định:** `read(source, links=("loans", "book"))`. Engine kiểm từng cạnh theo thứ tự, policy từng node và capability tuyến; caller không tự JOIN hay đọc từng hop.
