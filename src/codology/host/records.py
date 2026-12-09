@@ -22,6 +22,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast, final
 
+from codology.actions.audit import (
+    AuditFact,
+    AuditRecorder,
+    attempt_fact,
+    record_attempt_fact,
+    record_denied_attempt,
+)
 from codology.actions.ledger import EXECUTION_READ_PERMISSION, LedgerProvider
 from codology.actions.results import ActionResult, reconcile
 from codology.host.authority.policy import (
@@ -32,8 +39,8 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 
 RECORD_TOOL_NAME = "host_business_record"
@@ -117,6 +124,7 @@ class _TrackingRecorder:
 
     def find_correlation(self, correlation_id: str) -> tuple[AuditFact, ...]:
         return self._inner.find_correlation(correlation_id)
+
 
 def _request_key(value: object) -> str:
     if (
