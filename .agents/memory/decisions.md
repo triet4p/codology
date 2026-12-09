@@ -352,3 +352,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Return only the committed ledger result and rely on ledger deduplication to avoid executing the handler again.
 **Reason:** The old behavior discards the pin at commit. Returning the old ledger result without re-execution addresses the outcome portion of A5, but cannot satisfy A2: replay must resolve from its authoritative original pin rather than the current default or a compatible-looking candidate.
 **Consequences:** The host must keep the committed result and exact-pin association consistent at the commit boundary; replay uses the original exact binding or refuses without falling back, and does not repeat business effects. The owner approved this bounded persistence and migration for Sprint 20 without changing A1–A5 or introducing a public API, generalized registry, or retention policy.
+
+## [2026-12-09] Use host-controlled Book creation for Sprint 26
+
+**Decision:** Adopt [D26-01 and D26-02](../../docs/sprint-plans/sprint-26.md#profile-và-quyết-định-owner-đã-duyệt) for host-controlled Book creation, including stored `rank=0` by default, initial revision `1`, non-reusable host-issued keys and scoped create authority.
+**Alternatives considered:** No specific alternatives were selected or evaluated by the owner.
+**Reason:** The selected bounded Book lifecycle exercises explicit stored defaults and host-owned identity without inferring create authority from read permission or introducing a generic CRUD or IAM system.
+**Consequences:** Only an authorized host provisioning actor can create the selected Book; creation does not grant read access. This approval does not authorize implementation, checkpoint, commit, push or network use.
