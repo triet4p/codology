@@ -25,12 +25,15 @@ from codology.read.link_plan import (
     plan_link_route,
 )
 from codology.read.link_traversal import (
+    LinkNodeLifecycleProof,
     LinkTraversalAdapter,
     LinkTraversalLimits,
     LinkTraversalResult,
     execute_link_route,
+    issue_link_node_lifecycle,
 )
 from codology.read.query import (
+    ActiveSetFilter,
     OrderBy,
     Principal,
     QueryPage,
@@ -97,6 +100,9 @@ class FunctionReads:
     ``provider`` and the route executor are trusted host inputs and are never
     exposed to the handler. The authority is asked again for each operation, so
     a revocation between two reads inside one call is observed.
+    When the host supplies ``keys``, each query and traverse carries that
+    registry's active-set claim and resolve rechecks ``permits``, so retired
+    rows leave the candidate set and missing lifecycle proof refuses.
     """
 
     provider: FunctionReadProvider
@@ -105,6 +111,7 @@ class FunctionReads:
     adapter: LinkTraversalAdapter | None = None
     limits: LinkTraversalLimits | None = None
     observer: FunctionReadObserver | None = None
+    keys: KeyAuthority | None = None
 
     def __post_init__(self) -> None:
         if cast(object, self.provider) is None or cast(object, self.authority) is None:
@@ -120,6 +127,8 @@ class FunctionReads:
             cast(object, self.limits), LinkTraversalLimits
         ):
             raise TypeError("FunctionReads.limits must be LinkTraversalLimits or None.")
+        if self.keys is not None and not callable(getattr(self.keys, "permits", None)):
+            raise TypeError("FunctionReads.keys must implement permits().")
 
 
 def _target_definition(target: object) -> DefinitionKey:
@@ -226,6 +235,21 @@ class FunctionReadSession:
             raise FunctionReadRejected()
         return policy
 
+    def _active(self, definition: DefinitionKey) -> ActiveSetFilter | None:
+        keys = self._reads.keys
+        if keys is None:
+            return None
+        claim_method = getattr(keys, "active_set", None)
+        if not callable(claim_method):
+            raise FunctionReadRejected()
+        try:
+            claim = claim_method(definition)
+        except Exception:
+            raise FunctionReadRejected() from None
+        if type(claim) is not ActiveSetFilter:
+            raise FunctionReadRejected()
+        return claim
+
     def query[T](
         self,
         target: type[T],
@@ -255,6 +279,7 @@ class FunctionReadSession:
                 limit=limit,
                 count_requested=count_requested,
                 policy=policy,
+                active=self._active(definition),
             )
         except FunctionReadRejected:
             raise
@@ -285,6 +310,11 @@ class FunctionReadSession:
                 seal is None
                 or seal.tenant != self._principal.tenant
                 or not set(seal.scopes) <= set(grant.scopes)
+            ):
+                raise FunctionReadRejected()
+            keys = self._reads.keys
+            if keys is not None and (
+                keys.permits(typed.definition, self._principal.tenant, typed.key) is not True
             ):
                 raise FunctionReadRejected()
             row = self._reads.provider.resolve(typed, grant)
@@ -354,6 +384,15 @@ class FunctionReadSession:
             self._require(definition)
         try:
             grants = {definition: self._grant(definition) for definition in definitions}
+            lifecycle: LinkNodeLifecycleProof | None = None
+            if reads.keys is not None:
+                route_claims: dict[DefinitionKey, ActiveSetFilter] = {}
+                for definition in definitions:
+                    claim = self._active(definition)
+                    if claim is None:
+                        raise FunctionReadRejected()
+                    route_claims[definition] = claim
+                lifecycle = issue_link_node_lifecycle(route_claims)
             policies = {definition: self._policy(definition) for definition in definitions}
             return execute_link_route(
                 adapter=reads.adapter,
@@ -364,6 +403,7 @@ class FunctionReadSession:
                 target_type=target_type,
                 authority=_RouteAuthority(reads.authority),
                 limits=reads.limits,
+                lifecycle=lifecycle,
             )
         except FunctionReadRejected:
             raise

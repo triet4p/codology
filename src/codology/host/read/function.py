@@ -86,6 +86,7 @@ class HostFunctionReadContract:
     limits: LinkTraversalLimits | None = None
     observer: FunctionReadObserver | None = None
     set_reads: FunctionSetReads | None = None
+    keys: KeyAuthority | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(cast(object, self.published), Snapshot):
@@ -127,6 +128,8 @@ class HostFunctionReadContract:
                 raise ValueError("set read binding does not match the declared dependency.")
             if self.set_reads.authority is not self.authority:
                 raise ValueError("set read binding uses another host authority.")
+        if self.keys is not None and not callable(getattr(self.keys, "permits", None)):
+            raise TypeError("keys must implement permits().")
 
 
 _REFUSED = ToolReply(("function call refused",), is_error=True)
@@ -359,6 +362,7 @@ class HostFunctionToolset:
             adapter=contract.adapter,
             limits=contract.limits,
             observer=contract.observer,
+            keys=contract.keys,
         )
         try:
             result = call_function(

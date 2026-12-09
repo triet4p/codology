@@ -35,6 +35,7 @@ _TABLES = {
         "book": "lib_books",
         "owner": "member_id",
         "title": "book_id",
+        "status": "status",
     },
     "remapped": {
         "member": "member_record_v2",
@@ -43,6 +44,7 @@ _TABLES = {
         "book": "book_record_v2",
         "owner": "owner_ref",
         "title": "title_ref",
+        "status": "status_value",
     },
 }
 _BOOKS = {"B-A": 10, "B-B": 20, "B-C": 30, "B-D": 40}
@@ -88,7 +90,7 @@ def _connect_readonly(database: Path) -> sqlite3.Connection:
 def _seed_rows(host: ExampleHost, layout: str) -> None:
     """Replace the shipped fixture with a fan-out that has two paths to one book."""
     tables = _layout_tables(layout)
-    owner, title = tables["owner"], tables["title"]
+    owner, title, status = tables["owner"], tables["title"], tables["status"]
     with sqlite3.connect(host.database) as connection:
         for table in (tables["loan"], tables["reservation"], tables["book"], tables["member"]):
             connection.execute(f"DELETE FROM {table}")
@@ -104,9 +106,12 @@ def _seed_rows(host: ExampleHost, layout: str) -> None:
         )
         connection.executemany(
             f"INSERT INTO {tables['loan']} "
-            f"(id, tenant, scope, label, version, {owner}, {title}) "
-            "VALUES (?, ?, ?, ?, 1, ?, ?)",
-            [(key, _TENANT, _SCOPE, f"loan-{key}", member, book) for key, member, book in _LOANS],
+            f"(id, tenant, scope, label, {status}, version, {owner}, {title}) "
+            "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+            [
+                (key, _TENANT, _SCOPE, f"loan-{key}", "LENT" if book else "DRAFT", member, book)
+                for key, member, book in _LOANS
+            ],
         )
         connection.executemany(
             f"INSERT INTO {tables['reservation']} "

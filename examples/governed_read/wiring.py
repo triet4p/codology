@@ -385,6 +385,7 @@ def build(
             graph=proof.graph,
             adapter=adapter,
             limits=limits,
+            keys=key_registry,
         )
         function_tools = HostFunctionToolset(function_contract)
         function_tools.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
