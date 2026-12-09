@@ -9,5 +9,6 @@ session-wide; no other test module requests them.
 # pyright: reportPrivateUsage=false
 
 from durable_workflows_candidate_support import _write_report, installed, provisioned  # noqa: F401
+from installed_audit_candidate_support import audit_installed, audit_provisioned  # noqa: F401
 
-__all__ = ["_write_report", "installed", "provisioned"]
+__all__ = ["_write_report", "audit_installed", "audit_provisioned", "installed", "provisioned"]
