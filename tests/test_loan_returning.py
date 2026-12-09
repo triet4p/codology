@@ -669,3 +669,120 @@ def test_wrong_ref_types_refuse_without_changes(
     assert _return(world, "L-9", request_key="return-wrong-3") == "REFUSED"
 
     assert _snapshot(world.host.database, physical) == before
+
+
+def _audit_rows(database: Path) -> list[tuple[object, ...]]:
+    """Read the business audit facts through an independent connection."""
+    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.execute("PRAGMA query_only = ON")
+        return list(
+            connection.execute(
+                "SELECT actor_ref, tenant_id, scopes_json, operation_kind, "
+                "definition_identity, definition_version, decision_class, "
+                "outcome_class, correlation_id, changes_json, supersedes_event_id "
+                "FROM business_audit ORDER BY rowid"
+            ).fetchall()
+        )
+
+
+def test_return_commit_records_one_atomic_fact_and_replay_adds_none(tmp_path: Path) -> None:
+    layout_name, loan_layout, link_layout, physical = (
+        "primary",
+        STANDARD_LOAN_LAYOUT,
+        STANDARD_LOAN_LINK_LAYOUT,
+        STANDARD_PHYSICAL,
+    )
+    world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
+    _create_draft(world)
+    _lend_created(world)
+
+    loan_ref = _ref(world, LOAN, CREATED_LOAN)
+    assert _return(world, loan_ref) == "COMMITTED"
+
+    facts = _audit_rows(world.host.database)
+    committed = [row for row in facts if row[7] == "COMMITTED"]
+    assert len(committed) == 1
+    actor, tenant, scopes, kind, identity, version, decision, outcome, correlation, changes, _ = (
+        committed[0]
+    )
+    assert (actor, tenant, kind, identity, version, decision) == (
+        LIBRARIAN,
+        TENANT,
+        "action_invoke",
+        RETURN.identity,
+        RETURN.version,
+        "ALLOW",
+    )
+    assert json.loads(str(scopes)) == [SCOPE]
+    assert json.loads(str(changes)) == [[LOAN.identity, CREATED_LOAN, 2]]
+    with closing(
+        sqlite3.connect(world.host.database.resolve().as_uri() + "?mode=ro", uri=True)
+    ) as connection:
+        execution_ids = [
+            row[0]
+            for row in connection.execute(
+                "SELECT execution_id FROM request_ledger WHERE action = ?", (RETURN.identity,)
+            ).fetchall()
+        ]
+    assert execution_ids == [correlation]
+
+    assert _return(world, loan_ref) == "COMMITTED"
+    assert [row for row in _audit_rows(world.host.database) if row[7] == "COMMITTED"] == committed
+
+
+def test_second_return_is_business_rejected_and_recorded_as_attempt(tmp_path: Path) -> None:
+    layout_name, loan_layout, link_layout, physical = (
+        "primary",
+        STANDARD_LOAN_LAYOUT,
+        STANDARD_LOAN_LINK_LAYOUT,
+        STANDARD_PHYSICAL,
+    )
+    world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
+    _create_draft(world)
+    _lend_created(world)
+    assert _return(world, _ref(world, LOAN, CREATED_LOAN)) == "COMMITTED"
+
+    assert (
+        _return(world, _ref(world, LOAN, CREATED_LOAN), request_key="return-request-2")
+        == "REJECTED"
+    )
+
+    facts = _audit_rows(world.host.database)
+    rejected = [row for row in facts if row[7] == "REJECTED"]
+    assert len(rejected) == 1
+    assert rejected[0][3] == "action_invoke"
+    assert rejected[0][6] == "REJECTED"
+    after = _snapshot(world.host.database, physical)
+    assert (
+        TENANT,
+        CREATED_LOAN,
+        SCOPE,
+        "loan-new",
+        "RETURNED",
+        3,
+        CREATED_MEMBER,
+        CREATED_BOOK,
+    ) in after
+
+
+def test_retired_loan_refusal_records_denied_attempt_without_business_write(tmp_path: Path) -> None:
+    layout_name, loan_layout, link_layout, physical = (
+        "primary",
+        STANDARD_LOAN_LAYOUT,
+        STANDARD_LOAN_LINK_LAYOUT,
+        STANDARD_PHYSICAL,
+    )
+    world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
+    _create_draft(world)
+    _lend_created(world)
+    world.host.key_registry.retire(KeyEntry(LOAN, TENANT, CREATED_LOAN), expected_revision=2)
+    before = _snapshot(world.host.database, physical)
+
+    assert _return(world, _ref(world, LOAN, CREATED_LOAN)) == "REFUSED"
+
+    facts = _audit_rows(world.host.database)
+    denied = [row for row in facts if row[6] == "DENIED" and row[7] == "DENIED"]
+    assert len(denied) == 1
+    assert denied[0][0] == LIBRARIAN
+    assert denied[0][4] == RETURN.identity
+    assert _snapshot(world.host.database, physical) == before
