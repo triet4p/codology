@@ -43,6 +43,22 @@ from codology.host.authority.policy import (
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.business import HostReadToolset, ReadRefused
+from codology.host.invoke_limit import (
+    LimitPorts,
+    ResolvedLimit,
+    add_limit_grant,
+    add_limit_parameter,
+    dependency_context,
+    expected_read_definitions,
+    invoke_argument_keys,
+    invoke_tool_definition,
+    issued_scope_refusal,
+    limit_pair_refusal,
+    limit_permissions,
+    reauthorize_limit,
+    resolve_issued_limit,
+    resolve_limit_handle,
+)
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
@@ -53,7 +69,6 @@ from codology.read.query import (
     ReadGrant,
     VersionedRef,
     is_issued_ref,
-    issued_provenance,
 )
 
 INVOKE_TOOL_NAME = "host_business_invoke"
@@ -99,11 +114,12 @@ class InvokeContract:
     scopes: tuple[str, ...]
     currency: str
     amount_parameter: str | None = "amount"
+    limit: DefinitionKey | None = None
     seal_pending: Callable[[AwaitingExecution], str] | None = None
 
     def __post_init__(self) -> None:
-        for key in (self.action, self.order, self.budget):
-            if type(key) is not DefinitionKey:
+        for key in (self.action, self.order, self.budget, self.limit):
+            if key is not None and type(key) is not DefinitionKey:
                 raise TypeError("invoke contract keys must be version-explicit.")
         claims = tuple(self.claims)
         if not claims or any(type(claim) is not PermissionClaim for claim in claims):
@@ -118,7 +134,8 @@ class InvokeContract:
         if self.record_claim.definition != self.action.identity:
             raise ValueError("record display must name the original action.")
         reads = dict(self.read_claims)
-        if set(reads) != {self.order, self.budget}:
+        expected_reads = expected_read_definitions(self.order, self.budget, self.limit)
+        if set(reads) != expected_reads:
             raise ValueError("read grants must cover exactly the invoke read set.")
         for key, claim in reads.items():
             if type(key) is not DefinitionKey or type(claim) is not PermissionClaim:
@@ -158,7 +175,7 @@ class InvokeContract:
         if money_parameter is not None and (
             not isinstance(cast(object, money_parameter), str)
             or not money_parameter.strip()
-            or money_parameter in {"order", "budget", "reason"}
+            or money_parameter in {"order", "budget", "limit", "reason"}
         ):
             raise ValueError("amount_parameter must name a distinct Action input or be None.")
         scopes = tuple(self.scopes)
@@ -217,31 +234,9 @@ class HostInvokeToolset:
         self._boundary: PrincipalBoundary | None = None
         self._child = ""
         self._channel = ""
-        properties: dict[str, object] = {
-            "order_handle": {"type": "string"},
-            "budget_handle": {"type": "string"},
-            "reason": {"type": "string"},
-            "request_key": {"type": "string"},
-        }
-        required = ["order_handle", "budget_handle", "reason", "request_key"]
-        if contract.amount_parameter is not None:
-            properties["amount_minor"] = {"type": "integer"}
-            required.append("amount_minor")
+        self._limit_ports = LimitPorts(self._authorize_read, read.ref_for, _text, MAX_TEXT_LENGTH)
         self._definitions: tuple[HostToolDefinition, ...] = (
-            HostToolDefinition(
-                name=INVOKE_TOOL_NAME,
-                description=(
-                    "Invoke one allowlisted business action for the bound host session "
-                    "using handles issued by earlier authorized reads; a repeated "
-                    "request key returns the stored execution without running handlers."
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                    "additionalProperties": False,
-                },
-            ),
+            invoke_tool_definition(contract, INVOKE_TOOL_NAME),
         )
 
     def definitions(self) -> tuple[HostToolDefinition, ...]:
@@ -312,9 +307,7 @@ class HostInvokeToolset:
             raise InvokeRefused("tool")
         contract = self._contract
         keys = set(call.arguments)
-        expected_keys = {"order_handle", "budget_handle", "reason", "request_key"}
-        if contract.amount_parameter is not None:
-            expected_keys.add("amount_minor")
+        expected_keys = invoke_argument_keys(contract.amount_parameter, contract.limit)
         if keys != expected_keys:
             raise InvokeRefused("arguments")
         order_handle = _text(call.arguments["order_handle"], MAX_TEXT_LENGTH)
@@ -327,6 +320,7 @@ class HostInvokeToolset:
         budget = self._authorize_read(
             contract.budget, contract.read_claims[contract.budget], grants
         )
+        limit = resolve_limit_handle(contract, call.arguments, grants, self._limit_ports)
         order_ref = self._read.ref_for(order_handle, contract.order, grants)
         budget_ref = self._read.ref_for(budget_handle, contract.budget, grants)
         amount_minor = (
@@ -345,6 +339,7 @@ class HostInvokeToolset:
             amount_minor=amount_minor,
             declared=call.arguments,
             grants=grants,
+            limit=limit,
         )
 
     def invoke_durable(
@@ -356,6 +351,7 @@ class HostInvokeToolset:
         request_key: object,
         grants: object,
         amount_minor: object = None,
+        limit_ref: object = None,
     ) -> ToolReply:
         """Invoke the Action with a resolver-issued Budget ref, never a Budget handle.
 
@@ -372,6 +368,7 @@ class HostInvokeToolset:
                 request_key=request_key,
                 grants=grants,
                 amount_minor=amount_minor,
+                limit_ref=limit_ref,
             )
         except (
             InvokeRefused,
@@ -397,6 +394,7 @@ class HostInvokeToolset:
         request_key: object,
         grants: object,
         amount_minor: object,
+        limit_ref: object = None,
     ) -> ToolReply:
         if not isinstance(grants, SessionGrantSet):
             raise InvokeRefused("arguments")
@@ -425,13 +423,11 @@ class HostInvokeToolset:
         budget = self._authorize_read(
             contract.budget, contract.read_claims[contract.budget], grants
         )
-        provenance = issued_provenance(typed)
-        if (
-            provenance is None
-            or provenance.tenant != budget.principal.tenant
-            or set(provenance.scopes) != set(contract.scopes)
-        ):
+        if issued_scope_refusal(typed, budget.principal.tenant, contract.scopes) is not None:
             raise InvokeRefused("scope")
+        limit = resolve_issued_limit(contract, limit_ref, grants, self._limit_ports)
+        if isinstance(limit, str):
+            raise InvokeRefused(limit)
         order_ref = self._read.ref_for(order_token, contract.order, grants)
         return self._invoke_refs(
             root,
@@ -444,6 +440,7 @@ class HostInvokeToolset:
             amount_minor=amount,
             declared=declared,
             grants=grants,
+            limit=limit,
         )
 
     def _invoke_refs(
@@ -459,12 +456,19 @@ class HostInvokeToolset:
         amount_minor: int | None,
         declared: Mapping[str, object],
         grants: SessionGrantSet,
+        limit: ResolvedLimit | None = None,
     ) -> ToolReply:
         contract = self._contract
         if order_ref.definition != contract.order or budget_ref.definition != contract.budget:
             raise InvokeRefused("definition")
+        pair_refusal = limit_pair_refusal(contract.limit, limit)
+        if pair_refusal is not None:
+            raise InvokeRefused(pair_refusal)
         permissions = frozenset(
-            root.principal.permissions | order.principal.permissions | budget.principal.permissions
+            root.principal.permissions
+            | order.principal.permissions
+            | budget.principal.permissions
+            | limit_permissions(limit)
         )
         principal = Principal(
             identity=root.principal.identity,
@@ -475,11 +479,13 @@ class HostInvokeToolset:
             contract.order: self._checked_grant(contract.order, order),
             contract.budget: self._checked_grant(contract.budget, budget),
         }
+        add_limit_grant(read_grants, limit, self._checked_grant)
         parameters: dict[str, object] = {
             "order": order_ref,
             "budget": budget_ref,
             "reason": reason,
         }
+        add_limit_parameter(parameters, limit)
         if contract.amount_parameter is not None:
             if amount_minor is None:
                 raise InvokeRefused("arguments")
@@ -513,6 +519,7 @@ class HostInvokeToolset:
                 self._authorize_invoke(declared, grants)
                 self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
                 self._authorize_read(contract.budget, contract.read_claims[contract.budget], grants)
+                reauthorize_limit(limit, contract, grants, self._limit_ports)
                 for write in writes:
                     target = expected.get(write.resource)
                     if (
@@ -690,25 +697,9 @@ class HostInvokeToolset:
         self, grants: SessionGrantSet
     ) -> tuple[Principal, dict[DefinitionKey, ReadGrant]]:
         """Resolve the requester's current action and dependency-read grants."""
-        contract = self._contract
-        root = self._authorize_invoke({}, grants)
-        order = self._authorize_read(contract.order, contract.read_claims[contract.order], grants)
-        budget = self._authorize_read(
-            contract.budget, contract.read_claims[contract.budget], grants
+        return dependency_context(
+            self._contract, self._authorize_invoke, self._limit_ports, self._checked_grant, grants
         )
-        principal = Principal(
-            root.principal.identity,
-            root.principal.tenant,
-            frozenset(
-                root.principal.permissions
-                | order.principal.permissions
-                | budget.principal.permissions
-            ),
-        )
-        return principal, {
-            contract.order: self._checked_grant(contract.order, order),
-            contract.budget: self._checked_grant(contract.budget, budget),
-        }
 
     def authorize_display(self, grants: SessionGrantSet, principal: Principal) -> None:
         """Check live record permission before returning a stored Action outcome."""
