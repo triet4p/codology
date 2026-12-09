@@ -18,10 +18,12 @@ Lệch chạy tạo file SQLite và authority riêng trong `.tmp/governed-read-*
 | Vai trò | File | Trách nhiệm |
 | --- | --- | --- |
 | Author | `model.py` | `ObjectType` có `identity`/`version`, `Link` khai rõ cardinality/optionality/`navigable`, `Module.exports`, `Function` có `permission`, `reads` và handler chỉ đọc qua `ctx.query()/resolve()/traverse()` |
-| Host | `mapping.py`, `wiring.py` | DDL/FK/unique, `ResourceBinding`/`LinkBinding`, `prove_link_mapping`, authority store + session registry, grant đúng tuple, toolset và limits |
+| Host | `mapping.py`, `wiring.py`, `book_creation.py` | DDL/FK/unique, `ResourceBinding`/`LinkBinding`, `prove_link_mapping`, authority store + session registry, grant đúng tuple, toolset và limits; `book_creation.py` chuẩn hóa input tạo `Book` ở biên host (xem dưới) |
 | Consumer | `consumer.py` | `GovernedReadConsumer.read/resolve/call_function/inspect/run_flow`; chỉ nhận `GovernedReader` do host tạo từ toolset đã bind session và grant snapshot; Function vẫn đi qua tool callback riêng |
 
 `model.py` có Library (Member → Loan → Book, cùng tuyến Member → Reservation → Book), Clinic (Sample → Aliquot → Finding), và Procurement/Finance (PurchaseOrder v2 → Budget v2 → BudgetPool). Tuyến Finance dùng lớp fixture versioned riêng; `runtime.PurchaseOrder` và `runtime.Budget` v1 không bị sửa. Cùng consumer generic chạy trên cả ba; không có nhánh theo domain trong engine.
+
+Chuẩn hóa input tạo `Book` (`book_creation.py`, phía host): `normalize_book_creation()` nhận mapping logical chỉ gồm `label`/`rank`, trả `BookCreationValues` đã typed cho writer sau này. `label` bắt buộc và không null; thiếu `rank` thì giá trị lưu là `0`, còn `rank` tường minh phải là `int` đúng kiểu (`bool` không được tính là `int`, `None` không kích hoạt default). Thiếu `label`, `None`, sai kiểu, hoặc bất kỳ field nào khác (gồm key/tenant/scope/revision do host sở hữu) đều bị từ chối toàn bộ. Đây chỉ là chuẩn hóa giá trị: chưa có writer, chưa cấp key/tenant/scope/revision và chưa kiểm quyền tạo ở admission.
 
 ## Consumer dùng hợp đồng nào
 
