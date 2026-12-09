@@ -61,6 +61,7 @@ from conformance.fixtures import build_database
 from examples.atomic_approval import consumer
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     alice,
     bob,
@@ -119,7 +120,10 @@ class ClinicFindingModule(Module):
 _COMPUTE_GROUP = ModuleDeclarations(ComputeModule, (ComputeToggle,))
 _PROCUREMENT_GROUPS = (
     ModuleDeclarations(runtime.Procurement, (runtime.PurchaseOrder, runtime.ApprovePurchaseOrder)),
-    ModuleDeclarations(runtime.Finance, (runtime.Budget, runtime.ReserveBudget)),
+    ModuleDeclarations(
+        runtime.Finance,
+        (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget, runtime.SetBudgetLimit),
+    ),
     _COMPUTE_GROUP,
 )
 _CLINIC_GROUPS = (
@@ -146,6 +150,15 @@ _BUDGET_BINDING = ResourceBinding(
     BUDGET_KEY.version,
     "budgets",
     ("ceiling", "reserved"),
+    tenant_column="tenant",
+    scope_column="scope",
+    currency="USD",
+)
+_LIMIT_BINDING = ResourceBinding(
+    LIMIT_KEY.identity,
+    LIMIT_KEY.version,
+    "budget_limits",
+    ("budget_key", "ceiling"),
     tenant_column="tenant",
     scope_column="scope",
     currency="USD",
@@ -242,7 +255,7 @@ def _world(database: Path) -> tuple[tuple[str, int | None, int], tuple[int, int,
     return _order_state(database), _budget_state(database), _ledger_count(database)
 
 
-def _refs(case: AuthorCase, database: Path) -> tuple[object, object]:
+def _refs(case: AuthorCase, database: Path) -> tuple[object, object, object]:
     principal = alice()
     page = consumer.find_orders(sqlite_provider(database), principal, grants_for(principal))
     check_equal({row.key for row in page.rows}, {"PO-1", "PO-2"}, "typed_query keys")
@@ -250,7 +263,10 @@ def _refs(case: AuthorCase, database: Path) -> tuple[object, object]:
     budget_page = consumer.find_budget(
         sqlite_provider(database), principal, grants_for(principal), "B-1"
     )
-    return order, budget_page.as_ref()
+    limit_page = consumer.find_budget_limit(
+        sqlite_provider(database), principal, grants_for(principal)
+    )
+    return order, budget_page.as_ref(), limit_page.as_ref()
 
 
 def _check_query(case: AuthorCase) -> str:
@@ -270,9 +286,9 @@ def _invoke(
     principal: Principal,
     key: str,
     reason: str,
-    refs: tuple[object, object] | None = None,
+    refs: tuple[object, object, object] | None = None,
 ) -> ActionResult:
-    order, budget = refs if refs is not None else _refs(case, database)
+    order, budget, limit = refs if refs is not None else _refs(case, database)
     return consumer.approve(
         provider=sqlite_provider(database),
         linked=cast(LinkedDeclarations, case.validation.linked),
@@ -281,6 +297,7 @@ def _invoke(
         grants=grants_for(principal),
         order=order,  # type: ignore[arg-type]
         budget=budget,  # type: ignore[arg-type]
+        limit=limit,  # type: ignore[arg-type]
         reason=reason,
         amount=AMOUNT,  # type: ignore[arg-type]
         request_key=key,
@@ -365,7 +382,7 @@ _PROCUREMENT_SPEC = AuthorFixtureSpec(
         AuthorScenario(ScenarioName.ACTION_ROLLBACK, _check_rollback),
     ),
     seed=_seed_order,
-    bindings=(_ORDER_BINDING, _BUDGET_BINDING),
+    bindings=(_ORDER_BINDING, _BUDGET_BINDING, _LIMIT_BINDING),
     provider=_PROVIDER,
 )
 _CLINIC_SPEC = AuthorFixtureSpec(
