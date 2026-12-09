@@ -187,6 +187,8 @@ def recorded_result(
         detail=record.detail,
         reason="REAPPROVAL_REQUIRED",
     )
+
+
 @dataclass(frozen=True, slots=True)
 class RecomputedPlan:
     """A fresh handler run: guarded registrations, children, effects and args."""
