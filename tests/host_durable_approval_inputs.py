@@ -173,7 +173,7 @@ def _stage_inputs(
     source_bytes = {
         "approve.py": inspect.getsource(lab.WaitingApprove).encode("utf-8"),
         "order.py": inspect.getsource(lab.order_type()).encode("utf-8"),
-        "reserve.py": inspect.getsource(runtime.ReserveBudget).encode("utf-8"),
+        "reserve.py": inspect.getsource(lab.LocalReserve).encode("utf-8"),
         "budget.py": inspect.getsource(runtime.Budget).encode("utf-8"),
         "lab.py": Path(str(lab.__file__)).resolve().read_bytes(),
     }

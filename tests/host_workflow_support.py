@@ -45,6 +45,8 @@ from examples.atomic_approval.wiring import (
     ORDER_KEY,
     READ_BUDGET,
     READ_ORDER,
+    LIMIT_KEY,
+    READ_LIMIT,
     RESERVE_KEY,
     RESERVE_PERMISSION,
     SCOPE,
@@ -70,9 +72,10 @@ class WaitingApprove(Action):
     version = APPROVE_KEY.version
     order: ObjectRef[runtime.PurchaseOrder]
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     reason: str
     amount: MinorMoney
-    reads = (runtime.PurchaseOrder, runtime.Budget)
+    reads = (runtime.PurchaseOrder, runtime.Budget, runtime.BudgetLimit)
     writes = (runtime.PurchaseOrder,)
     calls = (RESERVE_KEY.identity,)
     permission = APPROVE_PERMISSION
@@ -88,12 +91,13 @@ class WaitingApprove(Action):
         ctx: HandlerCtx,
         order: runtime.PurchaseOrder,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         reason: str,
         amount: MinorMoney,
     ) -> None:
         _COUNTS["root"] += 1
         runtime.ApprovePurchaseOrder.handler(
-            cast(runtime.ApprovePurchaseOrder, self), ctx, order, budget, reason, amount
+            cast(runtime.ApprovePurchaseOrder, self), ctx, order, budget, limit, reason, amount
         )
 
 
@@ -102,6 +106,7 @@ class WaitingApproveNext(WaitingApprove):
     version = NEXT_APPROVE_KEY.version
     order: ObjectRef[runtime.PurchaseOrder]
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     reason: str
     amount: MinorMoney
 
@@ -110,19 +115,21 @@ class WaitingApproveNext(WaitingApprove):
         ctx: HandlerCtx,
         order: runtime.PurchaseOrder,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         reason: str,
         amount: MinorMoney,
     ) -> None:
-        WaitingApprove.handler(self, ctx, order, budget, reason, amount)
+        WaitingApprove.handler(self, ctx, order, budget, limit, reason, amount)
 
 
 class CountingReserve(Action):
     identity = RESERVE_KEY.identity
     version = RESERVE_KEY.version
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     amount: MinorMoney
     expectedVersion: int
-    reads = (runtime.Budget,)
+    reads = (runtime.Budget, runtime.BudgetLimit)
     writes = (runtime.Budget,)
     permission = RESERVE_PERMISSION
 
@@ -130,12 +137,13 @@ class CountingReserve(Action):
         self,
         ctx: HandlerCtx,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         amount: MinorMoney,
         expectedVersion: int,
     ) -> None:
         _COUNTS["child"] += 1
         runtime.ReserveBudget.handler(
-            cast(runtime.ReserveBudget, self), ctx, budget, amount, expectedVersion
+            cast(runtime.ReserveBudget, self), ctx, budget, limit, amount, expectedVersion
         )
 
 
@@ -154,7 +162,7 @@ class ProcurementNext(Module):
 class Finance(Module):
     identity = "finance"
     version = "1.0.0"
-    exports = (runtime.Budget, CountingReserve)
+    exports = (runtime.Budget, runtime.BudgetLimit, CountingReserve)
 
 
 @dataclass(slots=True)
@@ -193,6 +201,16 @@ class Requester:
         budget_handle = cast(dict[str, object], cast(list[object], budget)[0])["handle"]
         assert isinstance(order_handle, str) and isinstance(budget_handle, str)
         return order_handle, budget_handle
+    def limit_handle(self) -> str:
+        rows = _body(
+            self.dispatch(
+                QUERY_TOOL_NAME,
+                {"definition": LIMIT_KEY.identity, "limit": 10, "count": True},
+            )
+        )["rows"]
+        handle = cast(dict[str, object], cast(list[object], rows)[0])["handle"]
+        assert isinstance(handle, str)
+        return handle
 
 
 def _graph(*, next_default: bool = False) -> LinkedDeclarations:
@@ -201,7 +219,7 @@ def _graph(*, next_default: bool = False) -> LinkedDeclarations:
     return link(
         load(
             ModuleDeclarations(procurement, (runtime.PurchaseOrder, root_action)),
-            ModuleDeclarations(Finance, (runtime.Budget, CountingReserve)),
+            ModuleDeclarations(Finance, (runtime.Budget, runtime.BudgetLimit, CountingReserve)),
         )
     )
 
@@ -216,6 +234,7 @@ def _contract(
         action=current,
         order=ORDER_KEY,
         budget=BUDGET_KEY,
+        limit=LIMIT_KEY,
         linked=graph,
         bound=bound,
         provider=provider,
@@ -226,19 +245,31 @@ def _contract(
         read_claims={
             ORDER_KEY: PermissionClaim(ORDER_KEY.identity, "read", READ_ORDER),
             BUDGET_KEY: PermissionClaim(BUDGET_KEY.identity, "read", READ_BUDGET),
+            LIMIT_KEY: PermissionClaim(LIMIT_KEY.identity, "read", READ_LIMIT),
         },
         write_claims={
             ORDER_KEY: (
                 PermissionClaim(ORDER_KEY.identity, "status", "field.write"),
                 PermissionClaim(ORDER_KEY.identity, "approved_amount", "field.write"),
             ),
-            BUDGET_KEY: (PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),),
+            BUDGET_KEY: (
+                PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_after_reservation", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_source_key", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_source_revision", "field.write"),
+                PermissionClaim(
+                    BUDGET_KEY.identity, "available_source_ceiling_minor", "field.write"
+                ),
+                PermissionClaim(
+                    BUDGET_KEY.identity, "available_reserved_after_minor", "field.write"
+                ),
+            ),
         },
+        currency="USD",
         record_claim=PermissionClaim(
             APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION
         ),
         scopes=(SCOPE,),
-        currency="USD",
     )
 
 
@@ -260,8 +291,15 @@ def _resources() -> tuple[ReadResource, ...]:
             ("ceiling", "reserved"),
             OrderBy("id"),
         ),
+        ReadResource(
+            LIMIT_KEY,
+            runtime.BudgetLimit,
+            (PermissionClaim(LIMIT_KEY.identity, "read", READ_LIMIT),),
+            (SCOPE,),
+            ("budget_key", "ceiling"),
+            OrderBy("id"),
+        ),
     )
-
 
 def _authority(root: Path) -> AuthorityStore:
     authority = AuthorityStore(root / "authority.sqlite3")
@@ -286,6 +324,12 @@ def _authority(root: Path) -> AuthorityStore:
         ("query", ORDER_KEY.identity, "read"),
         ("query", BUDGET_KEY.identity, "read"),
         ("invoke", APPROVE_KEY.identity, "approve"),
+        ("query", LIMIT_KEY.identity, "read"),
+        ("write", BUDGET_KEY.identity, "available_after_reservation"),
+        ("write", BUDGET_KEY.identity, "available_source_key"),
+        ("write", BUDGET_KEY.identity, "available_source_revision"),
+        ("write", BUDGET_KEY.identity, "available_source_ceiling_minor"),
+        ("write", BUDGET_KEY.identity, "available_reserved_after_minor"),
         ("invoke", RESERVE_KEY.identity, "reserve"),
         ("write", ORDER_KEY.identity, "status"),
         ("write", ORDER_KEY.identity, "approved_amount"),

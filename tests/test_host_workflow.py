@@ -61,6 +61,7 @@ def _prepare_approved_wait(root: Path) -> tuple[Requester, str]:
             {
                 "order_handle": order_handle,
                 "budget_handle": budget_handle,
+                "limit_handle": requester.limit_handle(),
                 "reason": "finance review required",
                 "amount_minor": AMOUNT,
                 "request_key": REQUEST_KEY,
