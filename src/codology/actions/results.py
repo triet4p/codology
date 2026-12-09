@@ -33,6 +33,7 @@ from codology.actions.ledger import (
 from codology.actions.ports import (
     ApplyResult,
     Assignment,
+    CommitOutcomeUnknown,
     SetOp,
     TransactionUnavailable,
 )
@@ -271,6 +272,8 @@ def reconcile(
             correlation_id=stored.execution_id,
         )
     return replayed
+
+
 def transaction_failure(
     error: TransactionUnavailable | CommitOutcomeUnknown,
     *,
