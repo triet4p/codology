@@ -83,6 +83,8 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 **[Sprint 24 — Loại Object đã retire khỏi tập đọc active](sprint-plans/sprint-24.md): hoàn tất theo profile SQLite lab đã kiểm.** Theo [ma trận đóng M2, lane L1](m2-closure-matrix.md#lifecycle), lifecycle tham gia tập trước count/page/cursor cho single-type typed read và Inbox (direct/Function) trên SQLite file-backed chuẩn/remap. Lát cắt triển khai M2, không phải bằng chứng M3 hay candidate cài sạch.
 
+**[Sprint 25 — Traversal Link chỉ đi qua Object active](sprint-plans/sprint-25.md): hoàn tất theo profile SQLite lab đã kiểm.** Trên Python nhúng và SQLite file-backed, source/intermediate đã retire không còn tạo đường tới đích; page/count/cursor, phát locator và resolve handle phiên giữ đúng tập đường có quản trị trong fixture Library chuẩn/remap. [Review T01](../artifacts/sprint-25/reviews/S25-T01-C1-R2.md) · [review T02](../artifacts/sprint-25/reviews/S25-T02-C1-R1.md). Không phải bằng chứng cài sạch hay kết quả M2/M3.
+
 **Nguồn theo dõi hiện hành:** [Ma trận đóng M2](m2-closure-matrix.md) đối chiếu C01–C12, lifecycle/derived, shared authority/audit, durable write và compatibility với review đã kiểm, oracle, phụ thuộc và quyết định còn thiếu. M2 và M3 đều mở; ma trận phân biệt phần cần triển khai với phần cần thêm bằng chứng.
 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
