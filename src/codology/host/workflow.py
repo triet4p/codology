@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import cast, final
 
+from codology.actions.audit import AuditRecorder
 from codology.actions.binding import BoundAction
 from codology.actions.decision import ExecutionSnapshot
 from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
@@ -76,6 +77,7 @@ class ResumeContract:
         object.__setattr__(self, "approval_action", approval_action)
         object.__setattr__(self, "revisions", revisions)
         object.__setattr__(self, "bindings", MappingProxyType(bindings))
+        object.__setattr__(self, "audit_recorder", self.audit_recorder or action.audit_recorder)
 
 
 @final
