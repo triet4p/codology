@@ -11,6 +11,8 @@ Ví dụ chạy được trên API công khai thật của `codology`: khai báo
 - `scenarios.py` — sáu ca lỗi tĩnh; mỗi hàm trả về error thật để script in ra và test assert lại.
 - `__main__.py` — entry point của ví dụ tĩnh.
 - `runtime.py` — contract nấc 2 dùng bởi ví dụ thực thi [`examples/atomic_approval/`](../atomic_approval/README.md) và các test invoke/child; không tham gia đường Load/Link/Snapshot tĩnh ở trên.
+- `approval_runtime.py` — cùng graph nấc 2 nhưng thêm approval có điều kiện cho `ApprovePurchaseOrder` (bản `1.2.0`, thừa hưởng handler và guard freshness của `runtime.py`): dưới ngưỡng commit ngay, từ ngưỡng trở lên chờ finance director duyệt rồi resume. Cả hai đường đều giữ nguồn hạn mức Finance có revision độc lập và derived/provenance riêng tư.
+- `durable_approval.py` — đường host mang locator `Budget` bền qua restart/host khác tới đúng Action ở trên: resolver kiểm enrollment, integrity, exact target/revision và operation pin trước dispatch; host đọc `PurchaseOrder` mới để suy `amount_minor` từ `settlement_amount` và đọc `BudgetLimit` mới trong cùng file, không nhận số tiền hay limit ref từ caller. Kiểm thử tại `tests/test_durable_budget_approval.py` trên cả layout chuẩn và FIELD remap.
 
 ## Chạy ví dụ
 
