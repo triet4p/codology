@@ -288,12 +288,8 @@ def authority_verdict(
             and set(approval.scope) <= set(authority.scopes)
             and (approval.self_approval or principal.identity != approval.requester.identity)
         )
-        lost_grant = (
-            valid_actor_scope
-            and (
-                approval.permission not in authority.permissions
-                or approval.role not in authority.roles
-            )
+        lost_grant = valid_actor_scope and (
+            approval.permission not in authority.permissions or approval.role not in authority.roles
         )
         return AuthorityVerdict(detail, False, lost_grant, authority.revision)
     expired, expiry_detail = _expiry(approval, now)
@@ -563,6 +559,31 @@ def _decide(
             reason=reason,
             now=moment,
         )
+        record = result[2]
+        execution = result[1]
+        if (
+            audit is not None
+            and record is not None
+            and execution is not None
+            and not execution.deduplicated
+        ):
+            enlist_audit_fact(
+                audit,
+                unit,
+                new_audit_fact(
+                    actor_ref=principal.identity,
+                    tenant_id=principal.tenant,
+                    scopes=record.approval.scope,
+                    operation_kind="approval_decision",
+                    definition=audit_definition or execution.action,
+                    decision_class="ALLOW",
+                    outcome_class="REJECTED"
+                    if record.decision == "REJECT"
+                    else "AWAITING_APPROVAL",
+                    correlation_id=execution_id,
+                    policy_revision=record.authority_revision or "",
+                ),
+            )
         unit.record_attempt(
             _attempt(
                 result,
