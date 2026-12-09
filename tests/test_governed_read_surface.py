@@ -12,21 +12,22 @@ from host_s9_support import CHANNEL, CHILD, Fixture, build, open_session, revoke
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.host.read.governed_read import GovernedReader, ReadPage, ResolvedRow
+from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.durable_resolver import (
     DurableResolveContract,
     DurableResolveResource,
     HostDurableLocatorResolver,
 )
+from codology.host.read.governed_read import GovernedReader, ReadPage, ResolvedRow
 from codology.host.read.link import HostLinkReadToolset
-from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.rpc import ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.durable_locator import DurableLocatorError
 from codology.read.query import is_issued_ref, issued_provenance
 from codology.read.typed_object import KeyEntry
 from conformance.link_routes import (
+    ROUTE_MIDDLE_KEY,
     ROUTE_SCOPE,
     ROUTE_SOURCE_KEY,
     ROUTE_TARGET_KEY,
@@ -375,6 +376,7 @@ def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
             ("B-5", ROUTE_TENANT, ROUTE_SCOPE, "branch-five", 1, "A-1", "C-3"),
         )
         connection.commit()
+    env.fixture.key_registry.issue(KeyEntry(ROUTE_MIDDLE_KEY, ROUTE_TENANT, "B-5"))
     env.fixture.key_registry.issue(KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-3"))
     reader, _ = _reader(env)
     env.fixture.key_registry.retire(

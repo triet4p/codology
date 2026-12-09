@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -24,6 +24,7 @@ from typing import Protocol, cast
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_plan import LinkRouteAuthority, LinkRoutePlan
 from codology.read.link_traversal import (
+    LinkNodeLifecycleProof,
     LinkTraversalAdapter,
     LinkTraversalLimits,
     LinkTraversalObserver,
@@ -151,6 +152,10 @@ def _codec_document(codec: RouteValueCodec | None) -> object:
     ]
 
 
+def _lifecycle_document(lifecycle: LinkNodeLifecycleProof | None) -> object:
+    return None if lifecycle is None else [list(scope) for scope in lifecycle.scope()]
+
+
 def route_query_scope(
     *,
     plan: LinkRoutePlan,
@@ -163,6 +168,7 @@ def route_query_scope(
     count_requested: bool,
     mapping_fingerprint: str,
     codec: RouteValueCodec | None = None,
+    lifecycle: LinkNodeLifecycleProof | None = None,
 ) -> str:
     """Hash every input whose change must invalidate an outstanding cursor."""
     definitions = (plan.source, *(edge.target for edge in plan.edges))
@@ -178,6 +184,7 @@ def route_query_scope(
             count_requested,
             mapping_fingerprint,
             _codec_document(codec),
+            _lifecycle_document(lifecycle),
         ],
         separators=(",", ":"),
         ensure_ascii=False,
@@ -368,7 +375,7 @@ def query_link_route[T](
     count_requested: bool = False,
     filter_node: DefinitionKey | None = None,
     codec: RouteValueCodec | None = None,
-    exclude_target: Callable[[QueryRow[object]], bool] | None = None,
+    lifecycle: LinkNodeLifecycleProof | None = None,
 ) -> LinkRoutePage[T]:
     """Filter, order and page the distinct authorized targets of one route."""
     effective_order = order if order is not None else OrderBy("key", "asc")
@@ -428,6 +435,7 @@ def query_link_route[T](
         count_requested=count_requested,
         mapping_fingerprint=mapping_fingerprint,
         codec=codec,
+        lifecycle=lifecycle,
     )
     after = _decode_cursor(cursor, scope) if cursor is not None else None
     if set(grants) != set(definitions) or set(policies) != set(definitions):
@@ -442,12 +450,11 @@ def query_link_route[T](
         authority=authority,
         limits=limits,
         observer=observer,
+        lifecycle=lifecycle,
     )
 
     selected: list[tuple[str | int | None, str, QueryRow[object]]] = []
     for row in result.rows:
-        if exclude_target is not None and exclude_target(row):
-            continue
         logical = _logical_values(row, codec)
         if predicate is not None and not _matches(predicate, row, logical):
             continue
@@ -509,6 +516,7 @@ def link_route_aggregate[T](
     order: OrderBy | None = None,
     filter_node: DefinitionKey | None = None,
     codec: RouteValueCodec | None = None,
+    lifecycle: LinkNodeLifecycleProof | None = None,
 ) -> int:
     """Compute the profile's only aggregate, ``count``, over the whole route set."""
     if type(operation) is not str or operation != "count":
@@ -528,6 +536,7 @@ def link_route_aggregate[T](
         order=order,
         filter_node=filter_node,
         codec=codec,
+        lifecycle=lifecycle,
         limit=1,
         count_requested=True,
     )

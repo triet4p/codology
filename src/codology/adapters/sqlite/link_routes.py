@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 from codology.adapters.sqlite.link_execution import LinkMappingProof
 from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.adapters.sqlite.set_read_active import validate_active_set_claim
 from codology.read.link_plan import LinkRoutePlan
 from codology.read.link_traversal import (
     LinkTraversalCancelled,
@@ -21,7 +22,12 @@ from codology.read.link_traversal import (
     LinkTraversalRejected,
     _AuthorizedRouteRequest,
 )
-from codology.read.query import QueryRow, authorize_read, issue_provenance
+from codology.read.query import (
+    ActiveSetFilter,
+    QueryRow,
+    authorize_read,
+    issue_provenance,
+)
 from codology.read.query_policy import authorize_query_policy
 
 _REJECTED = "the selected Link route is not available."
@@ -92,13 +98,14 @@ class SQLiteLinkRouteAdapter:
                 raise LinkTraversalRejected(_REJECTED)
 
     def _statement(
-        self, request: _AuthorizedRouteRequest
+        self, request: _AuthorizedRouteRequest, connection: sqlite3.Connection
     ) -> tuple[
         str,
         tuple[object, ...],
         tuple[dict[str, int], ...],
         dict[int, int],
         tuple[tuple[str, int], ...],
+        tuple[ActiveSetFilter | None, ...],
     ]:
         plan = request.plan
         resources = self.proof.graph.resources
@@ -112,6 +119,15 @@ class SQLiteLinkRouteAdapter:
             index = len(columns)
             columns.append(f"{expression} AS {alias}")
             return index
+
+        claims = None if request.lifecycle is None else request.lifecycle.claims
+        if claims is not None and set(claims) != set(definitions):
+            raise LinkTraversalRejected(_REJECTED)
+        lifecycle_claims: list[ActiveSetFilter | None] = [None] * len(definitions)
+        lifecycle_joins: dict[int, str] = {}
+        lifecycle_join_parameters: dict[int, object] = {}
+        lifecycle_clauses: list[str] = []
+        lifecycle_where_parameters: list[object] = []
 
         for index, definition in enumerate(definitions):
             resource = resources[definition]
@@ -133,11 +149,47 @@ class SQLiteLinkRouteAdapter:
                     ),
                 }
             )
+            if claims is not None:
+                claim = claims[definition]
+                try:
+                    validate_active_set_claim(
+                        connection=connection,
+                        database=self.provider.database,
+                        claim=claim,
+                        definition=definition,
+                    )
+                except Exception:
+                    raise LinkTraversalRejected(_REJECTED) from None
+                state_alias = f"state_{index}"
+                tenant_expression = f"{alias}.{_quote(cast(str, resource.tenant_column))}"
+                key_expression = f"{alias}.{_quote(binding.key_column)}"
+                state_column = _quote(claim.state_column)
+                lifecycle_claims[index] = claim
+                node_indexes[index]["lifecycle"] = select(
+                    f"{state_alias}.{state_column}", f"lifecycle_{index}"
+                )
+                lifecycle_joins[index] = (
+                    f"LEFT JOIN {_quote(claim.state_table)} AS {state_alias} ON "
+                    f"{state_alias}.{_quote(claim.definition_column)} = ? AND "
+                    f"{state_alias}.{_quote(claim.tenant_column)} = {tenant_expression} AND "
+                    f"{state_alias}.{_quote(claim.key_column)} = {key_expression}"
+                )
+                lifecycle_join_parameters[index] = claim.definition_identity
+                lifecycle_clauses.append(
+                    f"({key_expression} IS NULL OR {state_alias}.{state_column} = ? "
+                    f"OR {state_alias}.{state_column} IS NULL "
+                    f"OR {state_alias}.{state_column} NOT IN "
+                    f"({_placeholders(len(claim.known_states))}))"
+                )
+                lifecycle_where_parameters.append(claim.active_state)
+                lifecycle_where_parameters.extend(claim.known_states)
             if index < plan.hops and plan.edges[index].foreign_key_side == "source":
                 edge = plan.edges[index]
                 reference_indexes[index] = select(
                     f"{alias}.{_quote(edge.foreign_key)}", f"edge_{index}_reference"
                 )
+
+        edge_parameter_counts: list[int] = []
 
         final_definition = plan.target
         final_binding = bindings[final_definition.identity]
@@ -207,17 +259,35 @@ class SQLiteLinkRouteAdapter:
                 f"{target_alias}.{target_scope} IN "
                 f"({_placeholders(len(target_grant.scopes))}) AND {relation}"
             )
+            count = len(join_parameters)
             join_parameters.append(target_grant.tenant)
             join_parameters.extend(target_grant.scopes)
+            edge_parameter_counts.append(len(join_parameters) - count)
 
+        ordered_joins: list[str] = []
+        ordered_join_parameters: list[object] = []
+        if 0 in lifecycle_joins:
+            ordered_joins.append(lifecycle_joins[0])
+            ordered_join_parameters.append(lifecycle_join_parameters[0])
+        offset = 0
+        for index, join in enumerate(joins, start=1):
+            ordered_joins.append(join)
+            count = edge_parameter_counts[index - 1]
+            ordered_join_parameters.extend(join_parameters[offset : offset + count])
+            offset += count
+            if index in lifecycle_joins:
+                ordered_joins.append(lifecycle_joins[index])
+                ordered_join_parameters.append(lifecycle_join_parameters[index])
+        clauses.extend(lifecycle_clauses)
         statement = (
             f"SELECT {', '.join(columns)} FROM {_quote(source.table)} AS n0 "
-            f"{' '.join(joins)} WHERE {' AND '.join(clauses)} "
+            f"{' '.join(ordered_joins)} WHERE {' AND '.join(clauses)} "
             f"ORDER BY n{plan.hops}.{_quote(final_binding.key_column)} ASC LIMIT ?"
         )
         parameters = [
-            *join_parameters,
+            *ordered_join_parameters,
             *where_parameters,
+            *lifecycle_where_parameters,
             request.limits.max_expansions + 1,
         ]
         return (
@@ -226,6 +296,7 @@ class SQLiteLinkRouteAdapter:
             tuple(node_indexes),
             reference_indexes,
             tuple(output_indexes),
+            tuple(lifecycle_claims),
         )
 
     def execute_route(
@@ -253,9 +324,6 @@ class SQLiteLinkRouteAdapter:
                 raise LinkTraversalCancelled(_CANCELLED)
             if monotonic() >= request.deadline:
                 raise LinkTraversalLimitExceeded(_LIMIT)
-            statement, parameters, node_indexes, reference_indexes, output_indexes = (
-                self._statement(request)
-            )
             remaining = request.deadline - monotonic()
             if remaining <= 0:
                 raise LinkTraversalLimitExceeded(_LIMIT)
@@ -265,6 +333,14 @@ class SQLiteLinkRouteAdapter:
                 isolation_level=None,
             )
             connection.execute("PRAGMA query_only = ON")
+            (
+                statement,
+                parameters,
+                node_indexes,
+                reference_indexes,
+                output_indexes,
+                lifecycle_claims,
+            ) = self._statement(request, connection)
 
             def progress() -> int:
                 nonlocal work_units
@@ -317,6 +393,22 @@ class SQLiteLinkRouteAdapter:
                     {name: record[column] for name, column in indexes.items()}
                     for indexes in node_indexes
                 ]
+                if lifecycle_claims[0] is not None:
+                    retired_path = False
+                    for index, node in enumerate(node_values):
+                        if node["key"] is None:
+                            continue
+                        claim = lifecycle_claims[index]
+                        if claim is None:
+                            raise LinkTraversalRejected(_REJECTED)
+                        state = node["lifecycle"]
+                        if type(state) is not str or state not in claim.known_states:
+                            raise LinkTraversalRejected(_REJECTED)
+                        if state != claim.active_state:
+                            retired_path = True
+                            break
+                    if retired_path:
+                        continue
                 for index, node in enumerate(node_values):
                     key = node["key"]
                     if key is None:

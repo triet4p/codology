@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Governed Link pages from both `read()` and `issue()` now include a target only when an active path reaches it: retired sources, intermediates and terminals are removed while forming the route set, before deduplication, count, cursor and locator issuance. Business rows and foreign keys stay as tombstones; missing or misbound lifecycle proof, registry/schema drift, dangling references and revoked live authority refuse the whole request instead of yielding a partial page.
 - Governed Link reads now exclude retired terminal targets before counting and paging. Retired rows remain stored; missing or dangling targets and authority or route-proof failures still refuse instead of being treated as retired.
 - Host key purge now refuses to remove a mapped row while any real SQLite foreign key still references it, even when the constraint declares cascading deletion. Hosts must resolve references explicitly; the purged tombstone remains durable and prevents exact-key reuse after reopen.
 - Single-type typed object reads now exclude host-retired keys from the provider's candidate set before counting and paging, on both standard and FIELD-remapped SQLite layouts. Missing or invalid lifecycle evidence and registry/storage binding drift refuse the whole read; an already issued ref to a retired row no longer resolves.

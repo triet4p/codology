@@ -14,6 +14,7 @@ from typing import Literal, Protocol, cast
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_plan import LinkRouteAuthority, LinkRoutePlan
 from codology.read.query import (
+    ActiveSetFilter,
     Principal,
     QueryRow,
     ReadGrant,
@@ -25,6 +26,7 @@ from codology.read.query_policy import QueryPolicy, authorize_query_policy
 _REJECTED = "the selected Link route is not available."
 _LIMIT = "the Link route exceeded its execution budget."
 _CANCELLED = "the Link route was cancelled."
+_LIFECYCLE_SEAL = object()
 _REQUEST_SEAL = object()
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
 
@@ -103,6 +105,42 @@ class LinkTraversalResult[T]:
 
 
 @dataclass(frozen=True, slots=True)
+class LinkNodeLifecycleProof:
+    """One host lifecycle claim for every node of one exact route.
+
+    Claims are portable evidence; the adapter binds each one to its own
+    storage file and registry schema before any path is admitted.
+    """
+
+    claims: Mapping[DefinitionKey, ActiveSetFilter]
+    _seal: object = field(repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self._seal is not _LIFECYCLE_SEAL:
+            raise LinkTraversalRejected(_REJECTED)
+        if not isinstance(cast(object, self.claims), Mapping) or any(
+            type(definition) is not DefinitionKey or type(claim) is not ActiveSetFilter
+            for definition, claim in self.claims.items()
+        ):
+            raise LinkTraversalRejected(_REJECTED)
+        object.__setattr__(self, "claims", MappingProxyType(dict(self.claims)))
+
+    def scope(self) -> tuple[tuple[object, ...], ...]:
+        """Cursor-safe identity of every claim; never carries row data."""
+        return tuple(
+            self.claims[definition].scope()
+            for definition in sorted(self.claims, key=lambda key: (key.identity, key.version))
+        )
+
+
+def issue_link_node_lifecycle(
+    claims: Mapping[DefinitionKey, ActiveSetFilter],
+) -> LinkNodeLifecycleProof:
+    """Seal host-supplied lifecycle claims for one route execution."""
+    return LinkNodeLifecycleProof(claims, _LIFECYCLE_SEAL)
+
+
+@dataclass(frozen=True, slots=True)
 class _AuthorizedRouteRequest:
     plan: LinkRoutePlan
     principal: Principal
@@ -111,7 +149,8 @@ class _AuthorizedRouteRequest:
     limits: LinkTraversalLimits
     started_at: float
     deadline: float
-    _seal: object = field(repr=False, compare=False)
+    lifecycle: LinkNodeLifecycleProof | None = None
+    _seal: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self._seal is not _REQUEST_SEAL:
@@ -190,6 +229,7 @@ def execute_link_route[T](
     authority: LinkRouteAuthority,
     limits: LinkTraversalLimits,
     observer: LinkTraversalObserver | None = None,
+    lifecycle: LinkNodeLifecycleProof | None = None,
 ) -> LinkTraversalResult[T]:
     """Execute all selected edges in one governed adapter request.
 
@@ -258,7 +298,11 @@ def execute_link_route[T](
     if supported is not True:
         raise LinkTraversalRejected(_REJECTED)
     _check_deadline(limits, deadline, observer, plan, started_at)
-
+    if lifecycle is not None and (
+        not isinstance(cast(object, lifecycle), LinkNodeLifecycleProof)
+        or set(lifecycle.claims) != set(definitions)
+    ):
+        raise LinkTraversalRejected(_REJECTED)
     request = _AuthorizedRouteRequest(
         plan=plan,
         principal=principal,
@@ -267,6 +311,7 @@ def execute_link_route[T](
         limits=limits,
         started_at=started_at,
         deadline=deadline,
+        lifecycle=lifecycle,
         _seal=_REQUEST_SEAL,
     )
     try:
@@ -312,4 +357,6 @@ __all__ = [
     "LinkTraversalResult",
     "LinkTraversalLimitExceeded",
     "execute_link_route",
+    "LinkNodeLifecycleProof",
+    "issue_link_node_lifecycle",
 ]

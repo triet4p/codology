@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -10,6 +12,18 @@ from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import FieldCodec
 from codology.declarations import Function, Module
+from codology.host.authority.keys import HostKeyRegistry
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.store import AuthorityStore
+from codology.host.read.authority import (
+    HostFunctionGrant,
+    HostLinkGrant,
+    HostReadAuthority,
+    HostReadResource,
+)
+from codology.host.read.function import HostFunctionReadContract
 from codology.host.read.function_call import (
     BoundFunction,
     FunctionContext,
@@ -17,19 +31,7 @@ from codology.host.read.function_call import (
     bind_function,
     bind_function_contract,
 )
-from codology.host.authority.store import AuthorityStore
-from codology.host.read.function import HostFunctionReadContract
-from codology.host.authority.keys import HostKeyRegistry
 from codology.host.read.link import LinkReadContract, LinkReadResource
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority
-from codology.host.read.authority import (
-    HostFunctionGrant,
-    HostLinkGrant,
-    HostReadAuthority,
-    HostReadResource,
-)
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey, Snapshot, snapshot
@@ -186,6 +188,19 @@ def grant_default(authority: AuthorityStore) -> None:
     grant(authority, "function", FUNCTION_KEY.identity, "invoke")
 
 
+def _seed_keys(keys: HostKeyRegistry, database: Path) -> None:
+    """Register every mapped route row as a real host lifecycle key."""
+    with closing(sqlite3.connect(database)) as connection:
+        for binding in ROUTE_BINDINGS:
+            definition = DefinitionKey(binding.identity, binding.version)
+            rows = connection.execute(
+                f'SELECT DISTINCT "{binding.tenant_column}", "{binding.key_column}" '
+                f'FROM "{binding.table}" ORDER BY "{binding.key_column}"'
+            ).fetchall()
+            for tenant, key in rows:
+                keys.issue(KeyEntry(definition, str(tenant), str(key)))
+
+
 def build(root: Path, *, create: bool = True) -> Fixture:
     """Build a host fixture or reopen an already provisioned file-backed host."""
     if create:
@@ -198,10 +213,11 @@ def build(root: Path, *, create: bool = True) -> Fixture:
             raise FileNotFoundError("the host route database has not been provisioned")
     proof = prove_link_mapping(route_declarations(), ROUTE_BINDINGS, database)
     provider = SQLiteProvider(database, ROUTE_SESSION, ROUTE_BINDINGS)
-    key_registry = HostKeyRegistry(provider, (ROUTE_TARGET_KEY,))
+    key_registry = HostKeyRegistry(
+        provider, (ROUTE_SOURCE_KEY, ROUTE_MIDDLE_KEY, ROUTE_TARGET_KEY)
+    )
     if create:
-        for key in ("C-1", "C-2"):
-            key_registry.issue(KeyEntry(ROUTE_TARGET_KEY, TENANT, key))
+        _seed_keys(key_registry, database)
     adapter = SQLiteLinkRouteAdapter(provider, proof)
     linked = host_declarations()
     published = snapshot(linked)

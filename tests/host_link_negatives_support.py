@@ -22,18 +22,20 @@ from codology import (
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Link, Module, ObjectType
-from codology.host.authority.store import AuthorityStore
-from codology.host.read.link import HostLinkReadToolset, LinkReadContract, LinkReadResource
+from codology.host.authority.keys import HostKeyRegistry
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
-from codology.host.read.authority import HostLinkGrant, HostReadAuthority, HostReadResource
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
+from codology.host.authority.store import AuthorityStore
+from codology.host.read.authority import HostLinkGrant, HostReadAuthority, HostReadResource
+from codology.host.read.link import HostLinkReadToolset, LinkReadContract, LinkReadResource
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.mapping import ResourceBinding
 from codology.read.query import LinkBinding
+from codology.read.typed_object import KeyEntry
 from conformance.links import prove_link_mapping
 
 SOURCE = DefinitionKey("conformance.negative_source", "1.0.0")
@@ -354,11 +356,17 @@ class Fixture:
     policy: HostPolicyAuthority
 
 
-class _ActiveKeys:
-    """This negative-graph harness models no key lifecycle."""
-
-    def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
-        return True
+def _seed_keys(keys: HostKeyRegistry, database: Path) -> None:
+    """Register every mapped tenant/type/key row with the host lifecycle registry."""
+    with closing(sqlite3.connect(database)) as connection:
+        for binding in BINDINGS:
+            definition = DefinitionKey(binding.identity, binding.version)
+            rows = connection.execute(
+                f'SELECT DISTINCT "{binding.tenant_column}", "{binding.key_column}" '
+                f'FROM "{binding.table}" ORDER BY "{binding.key_column}"'
+            ).fetchall()
+            for tenant, key in rows:
+                keys.issue(KeyEntry(definition, str(tenant), str(key)))
 
 
 def build(
@@ -374,14 +382,17 @@ def build(
     proof = prove_link_mapping(DECLARATIONS, BINDINGS, database)
     provider = SQLiteProvider(database, SESSION, BINDINGS)
     adapter = SQLiteLinkRouteAdapter(provider, proof)
+    key_registry = HostKeyRegistry(
+        provider, tuple(DefinitionKey(binding.identity, binding.version) for binding in BINDINGS)
+    )
+    _seed_keys(key_registry, database)
     read_authority = HostReadAuthority(_resources(), _links(), ())
     registry = SessionRegistry(authority)
     ticket = registry.open(LoginIdentity(SUBJECT, 1), tenant=TENANT, child=CHILD, channel=CHANNEL)
     grants = registry.authorize(ticket, child=CHILD, channel=CHANNEL)
     policy = HostPolicyAuthority(registry)
     contract = LinkReadContract(
-        authority=read_authority,
-        keys=_ActiveKeys(),
+        keys=key_registry,
         provider=provider,
         graph=proof.graph,
         adapter=adapter,

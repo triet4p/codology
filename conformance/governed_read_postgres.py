@@ -45,6 +45,15 @@ from codology.host.read.function_call import bind_function, bind_function_contra
 from codology.host.read.link import HostLinkReadToolset, LinkReadContract, LinkReadResource
 from codology.model.snapshot import DefinitionKey as _DefinitionKey
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
+from codology.read.query import (
+    ACTIVE_SET_DEFINITION_COLUMN,
+    ACTIVE_SET_KEY_COLUMN,
+    ACTIVE_SET_KNOWN_STATES,
+    ACTIVE_SET_STATE_COLUMN,
+    ACTIVE_SET_TABLE,
+    ACTIVE_SET_TENANT_COLUMN,
+    ActiveSetFilter,
+)
 from conformance.fieldmap import FieldMap
 from conformance.postgres import PostgresConfig, PostgresReadProvider, schema_for
 from conformance.postgres_link_routes import PostgresLinkRouteAdapter
@@ -418,10 +427,24 @@ def provision_tenant(authority: AuthorityStore, tenant: str) -> None:
 
 
 class _ActiveKeys:
-    """This cross-backend fixture models no key lifecycle."""
+    """This cross-backend fixture has no SQLite lifecycle registry to bind."""
 
     def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
         return True
+
+    def active_set(self, definition: DefinitionKey) -> ActiveSetFilter:
+        """Carry a stable host claim; the PostgreSQL adapter does not bind it."""
+        return ActiveSetFilter(
+            definition_identity=definition.identity,
+            state_table=ACTIVE_SET_TABLE,
+            definition_column=ACTIVE_SET_DEFINITION_COLUMN,
+            tenant_column=ACTIVE_SET_TENANT_COLUMN,
+            key_column=ACTIVE_SET_KEY_COLUMN,
+            state_column=ACTIVE_SET_STATE_COLUMN,
+            active_state="active",
+            known_states=ACTIVE_SET_KNOWN_STATES,
+            storage="postgres-lab",
+        )
 
 
 def build(root: Path, config: PostgresConfig) -> PostgresHost:

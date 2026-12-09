@@ -28,20 +28,20 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast, final
 
+from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.read.authority import (
+    HostReadSnapshot,
+)
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.durable_resolver import (
     DurableResolvedObject,
     DurableTargetStale,
     HostDurableLocatorResolver,
 )
-from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused
-from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.read.authority import (
-    HostReadSnapshot,
-)
-from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.read.link_contract import LinkReadContract, LinkReadResource, RowResolver
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_discovery import (
     discover_link_route,
@@ -50,9 +50,12 @@ from codology.read.link_graph import BoundLink
 from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.link_query import LinkRoutePage, query_link_route
 from codology.read.link_traversal import (
+    LinkNodeLifecycleProof,
     execute_link_route,
+    issue_link_node_lifecycle,
 )
 from codology.read.query import (
+    ActiveSetFilter,
     QueryRow,
     ReadGrant,
     issued_provenance,
@@ -355,6 +358,19 @@ class HostLinkReadToolset:
                 return resource
         raise LinkReadRefused("definition")
 
+    def _lifecycle(self, definitions: tuple[DefinitionKey, ...]) -> LinkNodeLifecycleProof:
+        active_set = getattr(self._contract.keys, "active_set", None)
+        if not callable(active_set):
+            raise LinkReadRefused("lifecycle")
+        try:
+            claims: dict[DefinitionKey, ActiveSetFilter] = {}
+            for definition in definitions:
+                claims[definition] = cast(ActiveSetFilter, active_set(definition))
+            return issue_link_node_lifecycle(claims)
+        except Exception:
+            raise LinkReadRefused("lifecycle") from None
+
+
     def query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
         """Read one governed page through the shared host query path."""
         keys = set(arguments)
@@ -422,20 +438,12 @@ class HostLinkReadToolset:
                 raise LinkReadRefused("authority")
             grants_by_definition[definition], policies[definition] = grant, policy
         principal = snapshot.principal(definitions)
+        lifecycle = self._lifecycle(definitions)
         if principal is None:
             raise LinkReadRefused("authority")
         raw_cursor = None if cursor_token is None else self._cursor(
             cursor_token, source_resource.definition, plan.target, limit, count, snapshot
         )
-        def exclude_retired(row: QueryRow[object]) -> bool:
-            provenance = issued_provenance(row)
-            is_retired = getattr(self._contract.keys, "is_retired", None)
-            if provenance is None or not callable(is_retired):
-                raise LinkReadRefused("lifecycle")
-            try:
-                return is_retired(row.definition, provenance.tenant, row.key)
-            except Exception:
-                raise LinkReadRefused("lifecycle") from None
 
         page: LinkRoutePage[object] = query_link_route(
             adapter=self._contract.adapter,
@@ -453,7 +461,7 @@ class HostLinkReadToolset:
             limit=limit,
             count_requested=count,
             codec=self._contract.codec,
-            exclude_target=exclude_retired,
+            lifecycle=lifecycle,
         )
         issue_snapshot = snapshot
         if durable:

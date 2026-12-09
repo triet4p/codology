@@ -365,6 +365,18 @@ def test_cursor_invalidates_when_query_shape_changes(tmp_path: Path) -> None:
     assert setup.provider.fetch_calls == 0  # the route adapter never uses legacy query
 
 
+def test_cursor_invalidates_when_target_codec_changes(tmp_path: Path) -> None:
+    setup = _setup(tmp_path)
+    codec = route_target_codec()
+    page = _query(setup, codec=codec, order=OrderBy("rank", "asc"), limit=1, count_requested=True)
+    cursor = page.next_cursor
+    assert cursor is not None
+    field, column = next(iter(codec.columns.items()))
+    changed_codec = replace(codec, columns={**codec.columns, field: f"{column}_alternate"})
+    with pytest.raises(InvalidCursor):
+        _query(setup, codec=changed_codec, cursor=cursor)
+
+
 def test_cursor_invalidates_on_grant_policy_route_and_mapping_changes(tmp_path: Path) -> None:
     setup = _setup(tmp_path)
     cursor = _query(setup, order=OrderBy("rank", "asc"), limit=1, count_requested=True).next_cursor
