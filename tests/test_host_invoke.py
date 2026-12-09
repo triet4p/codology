@@ -42,6 +42,8 @@ from examples.atomic_approval.wiring import (
     ORDER_KEY,
     READ_BUDGET,
     READ_ORDER,
+    LIMIT_KEY,
+    READ_LIMIT,
     RESERVE_KEY,
     RESERVE_PERMISSION,
     SCOPE,
@@ -70,10 +72,11 @@ class CountingApprove(Action):
 
     order: ObjectRef[runtime.PurchaseOrder]
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     reason: str
     amount: MinorMoney
 
-    reads = (runtime.PurchaseOrder, runtime.Budget)
+    reads = (runtime.PurchaseOrder, runtime.Budget, runtime.BudgetLimit)
     writes = (runtime.PurchaseOrder,)
     calls = (RESERVE_KEY.identity,)
     permission = APPROVE_PERMISSION
@@ -84,12 +87,13 @@ class CountingApprove(Action):
         ctx: HandlerCtx,
         order: runtime.PurchaseOrder,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         reason: str,
         amount: MinorMoney,
     ) -> None:
         _COUNTS["root"] += 1
         runtime.ApprovePurchaseOrder.handler(
-            cast(runtime.ApprovePurchaseOrder, self), ctx, order, budget, reason, amount
+            cast(runtime.ApprovePurchaseOrder, self), ctx, order, budget, limit, reason, amount
         )
 
 
@@ -100,10 +104,11 @@ class CountingReserve(Action):
     version = RESERVE_KEY.version
 
     budget: ObjectRef[runtime.Budget]
+    limit: ObjectRef[runtime.BudgetLimit]
     amount: MinorMoney
     expectedVersion: int
 
-    reads = (runtime.Budget,)
+    reads = (runtime.Budget, runtime.BudgetLimit)
     writes = (runtime.Budget,)
     permission = RESERVE_PERMISSION
 
@@ -111,12 +116,13 @@ class CountingReserve(Action):
         self,
         ctx: HandlerCtx,
         budget: runtime.Budget,
+        limit: runtime.BudgetLimit,
         amount: MinorMoney,
         expectedVersion: int,
     ) -> None:
         _COUNTS["child"] += 1
         runtime.ReserveBudget.handler(
-            cast(runtime.ReserveBudget, self), ctx, budget, amount, expectedVersion
+            cast(runtime.ReserveBudget, self), ctx, budget, limit, amount, expectedVersion
         )
 
 
@@ -129,7 +135,7 @@ class CountingProcurement(Module):
 class CountingFinance(Module):
     identity = "finance"
     version = "1.0.0"
-    exports = (runtime.Budget, CountingReserve)
+    exports = (runtime.Budget, runtime.BudgetLimit, CountingReserve)
 
 
 @pytest.fixture(autouse=True)
@@ -150,7 +156,9 @@ def linked() -> LinkedDeclarations:
     return link(
         load(
             ModuleDeclarations(CountingProcurement, (runtime.PurchaseOrder, CountingApprove)),
-            ModuleDeclarations(CountingFinance, (runtime.Budget, CountingReserve)),
+            ModuleDeclarations(
+                CountingFinance, (runtime.Budget, runtime.BudgetLimit, CountingReserve)
+            ),
         )
     )
 
@@ -171,6 +179,12 @@ def provision(root: Path) -> AuthorityStore:
         ("write", ORDER_KEY.identity, "status"),
         ("write", ORDER_KEY.identity, "approved_amount"),
         ("write", BUDGET_KEY.identity, "reserved"),
+        ("query", LIMIT_KEY.identity, "read"),
+        ("write", BUDGET_KEY.identity, "available_after_reservation"),
+        ("write", BUDGET_KEY.identity, "available_source_key"),
+        ("write", BUDGET_KEY.identity, "available_source_revision"),
+        ("write", BUDGET_KEY.identity, "available_source_ceiling_minor"),
+        ("write", BUDGET_KEY.identity, "available_reserved_after_minor"),
         ("record", APPROVE_KEY.identity, "approve"),
     )
     for operation, definition, action in grants:
@@ -186,6 +200,7 @@ def contract(provider: SQLiteProvider) -> InvokeContract:
         order=ORDER_KEY,
         budget=BUDGET_KEY,
         linked=linked(),
+        limit=LIMIT_KEY,
         bound=bind_action(published_snapshot(), deployment(), APPROVE_KEY),
         provider=provider,
         claims=(
@@ -195,6 +210,7 @@ def contract(provider: SQLiteProvider) -> InvokeContract:
         read_claims={
             ORDER_KEY: PermissionClaim(ORDER_KEY.identity, "read", READ_ORDER),
             BUDGET_KEY: PermissionClaim(BUDGET_KEY.identity, "read", READ_BUDGET),
+            LIMIT_KEY: PermissionClaim(LIMIT_KEY.identity, "read", READ_LIMIT),
         },
         write_claims={
             ORDER_KEY: (
@@ -203,6 +219,15 @@ def contract(provider: SQLiteProvider) -> InvokeContract:
             ),
             BUDGET_KEY: (
                 PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_after_reservation", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_source_key", "field.write"),
+                PermissionClaim(BUDGET_KEY.identity, "available_source_revision", "field.write"),
+                PermissionClaim(
+                    BUDGET_KEY.identity, "available_source_ceiling_minor", "field.write"
+                ),
+                PermissionClaim(
+                    BUDGET_KEY.identity, "available_reserved_after_minor", "field.write"
+                ),
             ),
         },
         record_claim=PermissionClaim(APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION),
@@ -219,6 +244,14 @@ def resources() -> tuple[ReadResource, ...]:
             (PermissionClaim(ORDER_KEY.identity, "read", READ_ORDER),),
             (SCOPE,),
             ("status", "approved_amount"),
+            OrderBy("id"),
+        ),
+        ReadResource(
+            LIMIT_KEY,
+            runtime.BudgetLimit,
+            (PermissionClaim(LIMIT_KEY.identity, "read", READ_LIMIT),),
+            (SCOPE,),
+            ("budget_key", "ceiling"),
             OrderBy("id"),
         ),
         ReadResource(
@@ -265,6 +298,14 @@ class Session:
         amount_minor: int = AMOUNT,
         reason: str = "approved for the isolated case",
     ) -> ToolReply:
+        limit_reply = self.query(LIMIT_KEY.identity)
+        limit_handle = ""
+        if not limit_reply.is_error:
+            limit_body = body(limit_reply)
+            limit_rows = cast(list[object], limit_body["rows"])
+            handle = cast(dict[str, object], limit_rows[0])["handle"]
+            assert isinstance(handle, str)
+            limit_handle = handle
         return self.toolset.dispatch(
             HostToolCall(
                 "call-invoke",
@@ -273,6 +314,7 @@ class Session:
                 {
                     "order_handle": order_handle,
                     "budget_handle": budget_handle,
+                    "limit_handle": limit_handle,
                     "reason": reason,
                     "amount_minor": amount_minor,
                     "request_key": request_key,
