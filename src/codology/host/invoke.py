@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import cast, final
 
+from codology.actions.audit import AuditRecorder, record_denied_attempt
 from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
 from codology.actions.ports import GuardedWrite
@@ -45,9 +46,18 @@ from codology.host.business import HostReadToolset, ReadRefused
 from codology.host.invoke_arguments import (
     MAX_AMOUNT_MINOR,
     InvokeRefusalReason,
+    InvokeRefused,
+)
+from codology.host.invoke_arguments import (
     REFUSED_REPLY as _REFUSED,
+)
+from codology.host.invoke_arguments import (
     invoke_amount as _amount,
+)
+from codology.host.invoke_arguments import (
     invoke_reply as _reply,
+)
+from codology.host.invoke_arguments import (
     invoke_text as _text,
 )
 from codology.host.invoke_limit import (
@@ -193,7 +203,6 @@ class InvokeContract:
         object.__setattr__(self, "scopes", scopes)
 
 
-
 @final
 class HostInvokeToolset:
     """One allowlisted invoke tool bound to one operator session and channel."""
@@ -254,6 +263,18 @@ class HostInvokeToolset:
         self._channel = ""
         self._policy = None
         self._boundary = None
+
+    def _record_denied(self, actor: tuple[str, str, str] | None, grants: SessionGrantSet) -> None:
+        """Record one pre-engine DENIED attempt; the refusal always stands."""
+        record_denied_attempt(
+            self._contract.audit_recorder,
+            actor_ref=actor[0] if actor is not None else grants.subject,
+            tenant_id=actor[1] if actor is not None else grants.tenant,
+            scopes=self._contract.scopes,
+            operation_kind="action_invoke",
+            definition=self._contract.action,
+            policy_revision=actor[2] if actor is not None else "",
+        )
 
     def dispatch(self, call: HostToolCall, grants: SessionGrantSet) -> ToolReply:
         """Answer one accepted callback without leaking detail on refusal."""
@@ -431,37 +452,43 @@ class HostInvokeToolset:
         limit: ResolvedLimit | None = None,
     ) -> ToolReply:
         contract = self._contract
-        if order_ref.definition != contract.order or budget_ref.definition != contract.budget:
-            raise InvokeRefused("definition")
-        pair_refusal = limit_pair_refusal(contract.limit, limit)
-        if pair_refusal is not None:
-            raise InvokeRefused(pair_refusal)
-        permissions = frozenset(
-            root.principal.permissions
-            | order.principal.permissions
-            | budget.principal.permissions
-            | limit_permissions(limit)
-        )
-        principal = Principal(
-            identity=root.principal.identity,
-            tenant=root.principal.tenant,
-            permissions=permissions,
-        )
-        read_grants = {
-            contract.order: self._checked_grant(contract.order, order),
-            contract.budget: self._checked_grant(contract.budget, budget),
-        }
-        add_limit_grant(read_grants, limit, self._checked_grant)
-        parameters: dict[str, object] = {
-            "order": order_ref,
-            "budget": budget_ref,
-            "reason": reason,
-        }
-        add_limit_parameter(parameters, limit)
-        if contract.amount_parameter is not None:
-            if amount_minor is None:
-                raise InvokeRefused("arguments")
-            parameters[contract.amount_parameter] = MinorMoney(contract.currency, amount_minor)
+        try:
+            if order_ref.definition != contract.order or budget_ref.definition != contract.budget:
+                raise InvokeRefused("definition")
+            pair_refusal = limit_pair_refusal(contract.limit, limit)
+            if pair_refusal is not None:
+                raise InvokeRefused(pair_refusal)
+            permissions = frozenset(
+                root.principal.permissions
+                | order.principal.permissions
+                | budget.principal.permissions
+                | limit_permissions(limit)
+            )
+            principal = Principal(
+                identity=root.principal.identity,
+                tenant=root.principal.tenant,
+                permissions=permissions,
+            )
+            read_grants = {
+                contract.order: self._checked_grant(contract.order, order),
+                contract.budget: self._checked_grant(contract.budget, budget),
+            }
+            add_limit_grant(read_grants, limit, self._checked_grant)
+            parameters: dict[str, object] = {
+                "order": order_ref,
+                "budget": budget_ref,
+                "reason": reason,
+            }
+            add_limit_parameter(parameters, limit)
+            if contract.amount_parameter is not None:
+                if amount_minor is None:
+                    raise InvokeRefused("arguments")
+                parameters[contract.amount_parameter] = MinorMoney(contract.currency, amount_minor)
+        except _HOST_REFUSALS:
+            self._record_denied(
+                (root.principal.identity, root.principal.tenant, root.revision), grants
+            )
+            raise
 
         def authorize_write(definition: DefinitionKey, fields: frozenset[str]) -> None:
             claims = contract.write_claims.get(definition)
