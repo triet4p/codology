@@ -663,6 +663,8 @@ registry.retire(entry, expected_revision=current_revision)
 Retirement giữ row nghiệp vụ làm tombstone tham chiếu; nó không purge hay xử lý foreign key. Registry tiếp tục chặn key retired khỏi typed read và các bề mặt Link/handle/durable đã bind.
 `purge(entry)` is a separate host-only operation for a retired key. It refuses while any real SQLite foreign key in the mapped database still has a child row for that exact tenant/key, including constraints declared `ON DELETE CASCADE`; the refusal leaves the business row, children, revision and registry state unchanged. The host must explicitly remove or otherwise resolve those relations first. Purge then deletes the mapped row and commits a durable `purged` tombstone in the same transaction. Reopening the registry preserves that state, and neither issuing the same key nor repeating purge can claim a later business row that happens to reuse it outside the host.
 
+`create_atomically(entry, write)` is the creation counterpart: the caller's row write runs on the registry transaction connection first, then the `active` record is inserted, and both commit or roll back together. Any existing registry record for the exact key (active, retired or purged) and any existing mapped row refuse the call, so half-created state is never silently repaired; `issue()` keeps its separate idempotent bootstrap contract for existing callers.
+
 
 ## In-process Python reader
 

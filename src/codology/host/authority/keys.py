@@ -8,7 +8,7 @@ definition version, revision and physical mapping are not identity axes.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -116,6 +116,46 @@ class HostKeyRegistry:
                 )
             elif row[0] != "active":
                 raise HostKeyRegistryError("a retired or purged key cannot be issued again.")
+
+    def create_atomically(
+        self, entry: KeyEntry, write: Callable[[sqlite3.Connection], None]
+    ) -> None:
+        """Issue ``entry`` and run the caller's row write in one transaction.
+
+        Creation is stricter than :meth:`issue`: any existing registry record
+        for the exact key — active, retired or purged — and any existing
+        mapped business row refuse the call, so a half-created key is never
+        silently repaired or overwritten. ``write`` runs on the transaction
+        connection before the active record is inserted; if it raises, or the
+        record insert fails, the whole transaction rolls back and neither the
+        row nor the key survives.
+        """
+        identity, tenant, key = self._entry(entry)
+        mapping = self._mappings[identity]
+        table = _quote(mapping.table)
+        tenant_column = _quote(mapping.tenant_column)
+        key_column = _quote(mapping.key_column)
+        with self._transaction() as connection:
+            row = connection.execute(
+                f"SELECT state FROM {_TABLE} "
+                "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+                (identity, tenant, key),
+            ).fetchone()
+            if row is not None:
+                raise HostKeyRegistryError("the key already has a host record.")
+            existing = connection.execute(
+                f"SELECT 1 FROM {table} WHERE {tenant_column} = ? AND {key_column} = ? LIMIT 1",
+                (tenant, key),
+            ).fetchone()
+            if existing is not None:
+                raise HostKeyRegistryError("the mapped row already exists without a host record.")
+            write(connection)
+            connection.execute(
+                f"INSERT INTO {_TABLE} "
+                "(definition_identity, tenant, canonical_key, state) "
+                "VALUES (?, ?, ?, 'active')",
+                (identity, tenant, key),
+            )
 
     def permits(self, definition: DefinitionKey, tenant: str, key: str) -> bool:
         """Return whether this host currently permits the exact key identity."""
