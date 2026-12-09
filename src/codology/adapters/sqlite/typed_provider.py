@@ -23,6 +23,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
 
+from codology.actions.audit import AuditFact
 from codology.actions.binding import SessionPlan
 from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope
 from codology.actions.outbox import EffectEnvelope, OutboxUnitOfWork
