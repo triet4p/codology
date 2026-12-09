@@ -531,6 +531,53 @@ standard and field-remapped layouts, not a release, compatibility or
 multi-machine claim, and it does not claim the S24 Inbox candidate (S31 checks
 Inbox in cutover).
 
+### Installed exact-Budget candidate lane
+
+`tests/test_installed_budget_candidate.py` provisions one offline `[host]`
+candidate from reviewed revision
+`e3a6c03795cc544940a6f9982529326b56d6cc6a`: the root wheel is built twice
+offline from a `git archive` of that revision and must match the recorded
+digest
+`sha256:35fa1591f15eac463d8096809224ecc17032c3e6ff8024f6617cc3fd4f3c8305`;
+dependency wheels (`argon2-cffi==25.1.0` plus its locked transitive closure)
+are copied only when their bytes match `uv.lock` at that revision. The
+candidate is admitted against those pins and installed once, non-editable
+and `--no-index`, into a fresh environment outside the checkout's import
+path; the installed `codology` origin and distribution inventory are
+verified in isolated (`-I`) children before any vector runs. The staged
+Procurement/Finance application (18 files) is byte-pinned by
+`tests/installed_budget_app_snapshot.json` at the same revision and staged
+from the archived source, never from the working tree.
+
+The staged runner (`tests/budget_candidate_runner.py`, copied beside the
+staged app) drives, in fresh child processes per phase, on both the
+standard SQLite layout and the FIELD-remapped layout (renamed tables and
+columns for the budget-limit source, the derived result and its provenance
+group): one immediate `ApprovePurchaseOrder` commit, one commit-time race
+in which an independent Finance writer advances only the `BudgetLimit`
+revision after the reserve plan is registered (the budget revision stays
+pinned, so the refusal can only come from the in-transaction guard), and
+the approval/resume journey with a changed source (wait, approve, source
+change, resume minting reapproval with no mutation, then commit under the
+new source). On the FIELD layout the resume unit translates declared
+columns onto the physical layout at the fixture boundary, mirroring the
+invoke-side field map; engine-facing resources stay logical. The parent
+observes every phase through independent read-only connections against
+hand-computed manifest expectations (source revision and ceiling, derived
+value, provenance, Budget/PO revisions, ledger rows, outbox count), so no
+product compute function supplies an expected value. Set
+`CODOLOGY_BUDGET_REPORT` to collect the machine-readable report and
+`CODOLOGY_BUDGET_DEPENDENCY_WHEELHOUSE` to override the local dependency
+wheelhouse (default `.tmp/sprint-20-t01-inputs/wheelhouse`):
+
+```text
+CODOLOGY_BUDGET_REPORT=<report-path> uv run pytest -q tests/test_installed_budget_candidate.py
+```
+
+This lane is evidence for that one candidate on SQLite (standard and
+FIELD-remapped) only: it does not exercise PostgreSQL, the codec-bound
+typed layout, or the denial/revocation vectors, which remain covered by
+the focused checkout suites.
 
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
