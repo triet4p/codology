@@ -480,6 +480,57 @@ This is evidence for that one candidate and the exact Book slice on the
 standard and field-remapped layouts, not a release, compatibility or
 multi-machine claim.
 
+### Installed exact-Loan candidate lane
+
+`tests/loan_candidate_inputs.py` provisions one offline `[host]` candidate from
+reviewed revision `9134199fff1fac2624bb2b02694d38efa505f396` and stages the
+governed-read application the Loan journey needs outside the checkout's import
+path. The root wheel is built twice offline from a detached worktree of that
+revision and must match the recorded digest
+`sha256:14ad8624abd3e9abfd5eddf8d09f0ac0f30d46556ad0aa08618cedd734148958`;
+dependency wheels are copied only when their bytes match `uv.lock`. The staged
+application is byte-pinned by `tests/installed_loan_app_snapshot.json` (27 files
+at the same revision). `load()` rehashes every wheel, provenance, staged file,
+role pin and the lock record before admission; a missing or changed wheel, app
+file, pin, provenance, revision or extras refuses before any environment or
+consumer exists, and a wheel changed after admission refuses at install.
+
+`tests/test_installed_book_candidate.py`'s sibling lane,
+`tests/test_installed_loan_candidate.py`, admits and installs that candidate
+once (non-editable, `--no-index`, isolated `-I` children whose `codology`
+origin and distribution inventory are verified against the admitted set), then
+reuses the single install for both SQLite layouts (standard and FIELD-remapped).
+Its staged runner (`tests/loan_candidate_runner.py`, copied beside the staged
+app) drives, in fresh child processes with sessions opened anew per process:
+the real journey (draft creation through `create_loan`, lending through the
+`LendBook` gate, typed read, `Member → Loan → Book` traversal with pagination,
+discovery, `LibrarySummary`, then host retire of the created loan, an active
+alternative-path loan and a book with continuation and stale-handle refusals,
+followed by a fresh-process read), creation denial at the authority gate and
+at the member proof (reader-only, wrong scope/tenant, missing or inactive
+member), two rollback vectors (second-write registry constraint on creation;
+link field-write revoked at lend commit), and two drift vectors (schema drift
+after the link proof; a deleted registry record refusing traversal, typed read
+and Function wholesale). The parent (`tests/loan_candidate_observer.py`) freezes
+an independent manifest — expected loan FK graph, rows/revisions, registry
+states, read set, typed set, Function value and ledger — before each phase and
+observes every file through a fresh `mode=ro` + `query_only` connection with
+its own literal physical maps; no cursor, ref or session token crosses a
+process boundary, and the created loan is never reseeded. Set
+`CODOLOGY_LOAN_REPORT` to collect the redacted machine-readable report (full
+PASS only when every vector ran on both layouts), and
+`CODOLOGY_LOAN_DEPENDENCY_WHEELHOUSE` to override the local dependency
+wheelhouse (default `.tmp/sprint-20-t01-inputs/wheelhouse`):
+
+```text
+CODOLOGY_LOAN_REPORT=<report-path> uv run pytest -q tests/test_installed_loan_candidate.py
+```
+
+This is evidence for that one candidate and the exact Loan journey on the
+standard and field-remapped layouts, not a release, compatibility or
+multi-machine claim, and it does not claim the S24 Inbox candidate (S31 checks
+Inbox in cutover).
+
 
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
