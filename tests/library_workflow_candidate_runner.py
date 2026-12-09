@@ -58,6 +58,7 @@ from codology.read.query import (  # noqa: E402
     OrderBy,
     QueryRequest,
     QueryRow,
+    ReadGrant,
 )
 from examples.governed_read import model  # noqa: E402
 from examples.governed_read import wiring as library_wiring  # noqa: E402

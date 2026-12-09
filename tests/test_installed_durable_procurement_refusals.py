@@ -14,6 +14,7 @@ from durable_workflows_candidate_support import (
     PROC_APPROVAL_ORDER,
     PROC_TENANT,
     _child,
+    _Installed,
     proc_seed,
     record_case,
 )
@@ -21,6 +22,7 @@ from durable_workflows_observers import (
     proc_observe,
     proc_parent_set_ceiling,
 )
+
 
 def test_procurement_refusals_standard(installed: _Installed) -> None:
     # Wrong operation pin.
