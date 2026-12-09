@@ -1,0 +1,90 @@
+{
+  "files": [
+    {
+      "digest": "sha256:a0451116ae18cf5caab2617b3479a9b3e49c3da8dd66c79b6febfe5494c80ad7",
+      "path": "conformance/fieldmap.py"
+    },
+    {
+      "digest": "sha256:f71e958ede49df770ec1ffece12ba44704d602182ce5b5c435cb5155c28eab94",
+      "path": "conformance/fixtures.py"
+    },
+    {
+      "digest": "sha256:b1323c35ffc9b629a4391e4c82fe7122c3da59a7579664dc9b21b97aaf9c660b",
+      "path": "conformance/links.py"
+    },
+    {
+      "digest": "sha256:419d54d84f7eeed1c1bfbaa48ac864ce60277e1308bbc1d47095ea258b020570",
+      "path": "examples/__init__.py"
+    },
+    {
+      "digest": "sha256:15e3a22f0d80da695c3d7cba36af9e1924e17222a1eb4ea67a854cd272729cdf",
+      "path": "examples/atomic_approval/__init__.py"
+    },
+    {
+      "digest": "sha256:c77d58e4c6ea06b063b03e1929900760d3d9728f40dc41b51713abdf04001732",
+      "path": "examples/atomic_approval/wiring.py"
+    },
+    {
+      "digest": "sha256:bea9d21eadc4a19858cfece76715320717f4529e39bfc2a93b6c80bcb1c195b8",
+      "path": "examples/governed_read/__init__.py"
+    },
+    {
+      "digest": "sha256:55288d83a250c0f08334f4bc758cc0f14f2fa904418c31f62706ea2e8309c88f",
+      "path": "examples/governed_read/book_creation.py"
+    },
+    {
+      "digest": "sha256:b737b06d5e80dbc1fd378683d9576170a83eabca16c063ba1ed0f3b61fff21c6",
+      "path": "examples/governed_read/book_creation_admission.py"
+    },
+    {
+      "digest": "sha256:3ff0deaa5d226e52d6733ddfc722f274e79cf2c059b8ef85f7dc16039f20e693",
+      "path": "examples/governed_read/book_creation_write.py"
+    },
+    {
+      "digest": "sha256:f22789cc24ca29b1587afe1e639688f628c05d7ab4ae115971540d6dd2fede7a",
+      "path": "examples/governed_read/book_mapping.py"
+    },
+    {
+      "digest": "sha256:9e492391409fb70bdd3301e4397b25ae227ef057b2b359775f21d9183e82a374",
+      "path": "examples/governed_read/consumer.py"
+    },
+    {
+      "digest": "sha256:d51d39a4ee72c614b249ed83f0ccb5fa1bc6ead0459a8035e844c8a0aff0ccbe",
+      "path": "examples/governed_read/mapping.py"
+    },
+    {
+      "digest": "sha256:9b465f411f5dc6f0f2a041315959598b3f11b8882dfb56401b81680d08d1328c",
+      "path": "examples/governed_read/model.py"
+    },
+    {
+      "digest": "sha256:b0bedd91226d311fce4920a2696a11007f03f32ee67e3bd796bbdf373f90c313",
+      "path": "examples/governed_read/wiring.py"
+    },
+    {
+      "digest": "sha256:98b56a7ce7eaf39ac5dff979a364dc67cacb9025f991eaee5e5619b4c1830bd0",
+      "path": "examples/procurement_finance/__init__.py"
+    },
+    {
+      "digest": "sha256:739f1619052763c876e1898f5ff789b82524018ec3e1ad68f7633ae9150b2974",
+      "path": "examples/procurement_finance/common.py"
+    },
+    {
+      "digest": "sha256:b3862e3263e04831137a9efb7235431bbec41f0f7488a29a2b714761a755a462",
+      "path": "examples/procurement_finance/finance.py"
+    },
+    {
+      "digest": "sha256:317ceaefd46464cd6cd6f4b3737c53a217ee27c6531e13105610d7c1f2b636b5",
+      "path": "examples/procurement_finance/model.py"
+    },
+    {
+      "digest": "sha256:4cb646366979ec6b9edd3b8ff03c07239017ab894e06356a4fc6a664bbda224f",
+      "path": "examples/procurement_finance/procurement.py"
+    },
+    {
+      "digest": "sha256:2a08f6454ed36cad379ff3c59960a939de87eb0585f7336a458def7bfbc9ad1d",
+      "path": "examples/procurement_finance/runtime.py"
+    }
+  ],
+  "format": "codology.book-app-snapshot/1",
+  "revision": "90bfa55919d9d4c5705802a25777477a51667dd2"
+}

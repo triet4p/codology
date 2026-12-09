@@ -439,6 +439,47 @@ a separate SQLite fixture and the parent observer opens it read-only. This
 bounded lab evidence is not a production host-isolation, transport, IAM,
 release, or multi-machine claim.
 
+### Installed exact-Book candidate lane
+
+`tests/book_candidate_inputs.py` provisions one offline `[host]` candidate from
+reviewed revision `90bfa55919d9d4c5705802a25777477a51667dd2` and stages the
+governed-read application the Book creation slice needs outside the checkout's
+import path. The root wheel is built twice offline from a detached worktree of
+that revision and must match the recorded digest
+`sha256:74a884bc4e92c61ea917016f93faae4852c11dc767968445425e318113c5e808`;
+dependency wheels are copied only when their bytes match `uv.lock`. The staged
+application is byte-pinned by `tests/installed_book_app_snapshot.json` at the
+same revision. `load()` rehashes every wheel, provenance, staged file, role pin
+and the lock record before admission; a missing or changed wheel, app file, pin,
+provenance, revision or extras refuses before any environment or consumer
+exists, and a wheel changed after admission refuses at install.
+
+`tests/test_installed_book_candidate.py` admits and installs that candidate
+once (non-editable, `--no-index`, isolated `-I` children whose `codology`
+origin and distribution inventory are verified against the admitted set), then
+reuses the single install for both SQLite layouts. Its staged runner
+(`tests/book_candidate_runner.py`, copied beside the staged app) drives, in
+fresh child processes with sessions opened anew per process: create with the
+stored default or an explicit rank override and read-back, creation denial at
+the authority gate (reader-only, wrong scope, wrong tenant), a real
+second-write constraint rollback, and the create → read → retire → continuation
+/fresh-read/refusal lifecycle, followed by a fresh-process read after retire.
+The parent freezes expectations before any child runs and observes each file
+through a fresh `mode=ro` + `query_only` connection with its own physical maps;
+no cursor, ref or session token crosses a process boundary. Set
+`CODOLOGY_BOOK_REPORT` to collect the redacted machine-readable report (full
+PASS only when every vector ran on both layouts), and
+`CODOLOGY_BOOK_DEPENDENCY_WHEELHOUSE` to override the local dependency
+wheelhouse (default `.tmp/sprint-20-t01-inputs/wheelhouse`):
+
+```text
+CODOLOGY_BOOK_REPORT=<report-path> uv run pytest -q tests/test_installed_book_candidate.py
+```
+
+This is evidence for that one candidate and the exact Book slice on the
+standard and field-remapped layouts, not a release, compatibility or
+multi-machine claim.
+
 
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
