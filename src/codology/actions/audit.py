@@ -228,6 +228,7 @@ def record_attempt_fact(recorder: AuditRecorder | None, fact: AuditFact) -> bool
         return False
     return True
 
+
 def record_denied_attempt(
     recorder: AuditRecorder | None,
     *,
