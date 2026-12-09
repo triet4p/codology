@@ -268,7 +268,9 @@ def _bound_observe() -> tuple[LinkedDeclarations, DefinitionKey, BoundAction]:
     linked = link(
         load(
             ModuleDeclarations(Observed, (runtime.PurchaseOrder, ObserveOrder)),
-            ModuleDeclarations(runtime.Finance, (runtime.Budget, runtime.ReserveBudget)),
+            ModuleDeclarations(
+                runtime.Finance, (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget)
+            ),
         )
     )
     action = DefinitionKey(cast(str, ObserveOrder.identity), cast(str, ObserveOrder.version))
