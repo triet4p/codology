@@ -34,6 +34,9 @@ LEND = DefinitionKey("guide.library_lend_book", "1.0.0")
 LEND_PERMISSION = "guide.library_loan.lend"
 LOAN_DRAFT_STATUS = "DRAFT"
 LOAN_LENT_STATUS = "LENT"
+LOAN_RETURNED_STATUS = "RETURNED"
+RETURN = DefinitionKey("guide.library_return_loan", "1.0.0")
+RETURN_PERMISSION = "guide.library_loan.return"
 SUMMARY = DefinitionKey("guide.library_summary", "1.0.0")
 SUMMARY_PERMISSION = "guide.library_summary.invoke"
 
@@ -159,6 +162,42 @@ class LendBook(Action):
         )
 
 
+class ReturnLoan(Action):
+    """Return one exact lent ``Loan``, keeping its book and member history.
+
+    The loan alone is read and written: a stored ``LENT`` loan with its book
+    still attached becomes ``RETURNED`` in one guarded commit beside the
+    request ledger. The ``book``/``member`` references are history and stay
+    put — nothing is purged, retargeted or retired, and the action declares
+    no effect.
+    """
+
+    identity = RETURN.identity
+    version = RETURN.version
+    loan: ObjectRef[Loan]
+
+    reads = (Loan,)
+    writes = (Loan,)
+    permission = RETURN_PERMISSION
+    commitRequirement = CommitRequirement.ATOMIC
+
+    def handler(self, ctx: HandlerCtx, loan: Loan) -> None:
+        resolved_loan = cast(ResolvedObject[Loan], loan)
+        ctx.require(
+            resolved_loan.values.get("status") == LOAN_LENT_STATUS,
+            reason="loan_not_lent",
+        )
+        ctx.require(
+            resolved_loan.values.get("book") is not None,
+            reason="loan_book_missing",
+        )
+        ctx.uow.register_mutation(
+            resolved_loan,
+            status=LOAN_RETURNED_STATUS,
+            expectedVersion=resolved_loan.version,
+        )
+
+
 class Sample(ObjectType):
     identity = SAMPLE.identity
     version = SAMPLE.version
@@ -208,7 +247,7 @@ class _MemberModule(Module):
 class _LoanModule(Module):
     identity = "guide.library_loan_module"
     version = "1.0.0"
-    exports = (Loan, LendBook)
+    exports = (Loan, LendBook, ReturnLoan)
 
 
 class _ReservationModule(Module):
@@ -273,7 +312,7 @@ LIBRARY = DomainSpec(
     declarations=link(
         load(
             ModuleDeclarations(_MemberModule, (Member,)),
-            ModuleDeclarations(_LoanModule, (Loan, LendBook)),
+            ModuleDeclarations(_LoanModule, (Loan, LendBook, ReturnLoan)),
             ModuleDeclarations(_ReservationModule, (Reservation,)),
             ModuleDeclarations(_BookModule, (Book,)),
             ModuleDeclarations(_SummaryModule, (LibrarySummary,)),
@@ -370,6 +409,10 @@ __all__ = [
     "LEND_PERMISSION",
     "LOAN_DRAFT_STATUS",
     "LOAN_LENT_STATUS",
+    "LOAN_RETURNED_STATUS",
+    "RETURN",
+    "RETURN_PERMISSION",
+    "ReturnLoan",
     "LendBook",
     "MEMBER",
     "RESERVATION",
