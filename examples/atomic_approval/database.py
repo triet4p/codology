@@ -21,6 +21,7 @@ CREATE TABLE purchase_orders (
     scope TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_amount INTEGER,
+    settlement_amount INTEGER,
     created_at INTEGER NOT NULL,
     version INTEGER NOT NULL
 );
@@ -61,9 +62,9 @@ CREATE TABLE request_ledger (
 """
 
 _ORDERS = (
-    ("PO-1", TENANT_A, SCOPE, "PENDING_APPROVAL", None, 1, 1),
-    ("PO-2", TENANT_A, SCOPE, "PENDING_APPROVAL", None, 2, 1),
-    ("PO-9", TENANT_B, SCOPE, "PENDING_APPROVAL", None, 3, 1),
+    ("PO-1", TENANT_A, SCOPE, "PENDING_APPROVAL", None, 40_000, 1, 1),
+    ("PO-2", TENANT_A, SCOPE, "PENDING_APPROVAL", None, 25_000, 2, 1),
+    ("PO-9", TENANT_B, SCOPE, "PENDING_APPROVAL", None, 40_000, 3, 1),
 )
 
 _BUDGETS = (
@@ -88,8 +89,8 @@ def build_database(path: Path) -> Path:
         connection.executescript(SCHEMA)
         connection.executemany(
             "INSERT INTO purchase_orders "
-            "(id, tenant, scope, status, approved_amount, created_at, version) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "(id, tenant, scope, status, approved_amount, settlement_amount, created_at, version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             _ORDERS,
         )
         connection.executemany(

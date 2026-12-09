@@ -27,6 +27,7 @@ CREATE TABLE purchase_orders (
     scope TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_amount INTEGER,
+    settlement_amount INTEGER,
     created_at INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
@@ -89,6 +90,7 @@ class OrderSeed:
     created_at: int
     version: int = 1
     approved_amount: int | None = None
+    settlement_amount: int = 40_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,8 +180,8 @@ def build_database(path: Path) -> Path:
         connection.executescript(SCHEMA)
         connection.executemany(
             "INSERT INTO purchase_orders "
-            "(id, tenant, scope, status, approved_amount, created_at, version) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "(id, tenant, scope, status, approved_amount, settlement_amount, created_at, version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             tuple(
                 (
                     row.key,
@@ -187,6 +189,7 @@ def build_database(path: Path) -> Path:
                     row.scope,
                     row.status,
                     row.approved_amount,
+                    row.settlement_amount,
                     row.created_at,
                     row.version,
                 )

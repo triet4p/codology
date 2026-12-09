@@ -29,6 +29,7 @@ CREATE TABLE po_doc (
     scope_id TEXT NOT NULL,
     po_status TEXT NOT NULL,
     approved_amt INTEGER,
+    po_settlement_minor INTEGER NOT NULL,
     created_epoch INTEGER NOT NULL,
     rev INTEGER NOT NULL,
     PRIMARY KEY (tenant_id, po_key)
@@ -81,6 +82,7 @@ ORDER_FIELDS = FieldMap(
         "scope": "scope_id",
         "status": "po_status",
         "approved_amount": "approved_amt",
+        "settlement_amount": "po_settlement_minor",
         "created_at": "created_epoch",
     },
     value_types={
@@ -90,6 +92,7 @@ ORDER_FIELDS = FieldMap(
         "scope": str,
         "status": str,
         "approved_amount": int,
+        "settlement_amount": int,
         "created_at": int,
     },
     nullable=frozenset({"approved_amount"}),
@@ -174,6 +177,7 @@ _ORDER_SEED_FIELDS = (
     "scope",
     "status",
     "approved_amount",
+    "settlement_amount",
     "created_at",
     "version",
 )
@@ -198,7 +202,7 @@ def build_field_database(path: Path, *, schema: str = FIELD_SCHEMA) -> Path:
         connection.executemany(
             "INSERT INTO po_doc "
             f"({_insert_columns(ORDER_FIELDS, _ORDER_SEED_FIELDS)}) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             tuple(
                 (
                     row.key,
@@ -206,6 +210,7 @@ def build_field_database(path: Path, *, schema: str = FIELD_SCHEMA) -> Path:
                     row.scope,
                     row.status,
                     row.approved_amount,
+                    row.settlement_amount,
                     row.created_at,
                     row.version,
                 )

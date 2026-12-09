@@ -84,7 +84,7 @@ _RESOURCES = (
         ORDER_KEY.identity,
         ORDER_KEY.version,
         "purchase_orders",
-        ("status", "approved_amount"),
+        ("status", "approved_amount", "settlement_amount"),
         tenant_column="tenant",
         scope_column="scope",
     ),
