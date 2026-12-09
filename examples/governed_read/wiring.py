@@ -23,6 +23,7 @@ from codology import (
     Snapshot,
     snapshot,
 )
+from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import FieldCodec
@@ -75,9 +76,6 @@ from examples.governed_read.model import (
     RESERVATION,
     SAMPLE,
     DomainSpec,
-    FinanceBudgetPool,
-    FinanceBudgetRoute,
-    PurchaseOrderRoute,
 )
 
 CHILD = "guide-child"
@@ -222,12 +220,12 @@ def _seed_key_registry(
     """Register the real mapped tenant/type/key values before host readers open."""
     with closing(sqlite3.connect(database)) as connection:
         for binding in bindings:
-            table = str(getattr(binding, "table")).replace('"', '""')
-            tenant_column = str(getattr(binding, "tenant_column")).replace('"', '""')
-            key_column = str(getattr(binding, "key_column")).replace('"', '""')
+            table = str(binding.table).replace('"', '""')
+            tenant_column = str(binding.tenant_column).replace('"', '""')
+            key_column = str(binding.key_column).replace('"', '""')
             definition = DefinitionKey(
-                cast(str, getattr(binding, "identity")),
-                cast(str, getattr(binding, "version")),
+                cast(str, binding.identity),
+                cast(str, binding.version),
             )
             rows = connection.execute(
                 f'SELECT DISTINCT "{tenant_column}", "{key_column}" '
