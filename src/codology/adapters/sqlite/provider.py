@@ -32,6 +32,7 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.waiting import encode_approval
+from codology.adapters.sqlite.audit import AUDIT_TABLE, insert_audit_fact
 from codology.adapters.sqlite.guard_check import SQLiteGuardCheck
 from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
@@ -372,6 +373,7 @@ class SQLiteUnitOfWork(SQLiteGuardCheck):
             ) from exc
         except sqlite3.OperationalError as exc:
             raise TransactionUnavailable(f"ledger claim failed before commit: {exc}") from exc
+
     def record_audit(self, fact: AuditFact) -> None:
         """Append one business audit fact inside this transaction."""
         self._require_open()
