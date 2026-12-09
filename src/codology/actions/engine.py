@@ -15,14 +15,22 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Protocol, cast
+from typing import cast
 
+from codology.actions.audit import (
+    AuditChange,
+    AuditRecorder,
+    AuditSinkUnavailable,
+    committed_outcome_fact,
+    finish_attempt,
+    tenant_grant_scopes,
+    waiting_outcome_fact,
+)
 from codology.actions.binding import (
     BoundAction,
     BoundCall,
     BoundDelegation,
     BoundEffect,
-    SessionPlan,
 )
 from codology.actions.decision import (
     ApprovalAuthority,
@@ -32,7 +40,7 @@ from codology.actions.decision import (
     approve,
     reject,
 )
-from codology.actions.freshness import GuardRegistrationList, GuardRegistrations, freshness_guards
+from codology.actions.freshness import GuardRegistrationList, freshness_guards
 from codology.actions.gate_support import (
     InvokeDenied,
     WriteNotDeclared,
@@ -65,6 +73,7 @@ from codology.actions.outbox import (
 from codology.actions.ports import (
     CommitOutcomeUnknown,
     GuardedWrite,
+    ScopedEngineProvider,
     StalePlan,
     TransactionUnavailable,
     UnitOfWork,
@@ -80,6 +89,7 @@ from codology.actions.results import (
     ExecutionRecord,
     reconcile,
 )
+from codology.actions.results import business_rejected as _rejected
 from codology.actions.results import (
     duplicate_outcome as _duplicate_outcome,
 )
@@ -96,6 +106,7 @@ from codology.actions.results import (
     stored_result as _stored_result,
 )
 from codology.actions.results import transaction_failure as _transaction_failure
+from codology.actions.resume_replay import RecomputedPlan
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.actions.uow_context import _SEAL, ResolvedObject, ScopedUoW, _Registration, _Stale
 from codology.actions.waiting import (
@@ -120,8 +131,6 @@ from codology.read.query import (
 
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
 _STALE_DETAIL = "the resolved world changed; re-read and recompute before retrying."
-
-
 
 
 class BusinessRejected(ValueError):
@@ -322,6 +331,7 @@ def invoke(
         "correlation_id": execution_id,
         "policy_revision": policy_revision,
     }
+
     def _finish(result: ActionResult) -> ActionResult:
         finish_attempt(
             audit,
@@ -330,6 +340,7 @@ def invoke(
             **_attempt_kwargs,  # type: ignore[arg-type]
         )
         return result
+
     def _denied(detail: str, reason: str | None = None) -> ActionResult:
         return _outcome(
             "DENIED", detail, reason=reason, request_key=request_key, intent_fingerprint=fingerprint
@@ -429,6 +440,16 @@ def invoke(
                     action.version,
                     awaiting,
                     seal=seal_pending,
+                    audit_recorder=audit,
+                    audit_fact=waiting_outcome_fact(
+                        audit,
+                        actor_ref=principal.identity,
+                        tenant_id=principal.tenant,
+                        scopes=scopes,
+                        definition=action,
+                        correlation_id=awaiting.execution_id,
+                        policy_revision=policy_revision,
+                    ),
                 )
                 if existing is not None:
                     return _finish(_stored_replay(existing, request_key, fingerprint))
@@ -491,6 +512,17 @@ def invoke(
             bound=bound,
             before_commit=(lambda: authorize_plan(writes)) if authorize_plan is not None else None,
             guards=tuple(guard for _, guard in guard_pairs),
+            audit_recorder=audit,
+            audit_fact=committed_outcome_fact(
+                audit,
+                actor_ref=principal.identity,
+                tenant_id=principal.tenant,
+                scopes=audit_scopes,
+                definition=action,
+                correlation_id=execution_id,
+                policy_revision=policy_revision,
+                changes=tuple(AuditChange(c.resource, c.key, c.version) for c in changes),
+            ),
         )
 
     except BusinessRejected as exc:
@@ -509,12 +541,18 @@ def invoke(
         return _finish(_denied(detail, reason))
     except (_Stale, StalePlan):
         discard_unit(unit)
-        return _outcome(
-            "StalePlan", _STALE_DETAIL, request_key=request_key, intent_fingerprint=fingerprint
+        return _finish(
+            _outcome(
+                "StalePlan", _STALE_DETAIL, request_key=request_key, intent_fingerprint=fingerprint
+            )
         )
     except (TransactionUnavailable, CommitOutcomeUnknown) as error:
         discard_unit(unit)
-        return _transaction_failure(error, request_key=request_key, intent_fingerprint=fingerprint)
+        if isinstance(error, AuditSinkUnavailable):
+            return _finish(_denied(_DENIED_DETAIL))
+        return _finish(
+            _transaction_failure(error, request_key=request_key, intent_fingerprint=fingerprint)
+        )
 
     return _finish(
         ActionResult(
@@ -728,8 +766,6 @@ def recompute_action(
         guards=tuple(execution.guards),
         effects=tuple(execution.pending_effects),
     )
-
-
 
 
 def guard_recomputed(
