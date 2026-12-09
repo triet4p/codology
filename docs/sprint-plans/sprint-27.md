@@ -2,9 +2,9 @@
 
 ## Mục tiêu và trạng thái
 
-**Đang thực hiện.** Thủ thư tạo hồ sơ mượn cho thành viên, gắn đúng sách qua nghiệp vụ và đọc lại danh mục liên kết; khi sách hoặc hồ sơ không còn active, danh mục phản ánh đúng vòng đời mà không làm mất lịch sử lưu trữ. Bàn giao một workflow Library có cả ghi và đọc trên Python nhúng/SQLite file-backed chuẩn và FIELD remap. Đây là nền Library cho [S29](sprint-29.md), không phải một lần chạy lại của S25/S26.
+**Hoàn tất theo profile SQLite lab và candidate đã kiểm.** Thủ thư tạo hồ sơ mượn cho thành viên, gắn đúng sách qua nghiệp vụ và đọc lại danh mục liên kết; khi sách hoặc hồ sơ không còn active, danh mục phản ánh đúng vòng đời mà không làm mất lịch sử lưu trữ. Đã kiểm workflow Library có cả ghi và đọc trên Python nhúng/SQLite file-backed chuẩn và FIELD remap. Đây là nền Library cho [S29](sprint-29.md), không đóng M2 hoặc M3.
 
-**Căn cứ:** [S23](sprint-23.md) kiểm traversal cài sạch trước thay đổi lifecycle; [S24](sprint-24.md) và [S25](sprint-25.md) kiểm active set trên lab; [S26](sprint-26.md) tạo đúng một `Book`, không ghi Link. [`LibrarySummary` và graph Library](../../examples/governed_read/model.py#L79-L145) đã có route và Function; chưa có bằng chứng cho hành trình từ ghi quan hệ tới đọc trên candidate. Phạm vi dự kiến tiến L1 và C05–C06/C12 của [ma trận](../m2-closure-matrix.md#lifecycle).
+**Căn cứ:** [S23](sprint-23.md) kiểm traversal cài sạch trước thay đổi lifecycle; [S24](sprint-24.md) và [S25](sprint-25.md) kiểm active set trên lab; [S26](sprint-26.md) tạo đúng một `Book`, không ghi Link. S27 nối workflow ghi quan hệ với [`LibrarySummary` và graph Library](../../examples/governed_read/model.py#L79-L145) trên candidate. Phạm vi đã kiểm tiến L1 và C05–C06/C12 của [ma trận](../m2-closure-matrix.md#lifecycle), không đóng toàn bộ các lane.
 
 ## Phạm vi và tiêu chí nghiệm thu đề xuất
 
@@ -24,10 +24,10 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 | ID · Một concern | Đầu ra/kiểm tập trung | Phụ thuộc · Route đề xuất |
 | --- | --- | --- |
 | [x] **S27-T01 · Chốt hợp đồng lượt mượn** | [Hợp đồng Loan/Member/Book và ma trận A1–A3](../../examples/governed_read/README.md) đã chốt theo baseline đề xuất. | S25, S26 · Light |
-| [~] **S27-T02 · Tạo draft Loan thật** | A1 qua host admission và write/registry transaction hiện có nếu phù hợp; không generic CRUD. Kiểm default, Member, key và rollback bằng observer. | T01 · Full |
-| [ ] **S27-T03 · Bind Link ghi vào storage** | Chứng minh exact FK, tenant, cardinality/optionality và provider permit ở cả hai layout; bind sai/corrupt từ chối theo pha. | T01–T02 · Full |
-| [ ] **S27-T04 · Chuyển trạng thái bằng Action cho mượn** | A2 qua cổng Action concrete; kiểm state/FK/revision đồng nhất, live grants và điều kiện stale/retired dưới UoW. | T02–T03 · Full |
-| [ ] **S27-T05 · Hành trình vòng đời từ Loan thật** | A3 qua typed read, traversal và Function đã bind; oracle tính đường đi trước count/page và đối chiếu row còn lại. Nếu seam hiện có chưa đáp ứng contract, lỗi phải xử lý tại seam chứ không lọc ở app. | T04 · Light + review bằng chứng |
-| [ ] **S27-T06 · Bằng chứng installed của lượt mượn** | A4, dùng runner/pin S23/S26 và chính vectors T02–T05; đối chiếu manifest, origins và state độc lập. | T05 · Light + review bằng chứng |
+| [x] **S27-T02 · Tạo draft Loan thật** | A1 trên hai layout; [review PASS](../../artifacts/sprint-27/reviews/S27-T02-C1-R1.md), [checkpoint](../../artifacts/sprint-27/checkpoints/S27-T02-C1.md). | T01 · Full |
+| [x] **S27-T03 · Bind Link ghi vào storage** | Binding và schema trên hai layout; [review PASS](../../artifacts/sprint-27/reviews/S27-T03-C1-R1.md), [checkpoint](../../artifacts/sprint-27/checkpoints/S27-T03-C1.md). | T01–T02 · Full |
+| [x] **S27-T04 · Chuyển trạng thái bằng Action cho mượn** | A2 trên hai layout; [review PASS](../../artifacts/sprint-27/reviews/S27-T04-C1-R1.md), [checkpoint](../../artifacts/sprint-27/checkpoints/S27-T04-C1.md). | T02–T03 · Full |
+| [x] **S27-T05 · Hành trình vòng đời từ Loan thật** | A3 và Function lifecycle trên hai layout; [review PASS](../../artifacts/sprint-27/reviews/S27-T05-C1-R1.md). | T04 · Light + review bằng chứng |
+| [x] **S27-T06 · Bằng chứng installed của lượt mượn** | A4 trên một wheel và hai layout; [review PASS](../../artifacts/sprint-27/reviews/S27-T06-C1-R1.md). | T05 · Light + review bằng chứng |
 
 **Ngoài sprint:** tạo CRUD chung, mọi dạng Link, purge/cascade mới, cấu hình cho phép mượn đồng thời toàn hệ, durable write sau restart và một cơ chế Inbox/traversal mới. Nếu không chốt T01, chỉ công việc phụ thuộc contract dừng; không thay Loan đã ghi bằng row seed để đạt A4.
