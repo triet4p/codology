@@ -2,9 +2,9 @@
 
 ## Mục tiêu và trạng thái
 
-**Đang thực hiện · contract T01 đã duyệt.** Procurement nhận quyết định dựa trên hạn mức Finance có nguồn xác định. Sau khi duyệt, phần đã giữ và số còn lại có thể đối chiếu đúng; nếu Finance đổi đầu vào giữa lúc tính và commit, kết quả cũ không được ghi. Dùng lại hành trình duyệt ngay/chờ duyệt.
+**Hoàn tất theo profile SQLite lab và candidate đã kiểm.** Procurement duyệt theo nguồn Finance có revision độc lập; guard kiểm freshness trong transaction, resume tính lại và yêu cầu duyệt lại khi nguồn material đổi. Derived và provenance được lưu để auditor đối chiếu, không công bố qua projection/Function.
 
-[Lane L2](../m2-closure-matrix.md#lifecycle) và [metadata §6.2](../official/design/property-metadata-model.md#62-s12-owner-approved-writable-derived-contract) yêu cầu invariant, chưa có bằng chứng enforce. [`ReserveBudget`](../../examples/procurement_finance/runtime.py#L38-L78) tính `ceiling - reserved` hiện thời, không lưu derived value kèm provenance, và guard revision của Budget không chứng minh freshness của một nguồn khác. [S16](sprint-16.md) có live field-write, delegated reserve và commit/approval; dùng lại, không mở hệ policy hay UoW riêng. S27 không chặn thiết kế/kiểm tập trung này.
+Trước sprint, [lane L2](../m2-closure-matrix.md#lifecycle) chưa có bằng chứng enforce invariant [metadata §6.2](../official/design/property-metadata-model.md#62-s12-owner-approved-writable-derived-contract): guard revision của Budget không chứng minh freshness của nguồn khác. Sprint dùng lại live field-write, delegated reserve và commit/approval của S16; giới hạn và bằng chứng theo từng profile được ghi trong ma trận.
 
 ## Phạm vi và tiêu chí nghiệm thu đề xuất
 
@@ -30,6 +30,6 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 | [x] **S28-T03 · Tính derived trong quyết định reserve** | A1: exact value/provenance theo công thức và typed amount, authorized writer riêng; kiểm giá trị ở seam nghiệp vụ trước guard transaction. [Review](../../artifacts/sprint-28/reviews/S28-T03-C1-R2.md). | T02 · Light + review bằng chứng |
 | [x] **S28-T04 · Enforce freshness tại lần commit ghi** | Nối guard nguồn vào atomic writes cho invoke/resume, live reauth; so A2 trong lost freshness, grant và enlistment cases. [Review](../../artifacts/sprint-28/reviews/S28-T04-C1-R1.md) · [checkpoint](../../artifacts/sprint-28/checkpoints/S28-T04-C1.md). | T02–T03 · Full |
 | [x] **S28-T05 · Giữ biên đọc derived** | A3 theo lựa chọn T01, qua đúng typed read/Function đã cấp quyền; kiểm projection và refusal theo contract, không thêm freshness engine tổng quát. [Review](../../artifacts/sprint-28/reviews/S28-T05-C1-R1.md). | T04 · Light + review bằng chứng |
-| [~] **S28-T06 · Chứng minh duyệt ngân sách trên wheel exact** | A4, chạy representative business paths trên hai layout, ghi cả vector không chạy và giới hạn. | T05 · Light + review bằng chứng |
+| [x] **S28-T06 · Chứng minh duyệt ngân sách trên wheel exact** | A4, chạy representative business paths trên hai layout, ghi cả vector không chạy và giới hạn. [Review](../../artifacts/sprint-28/reviews/S28-T06-C1-R1.md). | T05 · Light + review bằng chứng |
 
 **Ngoài sprint:** rule language tổng quát, FX, numeric TTL/SLA, remote source đa transaction, mọi kiểu Value, audit export và delivery thực. Một source không thể tham gia điều kiện commit giữ lane mở; target revision đúng không được dùng để thay thế.

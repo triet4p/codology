@@ -89,6 +89,8 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 **[Sprint 27 — Mở và theo dõi lượt mượn Library có quản trị](sprint-plans/sprint-27.md): hoàn tất theo profile SQLite lab và candidate đã kiểm.** Host tạo Loan draft, Action cho mượn gắn Book qua Link có kiểm integrity; typed read, traversal và Function phản ánh retirement. Một wheel cài sạch kiểm hành trình trên hai layout chuẩn/remap; [review installed](../artifacts/sprint-27/reviews/S27-T06-C1-R1.md). Không đóng M2/M3.
 
+**[Sprint 28 — Duyệt đơn theo hạn mức còn hiệu lực](sprint-plans/sprint-28.md): hoàn tất theo profile SQLite lab và candidate đã kiểm.** Nguồn Finance có revision riêng được guard trong transaction cùng business/ledger/outbox; resume tính lại theo nguồn hiện hành và yêu cầu duyệt lại khi cần. Derived và provenance không công bố qua projection/Function. Candidate cài sạch kiểm commit, race và resume trên hai layout; [review](../artifacts/sprint-28/reviews/S28-T06-C1-R1.md). Không đóng M2/M3.
+
 **Nguồn theo dõi hiện hành:** [Ma trận đóng M2](m2-closure-matrix.md) đối chiếu C01–C12, lifecycle/derived, shared authority/audit, durable write và compatibility với review đã kiểm, oracle, phụ thuộc và quyết định còn thiếu. M2 và M3 đều mở; ma trận phân biệt phần cần triển khai với phần cần thêm bằng chứng.
 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
@@ -102,12 +104,12 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 ## Đề xuất S27–S32 — Từ nghiệp vụ hoàn chỉnh tới nghiệm thu M2/M3
 
-**S27 hoàn tất; S28–S32 chưa bắt đầu và chưa có quyết định phạm vi mới hay kết quả nghiệm thu.** S23 kiểm traversal trên candidate; S24/S25 sửa tập active ở hai đường đọc lab; S26 kiểm host create/default của một Book, kể cả cài sạch. Không lặp lại bốn lát cắt đó thành các sprint riêng. Mỗi sprint sau bàn giao một hành trình người dùng hoặc operator trọn vẹn; [ma trận](m2-closure-matrix.md) vẫn là nguồn gap/điều kiện đóng, bảng này chỉ định hành trình giải quyết gap.
+**S27–S28 hoàn tất; S29–S32 chưa bắt đầu.** Mỗi sprint sau bàn giao một hành trình người dùng hoặc operator trọn vẹn; [ma trận](m2-closure-matrix.md) vẫn là nguồn gap/điều kiện đóng, bảng này chỉ định hành trình giải quyết gap.
 
 | Sprint · Đề xuất | Kết quả nghiệp vụ | Đóng góp dự kiến và thứ tự phụ thuộc |
 | --- | --- | --- |
 | **[27 · Hoàn tất: mở và theo dõi lượt mượn Library](sprint-plans/sprint-27.md)** | Thủ thư mở Loan có default, gắn sách qua Action, đọc lại qua Link/Function và thấy retirement đúng. | **L1/C05–C06, C01/C04/C10/C12:** kiểm đường ghi quan hệ và vòng đời trên SQLite chuẩn/remap, kể cả candidate cài sạch; Library có workflow làm nền cho S29. Không đóng toàn bộ L1, M2 hay M3. |
-| **[28 · Duyệt đơn theo hạn mức còn hiệu lực](sprint-plans/sprint-28.md)** | Finance chứng minh số tiền đã giữ/số còn lại có nguồn được kiểm; Procurement không duyệt trên giá trị stale. | **L2/C02/C08/C12, G1:** thêm enforcement nguồn độc lập, codec và guard trong commit/resume; kiểm trên candidate. Dựa trên S16; phần này không phụ thuộc runtime Library của S27. |
+| **[28 · Hoàn tất: duyệt đơn theo hạn mức còn hiệu lực](sprint-plans/sprint-28.md)** | Finance đối chiếu số đã giữ và derived có nguồn; Procurement không duyệt trên giá trị stale. | **L2/C02/C08/C12, G1:** nguồn độc lập, guard trong commit/resume và candidate SQLite chuẩn/remap đã kiểm; derived không serve. Không đóng toàn bộ L2, M2 hay M3. |
 | **[29 · Tiếp tục qua restart và host khác](sprint-plans/sprint-29.md)** | Buyer duyệt đơn và thủ thư trả sách từ locator cũ qua session mới, đúng hồ sơ và quyền, không nhân đôi ghi. | **W1/C03–C04/C07/C12:** durable write hai miền, remap và approval Procurement; dùng paths S27–S28 và pins S19/S21. Có claim installed riêng, chưa phải upgrade/restore. |
 | **[30 · Điều tra và xuất dấu vết có quyền](sprint-plans/sprint-30.md)** | Auditor truy từ quyết định tới outcome của đơn/lượt mượn và chỉ xuất phần được phép; quyền nghiệp vụ không cấp quyền audit. | **G1:** bổ sung audit read/export và đối chiếu shared authority trên committed/denied outcomes của S29. Thiết kế policy có thể chạy trước, nghiệm thu dùng workflow thật. |
 | **[31 · Nâng cấp mà không mất công việc đang chờ](sprint-plans/sprint-31.md)** | Operator nâng cấp, consumer B1 vẫn chạy trên B2 additive, contract mới không hút B1 vào nhầm, quay default mà giữ lịch sử và pin. | **E1/C03–C04/C09/C11–C12:** additive + breaking thật; Inbox active, Function, traversal/resolve và pending/replay xuyên cutover; dựa trên S20/S22–S26, durable bindings S29 và audit S30. |
