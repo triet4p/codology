@@ -36,6 +36,11 @@ CREATE TABLE budgets (
     tenant TEXT NOT NULL,
     scope TEXT NOT NULL,
     ceiling INTEGER NOT NULL,
+    available_after_reservation INTEGER,
+    available_source_key TEXT,
+    available_source_revision INTEGER,
+    available_source_ceiling_minor INTEGER,
+    available_reserved_after_minor INTEGER,
     reserved INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)

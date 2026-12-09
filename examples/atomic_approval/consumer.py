@@ -201,6 +201,7 @@ def approve(
     grants: Mapping[DefinitionKey, ReadGrant],
     order: VersionedRef[runtime.PurchaseOrder],
     budget: VersionedRef[runtime.Budget],
+    limit: VersionedRef[runtime.BudgetLimit],
     reason: str,
     amount: MinorMoney,
     request_key: str,
@@ -216,6 +217,7 @@ def approve(
         parameters={
             "order": order,
             "budget": budget,
+            "limit": limit,
             "reason": reason,
             "amount": amount,
         },

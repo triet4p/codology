@@ -110,16 +110,26 @@ class WaitingApprove(Action):
             trace_path.parent.mkdir(parents=True, exist_ok=True)
             with trace_path.open("a", encoding="utf-8") as stream:
                 stream.write("called\n")
-        runtime.ApprovePurchaseOrder.handler(
-            cast(runtime.ApprovePurchaseOrder, self),
-            ctx,
-            cast(runtime.PurchaseOrder, order),
-            budget,
-            reason,
-            amount,
+        order_obj = cast(ResolvedObject[Any], order)
+        ctx.require(
+            cast(runtime.PurchaseOrder, order).status == "PENDING_APPROVAL",
+            reason="order_not_pending",
+        )
+        ctx.require(bool(reason.strip()), reason="reason_required")
+        ctx.call(
+            wiring.RESERVE_KEY.identity,
+            budget=budget,
+            amount=amount,
+            expectedVersion=budget.version,
+        )
+        ctx.uow.register_mutation(
+            order_obj,
+            status="APPROVED",
+            approved_amount=amount.minor,
+            expectedVersion=order_obj.version,
         )
         # _order_type is chosen at import time, so it cannot name a static cast target.
-        order_ref = cast(ResolvedObject[Any], order).ref
+        order_ref = order_obj.ref
         ctx.uow.enqueue_effect(
             PurchaseOrderApproved,
             payload=payload_of(
@@ -141,10 +151,40 @@ class Procurement(Module):
     )
 
 
+class LocalReserve(Action):
+    """The lab-local child reservation: the candidate pins its own revision."""
+
+    identity = wiring.RESERVE_KEY.identity
+    version = wiring.RESERVE_KEY.version
+    budget: ObjectRef[runtime.Budget]
+    amount: MinorMoney
+    expectedVersion: int
+    reads = (runtime.Budget,)
+    writes = (runtime.Budget,)
+    permission = wiring.RESERVE_PERMISSION
+
+    def handler(
+        self,
+        ctx: HandlerCtx,
+        budget: runtime.Budget,
+        amount: MinorMoney,
+        expectedVersion: int,
+    ) -> None:
+        ctx.require(
+            budget.reserved + amount.minor <= budget.ceiling,
+            reason="budget_insufficient",
+        )
+        ctx.uow.register_mutation(
+            budget,
+            reserved=budget.reserved + amount.minor,
+            expectedVersion=expectedVersion,
+        )
+
+
 class Finance(Module):
     identity = "finance"
     version = "1.0.0"
-    exports = (runtime.Budget, runtime.ReserveBudget)
+    exports = (runtime.Budget, LocalReserve)
 
 
 def _declarations() -> tuple[ModuleDeclarations, ModuleDeclarations]:
@@ -158,7 +198,7 @@ def _declarations() -> tuple[ModuleDeclarations, ModuleDeclarations]:
                 PurchaseOrderApproved,
             ),
         ),
-        ModuleDeclarations(Finance, (runtime.Budget, runtime.ReserveBudget)),
+        ModuleDeclarations(Finance, (runtime.Budget, LocalReserve)),
     )
 
 

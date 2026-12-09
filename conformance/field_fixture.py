@@ -39,6 +39,11 @@ CREATE TABLE budget_doc (
     scope_id TEXT NOT NULL,
     ceiling_minor INTEGER NOT NULL,
     reserved_minor INTEGER NOT NULL,
+    avail_after_minor INTEGER,
+    avail_src_key TEXT,
+    avail_src_rev INTEGER,
+    avail_ceiling_minor INTEGER,
+    avail_reserved_minor INTEGER,
     rev INTEGER NOT NULL,
     PRIMARY KEY (tenant_id, budget_key)
 );
@@ -101,6 +106,11 @@ BUDGET_FIELDS = FieldMap(
         "scope": "scope_id",
         "ceiling": "ceiling_minor",
         "reserved": "reserved_minor",
+        "available_after_reservation": "avail_after_minor",
+        "available_source_key": "avail_src_key",
+        "available_source_revision": "avail_src_rev",
+        "available_source_ceiling_minor": "avail_ceiling_minor",
+        "available_reserved_after_minor": "avail_reserved_minor",
     },
     value_types={
         "id": str,
@@ -109,7 +119,21 @@ BUDGET_FIELDS = FieldMap(
         "scope": str,
         "ceiling": int,
         "reserved": int,
+        "available_after_reservation": int,
+        "available_source_key": str,
+        "available_source_revision": int,
+        "available_source_ceiling_minor": int,
+        "available_reserved_after_minor": int,
     },
+    nullable=frozenset(
+        {
+            "available_after_reservation",
+            "available_source_key",
+            "available_source_revision",
+            "available_source_ceiling_minor",
+            "available_reserved_after_minor",
+        }
+    ),
     currency="USD",
 )
 

@@ -11,8 +11,9 @@ units and epoch integers, and rejects any other currency at the write boundary.
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import cast
 
-from codology.actions.engine import HandlerCtx
+from codology.actions.engine import HandlerCtx, ResolvedObject
 from codology.declarations import Action, CommitRequirement, Link, Module, ObjectRef, ObjectType
 from codology.money import MinorMoney
 
@@ -36,7 +37,15 @@ class PurchaseOrder(ObjectType):
 
 
 class Budget(ObjectType):
-    """A budget owned by Finance, holding integer minor units of one currency."""
+    """A budget owned by Finance, holding integer minor units of one currency.
+
+    ``available_after_reservation`` and its provenance group are the persisted
+    result of the latest ``ReserveBudget`` decision: which Finance limit
+    record supplied the ceiling, at which revision, and what ceiling and
+    reserved-after values the formula used. The group is absent (null)
+    before the first reservation on this row; ``Budget.ceiling`` stays a
+    legacy column and never feeds the reserve decision.
+    """
 
     identity = "finance.budget"
     version = "1.0.0"
@@ -45,6 +54,11 @@ class Budget(ObjectType):
     ceiling: int
     reserved: int
     commitment_limit: MinorMoney
+    available_after_reservation: MinorMoney
+    available_source_key: str
+    available_source_revision: int
+    available_source_ceiling_minor: int
+    available_reserved_after_minor: int
 
 
 class BudgetLimit(ObjectType):
@@ -98,16 +112,26 @@ class SetBudgetLimit(Action):
 
 
 class ReserveBudget(Action):
-    """The Finance-owned child action: the only writer of ``Budget``."""
+    """The Finance-owned child action: the only writer of ``Budget``.
+
+    The decision reads the ceiling from the independently versioned
+    ``BudgetLimit`` resolved for this budget, never from the legacy
+    ``Budget.ceiling`` column. The requester supplies the amount and the
+    refs only; the derived value and its provenance are computed here and
+    staged in the same guarded mutation as ``reserved``, so the row either
+    carries the whole result or none of it. Every refusal is raised before
+    registration: nothing is coerced and no partial write is planned.
+    """
 
     identity = "finance.reserve_budget"
     version = "1.0.0"
 
     budget: ObjectRef[Budget]
+    limit: ObjectRef[BudgetLimit]
     amount: MinorMoney
     expectedVersion: int
 
-    reads = (Budget,)
+    reads = (Budget, BudgetLimit)
     writes = (Budget,)
     permission = "budget.reserve"
 
@@ -115,15 +139,56 @@ class ReserveBudget(Action):
         self,
         ctx: HandlerCtx,
         budget: Budget,
+        limit: BudgetLimit,
         amount: MinorMoney,
         expectedVersion: int,
     ) -> None:
         ctx.require(amount.minor > 0, reason="amount_not_positive")
-        available = budget.ceiling - budget.reserved
-        ctx.require(available >= amount.minor, reason="budget_insufficient")
+        ctx.require(amount.currency == "USD", reason="currency_mismatch")
+        # The raw provider delivers the ceiling as int minor units while the
+        # typed provider delivers MinorMoney; accept exactly those two shapes.
+        ceiling_value = cast(object, limit.ceiling)
+        ceiling_valid = (
+            isinstance(ceiling_value, MinorMoney) and ceiling_value.currency == "USD"
+        ) or (type(ceiling_value) is int)
+        ctx.require(ceiling_valid, reason="limit_ceiling_invalid")
+        ceiling_minor = (
+            ceiling_value.minor
+            if isinstance(ceiling_value, MinorMoney)
+            else cast(int, ceiling_value)
+        )
+        budget_key = cast(ResolvedObject[Budget], budget).key
+        limit_key = cast(ResolvedObject[BudgetLimit], limit).key
+        limit_version = cast(ResolvedObject[BudgetLimit], limit).version
+        ctx.require(limit.budget_key == budget_key, reason="limit_source_mismatch")
+        reserved_value = cast(object, budget.reserved)
+        reserved_valid = isinstance(reserved_value, int) and not isinstance(reserved_value, bool)
+        ctx.require(reserved_valid, reason="reserved_invalid")
+        reserved_before = cast(int, reserved_value)
+        ctx.require(reserved_before >= 0, reason="reserved_invalid")
+        ctx.require(
+            0 <= ceiling_minor <= 9_223_372_036_854_775_807,
+            reason="limit_ceiling_out_of_range",
+        )
+        ctx.require(
+            amount.minor <= 9_223_372_036_854_775_807
+            and reserved_before <= 9_223_372_036_854_775_807,
+            reason="amount_out_of_range",
+        )
+        reserved_after = reserved_before + amount.minor
+        ctx.require(
+            reserved_after <= 9_223_372_036_854_775_807,
+            reason="amount_out_of_range",
+        )
+        ctx.require(reserved_after <= ceiling_minor, reason="budget_insufficient")
         ctx.uow.register_mutation(
             budget,
-            reserved=budget.reserved + amount.minor,
+            reserved=reserved_after,
+            available_after_reservation=MinorMoney("USD", ceiling_minor - reserved_after),
+            available_source_key=limit_key,
+            available_source_revision=limit_version,
+            available_source_ceiling_minor=ceiling_minor,
+            available_reserved_after_minor=reserved_after,
             expectedVersion=expectedVersion,
         )
 
@@ -136,10 +201,11 @@ class ApprovePurchaseOrder(Action):
 
     order: ObjectRef[PurchaseOrder]
     budget: ObjectRef[Budget]
+    limit: ObjectRef[BudgetLimit]
     reason: str
     amount: MinorMoney
 
-    reads = (PurchaseOrder, Budget)
+    reads = (PurchaseOrder, Budget, BudgetLimit)
     writes = (PurchaseOrder,)
     calls = ("finance.reserve_budget",)
     permission = "purchase_order.approve"
@@ -150,6 +216,7 @@ class ApprovePurchaseOrder(Action):
         ctx: HandlerCtx,
         order: PurchaseOrder,
         budget: Budget,
+        limit: BudgetLimit,
         reason: str,
         amount: MinorMoney,
     ) -> None:
@@ -158,6 +225,7 @@ class ApprovePurchaseOrder(Action):
         ctx.call(
             "finance.reserve_budget",
             budget=budget,
+            limit=limit,
             amount=amount,
             expectedVersion=budget.version,
         )
@@ -167,6 +235,7 @@ class ApprovePurchaseOrder(Action):
             approved_amount=amount.minor,
             expectedVersion=order.version,
         )
+
 
 
 class Procurement(Module):

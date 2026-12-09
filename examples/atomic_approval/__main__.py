@@ -81,10 +81,16 @@ def main(database: Path | None = None) -> int:
         f"budget {budget_row.key} ceiling={_field(budget_row.values, 'ceiling')} "
         f"reserved={_field(budget_row.values, 'reserved')} version={budget_row.instance_version}"
     )
+    limit_row = consumer.find_budget_limit(provider, principal, grants)
+    print(
+        f"limit {limit_row.key} ceiling={_field(limit_row.values, 'ceiling')} "
+        f"version={limit_row.instance_version}"
+    )
 
     order_ref = order_row.as_ref()
     budget_ref = budget_row.as_ref()
 
+    limit_ref = limit_row.as_ref()
     print("== Invoke (tier-2 ATOMIC) ==")
     result = consumer.approve(
         provider=provider,
@@ -94,6 +100,7 @@ def main(database: Path | None = None) -> int:
         grants=grants,
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key=REQUEST_KEY,
@@ -121,6 +128,7 @@ def main(database: Path | None = None) -> int:
         grants=grants,
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key=REQUEST_KEY,
@@ -194,6 +202,7 @@ def main(database: Path | None = None) -> int:
         grants=bob_grants,
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key="tenant-a:bob:approve:PO-1:001",

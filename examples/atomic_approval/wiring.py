@@ -91,7 +91,15 @@ _RESOURCES = (
         BUDGET_KEY.identity,
         BUDGET_KEY.version,
         "budgets",
-        ("ceiling", "reserved"),
+        (
+            "ceiling",
+            "reserved",
+            "available_after_reservation",
+            "available_source_key",
+            "available_source_revision",
+            "available_source_ceiling_minor",
+            "available_reserved_after_minor",
+        ),
         tenant_column="tenant",
         scope_column="scope",
         currency="USD",
@@ -372,6 +380,7 @@ def alice() -> Principal:
                 READ_ORDER,
                 READ_BUDGET,
                 APPROVE_PERMISSION,
+                READ_LIMIT,
                 RESERVE_PERMISSION,
                 EXECUTION_READ_PERMISSION,
             }
@@ -412,6 +421,7 @@ def grants_for(
         BUDGET_KEY: ReadGrant(
             principal.identity, BUDGET_KEY, principal.tenant, scopes, READ_BUDGET
         ),
+        LIMIT_KEY: ReadGrant(principal.identity, LIMIT_KEY, principal.tenant, scopes, READ_LIMIT),
     }
 
 

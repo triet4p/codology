@@ -143,6 +143,9 @@ def run_main_slice(topology: Topology, database: Path) -> None:
 
     order_ref = order_row.as_ref()
     budget_ref = budget_row.as_ref()
+    limit_ref = approval_consumer.find_budget_limit(
+        provider, principal, grants, expected.budget_key
+    ).as_ref()
     result = approval_consumer.approve(
         provider=provider,
         linked=linked_graph(),
@@ -151,6 +154,7 @@ def run_main_slice(topology: Topology, database: Path) -> None:
         grants=grants,
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key=REQUEST_KEY,
@@ -178,6 +182,7 @@ def run_main_slice(topology: Topology, database: Path) -> None:
         grants=grants,
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key=REQUEST_KEY,
@@ -275,6 +280,7 @@ def run_main_slice(topology: Topology, database: Path) -> None:
         grants=grants_for(bob()),
         order=order_ref,
         budget=budget_ref,
+        limit=limit_ref,
         reason="approved after budget check",
         amount=AMOUNT,
         request_key="tenant-a:bob:approve:PO-1:001",

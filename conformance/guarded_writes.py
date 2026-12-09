@@ -22,10 +22,16 @@ from pathlib import Path
 from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.read.mapping import ResourceBinding
-from conformance.field_fixture import BUDGET_FIELDS, FIELD_LEDGER_TABLE, FIELD_SCHEMA, ORDER_FIELDS
+from conformance.field_fixture import (
+    BUDGET_FIELDS,
+    FIELD_LEDGER_TABLE,
+    FIELD_SCHEMA,
+    LIMIT_FIELDS,
+    ORDER_FIELDS,
+)
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 from conformance.fixtures import SCOPE_TEAM_1, SCOPE_TEAM_2, TENANT_A, TENANT_B
-from examples.atomic_approval.wiring import BUDGET_KEY, ORDER_KEY, SESSION
+from examples.atomic_approval.wiring import BUDGET_KEY, LIMIT_KEY, ORDER_KEY, SESSION
 
 PENDING = "PENDING_APPROVAL"
 
@@ -46,7 +52,21 @@ CREATE TABLE budgets (
     tenant TEXT NOT NULL,
     scope TEXT NOT NULL,
     ceiling INTEGER NOT NULL,
+    available_after_reservation INTEGER,
+    available_source_key TEXT,
+    available_source_revision INTEGER,
+    available_source_ceiling_minor INTEGER,
+    available_reserved_after_minor INTEGER,
     reserved INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
+);
+CREATE TABLE budget_limits (
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    budget_key TEXT NOT NULL,
+    ceiling INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
 );
@@ -88,7 +108,6 @@ NATIVE_ORDER_FIELDS = FieldMap(
     },
     nullable=frozenset({"approved_amount"}),
 )
-
 NATIVE_BUDGET_FIELDS = FieldMap(
     identity=BUDGET_KEY.identity,
     definition_version=BUDGET_KEY.version,
@@ -100,6 +119,11 @@ NATIVE_BUDGET_FIELDS = FieldMap(
         "scope": "scope",
         "ceiling": "ceiling",
         "reserved": "reserved",
+        "available_after_reservation": "available_after_reservation",
+        "available_source_key": "available_source_key",
+        "available_source_revision": "available_source_revision",
+        "available_source_ceiling_minor": "available_source_ceiling_minor",
+        "available_reserved_after_minor": "available_reserved_after_minor",
     },
     value_types={
         "id": str,
@@ -108,8 +132,50 @@ NATIVE_BUDGET_FIELDS = FieldMap(
         "scope": str,
         "ceiling": int,
         "reserved": int,
+        "available_after_reservation": int,
+        "available_source_key": str,
+        "available_source_revision": int,
+        "available_source_ceiling_minor": int,
+        "available_reserved_after_minor": int,
+    },
+    nullable=frozenset(
+        {
+            "available_after_reservation",
+            "available_source_key",
+            "available_source_revision",
+            "available_source_ceiling_minor",
+            "available_reserved_after_minor",
+        }
+    ),
+    currency="USD",
+)
+
+NATIVE_LIMIT_FIELDS = FieldMap(
+    identity=LIMIT_KEY.identity,
+    definition_version=LIMIT_KEY.version,
+    table="budget_limits",
+    fields={
+        "id": "id",
+        "version": "version",
+        "tenant": "tenant",
+        "scope": "scope",
+        "budget_key": "budget_key",
+        "ceiling": "ceiling",
+    },
+    value_types={
+        "id": str,
+        "version": int,
+        "tenant": str,
+        "scope": str,
+        "budget_key": str,
+        "ceiling": int,
     },
     currency="USD",
+)
+
+GUARD_LIMITS: tuple[tuple[str, str, str, str, int, int], ...] = (
+    ("BL-1", TENANT_A, SCOPE_TEAM_1, "B-1", 100_000, 1),
+    ("BL-1", TENANT_B, SCOPE_TEAM_2, "B-1", 100_000, 1),
 )
 
 GUARD_ORDERS: tuple[tuple[str, str, str, str, int | None, int, int], ...] = (
@@ -135,7 +201,24 @@ GUARD_BINDINGS: tuple[ResourceBinding, ...] = (
         BUDGET_KEY.identity,
         BUDGET_KEY.version,
         "budgets",
-        ("ceiling", "reserved"),
+        (
+            "ceiling",
+            "reserved",
+            "available_after_reservation",
+            "available_source_key",
+            "available_source_revision",
+            "available_source_ceiling_minor",
+            "available_reserved_after_minor",
+        ),
+        tenant_column="tenant",
+        scope_column="scope",
+        currency="USD",
+    ),
+    ResourceBinding(
+        LIMIT_KEY.identity,
+        LIMIT_KEY.version,
+        "budget_limits",
+        ("budget_key", "ceiling"),
         tenant_column="tenant",
         scope_column="scope",
         currency="USD",
@@ -150,6 +233,8 @@ def build_guarded_database(
     order_fields: FieldMap = NATIVE_ORDER_FIELDS,
     budget_fields: FieldMap = NATIVE_BUDGET_FIELDS,
     orders: tuple[tuple[str, str, str, str, int | None, int, int], ...] = GUARD_ORDERS,
+    limit_fields: FieldMap = NATIVE_LIMIT_FIELDS,
+    limits: tuple[tuple[str, str, str, str, int, int], ...] = GUARD_LIMITS,
     budgets: tuple[tuple[str, str, str, int, int, int], ...] = GUARD_BUDGETS,
 ) -> Path:
     """Create a fresh seeded file; callers may pass a broken DDL variant."""
@@ -176,6 +261,14 @@ def build_guarded_database(
             "VALUES (?, ?, ?, ?, ?, ?)",
             budgets,
         )
+        connection.executemany(
+            f"INSERT INTO {limit_fields.table} "
+            f"({limit_fields.physical('id')}, {limit_fields.physical('tenant')}, "
+            f"{limit_fields.physical('scope')}, {limit_fields.physical('budget_key')}, "
+            f"{limit_fields.physical('ceiling')}, {limit_fields.physical('version')}) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            limits,
+        )
         connection.commit()
     return target
 
@@ -187,6 +280,7 @@ def build_field_guarded_database(path: Path) -> Path:
         schema=FIELD_SCHEMA,
         order_fields=ORDER_FIELDS,
         budget_fields=BUDGET_FIELDS,
+        limit_fields=LIMIT_FIELDS,
     )
 
 
@@ -223,8 +317,8 @@ def field_guarded_provider(
     """Open the FIELD fixture through the real adapter behind the field map."""
     return FieldMappedProvider(
         database=database,
+        maps=(ORDER_FIELDS, BUDGET_FIELDS, LIMIT_FIELDS),
         session=SESSION,
-        maps=(ORDER_FIELDS, BUDGET_FIELDS),
         ledger_table=FIELD_LEDGER_TABLE,
         write_observer=None if log is None else log.record,
     )
@@ -282,6 +376,8 @@ __all__ = [
     "GUARD_ORDERS",
     "GUARD_SCHEMA",
     "NATIVE_BUDGET_FIELDS",
+    "GUARD_LIMITS",
+    "NATIVE_LIMIT_FIELDS",
     "NATIVE_ORDER_FIELDS",
     "PENDING",
     "GuardObserver",

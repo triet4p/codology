@@ -13,14 +13,16 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from conformance.field_fixture import BUDGET_FIELDS, ORDER_FIELDS
+from conformance.field_fixture import BUDGET_FIELDS, LIMIT_FIELDS, ORDER_FIELDS
 from conformance.fieldmap import FieldMap, FieldMappedProvider
 from conformance.fixtures import (
     BUDGETS,
     ORDERS,
     PENDING,
+    SCOPE_TEAM_1,
     SCOPE_TEAM_2,
     TENANT_A,
+    TENANT_B,
     OrderSeed,
 )
 from examples.atomic_approval.wiring import SESSION
@@ -44,6 +46,20 @@ CREATE TABLE budget_record (
     scope_id TEXT NOT NULL,
     ceiling_minor INTEGER NOT NULL,
     reserved_minor INTEGER NOT NULL,
+    avail_after_minor INTEGER,
+    avail_src_key TEXT,
+    avail_src_rev INTEGER,
+    avail_ceiling_minor INTEGER,
+    avail_reserved_minor INTEGER,
+    rev INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, record_key)
+);
+CREATE TABLE limit_record (
+    record_key TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    budget_ref TEXT NOT NULL,
+    ceiling_minor INTEGER NOT NULL,
     rev INTEGER NOT NULL,
     PRIMARY KEY (tenant_id, record_key)
 );
@@ -78,10 +94,16 @@ CANONICAL_BUDGET_FIELDS = replace(
     table="budget_record",
     fields={**BUDGET_FIELDS.fields, "id": "record_key"},
 )
-CANONICAL_MAPS = (CANONICAL_ORDER_FIELDS, CANONICAL_BUDGET_FIELDS)
+CANONICAL_LIMIT_FIELDS = replace(
+    LIMIT_FIELDS,
+    table="limit_record",
+    fields={**LIMIT_FIELDS.fields, "id": "record_key"},
+)
+CANONICAL_MAPS = (CANONICAL_ORDER_FIELDS, CANONICAL_BUDGET_FIELDS, CANONICAL_LIMIT_FIELDS)
 _RESOURCES: Mapping[str, FieldMap] = {
     "order": CANONICAL_ORDER_FIELDS,
     "budget": CANONICAL_BUDGET_FIELDS,
+    "limit": CANONICAL_LIMIT_FIELDS,
 }
 
 _ORDER_SEED_FIELDS = (
@@ -92,6 +114,12 @@ _ORDER_SEED_FIELDS = (
     "approved_amount",
     "created_at",
     "version",
+)
+_LIMIT_SEED_FIELDS = ("id", "tenant", "scope", "budget_key", "ceiling", "version")
+_LIMITS: tuple[tuple[str, str, str, str, int, int], ...] = (
+    ("BL-1", TENANT_A, SCOPE_TEAM_1, "B-1", 100_000, 1),
+    ("BL-9", TENANT_B, SCOPE_TEAM_1, "B-9", 100_000, 1),
+    ("BL-1", TENANT_B, SCOPE_TEAM_2, "B-1", 100_000, 7),
 )
 _BUDGET_SEED_FIELDS = ("id", "tenant", "scope", "ceiling", "reserved", "version")
 
@@ -138,6 +166,12 @@ def build_canonical_database(
                 (row.key, row.tenant, row.scope, row.ceiling, row.reserved, row.version)
                 for row in BUDGETS
             ),
+        )
+        connection.executemany(
+            f"INSERT INTO {CANONICAL_LIMIT_FIELDS.table} "
+            f"({_insert_columns(CANONICAL_LIMIT_FIELDS, _LIMIT_SEED_FIELDS)}) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            _LIMITS,
         )
         connection.commit()
     return target
@@ -188,6 +222,7 @@ class CanonicalObserver:
 __all__ = [
     "CANONICAL_BUDGET_FIELDS",
     "CANONICAL_MAPS",
+    "CANONICAL_LIMIT_FIELDS",
     "CANONICAL_ORDER_FIELDS",
     "CANONICAL_SCHEMA",
     "DUPLICATE_ORDERS",

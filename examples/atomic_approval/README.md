@@ -8,7 +8,7 @@ Ví dụ này **không** chạy declaration nấc 3 trong `examples/procurement_
 
 - `database.py` — schema SQLite cho `purchase_orders`, `budgets`, `request_ledger` và dữ liệu seed hai tenant. Mỗi lần chạy tạo file mới.
 - `wiring.py` — host configuration: Load/Link/Snapshot graph, `Deployment` một session, `bind_action`, adapter, principal và read grant. Không có luật nghiệp vụ.
-- `consumer.py` — đúng đường consumer: `find_orders`/`find_budget` gọi `query`, `approve` gọi `invoke` với ref do row phát hành. Không tự kiểm quyền, không tự tính ngân sách, không SQL.
+- `consumer.py` — đúng đường consumer: `find_orders`/`find_budget`/`find_budget_limit` gọi `query`, `approve` gọi `invoke` với ref do row phát hành. Không tự kiểm quyền, không tự tính ngân sách, không SQL.
 - `__main__.py` — entry point in ra kết quả quan sát được và assert từng kỳ vọng.
 
 ## Chạy
@@ -31,7 +31,7 @@ raise SystemExit(main(Path(".tmp/atomic_approval/other.sqlite3")))
 Script in ra, theo thứ tự:
 
 - query `PENDING_APPROVAL` đã áp policy (count trước phân trang) và budget nhìn thấy được;
-- `invoke` trả `COMMITTED`, execution id, child revision `finance.reserve_budget@1.0.0`, hai write cùng một transaction và `rowcount=1`;
+- `invoke` trả `COMMITTED`, execution id, child revision `finance.reserve_budget@1.0.0`, hai write cùng một transaction và `rowcount=1`; budget row còn lưu `available_after_reservation` cùng provenance (key/revision nguồn limit, ceiling đã dùng, reserved sau ghi) trong cùng mutation — derived này chỉ lưu ở raw row để auditor đối chiếu, không được serve qua typed projection/Function;
 - replay cùng `request_key`/intent trả `deduplicated=True`, `writes=0`, cùng execution id;
 - `reconcile` đọc bản ghi đã commit qua connection mới;
 - query sau commit: PO-1 đã `APPROVED` ở version 2, PO-2 vẫn `PENDING_APPROVAL`, PO-9 của tenant khác không xuất hiện;
@@ -45,7 +45,7 @@ Kết thúc bằng `ALL CHECKS PASSED` và exit code 0. Một assertion sai làm
 
 | Ca | Bằng chứng |
 | --- | --- |
-| Commit | Một transaction id cho cả hai write; order `APPROVED`/40.000/version 2, budget reserved 40.000/version 2, một hàng ledger `COMMITTED` khớp execution id |
+| Commit | Một transaction id cho cả hai write; order `APPROVED`/40.000/version 2, budget reserved 40.000/version 2 cùng derived 60.000 kèm provenance nguồn limit, một hàng ledger `COMMITTED` khớp execution id |
 | Read denial | Principal không có quyền nhận `ReadDenied`; query ngoài scope trả 0 row và count 0; traversal chưa pushdown bị từ chối |
 | Invoke denial | Thiếu `purchase_order.approve` trả `DENIED`, `execution=None`, DB và ledger không đổi |
 | Split binding | Hai enlistment khác session bị `NoSharedTransaction` trước khi có write nào |
