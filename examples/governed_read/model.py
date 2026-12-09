@@ -11,7 +11,16 @@ from dataclasses import dataclass
 from typing import cast
 
 from codology import DefinitionKey, LinkedDeclarations, ModuleDeclarations, OrderBy, link, load
-from codology.declarations import Function, Link, Module, ObjectType
+from codology.actions.engine import HandlerCtx, ResolvedObject
+from codology.declarations import (
+    Action,
+    CommitRequirement,
+    Function,
+    Link,
+    Module,
+    ObjectRef,
+    ObjectType,
+)
 from codology.host.read.function_call import FunctionContext
 from examples.procurement_finance import runtime as procurement_finance
 
@@ -21,6 +30,10 @@ MEMBER = DefinitionKey("guide.library_member", "1.0.0")
 LOAN = DefinitionKey("guide.library_loan", "1.0.0")
 RESERVATION = DefinitionKey("guide.library_reservation", "1.0.0")
 BOOK = DefinitionKey("guide.library_book", "1.0.0")
+LEND = DefinitionKey("guide.library_lend_book", "1.0.0")
+LEND_PERMISSION = "guide.library_loan.lend"
+LOAN_DRAFT_STATUS = "DRAFT"
+LOAN_LENT_STATUS = "LENT"
 SUMMARY = DefinitionKey("guide.library_summary", "1.0.0")
 SUMMARY_PERMISSION = "guide.library_summary.invoke"
 
@@ -106,6 +119,46 @@ class Book(ObjectType):
     rank: int
 
 
+class LendBook(Action):
+    """Lend one exact active ``Book`` on one exact draft ``Loan``.
+
+    The only transition of the loan lifecycle: a stored ``DRAFT`` with no
+    book attached becomes ``LENT`` with exactly that book, in one guarded
+    commit beside the request ledger. A null book is a legitimate draft
+    absence but never a lending outcome: both refs are required, the book
+    ref must resolve under the caller's live grants, and the engine checks
+    the loan's checked revision before anything is staged.
+    """
+
+    identity = LEND.identity
+    version = LEND.version
+    loan: ObjectRef[Loan]
+    book: ObjectRef[Book]
+
+    reads = (Member, Loan, Book)
+    writes = (Loan,)
+    permission = LEND_PERMISSION
+    commitRequirement = CommitRequirement.ATOMIC
+
+    def handler(self, ctx: HandlerCtx, loan: Loan, book: Book) -> None:
+        resolved_loan = cast(ResolvedObject[Loan], loan)
+        resolved_book = cast(ResolvedObject[Book], book)
+        ctx.require(
+            resolved_loan.values.get("status") == LOAN_DRAFT_STATUS,
+            reason="loan_not_draft",
+        )
+        ctx.require(
+            resolved_loan.values.get("book") is None,
+            reason="loan_already_linked",
+        )
+        ctx.uow.register_mutation(
+            resolved_loan,
+            status=LOAN_LENT_STATUS,
+            book=resolved_book.key,
+            expectedVersion=resolved_loan.version,
+        )
+
+
 class Sample(ObjectType):
     identity = SAMPLE.identity
     version = SAMPLE.version
@@ -155,7 +208,7 @@ class _MemberModule(Module):
 class _LoanModule(Module):
     identity = "guide.library_loan_module"
     version = "1.0.0"
-    exports = (Loan,)
+    exports = (Loan, LendBook)
 
 
 class _ReservationModule(Module):
@@ -220,7 +273,7 @@ LIBRARY = DomainSpec(
     declarations=link(
         load(
             ModuleDeclarations(_MemberModule, (Member,)),
-            ModuleDeclarations(_LoanModule, (Loan,)),
+            ModuleDeclarations(_LoanModule, (Loan, LendBook)),
             ModuleDeclarations(_ReservationModule, (Reservation,)),
             ModuleDeclarations(_BookModule, (Book,)),
             ModuleDeclarations(_SummaryModule, (LibrarySummary,)),
@@ -313,6 +366,11 @@ __all__ = [
     "FINDING",
     "LIBRARY",
     "LOAN",
+    "LEND",
+    "LEND_PERMISSION",
+    "LOAN_DRAFT_STATUS",
+    "LOAN_LENT_STATUS",
+    "LendBook",
     "MEMBER",
     "RESERVATION",
     "SAMPLE",

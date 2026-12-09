@@ -24,11 +24,7 @@ from codology.read.schema import (
     ReadRequest,
     project,
 )
-from examples.governed_read.model import LOAN, Loan
-
-#: Stored status written for every newly created draft ``Loan``. This is a
-#: creation-time persisted value only; reads never synthesize it.
-LOAN_DRAFT_STATUS = "DRAFT"
+from examples.governed_read.model import LOAN, LOAN_DRAFT_STATUS, Loan
 
 _CREATION_FIELDS = frozenset({"label", "member"})
 
