@@ -34,3 +34,10 @@
 **Root cause:** Previously provisioned retained graph/provider bytes still targeted `outbox`, while the new worker created `approval_outbox`.
 **Fix / workaround:** Reprovision the graph and trust inputs from the same final sources as the worker; keep the migration fixture `outbox` separate from the engine intent table.
 **Watch out for:** A graph or provider change invalidates earlier staged closure inputs; do not mix retained bundles with a different deployment configuration.
+
+## [2026-12-09] Author testkit fixtures can miss newly linked dependencies
+
+**Symptom:** `tests/test_author_testkit.py` failed with `UnresolvedReference: BudgetLimit` after Finance gained an independent limit source.
+**Root cause:** Its standalone declaration group and bindings were not migrated with the runtime graph and new required Action reference.
+**Fix / workaround:** Include `BudgetLimit` and `SetBudgetLimit`, bind the limit resource, and resolve and pass the limit reference in the author fixture.
+**Watch out for:** When adding cross-module dependencies or required Action parameters, update independent author-kit graphs and invocation fixtures as well as the main example wiring.
