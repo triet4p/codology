@@ -27,6 +27,7 @@ from codology.actions.ports import (
     UnitOfWork,
 )
 from codology.actions.resume import ResumeOutcome, stored_outcome
+from codology.adapters.sqlite.audit import AUDIT_TABLE, insert_audit_fact
 from codology.adapters.sqlite.guarded_sql import build_guard_select, build_guarded_update
 from codology.adapters.sqlite.provider import (
     _DECISION_COLUMNS,  # pyright: ignore[reportPrivateUsage]
