@@ -10,11 +10,11 @@ query with per-node read grants and field policies.
 Rows stay in this process; the callback receives a selected projection and
 opaque, session-bound handles and cursors. A handle retains the exact route
 that issued it; resolving re-plans and re-executes that route under a fresh
-authority snapshot before the exact provider read. When a durable resolver is
-configured, an opaque durable locator resolves through the narrow exact lookup
-instead, still under a fresh snapshot and the same live enrolment and policy
-checks. Each request reads a new snapshot, so revocation of a source,
-intermediate node, edge, target grant, field operation or authority source
+authority snapshot and the same per-node lifecycle proof as page reads, before
+the exact provider read. When a durable resolver is configured, an opaque
+durable locator resolves through the narrow exact lookup instead, still under
+a fresh snapshot and the same live enrolment and policy checks. Each request
+reads a new snapshot, so revocation of a source,
 applies on the next call. Nothing here is a Python sandbox, a new OMP protocol
 tool claim or an authentication decision.
 """
@@ -541,6 +541,7 @@ class HostLinkReadToolset:
                 raise LinkReadRefused("authority")
             route_grants[definition], route_policies[definition] = grant, policy
         principal = snapshot.principal(definitions)
+        lifecycle = self._lifecycle(definitions)
         if principal is None:
             raise LinkReadRefused("authority")
         try:
@@ -548,7 +549,7 @@ class HostLinkReadToolset:
                 adapter=self._contract.adapter, plan=plan, principal=principal,
                 grants=route_grants, policies=route_policies, target_type=resource.target,
                 authority=snapshot, limits=self._contract.limits,
-                observer=self._contract.observer,
+                observer=self._contract.observer, lifecycle=lifecycle,
             )
         except Exception:
             raise LinkReadRefused("route") from None

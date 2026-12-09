@@ -11,6 +11,7 @@
 
 ### Security
 - Host-issued Link handles now retain their exact route; resolving one rechecks live node and edge authority, query policies, and adapter capability and refuses if the target is no longer in that route.
+- Host-issued Link session handles now re-execute their saved route with the same active-path lifecycle proof as page reads before resolving the target. A retired source or intermediate, missing or mismatched proof, or a newly granted alternative route refuses the old handle instead of returning a projection.
 - Action writes now require a separate live host grant for each exact logical resource field and scope; mutation plans retain revision, tenant, scope, and business-state guards.
 - Host Action invokes now reauthorize the exact enlisted plan's invoke, dependency-read, and field-write claims immediately before physical commit; revoke or unavailable authority rolls back business, ledger, and outbox writes in the business UoW.
 - Host approval rechecks the requester's exact guarded field-write grants and the recorded approver's separate live grant before resume writes; denial preserves the pending execution.

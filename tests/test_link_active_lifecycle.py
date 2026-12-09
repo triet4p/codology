@@ -17,6 +17,7 @@ from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.governed_read import GovernedReader, ReadPage
 from codology.host.read.link import HostLinkReadToolset
+from codology.host.rpc import HostToolCall
 from codology.model.snapshot import DefinitionKey
 from codology.read.link_plan import plan_link_route
 from codology.read.link_query import link_route_aggregate
@@ -499,3 +500,210 @@ def test_issue_uses_active_paths_before_pagination(tmp_path: Path, layout: str) 
     assert sorted(_recorded_targets(root / "locators.sqlite3")) == sorted(
         _expected_records(expected[:2]) + _expected_records(expected)
     )
+
+
+def _handle(page: ReadPage, key: str) -> str:
+    row = next(item for item in page.rows if item.key == key)
+    assert row.handle is not None
+    return row.handle
+
+
+def _refuses_handle(host: ExampleHost, handle: str, key: str) -> None:
+    with pytest.raises(CodologyError) as refusal:
+        host.reader.resolve(model.BOOK, handle)
+    assert (refusal.value.code, refusal.value.phase) == (ErrorCode.DENIED, ErrorPhase.READ)
+    reply = host.link_tools.dispatch(
+        HostToolCall(
+            id="a4-resolve",
+            tool_call_id="a4-resolve",
+            tool_name="host_link_resolve",
+            arguments={"definition": model.BOOK.identity, "handle": handle},
+        ),
+        host.grants,
+    )
+    assert reply.is_error and reply.texts == ("link read refused",)
+    assert key not in reply.texts[0]
+
+
+def _book_physical(
+    host: ExampleHost, layout: str, key: str
+) -> tuple[tuple[object, ...], tuple[object, ...]]:
+    tables = _layout_tables(layout)
+    with closing(_connect_readonly(host.database)) as connection:
+        connection.execute("PRAGMA query_only = ON")
+        row = connection.execute(
+            f"SELECT version, label, rank FROM {tables['book']} WHERE tenant = ? AND id = ?",
+            (_TENANT, key),
+        ).fetchone()
+        state = connection.execute(
+            "SELECT state FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (model.BOOK.identity, _TENANT, key),
+        ).fetchone()
+    assert row is not None and state is not None
+    return row, state
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("mode", ("links", "target"))
+def test_resolve_refuses_when_saved_route_loses_its_only_path(
+    tmp_path: Path, layout: str, mode: str
+) -> None:
+    host = wiring.build(tmp_path / f"handle-path-{layout}-{mode}", model.LIBRARY, layout=layout)
+    _seed_rows(host, layout)
+    page = _read(host, mode)
+    assert page.count == 4
+    handles = {row.key: _handle(page, row.key) for row in page.rows}
+    assert [target.key for target in _oracle(host.database, layout)] == [
+        "B-A",
+        "B-B",
+        "B-C",
+        "B-D",
+    ]
+
+    _retire(host, model.MEMBER, "M-B")
+    _retire(host, model.LOAN, "L-D")
+    assert [target.key for target in _oracle(host.database, layout)] == ["B-A", "B-C"]
+
+    for key in ("B-B", "B-D"):
+        _refuses_handle(host, handles[key], key)
+        row, state = _book_physical(host, layout, key)
+        assert row == (1, f"book-{key}", _BOOKS[key])
+        assert state == ("active",)
+    for key in ("B-A", "B-C"):
+        resolved = host.reader.resolve(model.BOOK, handles[key])
+        assert (resolved.key, resolved.revision) == (key, 1)
+        assert dict(resolved.fields) == {"label": f"book-{key}", "rank": _BOOKS[key]}
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("mode", ("links", "target"))
+def test_resolve_holds_saved_plan_alternative_branch(
+    tmp_path: Path, layout: str, mode: str
+) -> None:
+    host = wiring.build(tmp_path / f"handle-branch-{layout}-{mode}", model.LIBRARY, layout=layout)
+    _seed_rows(host, layout)
+    page = _read(host, mode)
+    handle = _handle(page, "B-C")
+
+    _retire(host, model.LOAN, "L-C1")
+    assert [target.key for target in _oracle(host.database, layout)] == [
+        "B-A",
+        "B-B",
+        "B-C",
+        "B-D",
+    ]
+    resolved = host.reader.resolve(model.BOOK, handle)
+    assert (resolved.key, resolved.revision) == ("B-C", 1)
+    assert dict(resolved.fields) == {"label": "book-B-C", "rank": 30}
+
+    tables = _layout_tables(layout)
+    title = tables["title"]
+    with closing(_connect_readonly(host.database)) as connection:
+        connection.execute("PRAGMA query_only = ON")
+        active_loans = connection.execute(
+            f"SELECT l.id FROM {tables['loan']} l WHERE l.{title} = ? "
+            "AND l.tenant = ? AND l.scope = ? AND EXISTS ("
+            "SELECT 1 FROM codology_host_key_registry k "
+            "WHERE k.definition_identity = ? AND k.tenant = l.tenant "
+            "AND k.canonical_key = l.id AND k.state = 'active')",
+            ("B-C", _TENANT, _SCOPE, model.LOAN.identity),
+        ).fetchall()
+    assert [row[0] for row in active_loans] == ["L-C2"]
+    assert _book_physical(host, layout, "B-C")[0] == (1, "book-B-C", 30)
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("mode", ("links", "target"))
+def test_resolve_does_not_fall_back_to_a_new_route_after_saved_path_lost(
+    tmp_path: Path, layout: str, mode: str
+) -> None:
+    host = wiring.build(tmp_path / f"handle-fallback-{layout}-{mode}", model.LIBRARY, layout=layout)
+    _seed_rows(host, layout)
+    page = _read(host, mode)
+    handle = _handle(page, "B-A")
+    tables = _layout_tables(layout)
+    owner, title = tables["owner"], tables["title"]
+    with closing(sqlite3.connect(host.database)) as connection:
+        connection.execute(
+            f"INSERT INTO {tables['reservation']} "
+            f"(id, tenant, scope, label, version, {owner}, {title}) "
+            "VALUES (?, ?, ?, ?, 1, ?, ?)",
+            ("R-FALLBACK", _TENANT, _SCOPE, "reservation-fallback", "M-C1", "B-A"),
+        )
+        connection.commit()
+    host.key_registry.issue(KeyEntry(model.RESERVATION, _TENANT, "R-FALLBACK"))
+    _retire(host, model.MEMBER, "M-A")
+    wiring.grant_alternate(host)
+
+    with closing(_connect_readonly(host.database)) as connection:
+        connection.execute("PRAGMA query_only = ON")
+        active_fallback = connection.execute(
+            f"SELECT r.id FROM {tables['reservation']} r "
+            f"JOIN {tables['member']} m ON m.id = r.{owner} "
+            "WHERE r.id = ? AND r.tenant = ? AND r.scope = ? "
+            f"AND r.{title} = ? AND m.tenant = r.tenant AND m.scope = r.scope "
+            "AND EXISTS (SELECT 1 FROM codology_host_key_registry kr "
+            "WHERE kr.definition_identity = ? AND kr.tenant = r.tenant "
+            "AND kr.canonical_key = r.id AND kr.state = 'active') "
+            "AND EXISTS (SELECT 1 FROM codology_host_key_registry km "
+            "WHERE km.definition_identity = ? AND km.tenant = m.tenant "
+            "AND km.canonical_key = m.id AND km.state = 'active')",
+            (
+                "R-FALLBACK",
+                _TENANT,
+                _SCOPE,
+                "B-A",
+                model.RESERVATION.identity,
+                model.MEMBER.identity,
+            ),
+        ).fetchall()
+    assert [row[0] for row in active_fallback] == ["R-FALLBACK"]
+    assert "B-A" not in [target.key for target in _oracle(host.database, layout)]
+    assert "B-A" in [
+        row.key for row in host.reader.read(model.MEMBER, links=("reservations", "book")).rows
+    ]
+
+    _refuses_handle(host, handle, "B-A")
+    assert _book_physical(host, layout, "B-A")[0] == (1, "book-B-A", 10)
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_resolve_refuses_when_the_remaining_path_loses_proof(tmp_path: Path, layout: str) -> None:
+    host = wiring.build(tmp_path / f"handle-proof-{layout}", model.LIBRARY, layout=layout)
+    _seed_rows(host, layout)
+    handle = _handle(_read(host, "links"), "B-C")
+    _retire(host, model.LOAN, "L-C1")
+    with closing(sqlite3.connect(host.database)) as connection:
+        connection.execute(
+            "DELETE FROM codology_host_key_registry "
+            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+            (model.LOAN.identity, _TENANT, "L-C2"),
+        )
+        connection.commit()
+
+    _refuses_handle(host, handle, "B-C")
+    assert _book_physical(host, layout, "B-C") == ((1, "book-B-C", 30), ("active",))
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_revoked_intermediate_refuses_a_live_handle(tmp_path: Path, layout: str) -> None:
+    host = wiring.build(tmp_path / f"handle-revoke-{layout}", model.LIBRARY, layout=layout)
+    _seed_rows(host, layout)
+    handle = _handle(_read(host, "links"), "B-A")
+    host.authority.revoke_permission(
+        wiring.SUBJECT,
+        _TENANT,
+        "edge",
+        model.MEMBER.identity,
+        "loans",
+        _SCOPE,
+        actor="operator",
+    )
+    _refuses_handle(host, handle, "B-A")
+    assert [target.key for target in _oracle(host.database, layout)] == [
+        "B-A",
+        "B-B",
+        "B-C",
+        "B-D",
+    ]
