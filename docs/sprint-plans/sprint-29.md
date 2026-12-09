@@ -2,13 +2,15 @@
 
 ## Mục tiêu và trạng thái
 
-**Đề xuất · chưa bắt đầu.** Buyer quay lại duyệt đơn và thủ thư hoàn tất lượt trả sách sau khi host phiên trước đã thoát. Host mới đã được enroll lấy đúng hồ sơ và quyền hiện hành, không tái sử dụng session token hoặc tái chạy nghiệp vụ đã commit. Bàn giao một đường durable dùng chung cho hai miền độc lập và hai layout SQLite, không thêm một registry hay transport.
+**Hoàn tất theo profile SQLite lab và candidate đã kiểm.** Buyer tiếp tục duyệt đơn và thủ thư trả sách qua locator, session mới và host đã enroll trong cùng namespace/trust. [Review installed](../../artifacts/sprint-29/reviews/S29-T05-C1-R1.md) ghi các nhánh và ô chưa kiểm; không đóng M2/M3.
 
 **Căn cứ:** [W1](../m2-closure-matrix.md#workflow), [ObjectRef T09](../official/design/object-ref.md#s12-t09), [S19](sprint-19.md) (candidate fast path), [S21](sprint-21.md) (candidate approval/resume) đã có Procurement–Finance layout chuẩn với durable `Budget`, `PurchaseOrder` đọc mới. Không suy write remap, Library hay mọi nhánh từ đó. S27 cung cấp Loan thực; dùng S28 cho hành trình Finance nếu thuộc exact baseline đã chọn, không đổi hợp đồng freshness của S28.
 
 ## Phạm vi và tiêu chí nghiệm thu đề xuất
 
 Đề xuất: Procurement giữ durable `Budget` và đường `ApprovePurchaseOrder` commit ngay hoặc approval/resume; Library phát durable locator cho concrete Loan từ lượt mượn S27, gọi `ReturnLoan` để chuyển đang mượn sang đã trả (không purge/retarget Book), commit ngay. Owner chốt action/input, guards và binding matrix tại T01. Test cả restart tại host được cấu hình và host resolver khác đã enroll trong **cùng namespace/trust**, không chuyển store tùy ý.
+
+**Quyết định owner:** Dùng một graph Procurement thống nhất dựa trên S28, bổ sung approval/resume và giữ freshness cho cả fast lẫn approval; host suy `amount_minor` từ PO đọc mới. `ReturnLoan` chỉ đọc/ghi Loan, chuyển `LENT` → `RETURNED`, giữ FK và history; Book retire không chặn trả, Loan không retire, không effect. Locator Loan ghim operation và revision exact.
 
 | ID | Kết quả cần quan sát |
 | --- | --- |
@@ -23,10 +25,10 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 
 | ID · Một concern | Đầu ra/kiểm tập trung | Phụ thuộc · Route đề xuất |
 | --- | --- | --- |
-| [ ] **S29-T01 · Chốt workflow durable sẽ claim** | Chốt locator target, exact Action/binding, restart/cross-host, revision/grants và bảng case theo miền; xác nhận chưa gán approval Library hay nhiều locator. | S27, S28 và S19/S21; owner chốt lựa chọn · Light |
-| [ ] **S29-T02 · Kết thúc lượt mượn bằng Action concrete** | A1 qua cổng Action/typed read, bắt đầu từ Loan thật S27 và không thay semantics retirement. | T01 + S27 · Full |
-| [ ] **S29-T03 · Nối locator exact của Library vào Action** | A2 cho Return: nối issuer/resolver chung, tương thích enrollment và revision, chứng minh refusal trước dispatch cho locator/pin sai. | T02 · Full |
-| [ ] **S29-T04 · Nối durable write vào FIELD remap Procurement** | Bind Budget locator, PO/read, write, revision/enlistment và retained closure vào đúng file/schema; positive/negative fast lẫn approval ở A3. | T01 + S21; mang thay đổi S28 vào exact binding được claim · Full |
-| [ ] **S29-T05 · Chứng minh hai miền qua process boundary trên wheel** | A3–A4 cho matrix đã chốt, dùng cùng đường admit/staging, observer đọc riêng locator store và business/ledger. Không đưa fixture helper vào runtime consumer. | T03–T04 · Light + review bằng chứng |
+| [x] **S29-T01 · Chốt workflow durable sẽ claim** | Chốt locator target, exact Action/binding, restart/cross-host, revision/grants và bảng case theo miền; xác nhận chưa gán approval Library hay nhiều locator. | S27, S28 và S19/S21; owner đã chốt · Light |
+| [x] **S29-T02 · Kết thúc lượt mượn bằng Action concrete** | A1 qua cổng Action/typed read, bắt đầu từ Loan thật S27 và không thay semantics retirement. [Review](../../artifacts/sprint-29/reviews/S29-T02-C1-R1.md) · `43ca8f5`. | T01 + S27 · Full |
+| [x] **S29-T03 · Nối locator exact của Library vào Action** | A2 cho Return: nối issuer/resolver chung, tương thích enrollment và revision, chứng minh refusal trước dispatch cho locator/pin sai. [Review](../../artifacts/sprint-29/reviews/S29-T03-C1-R1.md) · `46b86c6`. | T02 · Full |
+| [x] **S29-T04 · Nối durable write vào FIELD remap Procurement** | Bind Budget locator, PO/read, write, revision/enlistment và retained closure vào đúng file/schema; positive/negative fast lẫn approval ở A3. [Review](../../artifacts/sprint-29/reviews/S29-T04-C1-R1.md) · `26f3477`. | T01 + S21; mang thay đổi S28 vào exact binding được claim · Full |
+| [x] **S29-T05 · Chứng minh hai miền qua process boundary trên wheel** | A3–A4 cho matrix đã chốt, dùng cùng đường admit/staging, observer đọc riêng locator store và business/ledger. [Review](../../artifacts/sprint-29/reviews/S29-T05-C1-R1.md) · stack tới `dc459d7`. | T03–T04 · Light + review bằng chứng |
 
 **Ngoài sprint:** durable locator cho `PurchaseOrder`, nhiều locators trong một input, approval Library, cross-namespace, public wire và B1/B2. Đây là phạm vi đề xuất, không là quyền hoãn một yêu cầu đã duyệt; nếu profile closure đòi trường hợp ngoài trên, giữ ô mở và phân xử trong [S32](sprint-32.md). Mất ACK, recovery và receiver receipt sẽ kiểm theo profile vận hành S32, không lấy replay riêng của sprint này làm proof vận hành.

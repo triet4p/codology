@@ -579,6 +579,18 @@ FIELD-remapped) only: it does not exercise PostgreSQL, the codec-bound
 typed layout, or the denial/revocation vectors, which remain covered by
 the focused checkout suites.
 
+### Installed durable two-domain candidate lane
+
+`tests/test_installed_durable_library.py`, `tests/test_installed_durable_procurement.py` and `tests/test_installed_durable_procurement_refusals.py` provision one offline `[host]` candidate from reviewed revision `26f3477b244bd3dc12aec5cf745f721637834c16`: the root wheel is built twice offline from a `git archive` of that revision and must match the recorded digest `sha256:35fa1591f15eac463d8096809224ecc17032c3e6ff8024f6617cc3fd4f3c8305` (the same digest as the S28 candidate at revision `e3a6c037…`; this lane's candidate is revision `26f3477…`). Dependency wheels are copied only when their bytes match `uv.lock` at that revision. The candidate is admitted and installed once per session, non-editable and `--no-index`, outside the checkout import path; one staged application snapshot (37 files, `tests/installed_durable_workflows_app_snapshot.json`) serves both SQLite layouts of each domain, and fresh `-I` child processes with cleaned environments transfer only the opaque locator string (plus a waiting execution id). No fixture helper from `tests/` is imported by `src/`, `examples/` or `conformance/`.
+
+The staged runners drive, per domain and layout, with an independent parent observer over read-only connections (business rows, ledger, registry/outbox and the locator store): Library `ReturnLoan` restart and enrolled cross-host hand-off on standard and FIELD-remapped layouts; Procurement–Finance fast commit and approval/resume on the unified S28-based graph (host-derived `amount_minor` from the freshly read PO, retained closure, live reauthorization at resume) — restart and cross-host on standard for both paths, restart plus cross-host for fast and restart for approval on FIELD. Deny, refusal, replay, reauthorization and freshness vectors sit at the seam each checks (some on a single layout by the sprint's placement rule), and every negative leaves the business/ledger snapshot unchanged. Set `CODOLOGY_DURABLE_WORKFLOWS_REPORT` to collect the manifest (44 cases; verdict PASS only with no missing required cell):
+
+```text
+CODOLOGY_DURABLE_WORKFLOWS_REPORT=<report-path> uv run pytest -q tests/test_installed_durable_library.py tests/test_installed_durable_procurement.py tests/test_installed_durable_procurement_refusals.py
+```
+
+Eight manifest cells remain untested: PostgreSQL layouts (SQLite file-backed only); the Library approval path (does not exist); durable `PurchaseOrder` locator, multiple locators and cross-namespace transfer; Procurement approval on FIELD under the cross-host resolver; Library locator replay returning the committed result (the replayed locator is stale; refusal without rerun is proven instead); a mid-invoke storage-file switch (wrong storage is proven at the resume preflight gate); the lost-ACK/receiver-receipt operational profile; and Library wrong-scope on FIELD (proven on standard). This lane is evidence for that one candidate and the reviewed branches only, not an M2/M3 closure, PostgreSQL, production or support claim.
+
 Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
 
 ```text

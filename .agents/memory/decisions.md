@@ -366,3 +366,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Serve an as-of-reservation fact, or serve only while the current source revision matches under an atomic read.
 **Reason:** An as-of fact does not satisfy the sprint's stale-source refusal criterion; serving a current value safely requires a shared read snapshot across Budget and its source, expanding the read engine beyond the write-freshness business slice.
 **Consequences:** Authorized Finance updates, guarded commits, approval/resume and independent raw reconciliation remain in scope; consumers cannot read this derived value through projection or Function. A later read contract requires an explicit freshness design and authorization.
+
+## [2026-12-09] Use one freshness-preserving Procurement workflow for Sprint 29
+
+**Decision:** Extend the Sprint 28 Procurement graph with approval and resume, preserving its Finance source freshness guards for both fast and approval paths; use an exact pinned Loan locator for a ReturnLoan action that keeps Loan history and Book/Member references.
+**Alternatives considered:** Split fast execution onto the Sprint 28 graph and approval onto the older Sprint 21 graph, without claiming Sprint 28 freshness for approval.
+**Reason:** The owner selected a unified workflow so that both approval paths exercise the same current Finance source rather than presenting different freshness guarantees under one business journey.
+**Consequences:** Approval, retained closure, live reauthorization and remapped bindings must be implemented and verified on the unified graph. ReturnLoan changes only Loan status from LENT to RETURNED, does not retire it or emit an effect, and remains allowed when its referenced Book is retired.
