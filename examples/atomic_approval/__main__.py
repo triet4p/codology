@@ -36,6 +36,7 @@ from examples.atomic_approval.wiring import (
     alice,
     bob,
     bound_approval,
+    budget_read_policy,
     grants_for,
     linked_graph,
     outsider,
@@ -225,6 +226,7 @@ def main(database: Path | None = None) -> int:
         target=runtime.Budget,
         order=OrderBy("id"),
         limit=5,
+        policy=budget_read_policy(principal),
         count_requested=True,
     )
     assert unlocked.count == 1 and unlocked.rows[0].key == "B-1"

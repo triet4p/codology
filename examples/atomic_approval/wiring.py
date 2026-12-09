@@ -52,6 +52,7 @@ from codology.adapters.value_codec import (
 from codology.host.authority.keys import HostKeyRegistry
 from codology.model.value_types import LogicalType
 from codology.read.mapping import ResourceBinding
+from codology.read.query_policy import FieldQueryAuthority, QueryPolicy, issue_query_policy
 from codology.read.schema import FieldSpec, LogicalSchema
 from examples.procurement_finance import runtime
 
@@ -150,6 +151,46 @@ def typed_budget_schema() -> LogicalSchema:
             "ceiling": FieldSpec(lambda value: type(value) is int),
             "reserved": FieldSpec(lambda value: type(value) is int),
             "commitment_limit": FieldSpec(money.accepts),
+        },
+    )
+
+
+# The budget fields a consumer read may serve. This mirrors
+# ``typed_budget_schema`` exactly: the persisted derived result of a
+# reservation and its provenance group stay in the raw row for auditor
+# reconciliation only and are never part of a consumer projection, so a
+# raw query through the consumer surface must issue a policy over this
+# grant or the provider would hand back every mapped column.
+BUDGET_READ_FIELDS = ("ceiling", "reserved", "commitment_limit")
+
+
+def budget_field_grant() -> FieldGrant:
+    """Field authority for consumer budget reads: served fields plus the key.
+
+    ``id`` is named only so a consumer may predicate and order by the row
+    key; it is a system field the query redaction always keeps.
+    """
+    return FieldGrant(BUDGET_KEY, frozenset({*BUDGET_READ_FIELDS, "id"}))
+
+
+def budget_read_policy(principal: Principal) -> QueryPolicy:
+    """Fresh consumer policy for one budget read by ``principal``.
+
+    Issued per call from ``budget_field_grant`` so a revocation of the
+    served fields is observed on the next read and the projection never
+    carries the persisted derived group.
+    """
+    return issue_query_policy(
+        FieldQueryAuthority(budget_field_grant()),
+        definition=BUDGET_KEY,
+        principal=principal.identity,
+        tenant=principal.tenant,
+        candidates={
+            "projection": BUDGET_READ_FIELDS,
+            "predicate": ("id",),
+            "order": ("id",),
+            "count": (),
+            "cursor": (),
         },
     )
 
@@ -445,6 +486,9 @@ __all__ = [
     "bound_approval",
     "deployment",
     "typed_budget_schema",
+    "BUDGET_READ_FIELDS",
+    "budget_field_grant",
+    "budget_read_policy",
     "typed_order_schema",
     "grants_for",
     "linked_graph",

@@ -39,6 +39,7 @@ from examples.atomic_approval.wiring import (
     BUDGET_KEY,
     LIMIT_KEY,
     ORDER_KEY,
+    budget_read_policy,
     typed_order_schema,
     typed_value_codecs,
     validate_budget_limit_binding,
@@ -76,7 +77,16 @@ def find_budget(
     grants: Mapping[DefinitionKey, ReadGrant],
     key: str = "B-1",
 ) -> QueryRow[runtime.Budget]:
-    """Read one visible budget row; the key is a query predicate, not a bypass."""
+    """Read one visible budget row; the key is a query predicate, not a bypass.
+
+    The read runs under a fresh ``budget_read_policy`` so the returned row
+    carries only the served budget fields. The persisted
+    derived result and its provenance are mapped columns the provider
+    selects, but they are not in the consumer grant, so the query redacts
+    them before the row reaches the caller; a bare policy-free query would
+    hand them back. Auditor reconciliation reads the raw row instead.
+    """
+    policy = budget_read_policy(principal)
     page = query(
         provider=provider,
         principal=principal,
@@ -87,6 +97,7 @@ def find_budget(
         predicate=Comparison("id", "==", key),
         limit=1,
         count_requested=True,
+        policy=policy,
     )
     if not page.rows:
         raise LookupError(f"budget {key!r} is not visible to {principal.identity!r}.")

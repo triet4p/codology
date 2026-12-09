@@ -20,6 +20,7 @@
 - Host approval rechecks the requester's exact guarded field-write grants and the recorded approver's separate live grant before resume writes; denial preserves the pending execution.
 - Host Action invoke now rechecks the requester's live authority immediately before persisting an approval wait, and resume refuses a sealed pending execution when no pending-closure gate is configured.
 - Host Action invoke now returns a coarse `UNKNOWN` after an unconfirmed commit instead of implying refusal or rollback; its separate `execution.read`-authorized record surface reconciles only the caller's exact scoped request.
+- The Procurement–Finance example's consumer budget read now runs under a fresh field policy over the served budget fields (`ceiling`, `reserved`, `commitment_limit`), so the persisted `available_after_reservation` result and its provenance group are no longer returned to consumer callers on either SQLite layout; they remain stored in the raw row for auditor reconciliation only, and selecting, filtering or ordering by them through the typed projection or an authorized Function read refuses before any provider read.
 
 ### Added
 - Added an optional exact `limit` dependency to the host invoke contract (`InvokeContract.limit` with its own read claim and a `limit_handle` tool argument), so host-managed Actions can resolve an independently authorized Finance limit record beside the order and budget refs; contracts without a limit keep the previous tool surface unchanged.
