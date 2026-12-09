@@ -2,13 +2,15 @@
 
 ## Mục tiêu và trạng thái
 
-**Đề xuất · chưa bắt đầu.** Procurement nhận quyết định dựa trên hạn mức Finance có nguồn xác định. Sau khi duyệt, phần đã giữ và số còn lại có thể đọc/đối chiếu đúng; nếu Finance đổi đầu vào giữa lúc tính và commit, kết quả cũ không được ghi. Dùng lại hành trình duyệt ngay/chờ duyệt, thay vì mở sprint chỉ để thêm metadata.
+**Đang thực hiện · contract T01 đã duyệt.** Procurement nhận quyết định dựa trên hạn mức Finance có nguồn xác định. Sau khi duyệt, phần đã giữ và số còn lại có thể đối chiếu đúng; nếu Finance đổi đầu vào giữa lúc tính và commit, kết quả cũ không được ghi. Dùng lại hành trình duyệt ngay/chờ duyệt.
 
 [Lane L2](../m2-closure-matrix.md#lifecycle) và [metadata §6.2](../official/design/property-metadata-model.md#62-s12-owner-approved-writable-derived-contract) yêu cầu invariant, chưa có bằng chứng enforce. [`ReserveBudget`](../../examples/procurement_finance/runtime.py#L38-L78) tính `ceiling - reserved` hiện thời, không lưu derived value kèm provenance, và guard revision của Budget không chứng minh freshness của một nguồn khác. [S16](sprint-16.md) có live field-write, delegated reserve và commit/approval; dùng lại, không mở hệ policy hay UoW riêng. S27 không chặn thiết kế/kiểm tập trung này.
 
 ## Phạm vi và tiêu chí nghiệm thu đề xuất
 
 **Chọn trước khi code:** T01 đề xuất `Budget.available_after_reservation` persisted (minor units cùng currency/scale), lấy từ một record hạn mức Finance có revision độc lập với Budget và số đã giữ sau reservation. Finance sở hữu nguồn và cập nhật qua đường host có quyền; chọn source/mapping co-located có thể kiểm version trong cùng transaction với ghi, provenance tối thiểu để kiểm lại, và quy tắc đọc fail-closed nếu công bố field này. Owner xác nhận tên/kiểu, canonical source, compute phase và policy read/write; không thay ngầm hợp đồng `ceiling` cũ, không giả lập nguồn bằng target revision hay tự đặt TTL.
+
+**Quyết định T01:** Nguồn Finance riêng, revision độc lập, cùng SQLite file; Finance cập nhật qua Action có quyền. `available_after_reservation` là `MinorMoney` USD/2, tính trong `ReserveBudget`; lưu provenance gồm key, revision, ceiling và reserved sau ghi; guard nguồn trong cùng transaction. `Budget.ceiling` giữ legacy, không dùng quyết định. Resume giữ pin và yêu cầu duyệt lại khi nguồn material đổi. Không xuất derived qua projection/Function: auditor lab đối chiếu raw; đọc có freshness nguyên tử để sau. [Đề xuất và vector](../../artifacts/sprint-28/workers/S28-T01-A1.md) · [quyết định](../../.agents/memory/decisions.md#2026-12-09-keep-the-derived-budget-result-private-until-freshness-can-be-read-atomically).
 
 | ID | Kết quả cần quan sát |
 | --- | --- |
@@ -23,8 +25,8 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 
 | ID · Một concern | Đầu ra/kiểm tập trung | Phụ thuộc · Route đề xuất |
 | --- | --- | --- |
-| [ ] **S28-T01 · Chốt nghĩa số còn lại và nguồn thật** | Quyết định dependency có revision riêng, currency/scale, bên sửa, apply phase, provenance và read exposure; nêu vector race bằng barrier và expected từ fixture. | S16 + L2; owner xác nhận · Light |
-| [ ] **S28-T02 · Bind nguồn Finance đã xác thực** | Nối source/version/codec vào đúng SQLite file, tenant, capability và layout; kiểm source thiếu/sai, unit mismatch và drift. | T01 · Full |
+| [x] **S28-T01 · Chốt nghĩa số còn lại và nguồn thật** | Quyết định dependency có revision riêng, currency/scale, bên sửa, apply phase, provenance và read exposure; nêu vector race bằng barrier và expected từ fixture. | S16 + L2; owner xác nhận · Light |
+| [~] **S28-T02 · Bind nguồn Finance đã xác thực** | Nối source/version/codec vào đúng SQLite file, tenant, capability và layout; kiểm source thiếu/sai, unit mismatch và drift. | T01 · Full |
 | [ ] **S28-T03 · Tính derived trong quyết định reserve** | A1: exact value/provenance theo công thức và typed amount, authorized writer riêng; kiểm giá trị ở seam nghiệp vụ trước guard transaction. | T02 · Light + review bằng chứng |
 | [ ] **S28-T04 · Enforce freshness tại lần commit ghi** | Nối guard nguồn vào atomic writes cho invoke/resume, live reauth; so A2 trong lost freshness, grant và enlistment cases. | T02–T03 · Full |
 | [ ] **S28-T05 · Giữ biên đọc derived** | A3 theo lựa chọn T01, qua đúng typed read/Function đã cấp quyền; kiểm projection và refusal theo contract, không thêm freshness engine tổng quát. | T04 · Light + review bằng chứng |

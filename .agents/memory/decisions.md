@@ -359,3 +359,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** No specific alternatives were selected or evaluated by the owner.
 **Reason:** The selected bounded Book lifecycle exercises explicit stored defaults and host-owned identity without inferring create authority from read permission or introducing a generic CRUD or IAM system.
 **Consequences:** Only an authorized host provisioning actor can create the selected Book; creation does not grant read access. This approval does not authorize implementation, checkpoint, commit, push or network use.
+
+## [2026-12-09] Keep the derived budget result private until freshness can be read atomically
+
+**Decision:** For Sprint 28, persist the USD/2 `MinorMoney` budget result and its source provenance using an independently revisioned Finance limit guarded in the same SQLite transaction, but do not expose the derived result through governed projection or Function reads.
+**Alternatives considered:** Serve an as-of-reservation fact, or serve only while the current source revision matches under an atomic read.
+**Reason:** An as-of fact does not satisfy the sprint's stale-source refusal criterion; serving a current value safely requires a shared read snapshot across Budget and its source, expanding the read engine beyond the write-freshness business slice.
+**Consequences:** Authorized Finance updates, guarded commits, approval/resume and independent raw reconciliation remain in scope; consumers cannot read this derived value through projection or Function. A later read contract requires an explicit freshness design and authorization.
