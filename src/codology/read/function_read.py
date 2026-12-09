@@ -48,6 +48,7 @@ from codology.read.query import (
     query,
 )
 from codology.read.query_policy import QueryPolicy, authorize_query_policy
+from codology.read.typed_object import KeyAuthority
 
 _DENIED = "the function read is not available under current authority."
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})

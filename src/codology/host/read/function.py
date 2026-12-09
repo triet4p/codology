@@ -22,6 +22,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import cast, final
 
+from codology.host.authority.policy import (
+    HostPolicyAuthority,
+    OperationTarget,
+    PermissionClaim,
+    PolicyRefused,
+)
+from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.read.authority import (
+    FUNCTION_ACTION,
+    FUNCTION_OPERATION,
+    HostFunctionReadAuthority,
+    HostReadAuthority,
+)
 from codology.host.read.function_call import (
     BoundFunction,
     FunctionCallDenied,
@@ -30,22 +44,7 @@ from codology.host.read.function_call import (
     call_function,
 )
 from codology.host.read.function_set_read import FunctionSetPage, FunctionSetReads
-from codology.host.authority.policy import (
-    HostPolicyAuthority,
-    OperationTarget,
-    PermissionClaim,
-    PolicyRefused,
-)
-from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.read.authority import (
-    FUNCTION_ACTION,
-    FUNCTION_OPERATION,
-    HostFunctionReadAuthority,
-    HostReadAuthority,
-)
-from codology.read.query import Principal
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import Snapshot
 from codology.read.function_read import (
@@ -56,8 +55,9 @@ from codology.read.function_read import (
 )
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.link_traversal import LinkTraversalAdapter, LinkTraversalLimits
-from codology.read.query import ReadDenied
+from codology.read.query import Principal, ReadDenied
 from codology.read.schema import FieldValueRejected
+from codology.read.typed_object import KeyAuthority
 
 FUNCTION_TOOL_NAME = "host_function_call"
 MAX_ARGUMENT_BYTES = 64 * 1024
