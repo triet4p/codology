@@ -1,0 +1,13 @@
+"""Shared session fixtures for the installed durable-workflows matrix.
+
+The provisioned candidate and its single installation are built once per
+pytest session and shared by the Library and Procurement installed
+modules. Importing the fixture objects into this conftest registers them
+session-wide; no other test module requests them.
+"""
+
+# pyright: reportPrivateUsage=false
+
+from durable_workflows_candidate_support import _write_report, installed, provisioned  # noqa: F401
+
+__all__ = ["_write_report", "installed", "provisioned"]
