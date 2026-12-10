@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-**Đang thực hiện · T01–T02 hoàn tất; T03 đang chạy.** Host operator nâng cấp một deployment SQLite nhúng, giữ behavior của consumer cũ khi thay đổi thực sự additive, giới thiệu Inbox contract mới mà không âm thầm đổi tập của consumer cũ, và quay default về B1 mà không mất công việc hoặc lịch sử. Đây là diễn tập cutover hoàn chỉnh trên hai môi trường cài riêng, không chỉ kiểm semantic diff hay tạo hai wheel.
+**Đang thực hiện · T01–T03 hoàn tất; T04 đang chạy.** Host operator nâng cấp một deployment SQLite nhúng, giữ behavior của consumer cũ khi thay đổi thực sự additive, giới thiệu Inbox contract mới mà không âm thầm đổi tập của consumer cũ, và quay default về B1 mà không mất công việc hoặc lịch sử. Đây là diễn tập cutover hoàn chỉnh trên hai môi trường cài riêng, không chỉ kiểm semantic diff hay tạo hai wheel.
 
 **Căn cứ:** [E1](../m2-closure-matrix.md#workflow), [Evolution §9.3–9.7](../official/design/schema-evolution.md#93-additive-and-breaking-decision-matrix), [S20](sprint-20.md) đã có real additive delta, unmodified B1 consumer và default-only rollback trong Procurement–Finance bounded lab. [S22–S23](sprint-22.md) kiểm installed reads không có cutover; [S29](sprint-29.md) kiểm durable write không có B1/B2; [S30](sprint-30.md) cung cấp audit oracle. Kết hợp các đường đó trong cùng cuộc diễn tập mới là phần chưa có bằng chứng.
 
@@ -25,8 +25,8 @@ Theo [quy ước chung](../PLAN.md#quy-uoc-s27-s32) và [`AGENTS.md`](../../AGEN
 | --- | --- | --- |
 | [x] **S31-T01 · Chốt cặp B1/B2 và ma trận consumer** | Chọn exact app/binding, field delta, breaking membership, bindings chuẩn/remap và case cho từng surface theo §9.5; chỉ rõ khác biệt so S20. [Memo](../../artifacts/sprint-31/workers/S31-T01-A1.md) · [quyết định D1–D7](../../.agents/memory/decisions.md#2026-12-10-adopt-a-new-lab-revision-two-route-cutover-and-dual-domain-breaking-membership-for-sprint-31). | S29–S30, owner chốt profile/delta · Light |
 | [x] **S31-T02 · Admission cặp artifact và phân loại delta** | A1 phần version/digest/graph: hai env giữ bytes riêng, verify portably, chặn sai pin/graph trước chạy và check exact B1/B2 semantic diff. [Review PASS](../../artifacts/sprint-31/reviews/S31-T02-C1-R1.md) · commit `5e193b5`. | T01 · Light + review bằng chứng |
-| [~] **S31-T03 · Readiness cho migration forward** | A1 phần schema: migrate staged copy, fail-closed khi drift, độc lập đối chiếu key/FK/revision/audit và giữ default B1 đến khi ready. | T02 · Full |
-| [ ] **S31-T04 · Tương thích đọc từ consumer không sửa** | A2: direct/Function, continuation, Link và resolve cùng B1 contract, đối chứng B2 member mới/old cursor refuse; hai miền × layout ở phần thuộc claim. | T03 + S22–S27 · Light + review bằng chứng |
+| [x] **S31-T03 · Readiness cho migration forward** | A1 phần schema: migrate staged copy, fail-closed khi drift, độc lập đối chiếu key/FK/revision/audit và giữ default B1 đến khi ready. [Review PASS](../../artifacts/sprint-31/reviews/S31-T03-C1-R1.md) · [checkpoint](../../artifacts/sprint-31/checkpoints/S31-T03-C1-R1.md) (`0b7d8c8`). | T02 · Full |
+| [~] **S31-T04 · Tương thích đọc từ consumer không sửa** | A2: direct/Function, continuation, Link và resolve cùng B1 contract, đối chứng B2 member mới/old cursor refuse; hai miền × layout ở phần thuộc claim. | T03 + S22–S27 · Light + review bằng chứng |
 | [ ] **S31-T05 · Ràng buộc pending và replay qua đổi default** | A3 qua exact retained artifacts/mapping; nối procurement durable resume và Library write/resolve theo phạm vi, chặn fallback và double write. | T03 + S29 · Full |
 | [ ] **S31-T06 · Chứng minh cutover và default-only rollback** | A4 bằng một rehearsal tích hợp A1–A3; state trước/sau do observer giữ, record lý do blocked/không kiểm. | T04–T05 · Light + review bằng chứng |
 
