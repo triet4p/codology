@@ -54,3 +54,20 @@ default đổi, và blob/pin/quyền bị mất đều bị từ chối trước
 state không đổi.
 Approval cross-host trên layout FIELD remap nằm ngoài claim này và được
 ghi là `blocked` trong report của lane.
+
+Một diễn tập tích hợp (`tests/test_cutover_rehearsal.py`) chạy cả mạch trên
+một timeline duy nhất: cặp candidate đã cài đặt riêng theo từng env, migration
+forward trên bản sao staged và mở rộng bảng member phá vỡ ở cả hai miền trên
+layout FIELD remap, consumer nền không sửa đọc trên schema đã mở rộng khi
+default đã chuyển sang bundle mở rộng, member phá vỡ chỉ hiện trên contract
+`@2.0.0` được cấp quyền (hàng đầu tiên của member mới được retire ngay trong
+pha đó và tombstone của nó phải sống sót qua rollback), công việc đang chờ của
+cả hai candidate resume đúng pin đã niêm phong qua tiến trình con của candidate
+còn lại, rồi default được trả về bundle nền — chỉ đổi default,
+không restore DB cũ và không down-migration. Observer độc lập chụp manifest
+trước cutover và sau rollback: hàng canonical, ledger/audit/outbox và FK giữ
+nguyên từng byte đã đối chiếu, schema mở rộng cùng hàng vật lý của member phá
+vỡ (kể cả hàng đã tombstone) còn nguyên, và request mới sau rollback chọn lại
+bundle nền. Approval cross-host trên layout FIELD remap, PostgreSQL, vận hành
+zero-downtime và restore thảm họa nằm ngoài profile của diễn tập này và được
+ghi là `blocked`/`not_evaluated` trong report, không suy thành PASS.
