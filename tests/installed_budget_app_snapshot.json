@@ -5,15 +5,15 @@
    "path": "conformance/backends.py"
   },
   {
-   "digest": "sha256:465179bdde5f0bd7377a66ac182feea9b92ebbc110621562fadca7604cbac279",
+   "digest": "sha256:4632085fb32220b55d05b9d79c99624439a0fd325d64ec8045630018abdf3d54",
    "path": "conformance/field_fixture.py"
   },
   {
-   "digest": "sha256:2b871e7d9e247b8fe6fc4237565abe43fa680cc345765da795867733c52c0c1a",
+   "digest": "sha256:71972df9f4dfdb8278182ff6a1f0fe4a0e40489783df8ee89c4979305e41cd37",
    "path": "conformance/fieldmap.py"
   },
   {
-   "digest": "sha256:e16230ae1acff8349405d4efd3ac474997d37d5dfe77588831afb3801d53707d",
+   "digest": "sha256:d5a77466913df6a3dc1532e3dafc8d043dcdbd2cfe00adacdf779b4c3093cd8d",
    "path": "conformance/fixtures.py"
   },
   {
@@ -33,15 +33,15 @@
    "path": "examples/atomic_approval/__init__.py"
   },
   {
-   "digest": "sha256:7ff5039ad8995a0f62f24766e17e89d9c84a9f93218e7e1e1105155ffd68bae0",
+   "digest": "sha256:3f7aeaf1faeab37b03bc2abd521687440ca43bea8826884c31cf07af530d3c87",
    "path": "examples/atomic_approval/consumer.py"
   },
   {
-   "digest": "sha256:3dbe3431e67109b192ce1160824752c281fd3a759126c3744a4d59fe80b84499",
+   "digest": "sha256:49dbc9c116716b0157257a1bf8df9115038b87b8edf55d77265b8c1ab538df85",
    "path": "examples/atomic_approval/database.py"
   },
   {
-   "digest": "sha256:3840a0e6fe5ca982c7da4ebd1d6636cc0e003ceebbee13e1a16b97e0cc6235aa",
+   "digest": "sha256:f7a0c14691339373c259015f05cfd57664ae673fca3baa01c3e7b9cf0d71c8ed",
    "path": "examples/atomic_approval/wiring.py"
   },
   {
@@ -74,5 +74,5 @@
   }
  ],
  "format": "codology.budget-app-snapshot/1",
- "revision": "e3a6c03795cc544940a6f9982529326b56d6cc6a"
+ "revision": "24d48c9d0a656d93abf4d66ac31586e7f55797ae"
 }

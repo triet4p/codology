@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
+from codology.actions.audit import AuditFact
 from codology.actions.binding import BoundAction, SessionPlan
 from codology.actions.decision import DecisionRecord, ExecutionSnapshot
 from codology.actions.ledger import LedgerEntry, RequestScope
@@ -479,6 +480,9 @@ class _TranslatedResumeUnit(ResumeSQLiteUnit):
 
     def record_outcome(self, record: ResumeOutcome) -> bool:
         return self._inner.record_outcome(record)
+
+    def record_audit(self, fact: AuditFact) -> None:
+        self._inner.record_audit(fact)
 
     def commit(self) -> None:
         self._inner.commit()

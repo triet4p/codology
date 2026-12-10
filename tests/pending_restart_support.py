@@ -82,7 +82,7 @@ _PROC_HOST = Path(__file__).with_name("durable_workflow_procurement_host.py")
 _PORTS = Path(__file__).with_name("durable_workflow_field_ports.py")
 _WHEELHOUSE = _REPO / ".tmp" / "sprint-20-t01-inputs" / "wheelhouse"
 
-PINNED_REVISION = "21928dad0f9f1c00a639aa4ff1a64335750e24d6"
+PINNED_REVISION = "24d48c9d0a656d93abf4d66ac31586e7f55797ae"
 ROOT_WHEEL = "codology-0.1.0-py3-none-any.whl"
 EXPECTED_INVENTORY = (
     ("argon2-cffi", "25.1.0"),

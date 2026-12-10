@@ -58,6 +58,7 @@ from codology.artifacts.wheels import wheel_matches_platform
 
 _REPO = Path(__file__).resolve().parents[1]
 _RUNNER = Path(__file__).with_name("budget_candidate_runner.py")
+_FRESHNESS_RUNNER = Path(__file__).with_name("budget_freshness_runner.py")
 _SNAPSHOT = Path(__file__).with_name("installed_budget_app_snapshot.json")
 _WHEELHOUSE = Path(
     os.environ.get(
@@ -68,8 +69,8 @@ _WHEELHOUSE = Path(
 _REPORT_ENV = "CODOLOGY_BUDGET_REPORT"
 _CLEAN_ENV_KEYS = ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "VIRTUAL_ENV")
 
-EXPECTED_REVISION = "e3a6c03795cc544940a6f9982529326b56d6cc6a"
-EXPECTED_ROOT_DIGEST = "sha256:35fa1591f15eac463d8096809224ecc17032c3e6ff8024f6617cc3fd4f3c8305"
+EXPECTED_REVISION = "24d48c9d0a656d93abf4d66ac31586e7f55797ae"
+EXPECTED_ROOT_DIGEST = "sha256:1423c2ca2cb9823f039da14c1e824faac194da345ac514ca48a204f98b16bf49"
 ROOT_WHEEL = "codology-0.1.0-py3-none-any.whl"
 EXTRAS: tuple[str, ...] = ("host",)
 ROOTS: tuple[str, ...] = ("argon2-cffi",)
@@ -113,6 +114,9 @@ RACE_APPROVE_KEY = "tenant-a:alice:approve:PO-1:installed-race"
 RACE_SET_LIMIT_KEY = "tenant-a:frank:set-limit:installed-race"
 RESUME_REQUEST_KEY = "procurement-approval-1"
 RESUME_SET_LIMIT_KEY = "tenant-a:frank:set-limit:installed-resume"
+INSUFFICIENT_SET_LIMIT_KEY = "tenant-a:frank:set-limit:installed-resume-insufficient"
+NOSERVE_KEY = "tenant-a:alice:approve:PO-1:installed-noserve"
+UNGUARDED_KEY = "tenant-a:alice:approve:PO-1:installed-unguarded"
 
 _REPORT: dict[str, object] = {"context": {}, "cases": []}
 
@@ -291,6 +295,7 @@ def provisioned() -> Iterator[_Provisioned]:
             ],
             "inventory": [list(item) for item in EXPECTED_INVENTORY],
             "runner_digest": _sha256(_RUNNER),
+            "freshness_runner_digest": _sha256(_FRESHNESS_RUNNER),
         }
     finally:
         shutil.rmtree(root, ignore_errors=True)
@@ -315,6 +320,7 @@ def installed(provisioned: _Provisioned) -> Iterator[_Installed]:
             working_directory=root / "app",
         )
         shutil.copy2(_RUNNER, root / "app" / "budget_runner.py")
+        shutil.copy2(_FRESHNESS_RUNNER, root / "app" / "budget_freshness_runner.py")
         yield _Installed(app=root / "app", python=candidate.python, candidate=candidate)
     finally:
         shutil.rmtree(root, ignore_errors=True)
@@ -341,12 +347,19 @@ def _clean_environment() -> dict[str, str]:
     return environment
 
 
-def _child(installed_env: _Installed, layout: str, scenario: str, work: Path) -> dict[str, object]:
+def _child(
+    installed_env: _Installed,
+    layout: str,
+    scenario: str,
+    work: Path,
+    *,
+    runner: str = "budget_runner.py",
+) -> dict[str, object]:
     completed = subprocess.run(
         [
             str(installed_env.python),
             "-I",
-            str(installed_env.app / "budget_runner.py"),
+            str(installed_env.app / runner),
             "--layout",
             layout,
             "--scenario",
@@ -441,6 +454,9 @@ def _observe(database: Path, layout: str) -> dict[str, object]:
                 RACE_SET_LIMIT_KEY,
                 RESUME_REQUEST_KEY,
                 RESUME_SET_LIMIT_KEY,
+                INSUFFICIENT_SET_LIMIT_KEY,
+                NOSERVE_KEY,
+                UNGUARDED_KEY,
             )
         },
         "outbox_count": 0

@@ -677,10 +677,10 @@ Inbox in cutover).
 
 `tests/test_installed_budget_candidate.py` provisions one offline `[host]`
 candidate from reviewed revision
-`e3a6c03795cc544940a6f9982529326b56d6cc6a`: the root wheel is built twice
+`24d48c9d0a656d93abf4d66ac31586e7f55797ae`: the root wheel is built twice
 offline from a `git archive` of that revision and must match the recorded
 digest
-`sha256:35fa1591f15eac463d8096809224ecc17032c3e6ff8024f6617cc3fd4f3c8305`;
+`sha256:1423c2ca2cb9823f039da14c1e824faac194da345ac514ca48a204f98b16bf49`;
 dependency wheels (`argon2-cffi==25.1.0` plus its locked transitive closure)
 are copied only when their bytes match `uv.lock` at that revision. The
 candidate is admitted against those pins and installed once, non-editable
@@ -717,9 +717,15 @@ CODOLOGY_BUDGET_REPORT=<report-path> uv run pytest -q tests/test_installed_budge
 ```
 
 This lane is evidence for that one candidate on SQLite (standard and
-FIELD-remapped) only: it does not exercise PostgreSQL, the codec-bound
-typed layout, or the denial/revocation vectors, which remain covered by
-the focused checkout suites.
+FIELD-remapped) only: it does not exercise PostgreSQL. Denial and
+revocation vectors (insufficient-source resume rejection, invoke revoked
+after handles, derived-field write revoked at resume commit, and
+guard/audit commit-port enlistment refusals) and the no-serve boundary
+(consumer, projection and Function reads hide the derived group; corrupt
+stored values never serve) now run on the installed candidate in this
+lane — the read-side vectors through a second staged runner,
+`tests/budget_freshness_runner.py`, including the codec-bound typed FIELD
+read — with the focused checkout suites as regression cover.
 
 ### Installed durable two-domain candidate lane
 

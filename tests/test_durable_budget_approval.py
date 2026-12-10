@@ -41,7 +41,10 @@ from durable_budget_approval_support import (
     set_settlement,
     tamper_closure_blob,
 )
+from durable_budget_closure_support import _FieldResumeProvider
 
+from codology.actions.audit import new_audit_fact
+from codology.adapters.sqlite.audit import SqliteAuditRecorder
 from codology.host.approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
 from codology.host.rpc import HostToolCall, ToolReply
 
@@ -528,3 +531,35 @@ def test_cross_host_resolver_commits_fast_path(tmp_path: Path) -> None:
     seen = observe(world)
     assert seen["order"] == ("APPROVED", 40_000, 40_000, 2)
     assert seen["budget"] == (100_000, 40_000, 60_000, "BL-1", 1, 100_000, 40_000, 2)
+
+
+def test_field_translated_resume_unit_delegates_audit_recording(tmp_path: Path) -> None:
+    world = build_world(tmp_path / "field", "field")
+    SqliteAuditRecorder(world.database)
+    provider = _FieldResumeProvider(cast(FieldMappedProvider, world.provider))
+    unit = provider.resume_unit()
+    try:
+        unit.record_audit(
+            new_audit_fact(
+                actor_ref=SUBJECT,
+                tenant_id=TENANT,
+                scopes=(SCOPE,),
+                operation_kind="action_resume",
+                definition=APPROVE_KEY,
+                decision_class="ALLOW",
+                outcome_class="COMMITTED",
+                correlation_id="exec-delegation-1",
+                policy_revision="policy-delegation-1",
+            )
+        )
+        unit.commit()
+    finally:
+        unit.close()
+    with closing(sqlite3.connect(world.database.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        rows = conn.execute(
+            "SELECT actor_ref, operation_kind, definition_identity, decision_class, "
+            "outcome_class, correlation_id FROM business_audit ORDER BY rowid"
+        ).fetchall()
+    assert rows == [
+        (SUBJECT, "action_resume", APPROVE_KEY.identity, "ALLOW", "COMMITTED", "exec-delegation-1")
+    ]

@@ -17,6 +17,7 @@ import argparse
 import importlib.metadata
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
@@ -44,10 +45,15 @@ from host_workflow_support import (  # noqa: E402  # noqa: E402
 )
 
 import codology  # noqa: E402
-from codology.actions.binding import bind_action  # noqa: E402
+from codology import DefinitionKey, QueryRow, ReadGrant, VersionedRef  # noqa: E402
+from codology.actions.audit import AuditFact  # noqa: E402
+from codology.actions.binding import SessionPlan, bind_action  # noqa: E402
 from codology.actions.engine import invoke  # noqa: E402
-from codology.adapters.sqlite.provider import SQLiteProvider  # noqa: E402
+from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope  # noqa: E402
+from codology.actions.ports import ApplyResult, FreshnessGuard, GuardedWrite  # noqa: E402
+from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork  # noqa: E402
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit  # noqa: E402
+from codology.adapters.sqlite.storage import StorageBinding  # noqa: E402
 from codology.host.approval import (  # noqa: E402
     DECIDE_TOOL_NAME,
     PENDING_TOOL_NAME,
@@ -75,6 +81,8 @@ from examples.atomic_approval.wiring import (  # noqa: E402
     APPROVE_KEY,
     BUDGET_KEY,
     LIMIT_KEY,
+    RESERVE_KEY,
+    SCOPE,
     SET_LIMIT_KEY,
     TENANT_A,
     alice,
@@ -94,6 +102,9 @@ RESUME_SET_LIMIT_KEY = "tenant-a:frank:set-limit:installed-resume"
 IMMEDIATE_AMOUNT = 25_000
 RACE_CEILING = 80_000
 RESUME_CEILING = 90_000
+INSUFFICIENT_CEILING = 30_000
+INSUFFICIENT_SET_LIMIT_KEY = "tenant-a:frank:set-limit:installed-resume-insufficient"
+UNGUARDED_KEY = "tenant-a:alice:approve:PO-1:installed-unguarded"
 
 _FIELD_MAPS = {item.identity: item for item in FIELD_MAPS}
 
@@ -246,14 +257,19 @@ class _TranslatingResumeUnit(ResumeSQLiteUnit):
 class _FieldResumeProvider(ResumeSQLiteProvider):
     """Resume provider over a field-mapped provider on the renamed layout."""
 
-    def __init__(self, field: FieldMappedProvider) -> None:
+    def __init__(
+        self,
+        field: FieldMappedProvider,
+        before_resume_unit: Callable[[], None] | None = None,
+    ) -> None:
         self._field = field
+        self._before_resume_unit = before_resume_unit
         inner = field._inner  # pyright: ignore[reportPrivateUsage]
         super().__init__(inner)
         self.resources = field.resources
 
     def _new_unit(self, connection):  # type: ignore[no-untyped-def, override]
-        return _TranslatingResumeUnit(
+        unit = _TranslatingResumeUnit(
             connection,
             self._provider.resources,
             self._provider.ledger_table,
@@ -262,6 +278,9 @@ class _FieldResumeProvider(ResumeSQLiteProvider):
             self._provider.outbox_table,
             self._provider.effect_dedup,
         )
+        if self._before_resume_unit is not None:
+            self._before_resume_unit()
+        return unit
 
     def fetch(self, request):  # type: ignore[no-untyped-def, override]
         return self._field.fetch(request)
@@ -274,7 +293,11 @@ class _FieldResumeProvider(ResumeSQLiteProvider):
 
 
 def _open_field_requester(
-    root: Path, *, authority: AuthorityStore | None = None, business: Path | None = None
+    root: Path,
+    *,
+    authority: AuthorityStore | None = None,
+    business: Path | None = None,
+    resume_unit_hook: Callable[[], None] | None = None,
 ) -> Requester:
     authority_store = authority if authority is not None else _authority(root)
     if business is None:
@@ -291,7 +314,7 @@ def _open_field_requester(
     read = HostReadToolset(provider, _resources())
     invoke_toolset = HostInvokeToolset(read, _contract(provider))  # type: ignore[arg-type]
     business_tools = HostBusinessToolset(read, invoke_toolset)
-    resume_provider = _FieldResumeProvider(provider)
+    resume_provider = _FieldResumeProvider(provider, resume_unit_hook)
     pinned_graph = _graph()
     pinned_bound = bind_action(snapshot(pinned_graph), deployment(), APPROVE_KEY)
     resume = HostResumeToolset(
@@ -318,22 +341,35 @@ def _open_field_requester(
     )
 
 
-def _open_requester(layout: str, root: Path, *, reopen: bool) -> Requester:
+def _open_requester(
+    layout: str,
+    root: Path,
+    *,
+    reopen: bool,
+    resume_unit_hook: Callable[[], None] | None = None,
+    authority_store: AuthorityStore | None = None,
+) -> Requester:
     if layout == "field":
         if reopen:
             return _open_field_requester(
                 root,
-                authority=AuthorityStore(root / "authority.sqlite3"),
+                authority=authority_store
+                if authority_store is not None
+                else AuthorityStore(root / "authority.sqlite3"),
                 business=root / "business.sqlite3",
+                resume_unit_hook=resume_unit_hook,
             )
-        return _open_field_requester(root)
+        return _open_field_requester(root, resume_unit_hook=resume_unit_hook)
     if reopen:
         return open_requester(
             root,
-            authority=AuthorityStore(root / "authority.sqlite3"),
+            authority=authority_store
+            if authority_store is not None
+            else AuthorityStore(root / "authority.sqlite3"),
             business=root / "business.sqlite3",
+            resume_unit_hook=resume_unit_hook,
         )
-    return open_requester(root)
+    return open_requester(root, resume_unit_hook=resume_unit_hook)
 
 
 def _approve_pending(requester: Requester, execution_id: str) -> None:
@@ -368,7 +404,13 @@ def _approve_pending(requester: Requester, execution_id: str) -> None:
     approver.close()
 
 
-def _resume_prepare(layout: str, work: Path) -> dict[str, object]:
+def _resume_prepare(
+    layout: str,
+    work: Path,
+    *,
+    ceiling: int | None = RESUME_CEILING,
+    set_limit_key: str = RESUME_SET_LIMIT_KEY,
+) -> dict[str, object]:
     requester = _open_requester(layout, work, reopen=False)
     try:
         order_handle, budget_handle = requester.handles()
@@ -391,9 +433,9 @@ def _resume_prepare(layout: str, work: Path) -> dict[str, object]:
     finally:
         requester.toolset.close()
     (work / "execution_id.txt").write_text(execution_id, encoding="utf-8")
-    update_code = _set_limit(
-        layout, work / "business.sqlite3", RESUME_CEILING, RESUME_SET_LIMIT_KEY
-    )
+    update_code: str | None = None
+    if ceiling is not None:
+        update_code = _set_limit(layout, work / "business.sqlite3", ceiling, set_limit_key)
     return {"invoke_status": invoked["status"], "update_code": update_code}
 
 
@@ -416,6 +458,175 @@ def _resume_commit(layout: str, work: Path) -> dict[str, object]:
     finally:
         requester.toolset.close()
     return {"resume_status": resumed["status"]}
+
+
+def _invoke_revoked(layout: str, work: Path, *, delegation: bool) -> dict[str, object]:
+    requester = _open_requester(layout, work, reopen=False)
+    try:
+        order_handle, budget_handle = requester.handles()
+        limit_handle = requester.limit_handle()
+        if delegation:
+            requester.authority.revoke_permission(
+                SUBJECT,
+                "tenant-a",
+                "invoke",
+                RESERVE_KEY.identity,
+                "reserve",
+                SCOPE,
+                actor="operator",
+            )
+        else:
+            requester.authority.revoke_permission(
+                SUBJECT,
+                "tenant-a",
+                "query",
+                LIMIT_KEY.identity,
+                "read",
+                SCOPE,
+                actor="operator",
+            )
+        reply = requester.dispatch(
+            INVOKE_TOOL_NAME,
+            {
+                "order_handle": order_handle,
+                "budget_handle": budget_handle,
+                "limit_handle": limit_handle,
+                "reason": "finance review required",
+                "amount_minor": AMOUNT,
+                "request_key": REQUEST_KEY,
+            },
+        )
+        return {"is_error": reply.is_error}
+    finally:
+        requester.toolset.close()
+
+
+def _resume_field_revoke(layout: str, work: Path) -> dict[str, object]:
+    execution_id = (work / "execution_id.txt").read_text(encoding="utf-8")
+    store = AuthorityStore(work / "authority.sqlite3")
+    calls = [0]
+
+    def revoke_derived_write() -> None:
+        calls[0] += 1
+        store.revoke_permission(
+            SUBJECT,
+            "tenant-a",
+            "write",
+            BUDGET_KEY.identity,
+            "available_after_reservation",
+            SCOPE,
+            actor="operator",
+        )
+
+    requester = _open_requester(
+        layout,
+        work,
+        reopen=True,
+        resume_unit_hook=revoke_derived_write,
+        authority_store=store,
+    )
+    try:
+        resumed = _body(requester.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}))
+    finally:
+        requester.toolset.close()
+    return {"resume_status": resumed["status"], "hook_calls": calls[0]}
+
+
+class _WithheldUnit:
+    """A unit missing one optional commit port: it must refuse, not commit.
+
+    Ports are presence-based in the committing transaction, so a withheld
+    port is a ``None`` attribute rather than a method.
+    """
+
+    check_guard: Callable[[FreshnessGuard], None] | None
+    record_audit: Callable[[AuditFact], None] | None
+
+    def __init__(
+        self, inner: SQLiteUnitOfWork, *, with_audit: bool = True, with_guard: bool = False
+    ) -> None:
+        self._inner = inner
+
+        def check_guard(guard: FreshnessGuard) -> None:
+            inner.check_guard(guard)
+
+        def record_audit(fact: AuditFact) -> None:
+            inner.record_audit(fact)
+
+        self.check_guard = check_guard if with_guard else None
+        self.record_audit = record_audit if with_audit else None
+
+    @property
+    def transaction(self) -> str:
+        return self._inner.transaction
+
+    def apply(self, write: GuardedWrite) -> ApplyResult:
+        return self._inner.apply(write)
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return cast(LedgerUnitOfWork, self._inner).lookup(scope, request_key)
+
+    def record(self, entry: LedgerEntry) -> None:
+        cast(LedgerUnitOfWork, self._inner).record(entry)
+
+    def commit(self) -> None:
+        self._inner.commit()
+
+    def rollback(self) -> None:
+        self._inner.rollback()
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+class _WithheldProvider:
+    """Delegate every port except the commit port(s) withheld by the scenario."""
+
+    def __init__(
+        self, inner: SQLiteProvider, *, with_audit: bool = True, with_guard: bool = False
+    ) -> None:
+        self._inner = inner
+        self.resources = inner.resources
+        self._with_audit = with_audit
+        self._with_guard = with_guard
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        return self._inner.resolve(ref, grant)
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return self._inner.lookup(scope, request_key)
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        return self._inner.storage_binding(definition)
+
+    def begin(self, plan: SessionPlan) -> _WithheldUnit:
+        return _WithheldUnit(
+            cast(SQLiteUnitOfWork, self._inner.begin(plan)),
+            with_audit=self._with_audit,
+            with_guard=self._with_guard,
+        )
+
+
+def _unguarded(work: Path, *, with_guard: bool, with_audit: bool) -> dict[str, object]:
+    database = _build("standard", work / "business.sqlite3")
+    provider = sqlite_provider(database)
+    principal = alice()
+    grants = grants_for(principal)
+    order_ref, budget_ref, limit_ref = _refs(provider, principal, grants)
+    result = consumer.approve(
+        provider=_WithheldProvider(provider, with_guard=with_guard, with_audit=with_audit),  # type: ignore[arg-type]
+        linked=linked_graph(),
+        bound=bound_approval(),
+        principal=principal,
+        grants=grants,
+        order=order_ref,  # type: ignore[arg-type]
+        budget=budget_ref,  # type: ignore[arg-type]
+        limit=limit_ref,  # type: ignore[arg-type]
+        reason="installed enlistment check",
+        amount=MinorMoney("USD", IMMEDIATE_AMOUNT),
+        request_key=UNGUARDED_KEY,
+    )
+    return {"code": result.attempt.code, "writes": len(result.writes)}
 
 
 def _origin() -> dict[str, object]:
@@ -442,7 +653,21 @@ def main() -> None:
     parser.add_argument(
         "--scenario",
         required=True,
-        choices=("immediate", "race", "resume-prepare", "resume-reapprove", "resume-commit"),
+        choices=(
+            "immediate",
+            "race",
+            "resume-prepare",
+            "resume-reapprove",
+            "resume-commit",
+            "resume-insufficient-prepare",
+            "resume-insufficient",
+            "resume-revoke-prepare",
+            "resume-field-revoke",
+            "invoke-revoke-limit-read",
+            "invoke-revoke-delegation",
+            "unguarded-guard",
+            "unguarded-audit",
+        ),
     )
     parser.add_argument("--work", required=True)
     args = parser.parse_args()
@@ -456,6 +681,27 @@ def main() -> None:
         outcome = _resume_prepare(args.layout, work)
     elif args.scenario == "resume-reapprove":
         outcome = _resume_reapprove(args.layout, work)
+    elif args.scenario == "resume-insufficient-prepare":
+        outcome = _resume_prepare(
+            args.layout,
+            work,
+            ceiling=INSUFFICIENT_CEILING,
+            set_limit_key=INSUFFICIENT_SET_LIMIT_KEY,
+        )
+    elif args.scenario == "resume-insufficient":
+        outcome = _resume_reapprove(args.layout, work)
+    elif args.scenario == "resume-revoke-prepare":
+        outcome = _resume_prepare(args.layout, work, ceiling=None)
+    elif args.scenario == "resume-field-revoke":
+        outcome = _resume_field_revoke(args.layout, work)
+    elif args.scenario == "invoke-revoke-limit-read":
+        outcome = _invoke_revoked(args.layout, work, delegation=False)
+    elif args.scenario == "invoke-revoke-delegation":
+        outcome = _invoke_revoked(args.layout, work, delegation=True)
+    elif args.scenario == "unguarded-guard":
+        outcome = _unguarded(work, with_guard=False, with_audit=True)
+    elif args.scenario == "unguarded-audit":
+        outcome = _unguarded(work, with_guard=True, with_audit=False)
     else:
         outcome = _resume_commit(args.layout, work)
     report: dict[str, object] = {
