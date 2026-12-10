@@ -397,3 +397,17 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Giữ ô đó `blocked` và giới hạn S32 vào fast-path/standard; tái dùng digest S29/S31 làm chứng cứ; gộp proof approval/reconcile với proof delivery trên cùng Action.
 **Reason:** Owner chọn hoàn thiện ô blocked trước khi vào Sprint 32 (hướng `full` chốt qua form khi advisor C1 đã về). Advisor S32T01ScopeAdvisor khuyến nghị full lane vì fast-only bỏ đúng giao điểm cần chứng minh (đổi host, giữ closure, kiểm lại quyền khi settle).
 **Consequences:** S32-T01 phải khóa manifest claim → candidate/pin → restore anchor → oracle trước T02; T02–T04 thu barrier/UNKNOWN/reconcile, restore-gate và receipt/dedup/quarantine trên candidate đã khóa; M2/M3 giữ tách nhau, lab SQLite nhúng.
+
+## [2026-12-11] Accept two-surface oracle comparison as the traversal × queue criterion
+
+**Decision:** Chấp nhận criterion mới: tổ hợp traversal × queue được chứng minh bằng hai surface có governance trên cùng fixture, đối chiếu bằng oracle độc lập — thay cho criterion gốc "một request queue bị ràng buộc bởi traversal trước count/page".
+**Alternatives considered:** Mở task proof tích hợp mới (một request duy nhất); giữ criterion gốc và để ô đó `blocked`/not evaluated.
+**Reason:** Owner chấp nhận criterion mới sau deep-review S23–S35 (finding 1, consultation S35-DEEP-C1-Q3): proof S34-T02-FU/S35-T02 trên cùng file/tenant/scope, cả 2 layout, có discriminating test (revoke ILL edge → traversal refuse nhưng queue đủ 5) đã đủ giá trị governance; ép tích hợp không thêm bảo đảm hành vi.
+**Consequences:** Wording "1 request traversal × queue" trong sprint-34/35 đã sửa thành "hai surface đối chiếu oracle"; dossier M2/M3 viện criterion này, không suy tích hợp. Không mở lại S33-T05.
+
+## [2026-12-11] Accept historical checkpoint provenance as-is, no re-verification
+
+**Decision:** Không truy tìm bản giao checkpoint gốc S24-T01/S27-T02 (executor identity/role); ghi nhận là giới hạn lịch sử.
+**Alternatives considered:** Tìm dispatch/authorization gốc; rerun checkpoint.
+**Reason:** Owner quyết sau deep-review S23–S35 (finding 3, consultation S35-DEEP-C1-Q2): thiếu chứng cứ provenance, không phải kết luận vi phạm; chi phí truy vết/rerun không tương xứng.
+**Consequences:** Finding provenance đóng ở mức INFO; các checkpoint lịch sử giữ nguyên, không dùng làm tiền lệ cho yêu cầu Bronze-only về sau.
