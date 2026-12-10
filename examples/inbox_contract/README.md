@@ -10,6 +10,8 @@ Gói này đóng băng hai bundle ứng dụng của cùng một cặp miền qu
 | `extended.py` | Bundle mở rộng: contract cộng thêm `@1.1.0` (member concrete mang field mới tăng minor) và contract phá vỡ `@2.0.0` (thêm một member conforming) cho mỗi miền. Hai contract nạp tách riêng vì hai version của cùng identity không bao giờ chung một load set. |
 | `contract.py` | Descriptor exact: mọi definition đã publish (kind, owner, field, member, dependency, permission), binding vật lý của từng member ở cả hai layout, query shape dùng chung và các identity được giữ nguyên ngoài load set này. |
 | `request.py` | Một logical request duy nhất (projection/predicate/order/count) dùng cho cả hai bundle và mọi Function handler. |
+| `migration.py` | Migration forward cộng thêm cột nullable của bundle mở rộng trên bản sao staged của DB nền, cùng readiness gate: quan sát độc lập trước/sau, preflight migration, kiểm FK/snapshot trước khi ghi, và preflight binding nền lẫn binding cộng thêm trên schema đã mở rộng. Marker mapping revision (`inbox-mapping-v1` → `inbox-mapping-v2`) tách khỏi definition version; không có down-migration và module này không bao giờ tự đổi default. |
+| `observer.py` | Observer độc lập chỉ đọc (`mode=ro` + `query_only`): schema, hàng canonical theo `(identity, tenant, key)`, revision từng hàng, ledger/audit/outbox, FK check và marker, với expectation lấy từ descriptor đã ghim và fixture manifest chứ không lấy từ migrator. |
 
 Delta của bundle mở rộng so với bundle nền:
 
@@ -22,5 +24,13 @@ Delta của bundle mở rộng so với bundle nền:
 
 Hai field mới chỉ nằm trên concrete type và cột vật lý của chúng; chúng
 không xuất hiện trong projection, predicate, order, count hay input của
-Function view nền. Gói này chỉ chứng minh admission và semantic diff của
-cặp bundle; migration của schema và hành trình đọc thuộc các bước sau.
+Function view nền. Gói này chứng minh admission và semantic diff của cặp
+bundle, cộng với readiness của migration forward: cột nullable mới được
+thêm trên bản sao staged cho cả hai miền × hai layout trong khi DB nền,
+ledger/audit/outbox và mọi hàng cũ giữ nguyên (trừ cột NULL mới), binding
+nền vẫn preflight xanh trên schema đã mở rộng tại mapping revision mới,
+và mọi drift đều bị từ chối trước khi ghi với default giữ ở bundle nền.
+Bảng của member phá vỡ (`SupplierInvoice`/`BookAcquisitionRequest`) không
+được migration này tạo; contract phá vỡ vẫn bị preflight từ chối cho đến
+khi host tạo bảng đó. Hành trình đọc, pending/resume và đổi default thuộc
+các bước sau.
