@@ -47,6 +47,7 @@ from codology.actions.audit import new_audit_fact
 from codology.adapters.sqlite.audit import SqliteAuditRecorder
 from codology.host.approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
 from codology.host.rpc import HostToolCall, ToolReply
+from conformance.fieldmap import FieldMappedProvider
 
 
 def _body(reply: ToolReply) -> dict[str, object]:

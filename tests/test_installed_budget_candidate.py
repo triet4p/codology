@@ -589,3 +589,195 @@ def test_resume_with_changed_source_on_installed_candidate(
     committed = _observe(tmp_path / "business.sqlite3", layout)
     _assert_observed(committed, _EXPECTED_RESUME_COMMITTED)
     _record("resume-commit", layout, _EXPECTED_RESUME_COMMITTED, committed)
+
+
+_EXPECTED_INSUFFICIENT: dict[str, object] = {
+    "budget": _SEED_BUDGET,
+    "order": _SEED_ORDER,
+    "limit": (30_000, 2),
+    "ledger": {
+        RESUME_REQUEST_KEY: ("REJECTED", 1),
+        INSUFFICIENT_SET_LIMIT_KEY: ("COMMITTED", 1),
+    },
+    "outbox_count": 0,
+}
+_EXPECTED_REVOKE_RESUME: dict[str, object] = {
+    "budget": _SEED_BUDGET,
+    "order": _SEED_ORDER,
+    "limit": (100_000, 1),
+    "ledger": {RESUME_REQUEST_KEY: ("AWAITING_APPROVAL", 1)},
+    "outbox_count": 0,
+}
+_EXPECTED_INVOKE_REVOKED: dict[str, object] = {
+    "budget": _SEED_BUDGET,
+    "order": _SEED_ORDER,
+    "limit": (100_000, 1),
+    "ledger": {RESUME_REQUEST_KEY: (None, 0)},
+    "outbox_count": 0,
+}
+_EXPECTED_UNGUARDED: dict[str, object] = {
+    "budget": _SEED_BUDGET,
+    "order": _SEED_ORDER,
+    "limit": (100_000, 1),
+    "ledger": {UNGUARDED_KEY: (None, 0)},
+    "outbox_count": 0,
+}
+_EXPECTED_NOSERVE: dict[str, object] = {
+    "budget": (100_000, 40_000, 60_000, "BL-1", 1, 100_000, 40_000, 2),
+    "order": ("APPROVED", 40_000, 2),
+    "limit": (100_000, 1),
+    "ledger": {NOSERVE_KEY: ("COMMITTED", 1)},
+    "outbox_count": 0,
+}
+_EXPECTED_NOSERVE_CORRUPT: dict[str, dict[str, object]] = {
+    "standard": {
+        "budget": (100_000, 40_000, "corrupt", "corrupt-key", 1, 100_000, 40_000, 2),
+        "order": ("APPROVED", 40_000, 2),
+        "limit": (100_000, 1),
+        "ledger": {NOSERVE_KEY: ("COMMITTED", 1)},
+        "outbox_count": 0,
+    },
+    "field": {
+        "budget": (100_000, 40_000, "corrupt", "BL-1", 1, 100_000, 40_000, 2),
+        "order": ("APPROVED", 40_000, 2),
+        "limit": (100_000, 1),
+        "ledger": {NOSERVE_KEY: ("COMMITTED", 1)},
+        "outbox_count": 0,
+    },
+}
+
+
+@pytest.mark.parametrize("layout", ["standard", "field"])
+def test_resume_insufficient_source_rejects_without_mutation_on_installed_candidate(
+    installed: _Installed, layout: str, tmp_path: Path
+) -> None:
+    prepare = _child(installed, layout, "resume-insufficient-prepare", tmp_path)
+    assert cast(dict[str, object], prepare["outcome"])["update_code"] == "COMMITTED"
+    resumed = _child(installed, layout, "resume-insufficient", tmp_path)
+    assert cast(dict[str, object], resumed["outcome"])["resume_status"] == "REJECTED"
+    observed = _observe(tmp_path / "business.sqlite3", layout)
+    _assert_observed(observed, _EXPECTED_INSUFFICIENT)
+    _record("resume-insufficient", layout, _EXPECTED_INSUFFICIENT, observed)
+
+
+@pytest.mark.parametrize("layout", ["standard", "field"])
+def test_resume_field_grant_revoked_at_commit_rolls_back_on_installed_candidate(
+    installed: _Installed, layout: str, tmp_path: Path
+) -> None:
+    _child(installed, layout, "resume-revoke-prepare", tmp_path)
+    revoked = _child(installed, layout, "resume-field-revoke", tmp_path)
+    outcome = cast(dict[str, object], revoked["outcome"])
+    assert outcome["resume_status"] == "DENIED"
+    assert cast(int, outcome["hook_calls"]) >= 1
+    observed = _observe(tmp_path / "business.sqlite3", layout)
+    _assert_observed(observed, _EXPECTED_REVOKE_RESUME)
+    _record("resume-field-revoke", layout, _EXPECTED_REVOKE_RESUME, observed)
+
+
+@pytest.mark.parametrize("layout", ["standard", "field"])
+@pytest.mark.parametrize("scenario", ["invoke-revoke-limit-read", "invoke-revoke-delegation"])
+def test_invoke_revoked_after_handles_refuses_without_write_on_installed_candidate(
+    installed: _Installed, layout: str, scenario: str, tmp_path: Path
+) -> None:
+    report = _child(installed, layout, scenario, tmp_path)
+    assert cast(dict[str, object], report["outcome"])["is_error"] is True
+    observed = _observe(tmp_path / "business.sqlite3", layout)
+    _assert_observed(observed, _EXPECTED_INVOKE_REVOKED)
+    _record(scenario, layout, _EXPECTED_INVOKE_REVOKED, observed)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_code"),
+    [("unguarded-guard", "UNKNOWN"), ("unguarded-audit", "DENIED")],
+)
+def test_unguarded_commit_refuses_without_mutation_on_installed_candidate(
+    installed: _Installed, scenario: str, expected_code: str, tmp_path: Path
+) -> None:
+    report = _child(installed, "standard", scenario, tmp_path)
+    outcome = cast(dict[str, object], report["outcome"])
+    assert outcome["code"] == expected_code
+    assert outcome["writes"] == 0
+    observed = _observe(tmp_path / "business.sqlite3", "standard")
+    _assert_observed(observed, _EXPECTED_UNGUARDED)
+    _record(scenario, "standard", _EXPECTED_UNGUARDED, observed)
+
+
+@pytest.mark.parametrize("layout", ["standard", "field"])
+def test_no_serve_derived_after_commit_on_installed_candidate(
+    installed: _Installed, layout: str, tmp_path: Path
+) -> None:
+    report = _child(installed, layout, "no-serve", tmp_path, runner="budget_freshness_runner.py")
+    outcome = cast(dict[str, object], report["outcome"])
+    served = cast(dict[str, object], outcome["consumer"])
+    assert served["derived_present"] == []
+    assert served["ceiling"] == 100_000 and served["reserved"] == 40_000
+    assert served["version"] == 2
+    projection = cast(dict[str, object], outcome["projection"])
+    assert projection["count"] == 1
+    assert projection["rows"] == [{"ceiling": 100_000, "reserved": 40_000}]
+    assert outcome["projection_refusals"] == ["ProjectionRefused"] * 3
+    assert outcome["fetches_after_refusals"] == 0
+    function = cast(dict[str, object], outcome["function"])
+    assert function["count"] == 1
+    assert function["derived_present"] == []
+    assert function["ceiling"] == 100_000 and function["reserved"] == 40_000
+    assert function["resolved_derived_present"] == []
+    assert function["refusals"] == ["FunctionReadRejected"] * 2
+    observed = _observe(tmp_path / "business.sqlite3", layout)
+    _assert_observed(observed, _EXPECTED_NOSERVE)
+    _record("no-serve", layout, _EXPECTED_NOSERVE, {**observed, "outcome": outcome})
+
+
+@pytest.mark.parametrize("layout", ["standard", "field"])
+def test_corrupt_derived_never_served_on_installed_candidate(
+    installed: _Installed, layout: str, tmp_path: Path
+) -> None:
+    report = _child(
+        installed,
+        layout,
+        "no-serve-corrupt",
+        tmp_path,
+        runner="budget_freshness_runner.py",
+    )
+    outcome = cast(dict[str, object], report["outcome"])
+    consumer_result = cast(dict[str, object], outcome["consumer"])
+    projection_result = cast(dict[str, object], outcome["projection"])
+    if layout == "standard":
+        assert consumer_result["status"] == "ok"
+        assert consumer_result["derived_present"] == []
+        assert consumer_result["ceiling"] == 100_000
+        assert consumer_result["reserved"] == 40_000
+        assert projection_result["status"] == "ok"
+        assert projection_result["rows"] == [{"ceiling": 100_000, "reserved": 40_000}]
+    else:
+        assert consumer_result == {"status": "error", "error": "FixtureValueMismatch"}
+        assert projection_result == {"status": "error", "error": "FixtureValueMismatch"}
+    observed = _observe(tmp_path / "business.sqlite3", layout)
+    _assert_observed(observed, _EXPECTED_NOSERVE_CORRUPT[layout])
+    _record("no-serve-corrupt", layout, _EXPECTED_NOSERVE_CORRUPT[layout], observed)
+
+
+def test_typed_codec_read_hides_derived_on_installed_candidate(
+    installed: _Installed, tmp_path: Path
+) -> None:
+    report = _child(installed, "field", "typed-read", tmp_path, runner="budget_freshness_runner.py")
+    outcome = cast(dict[str, object], report["outcome"])
+    assert outcome["derived_present"] == []
+    commitment = {"type": "MinorMoney", "currency": "USD", "minor": 5_000_000}
+    values = cast(dict[str, object], outcome["values"])
+    assert values["ceiling"] == 100_000 and values["reserved"] == 40_000
+    assert values["commitment_limit"] == commitment
+    projection = cast(dict[str, object], outcome["projection"])
+    assert projection["count"] == 1
+    assert projection["rows"] == [
+        {"ceiling": 100_000, "reserved": 40_000, "commitment_limit": commitment}
+    ]
+    assert outcome["corrupt_error"] == "FixtureValueMismatch"
+    raw = _row(
+        tmp_path / "business.sqlite3",
+        "SELECT ceiling_minor, reserved_minor, budget_commitment_minor, avail_after_minor, "
+        "avail_src_key, avail_src_rev, avail_ceiling_minor, avail_reserved_minor, rev "
+        "FROM budget_doc WHERE budget_key = 'B-1'",
+    )
+    assert raw == (100_000, 40_000, 5_000_000, "corrupt", "BL-1", 1, 100_000, 40_000, 2)
+    _record("typed-read", "field", {"raw_budget": raw}, outcome)
