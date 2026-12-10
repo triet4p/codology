@@ -36,6 +36,21 @@ và mọi drift đều bị từ chối trước khi ghi với default giữ ở
 Bảng của member phá vỡ (`SupplierInvoice`/`BookAcquisitionRequest`) không
 được migration tạo; lane đọc tạo bảng đó như fixture của chính nó (ở trên)
 và contract phá vỡ chỉ được phục vụ khi bảng cùng seed đã tồn tại. Hành
-trình đọc của consumer nền không sửa đã được kiểm trên schema đã migrate
-cùng các refusal khi input nền bị đưa vào contract chỉ-B2; pending/resume
-và đổi default vẫn thuộc các bước sau.
+trình đọc của consumer nền không sửa đã được kiểm trên schema đã migrate,
+cùng các refusal khi input nền bị đưa vào contract chỉ-B2. Công việc đang
+chờ và replay đã được kiểm qua đổi default trong lane test bền dùng chung
+(`tests/pending_default_support.py`, `tests/test_pending_default_pins.py`):
+pending được niêm phong theo candidate tại thời điểm tạo vẫn resume đúng
+revision/digest đã niêm phong sau khi default chuyển sang candidate còn
+lại ở cả hai chiều; ca resume chính còn được lặp lại bằng lane tiến trình
+con trên cặp candidate đã cài (`tests/pending_restart_support.py`,
+`tests/test_pending_restart_pins.py`): pending tạo trong một tiến trình con
+của candidate này được một tiến trình con khác (PID khác, parent ghi lại)
+của candidate còn lại resume đúng pin đã niêm phong trên layout FIELD
+remap, kèm replay committed không chạy lại handler. Durable `Budget` cũng
+đi qua host resolver thứ hai đã enroll trên đường nhanh của layout FIELD
+remap, locator `ReturnLoan` của Library vẫn resolve đúng `Loan` sau khi
+default đổi, và blob/pin/quyền bị mất đều bị từ chối trước handler với
+state không đổi.
+Approval cross-host trên layout FIELD remap nằm ngoài claim này và được
+ghi là `blocked` trong report của lane.

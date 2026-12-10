@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +30,7 @@ from durable_budget_closure_support import (
     _FieldResumeProvider,
     _HookResumeProvider,
     _PinCatalog,
+    _RevisionClosureStore,
     _trusted_pin,
 )
 
@@ -376,6 +377,8 @@ def open_host(
     resume_hook: Callable[[], None] | None = None,
     omit_pin: bool = False,
     pin_override: TrustedOperationPin | None = None,
+    seal_material: _ClosureMaterial | None = None,
+    closure_materials: Mapping[str, _ClosureMaterial] | None = None,
 ) -> Host:
     """Open fresh host objects and a fresh session over the world's files."""
     _ensure_enrolled(world)
@@ -387,13 +390,17 @@ def open_host(
     read = HostReadToolset(
         cast(ResolvableProvider, provider), (order_read_resource(), limit_read_resource())
     )
-    closure: PendingClosureStore = _ClosureStore(
-        world.closure_root, installed=world.material.installed
-    )
+    if closure_materials is None:
+        closure: PendingClosureStore = _ClosureStore(
+            world.closure_root, installed=world.material.installed
+        )
+    else:
+        closure = _RevisionClosureStore(world.closure_root, materials=closure_materials)
+    seal_source = world.material if seal_material is None else seal_material
     binder = closure.bind(
-        trust=world.material.trust,
-        resolved=world.material.resolved,
-        installed=world.material.installed,
+        trust=seal_source.trust,
+        resolved=seal_source.resolved,
+        installed=seal_source.installed,
     )
     contract = InvokeContract(
         action=APPROVE_KEY,

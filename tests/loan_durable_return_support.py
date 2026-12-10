@@ -15,6 +15,7 @@ import hashlib
 import inspect
 import json
 import sqlite3
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -170,10 +171,18 @@ def trusted_pin(*, kind: str = "Action") -> TrustedOperationPin:
 
 
 class PinCatalog:
-    def __init__(self, pin: TrustedOperationPin | None) -> None:
+    def __init__(
+        self,
+        pin: TrustedOperationPin | None,
+        *,
+        references: Mapping[str, TrustedOperationPin] | None = None,
+    ) -> None:
         self.pin = pin
+        self._references = None if references is None else dict(references)
 
     def find(self, pin_reference: str) -> TrustedOperationPin | None:
+        if self._references is not None:
+            return self._references.get(pin_reference)
         return self.pin if pin_reference == PIN_REFERENCE else None
 
 

@@ -67,7 +67,7 @@ from codology.host.execution_binding_records import (
     RuntimePin,
     SourcePin,
 )
-from codology.host.pending_closure import PendingClosureStore
+from codology.host.pending_closure import PendingClosureError, PendingClosureStore
 from codology.host.read.operation_pin import (
     DependencyPin,
     OperationIdentity,
@@ -170,6 +170,26 @@ class _ClosureStore(PendingClosureStore):
         return self._installed
 
 
+class _RevisionClosureStore(PendingClosureStore):
+    """Serve the installed candidate named by the retained closure record.
+
+    The record sealed into the ledger carries its exact revision; the store
+    selects the fabricated installed candidate by that revision alone, never
+    by the candidate a host would seal new work against.
+    """
+
+    def __init__(self, root: Path, *, materials: Mapping[str, _ClosureMaterial]) -> None:
+        super().__init__(root)
+        self._materials = dict(materials)
+
+    def installed(self, record: object) -> InstalledCandidate:
+        revision = getattr(record, "revision", None)
+        material = self._materials.get(revision) if isinstance(revision, str) else None
+        if material is None:
+            raise PendingClosureError("no retained candidate matches the closure revision.")
+        return material.installed
+
+
 @dataclass(frozen=True, slots=True)
 class _ClosureMaterial:
     trust: ExecutionBindingTrust
@@ -178,14 +198,21 @@ class _ClosureMaterial:
 
 
 def _closure_material(
-    root: Path, linked: LinkedDeclarations, bound: BoundAction
+    root: Path,
+    linked: LinkedDeclarations,
+    bound: BoundAction,
+    *,
+    revision: str = REVISION,
+    candidate_label: str = "Fabricated candidate root package.",
 ) -> _ClosureMaterial:
     wheelhouse = root / "wheelhouse"
     wheelhouse.mkdir(parents=True, exist_ok=True)
-    root_bytes = b'"""Fabricated candidate root package."""\n'
+    root_bytes = f'"""{candidate_label}"""\n'.encode()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("codology/__init__.py", root_bytes)
+        entry = zipfile.ZipInfo("codology/__init__.py", date_time=(1980, 1, 1, 0, 0, 0))
+        entry.external_attr = 0o644 << 16
+        archive.writestr(entry, root_bytes)
     wheel_bytes = buffer.getvalue()
     filename = f"codology-{WHEEL_VERSION}-py3-none-any.whl"
     wheel_path = wheelhouse / filename
@@ -214,7 +241,11 @@ def _closure_material(
         ),
     )
     ontology_bytes = json.dumps(
-        {"operation": APPROVE_KEY.identity, "version": APPROVE_KEY.version},
+        {
+            "candidate": candidate_label,
+            "operation": APPROVE_KEY.identity,
+            "version": APPROVE_KEY.version,
+        },
         sort_keys=True,
     ).encode("utf-8")
     ontology_path = root / "operation-manifest.json"
@@ -229,7 +260,7 @@ def _closure_material(
         name="codology",
         version=WHEEL_VERSION,
         digest=wheel_digest,
-        revision=REVISION,
+        revision=revision,
         files=(ArtifactFile(filename, wheel_digest, len(wheel_bytes)),),
         closure=(),
     )
@@ -241,27 +272,27 @@ def _closure_material(
         kind=ONTOLOGY,
         name="approval-graph",
         version=APPROVE_KEY.version,
+        revision=revision,
         digest=ontology_digest,
-        revision=REVISION,
         files=(ArtifactFile("operation-manifest.json", ontology_digest, len(ontology_bytes)),),
         closure=closure,
     )
     record = RevisionRecord(
-        REVISION, wheel_ref, ontology_ref, wheel_digest, ontology_digest, COMPATIBILITY, logic
+        revision, wheel_ref, ontology_ref, wheel_digest, ontology_digest, COMPATIBILITY, logic
     )
-    pin = RevisionPin(REVISION, logic, COMPATIBILITY)
+    pin = RevisionPin(revision, logic, COMPATIBILITY)
     resolved = ResolvedRevision(
         pin,
         record,
-        PulledArtifact(wheel_ref, REVISION, wheel_path, wheel_provenance, wheel_digest, ()),
+        PulledArtifact(wheel_ref, revision, wheel_path, wheel_provenance, wheel_digest, ()),
         PulledArtifact(
-            ontology_ref, REVISION, ontology_path, ontology_provenance, ontology_digest, closure
+            ontology_ref, revision, ontology_path, ontology_provenance, ontology_digest, closure
         ),
         logic,
     )
     admission = CandidateAdmission(
         wheel_ref,
-        REVISION,
+        revision,
         wheel_provenance,
         (AdmittedWheel("codology", WHEEL_VERSION, PACKAGE, filename, wheel_digest, wheel_path),),
         wheelhouse,
@@ -277,7 +308,7 @@ def _closure_material(
     graph_digest, sources = graph_fingerprint(linked)
     deployment_provider = wiring.deployment().providers[0]
     trust = ExecutionBindingTrust(
-        REVISION,
+        revision,
         record,
         APPROVE_KEY,
         GraphPin(graph_digest, tuple(SourcePin(item.module, item.digest) for item in sources)),
@@ -579,6 +610,7 @@ __all__ = [
     "WHEEL_VERSION",
     "_ClosureMaterial",
     "_ClosureStore",
+    "_RevisionClosureStore",
     "_FieldExactReader",
     "_FieldResumeProvider",
     "_HookResumeProvider",
