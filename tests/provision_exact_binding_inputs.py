@@ -1,9 +1,9 @@
-"""Provision the exact-binding lab trust record from verified T01 inputs.
+"""Provision the exact-binding lab trust record from the current source tree.
 
-The provisioner builds two independent root wheels from the current source
-tree, verifies the T01 candidate artifacts against their recorded provenance,
-stages both app bundles, and derives the expected operation graph, binding and
-provider from that verified source in a separate process.  The resulting
+The provisioner builds two independent root wheels, copies the lock-pinned
+dependency wheels from a verified wheelhouse, stages both domain app bundles
+from the current examples, and derives the expected operation graph, binding
+and provider from that staged source in a separate process.  The resulting
 ``execution-trust.json`` is the separately provisioned expectation side of the
 pre-dispatch gate; the test receives its digest out of band.
 """
@@ -18,8 +18,7 @@ import platform
 import shutil
 import subprocess
 import sys
-import tarfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import cast
 
 from codology.artifacts.build import (
@@ -33,13 +32,12 @@ from codology.artifacts.build import (
     build_ontology,
     digest_path,
     load_lock_closure,
-    verify_artifact,
 )
 from codology.artifacts.candidate import PACKAGE, WheelPin
 from codology.artifacts.channel import ArtifactRef
 from codology.artifacts.revision_resolution import Compatibility, LogicComponent, RevisionRecord
 
-BASELINE = "7876be59d4938ef8cc5bd1f77faf5fe07e1b09ea"
+_FIXTURES = {"1.0.0": "b1", "2.0.0": "b2"}
 ROOT_REVISION = "evolution-binding-root"
 LAB_FILES = ("__init__.py", "lab.py")
 
@@ -80,36 +78,12 @@ def _write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _read_t01(root: Path) -> tuple[dict[str, object], dict[str, object]]:
-    trust_path = root / "candidate-trust.json"
-    if not trust_path.is_file():
-        raise RuntimeError("T01 candidate trust manifest is absent")
-    trust = cast(dict[str, object], json.loads(trust_path.read_text(encoding="utf-8")))
-    source = cast(
-        dict[str, object],
-        json.loads((root / "source-manifest.json").read_text(encoding="utf-8")),
-    )
-    if trust.get("revision") != BASELINE:
-        raise RuntimeError("T01 trust manifest does not name the selected baseline")
-    return trust, source
-
-
-def _verify_t01_artifacts(
-    root: Path, trust: dict[str, object]
-) -> tuple[Path, dict[str, object], list[dict[str, object]]]:
-    root_record = cast(dict[str, object], trust["root"])
-    provenance = ArtifactProvenance.from_dict(root_record["provenance"])
-    wheel = root / "wheelhouse" / str(root_record["filename"])
-    verify_artifact(wheel, provenance, trusted_digest=provenance.digest)
-    candidates = cast(list[dict[str, object]], trust["candidates"])
-    domains: list[dict[str, object]] = []
-    for candidate in candidates:
-        domain = cast(dict[str, object], candidate["domain"])
-        archive = root / str(domain["filename"])
-        domain_provenance = ArtifactProvenance.from_dict(domain["provenance"])
-        verify_artifact(archive, domain_provenance, trusted_digest=str(domain["digest"]))
-        domains.append(domain)
-    return wheel, root_record, domains
+def _source_digest(app: Path, modules: list[str]) -> str:
+    manifest = [
+        {"path": module, "sha256": _sha256(app / "examples" / module)} for module in sorted(modules)
+    ]
+    payload = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _build_root(source_root: Path, output: Path) -> tuple[Path, ArtifactProvenance]:
@@ -142,69 +116,57 @@ def _build_root(source_root: Path, output: Path) -> tuple[Path, ArtifactProvenan
 
 
 def _copy_dependencies(
-    source_root: Path, t01_root: Path, t01_record: dict[str, object], output: Path
+    source_root: Path, dependency_root: Path, output: Path
 ) -> tuple[WheelPin, ...]:
     output.mkdir(parents=True)
+    wheelhouse = dependency_root / "wheelhouse"
+    by_digest: dict[str, Path] = {}
+    for path in sorted(wheelhouse.glob("*.whl")):
+        by_digest[_sha256(path)] = path
     pins: list[WheelPin] = []
-    for record in cast(list[dict[str, object]], t01_record["wheels"]):
-        if record["kind"] == PACKAGE:
-            continue
-        source = t01_root / "wheelhouse" / str(record["filename"])
-        if not source.is_file() or _sha256(source) != str(record["digest"]):
-            raise RuntimeError("T01 dependency wheel bytes disagree with their pin")
-        destination = output / source.name
-        shutil.copy2(source, destination)
+    for component in load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"]):
+        source = by_digest.get(component.digest)
+        if source is None:
+            raise RuntimeError(f"no verified wheelhouse file matches {component.name}")
+        shutil.copy2(source, output / source.name)
         pins.append(
             WheelPin(
-                str(record["name"]),
-                str(record["version"]),
-                str(record["kind"]),
-                str(record["filename"]),
-                str(record["digest"]),
+                component.name,
+                component.version,
+                component.kind,
+                source.name,
+                component.digest,
             )
         )
-    expected = load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"])
-    if sorted((_canonical_name(item.name), item.version) for item in pins) != sorted(
-        (_canonical_name(item.name), item.version) for item in expected
-    ):
-        raise RuntimeError("T01 dependency pins do not match the selected lock closure")
     return tuple(pins)
 
 
-def _extract_domain(archive: Path, destination: Path, domain: dict[str, object]) -> None:
-    provenance = ArtifactProvenance.from_dict(domain["provenance"])
-    verify_artifact(archive, provenance, trusted_digest=str(domain["digest"]))
-    with tarfile.open(archive, "r:gz") as bundle:
-        for member in bundle.getmembers():
-            relative = PurePosixPath(member.name)
-            if relative.is_absolute() or ".." in relative.parts:
-                raise RuntimeError("verified domain artifact contains an unsafe path")
-            target = destination.joinpath(*relative.parts)
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            if not member.isfile():
-                raise RuntimeError("domain artifact contains a non-file member")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            source = bundle.extractfile(member)
-            if source is None:
-                raise RuntimeError("domain artifact file cannot be read")
-            target.write_bytes(source.read())
+def _app_files(version: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    return (
+        ("atomic_approval", ("__init__.py", "consumer.py", "database.py", "wiring.py")),
+        (
+            "procurement_finance",
+            (
+                "__init__.py",
+                "common.py",
+                "finance.py",
+                "model.py",
+                "procurement.py",
+                "runtime.py",
+            ),
+        ),
+        ("evolution_candidate", ("__init__.py", f"{_FIXTURES[version]}.py")),
+        ("evolution_binding", LAB_FILES),
+    )
 
 
-def _stage_app(
-    source_root: Path,
-    t01_root: Path,
-    output: Path,
-    domain: dict[str, object],
-    version: str,
-) -> Path:
+def _stage_app(source_root: Path, output: Path, version: str) -> Path:
     app = output / f"app-{version}"
-    _extract_domain(t01_root / str(domain["filename"]), app / "examples", domain)
-    lab_dir = app / "examples" / "evolution_binding"
-    lab_dir.mkdir(parents=True)
-    for filename in LAB_FILES:
-        shutil.copy2(source_root / "examples" / "evolution_binding" / filename, lab_dir / filename)
+    for package, filenames in _app_files(version):
+        target_dir = app / "examples" / package
+        target_dir.mkdir(parents=True)
+        for filename in filenames:
+            shutil.copy2(source_root / "examples" / package / filename, target_dir / filename)
     return app
 
 
@@ -279,16 +241,14 @@ def _logic(provenance: ArtifactProvenance) -> tuple[LogicComponent, ...]:
     return tuple(components)
 
 
-def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
+def provision(source_root: Path, dependency_root: Path, output_root: Path) -> Path:
     source_root = source_root.resolve()
-    t01_root = t01_root.resolve()
+    dependency_root = dependency_root.resolve()
     output_root = output_root.resolve()
     if not output_root.is_relative_to(source_root) or output_root.exists():
         raise ValueError("output must be a new directory inside the source workspace")
     output_root.mkdir(parents=True)
 
-    trust, source_manifest = _read_t01(t01_root)
-    _, t01_record, domains = _verify_t01_artifacts(t01_root, trust)
     builds: list[tuple[Path, ArtifactProvenance]] = []
     for label in ("a", "b"):
         builds.append(_build_root(source_root, output_root / f"root-{label}"))
@@ -296,9 +256,7 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
         raise RuntimeError("independent root builds produced different wheel bytes")
     root_wheel, root_provenance = builds[0]
     root_pin = PinnedComponent("codology", root_provenance.version, PACKAGE, root_provenance.digest)
-    dependency_pins = _copy_dependencies(
-        source_root, t01_root, t01_record, output_root / "wheelhouse"
-    )
+    dependency_pins = _copy_dependencies(source_root, dependency_root, output_root / "wheelhouse")
     shutil.copy2(root_wheel, output_root / "wheelhouse" / root_wheel.name)
     root_record = {
         "filename": root_wheel.name,
@@ -336,27 +294,19 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
     consumer_sha256 = hashlib.sha256(
         (source_root / "examples" / "atomic_approval" / "consumer.py").read_bytes()
     ).hexdigest()
-    if consumer_sha256 != str(trust["consumer_sha256"]):
-        raise RuntimeError("the fixed consumer differs from the T01 trusted digest")
 
     records: list[dict[str, object]] = []
     sources: list[dict[str, object]] = []
-    candidates = cast(list[dict[str, object]], trust["candidates"])
-    for candidate, domain in zip(candidates, domains, strict=True):
-        version = str(candidate["domain_version"])
-        app = _stage_app(source_root, t01_root, output_root, domain, version)
+    for version in ("1.0.0", "2.0.0"):
+        app = _stage_app(source_root, output_root, version)
         consumer = hashlib.sha256(
             (app / "examples" / "atomic_approval" / "consumer.py").read_bytes()
         ).hexdigest()
         if consumer != consumer_sha256:
-            raise RuntimeError("the staged app does not contain the trusted consumer")
+            raise RuntimeError("the staged app does not contain the current consumer")
         lab_module = app / "examples" / "evolution_binding" / "lab.py"
         facts = _facts(app)
-        source_digest = next(
-            str(item["source_digest"])
-            for item in cast(list[dict[str, object]], source_manifest)
-            if str(item["candidate_version"]) == version
-        )
+        source_digest = _source_digest(app, _modules(app))
         domain_builds: list[tuple[Path, ArtifactProvenance]] = []
         for label in ("a", "b"):
             domain_builds.append(
@@ -467,7 +417,7 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
     }
     document = {
         "format": "codology.execution-binding-inputs/1",
-        "baseline": BASELINE,
+        "provisioned_from": "current-source-tree",
         "root": root_record,
         "records": records,
         "sources": sources,
@@ -483,7 +433,9 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inputs", type=Path, required=True, help="T01 provisioned input root")
+    parser.add_argument(
+        "--inputs", type=Path, required=True, help="verified dependency wheelhouse root"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()

@@ -99,9 +99,11 @@ def _row_revisions(
     page = consumer.find_orders(provider, principal, grants)  # type: ignore[arg-type]
     order = next(row for row in page.rows if row.key == "PO-1")
     budget = consumer.find_budget(provider, principal, grants)  # type: ignore[arg-type]
+    limit = consumer.find_budget_limit(provider, principal, grants)  # type: ignore[arg-type]
     return (
         (order.definition, order.key, order.instance_version),
         (budget.definition, budget.key, budget.instance_version),
+        (limit.definition, limit.key, limit.instance_version),
     )
 
 
@@ -147,6 +149,16 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
             "boundaries": 0,
         }
 
+    if case == "role":
+        logic = list(resolved.record.logic)
+        root_index = next(i for i, item in enumerate(logic) if item.role == "root")
+        child_index = next(i for i, item in enumerate(logic) if item.role != "root")
+        logic[root_index] = replace(logic[root_index], role="child")
+        logic[child_index] = replace(logic[child_index], role="root")
+        resolved = replace(resolved, record=replace(resolved.record, logic=tuple(logic)))
+    elif case == "artifact":
+        resolved = replace(resolved, wheel=replace(resolved.wheel, digest="sha256:" + "0" * 64))
+
     lab.build_database(database, drifted=case == "preflight")
     linked = lab.linked()
     if case == "operation":
@@ -163,6 +175,14 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
         other = database.with_name("other.sqlite3")
         lab.build_database(other)
         provider: SQLiteProvider = SQLiteProvider(other, wiring.SESSION, lab.resources())
+    elif case == "session":
+        provider = SQLiteProvider(database, "sqlite:rogue-session", lab.resources())
+    elif case == "map_mutation":
+        resources = (
+            replace(lab.resources()[0], table="purchase_orders_other"),
+            *lab.resources()[1:],
+        )
+        provider = SQLiteProvider(database, wiring.SESSION, resources)
     else:
         provider = lab.provider(database)
     if case == "capability":
@@ -172,6 +192,10 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
     active = trust.record.compatibility
     if case == "compatibility":
         active = Compatibility(active.mapping + "-drift", active.schema, active.codec)
+    elif case == "codec":
+        active = Compatibility(active.mapping, active.schema, active.codec + "-drift")
+    elif case == "schema_axis":
+        active = Compatibility(active.mapping, active.schema + "-drift", active.codec)
     installed = InstalledCandidate(
         admission=_admission(inputs, document, trust, admitted),
         environment=Path(sys.prefix).resolve(),
@@ -194,6 +218,12 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
         "preflight",
         "capability",
         "compatibility",
+        "codec",
+        "schema_axis",
+        "session",
+        "role",
+        "artifact",
+        "map_mutation",
         "pin_drift",
         "pin_missing",
     }:
@@ -220,6 +250,7 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
         page = consumer.find_orders(provider, principal, grants)
         order = next(row for row in page.rows if row.key == "PO-1")
         budget = consumer.find_budget(provider, principal, grants)
+        limit = consumer.find_budget_limit(provider, principal, grants)
         boundaries += 1
         result = consumer.approve(
             provider=provider,
@@ -229,6 +260,7 @@ def _run(payload: dict[str, object]) -> dict[str, object]:
             grants=grants,
             order=order.as_ref(),
             budget=budget.as_ref(),
+            limit=limit.as_ref(),
             reason="binding-lab",
             amount=MinorMoney("USD", 1_000),
             request_key="exact-binding-lab",

@@ -40,6 +40,7 @@ CREATE TABLE purchase_orders (
     scope TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_amount INTEGER,
+    settlement_amount INTEGER,
     created_at INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
@@ -49,7 +50,21 @@ CREATE TABLE budgets (
     tenant TEXT NOT NULL,
     scope TEXT NOT NULL,
     ceiling INTEGER NOT NULL,
+    available_after_reservation INTEGER,
+    available_source_key TEXT,
+    available_source_revision INTEGER,
+    available_source_ceiling_minor INTEGER,
+    available_reserved_after_minor INTEGER,
     reserved INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    PRIMARY KEY (tenant, id)
+);
+CREATE TABLE budget_limits (
+    id TEXT NOT NULL,
+    tenant TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    budget_key TEXT NOT NULL,
+    ceiling INTEGER NOT NULL,
     version INTEGER NOT NULL,
     PRIMARY KEY (tenant, id)
 );
@@ -68,9 +83,9 @@ CREATE TABLE request_ledger (
 """
 
 _ORDERS = (
-    ("PO-1", wiring.TENANT_A, wiring.SCOPE, "PENDING_APPROVAL", None, 1, 1),
-    ("PO-2", wiring.TENANT_A, wiring.SCOPE, "PENDING_APPROVAL", None, 2, 1),
-    ("PO-9", wiring.TENANT_B, wiring.SCOPE, "PENDING_APPROVAL", None, 3, 1),
+    ("PO-1", wiring.TENANT_A, wiring.SCOPE, "PENDING_APPROVAL", None, 40_000, 1, 1),
+    ("PO-2", wiring.TENANT_A, wiring.SCOPE, "PENDING_APPROVAL", None, 25_000, 2, 1),
+    ("PO-9", wiring.TENANT_B, wiring.SCOPE, "PENDING_APPROVAL", None, 40_000, 3, 1),
 )
 
 _BUDGETS = (
@@ -78,17 +93,24 @@ _BUDGETS = (
     ("B-9", wiring.TENANT_B, wiring.SCOPE, 100_000, 0, 1),
 )
 
+_LIMITS = (
+    ("BL-1", wiring.TENANT_A, wiring.SCOPE, "B-1", 100_000, 1),
+    ("BL-9", wiring.TENANT_B, wiring.SCOPE, "B-9", 100_000, 1),
+    ("BL-1", wiring.TENANT_B, "team-2", "B-1", 5_000, 7),
+)
+
 MAPPING = "sqlite/procurement-finance"
 CODEC = "codec/minor-money-percent"
 
 ORDER_KEY = DefinitionKey("procurement.purchase_order", "1.0.0")
 BUDGET_KEY = DefinitionKey("finance.budget", "1.0.0")
+LIMIT_KEY = DefinitionKey("finance.budget_limit", "1.0.0")
 RESOURCES = (
     ResourceBinding(
         ORDER_KEY.identity,
         ORDER_KEY.version,
         "purchase_orders",
-        ("status", "approved_amount"),
+        ("status", "approved_amount", "settlement_amount"),
         tenant_column="tenant",
         scope_column="scope",
     ),
@@ -96,7 +118,24 @@ RESOURCES = (
         BUDGET_KEY.identity,
         BUDGET_KEY.version,
         "budgets",
-        ("ceiling", "reserved"),
+        (
+            "ceiling",
+            "reserved",
+            "available_after_reservation",
+            "available_source_key",
+            "available_source_revision",
+            "available_source_ceiling_minor",
+            "available_reserved_after_minor",
+        ),
+        tenant_column="tenant",
+        scope_column="scope",
+        currency="USD",
+    ),
+    ResourceBinding(
+        LIMIT_KEY.identity,
+        LIMIT_KEY.version,
+        "budget_limits",
+        ("budget_key", "ceiling"),
         tenant_column="tenant",
         scope_column="scope",
         currency="USD",
@@ -128,14 +167,19 @@ def build_database(path: Path, *, drifted: bool = False) -> Path:
         connection.executescript(schema)
         connection.executemany(
             "INSERT INTO purchase_orders "
-            "(id, tenant, scope, status, approved_amount, created_at, version) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "(id, tenant, scope, status, approved_amount, settlement_amount, created_at, version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             _ORDERS,
         )
         connection.executemany(
             "INSERT INTO budgets (id, tenant, scope, ceiling, reserved, version) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             _BUDGETS,
+        )
+        connection.executemany(
+            "INSERT INTO budget_limits (id, tenant, scope, budget_key, ceiling, version) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            _LIMITS,
         )
         connection.commit()
     return target
@@ -150,7 +194,7 @@ def validation() -> AuthorValidation:
         ),
         ModuleDeclarations(
             runtime.Finance,
-            (runtime.Budget, runtime.ReserveBudget),
+            (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget, runtime.SetBudgetLimit),
         ),
     )
 
@@ -210,6 +254,7 @@ def lookalike_bound() -> BoundAction:
         enlistments=(
             Enlistment(wiring.ORDER_KEY.identity, provider.name, wiring.SESSION),
             Enlistment(wiring.BUDGET_KEY.identity, provider.name, wiring.SESSION),
+            Enlistment(wiring.LIMIT_KEY.identity, provider.name, wiring.SESSION),
         ),
         delegations=wiring.deployment().delegations,
     )

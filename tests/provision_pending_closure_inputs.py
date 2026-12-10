@@ -33,12 +33,13 @@ from codology.artifacts.build import (
     PinnedComponent,
     build_ontology,
     load_lock_closure,
+    verify_artifact,
 )
-from codology.artifacts.candidate import PACKAGE
+from codology.artifacts.candidate import PACKAGE, WheelPin
 from codology.artifacts.channel import ArtifactRef
 from codology.artifacts.revision_resolution import Compatibility, RevisionRecord
 
-BASELINE = exact.BASELINE
+BASELINE = "7876be59d4938ef8cc5bd1f77faf5fe07e1b09ea"
 ROOT_REVISION = "evolution-pending-root"
 PENDING_LAB = "examples/evolution_pending/lab.py"
 PENDING_FILES = ("__init__.py", "lab.py")
@@ -68,15 +69,88 @@ print(json.dumps({
 """
 
 
-def _stage_app(
-    source_root: Path, t01_root: Path, output: Path, domain: dict[str, object], version: str
-) -> Path:
-    app = output / f"app-{version}"
-    exact._extract_domain(t01_root / str(domain["filename"]), app / "examples", domain)
-    for package, files in (
+def _read_t01(root: Path) -> tuple[dict[str, object], dict[str, object]]:
+    trust_path = root / "candidate-trust.json"
+    if not trust_path.is_file():
+        raise RuntimeError("T01 candidate trust manifest is absent")
+    trust = cast(dict[str, object], json.loads(trust_path.read_text(encoding="utf-8")))
+    source = cast(
+        dict[str, object],
+        json.loads((root / "source-manifest.json").read_text(encoding="utf-8")),
+    )
+    if trust.get("revision") != BASELINE:
+        raise RuntimeError("T01 trust manifest does not name the selected baseline")
+    return trust, source
+
+
+def _verify_t01_artifacts(
+    root: Path, trust: dict[str, object]
+) -> tuple[Path, dict[str, object], list[dict[str, object]]]:
+    root_record = cast(dict[str, object], trust["root"])
+    provenance = ArtifactProvenance.from_dict(root_record["provenance"])
+    wheel = root / "wheelhouse" / str(root_record["filename"])
+    verify_artifact(wheel, provenance, trusted_digest=provenance.digest)
+    candidates = cast(list[dict[str, object]], trust["candidates"])
+    domains: list[dict[str, object]] = []
+    for candidate in candidates:
+        domain = cast(dict[str, object], candidate["domain"])
+        archive = root / str(domain["filename"])
+        domain_provenance = ArtifactProvenance.from_dict(domain["provenance"])
+        verify_artifact(archive, domain_provenance, trusted_digest=str(domain["digest"]))
+        domains.append(domain)
+    return wheel, root_record, domains
+
+
+def _copy_t01_dependencies(
+    source_root: Path, t01_root: Path, t01_record: dict[str, object], output: Path
+) -> tuple[WheelPin, ...]:
+    output.mkdir(parents=True, exist_ok=True)
+    pins: list[WheelPin] = []
+    for record in cast(list[dict[str, object]], t01_record["wheels"]):
+        if record["kind"] == PACKAGE:
+            continue
+        source = t01_root / "wheelhouse" / str(record["filename"])
+        if not source.is_file() or exact._sha256(source) != str(record["digest"]):
+            raise RuntimeError("T01 dependency wheel bytes disagree with their pin")
+        shutil.copy2(source, output / source.name)
+        pins.append(
+            WheelPin(
+                str(record["name"]),
+                str(record["version"]),
+                str(record["kind"]),
+                str(record["filename"]),
+                str(record["digest"]),
+            )
+        )
+    expected = load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"])
+    if sorted((exact._canonical_name(item.name), item.version) for item in pins) != sorted(
+        (exact._canonical_name(item.name), item.version) for item in expected
+    ):
+        raise RuntimeError("T01 dependency pins do not match the selected lock closure")
+    return tuple(pins)
+
+
+def _stage_app(source_root: Path, output: Path, version: str) -> Path:
+    fixture = {"1.0.0": "b1", "2.0.0": "b2"}[version]
+    groups: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("atomic_approval", ("__init__.py", "consumer.py", "database.py", "wiring.py")),
+        (
+            "procurement_finance",
+            (
+                "__init__.py",
+                "common.py",
+                "finance.py",
+                "model.py",
+                "procurement.py",
+                "runtime.py",
+            ),
+        ),
+        ("evolution_candidate", ("__init__.py", f"{fixture}.py")),
         ("evolution_binding", ("__init__.py", "lab.py")),
         ("evolution_pending", PENDING_FILES),
-    ):
+    )
+    app = output / f"app-{version}"
+    for package, files in groups:
         target_dir = app / "examples" / package
         target_dir.mkdir(parents=True)
         for filename in files:
@@ -162,16 +236,14 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
     ):
         raise ValueError("output must be new and inside the source or explicit lab scratch root")
 
-    trust, source_manifest = exact._read_t01(t01_root)
-    _, t01_record, domains = exact._verify_t01_artifacts(t01_root, trust)
+    trust, source_manifest = _read_t01(t01_root)
+    _, t01_record, domains = _verify_t01_artifacts(t01_root, trust)
     builds = [exact._build_root(source_root, output_root / f"root-{label}") for label in ("a", "b")]
     if builds[0][1].digest != builds[1][1].digest or builds[0][1].files != builds[1][1].files:
         raise RuntimeError("independent root builds produced different wheel bytes")
     root_wheel, root_provenance = builds[0]
-    root_pin = PinnedComponent(
-        "codology", root_provenance.version, PACKAGE, root_provenance.digest
-    )
-    dependency_pins = exact._copy_dependencies(
+    root_pin = PinnedComponent("codology", root_provenance.version, PACKAGE, root_provenance.digest)
+    dependency_pins = _copy_t01_dependencies(
         source_root, t01_root, t01_record, output_root / "wheelhouse"
     )
     shutil.copy2(root_wheel, output_root / "wheelhouse" / root_wheel.name)
@@ -215,9 +287,9 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
     records: list[dict[str, object]] = []
     sources: list[dict[str, object]] = []
     candidates = cast(list[dict[str, object]], trust["candidates"])
-    for candidate, domain in zip(candidates, domains, strict=True):
+    for candidate, _domain in zip(candidates, domains, strict=True):
         version = str(candidate["domain_version"])
-        app = _stage_app(source_root, t01_root, output_root, domain, version)
+        app = _stage_app(source_root, output_root, version)
         consumer = hashlib.sha256(
             (app / "examples" / "atomic_approval" / "consumer.py").read_bytes()
         ).hexdigest()
@@ -239,9 +311,7 @@ def provision(source_root: Path, t01_root: Path, output_root: Path) -> Path:
                 root_pin=root_pin,
                 closure=(
                     root_pin,
-                    *load_lock_closure(
-                        source_root / "uv.lock", ["argon2-cffi"], extras=["host"]
-                    ),
+                    *load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"]),
                 ),
             )
             for label in ("a", "b")

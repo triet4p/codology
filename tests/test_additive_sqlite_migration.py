@@ -76,7 +76,10 @@ class Candidate:
 def _b2_validation() -> AuthorValidation:
     return validate_modules(
         ModuleDeclarations(ProcurementB2, (candidate_b2.PurchaseOrder,)),
-        ModuleDeclarations(runtime.Finance, (runtime.Budget, runtime.ReserveBudget)),
+        ModuleDeclarations(
+            runtime.Finance,
+            (runtime.Budget, runtime.BudgetLimit, runtime.ReserveBudget, runtime.SetBudgetLimit),
+        ),
     )
 
 
@@ -127,9 +130,10 @@ def _candidate(
         )
         for item in bindings
     )
-    mapping_digest = "sha256:" + hashlib.sha256(
-        json.dumps(mapping, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    mapping_digest = (
+        "sha256:"
+        + hashlib.sha256(json.dumps(mapping, separators=(",", ":")).encode("utf-8")).hexdigest()
+    )
     linked = validation.linked
     assert linked is not None
     graph_digest, _ = graph_fingerprint(linked)
@@ -145,9 +149,7 @@ def _candidate(
         compatibility=Compatibility(mapping_digest, schema_digest, graph_digest),
         logic=(component,),
     )
-    return Candidate(
-        module, validation, tuple(bindings), tuple(compatibility_bindings), record
-    )
+    return Candidate(module, validation, tuple(bindings), tuple(compatibility_bindings), record)
 
 
 def _candidate_for(
@@ -233,7 +235,11 @@ def _host(root: Path, database: Path) -> MigrationHost:
         provider=lab.deployment_provider(),
         backend=StorageProfile.SQLITE,
         adopt_unmarked_source=True,
-        expected_counts={lab.ORDER_KEY.identity: 3, lab.BUDGET_KEY.identity: 2},
+        expected_counts={
+            lab.ORDER_KEY.identity: 3,
+            lab.BUDGET_KEY.identity: 2,
+            lab.LIMIT_KEY.identity: 3,
+        },
     )
 
 
@@ -253,12 +259,8 @@ def test_unchanged_consumer_routes_through_b2_default_and_exact_b1_pin(
     assert migration.shadow is not None
     with closing(open_readonly(migration.shadow)) as shadow_connection:
         target_ddl = ddl_digest(shadow_connection)
-    b1_candidate = _candidate(
-        candidate_b1, lab.validation(), _before(), _before(), target_ddl
-    )
-    b2_candidate = _candidate(
-        candidate_b2, _b2_validation(), _b2_bindings(), _before(), target_ddl
-    )
+    b1_candidate = _candidate(candidate_b1, lab.validation(), _before(), _before(), target_ddl)
+    b2_candidate = _candidate(candidate_b2, _b2_validation(), _b2_bindings(), _before(), target_ddl)
     candidates = (b1_candidate, b2_candidate)
     initial_catalog = RevisionCatalog(
         tuple(candidate.record for candidate in candidates),
@@ -315,9 +317,7 @@ def test_unchanged_consumer_routes_through_b2_default_and_exact_b1_pin(
         b2_candidate.record.revision,
     )
     b2_pin = select_pin(catalog, PinAuthority.NEW_REQUEST)
-    exact_b1_pin = select_pin(
-        catalog, PinAuthority.EXPLICIT, revision=b1_candidate.record.revision
-    )
+    exact_b1_pin = select_pin(catalog, PinAuthority.EXPLICIT, revision=b1_candidate.record.revision)
     resolved_b2 = _candidate_for(catalog, b2_pin.revision, candidates)
     resolved_b1 = _candidate_for(catalog, exact_b1_pin.revision, candidates)
     assert resolved_b2.record == b2_candidate.record
@@ -338,11 +338,7 @@ def test_unchanged_consumer_routes_through_b2_default_and_exact_b1_pin(
     assert after[2][0][1] == plan.to_version
     assert after[2][0][2] == after[3]
     assert after[4] == ()
-    ddl_by_table = {
-        str(row[1]): str(row[3])
-        for row in after[0]
-        if row[0] == "table"
-    }
+    ddl_by_table = {str(row[1]): str(row[3]) for row in after[0] if row[0] == "table"}
     assert "REFERENCES purchase_orders (tenant, id)" in ddl_by_table["audit_log"]
     assert "REFERENCES purchase_orders (tenant, id)" in ddl_by_table["outbox"]
     with open_readonly(staging) as connection:

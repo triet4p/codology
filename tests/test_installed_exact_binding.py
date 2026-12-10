@@ -239,6 +239,9 @@ def _observe(database: Path) -> tuple[tuple[tuple[object, ...], ...], ...]:
         budgets = connection.execute(
             "SELECT id, tenant, ceiling, reserved, version FROM budgets ORDER BY id"
         ).fetchall()
+        limits = connection.execute(
+            "SELECT id, tenant, budget_key, ceiling, version FROM budget_limits ORDER BY tenant, id"
+        ).fetchall()
         ledger = connection.execute(
             "SELECT tenant, principal, action, request_key, execution_id, action_version, status "
             "FROM request_ledger ORDER BY request_key"
@@ -247,6 +250,7 @@ def _observe(database: Path) -> tuple[tuple[tuple[object, ...], ...], ...]:
         tuple(tuple(row) for row in orders),
         tuple(tuple(row) for row in budgets),
         tuple(tuple(row) for row in ledger),
+        tuple(tuple(row) for row in limits),
     )
 
 
@@ -279,18 +283,22 @@ def test_exact_pin_dispatches_once_and_records_separate_axes(
         assert binding["action"] == receipt["logical_operation"]
         assert binding["provider"] == "approval-db"
         assert binding["session"] == "sqlite:approval"
-        assert binding["mapping"] and binding["schema"] and binding["codec"]
+        assert binding["mapping"] == "sqlite/procurement-finance"
         assert binding["schema"] == f"schema/procurement-finance/{version}"
+        assert binding["codec"] == "codec/minor-money-percent"
         assert cast(str, binding["database_identity"]).startswith("sha256:")
         rows = cast(list[list[object]], receipt["row_revisions"])
         assert {(row[0], row[1]) for row in rows} == {
             ("procurement.purchase_order", "1.0.0"),
             ("finance.budget", "1.0.0"),
+            ("finance.budget_limit", "1.0.0"),
         }
         after = _observe(database)
         assert after[2] and len(after[2]) == 1
         assert after[0] != before[0]
         assert after[1] != before[1]
+        assert after[3] == before[3]
+        assert ("BL-1", "tenant-a", "B-1", 100_000, 1) in after[3]
 
 
 def test_refuses_swapped_installed_runtime_although_database_is_readable(
@@ -354,6 +362,12 @@ def test_refuses_tampered_root_package_although_database_is_readable(
         ("capability", "provider"),
         ("pin_drift", "pin_drift"),
         ("pin_missing", "authority"),
+        ("codec", "compatibility"),
+        ("schema_axis", "compatibility"),
+        ("session", "provider"),
+        ("role", "revision"),
+        ("artifact", "runtime"),
+        ("map_mutation", "mapping"),
     ],
 )
 def test_refuses_swapped_or_missing_execution_axis_before_dispatch(

@@ -248,7 +248,8 @@ def resources() -> tuple[ResourceBinding, ...]:
         version=str(_candidate.VERSION),
         columns=(*base[0].columns, "source_reference") if _is_b2 else base[0].columns,
     )
-    return (order, *base[1:])
+    rest = tuple(item for item in base[1:] if item.identity != evolution_lab.LIMIT_KEY.identity)
+    return (order, *rest)
 
 
 def provider(database: Path) -> SQLiteProvider:

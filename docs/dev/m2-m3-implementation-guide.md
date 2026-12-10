@@ -109,11 +109,13 @@ SQLite provider, author validation and the host preflight scope. It compares
 them with a separately provisioned `ExecutionBindingTrust` record covering the
 exact operation, graph source digests, binding session/provider/capabilities,
 mapping/schema/codec compatibility, root wheel and installed inventory. The
-record is produced by `tests/provision_exact_binding_inputs.py` from the
-verified T01 source/artifacts and a fresh two-build root wheel, and its digest
-is supplied out of band. `select_pin()` uses the default only for new unpinned
-requests; explicit, pending and replay requests must supply their own exact
-pin and never fall back. The focused lane is
+record is produced by `tests/provision_exact_binding_inputs.py`, which stages
+the domain bundles from the current examples, verifies the lock-pinned
+dependency wheels against their digests in a supplied wheelhouse, builds two
+independent root/domain wheels, and derives the expected facts from the staged
+source in a separate process; its digest is supplied out of band. `select_pin()`
+uses the default only for new unpinned requests; explicit, pending and replay
+requests must supply their own exact pin and never fall back. The focused lane is
 `tests/test_installed_exact_binding.py`; refusals happen before a handler or
 ledger write and are observed through a `mode=ro` SQLite connection. This is a
 host-internal lab seam, not a public execution protocol, registry, signature or
