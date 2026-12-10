@@ -119,6 +119,35 @@ procedure rather than a product grant. Set
 per-claim report. This is lab-receiver evidence for the installed
 candidate, not a production delivery or exactly-once transport claim.
 
+### Operator rehearsal entry point
+
+`tests/operator_rehearsal.py` is the single non-interactive command for a
+clean-install operator rehearsal on the installed candidate pair. One
+invocation admits and installs each candidate once through the shared
+session-scoped provisioning fixture, then reruns only the focused vectors
+each lane needs: crash before commit and lost-acknowledgement reconcile
+(commit-outcome lane), restore-gate open and corrupt-backup quarantine
+(restore-open lane), and delivery receipt, restore-before-send dedup, and
+missing-receipt quarantine (delivery-receipt lane). Verdicts come from the
+lanes' independent read-only observers and the receiver database; the
+parent acts only as lab host-operator and records a stop reason per lane.
+
+```text
+uv run --offline --no-sync python tests/operator_rehearsal.py --output-dir .tmp/operator-rehearsal --manifest <claim-manifest.json> --expected-pinned-revision <pinned-revision>
+```
+
+The machine report (`rehearsal-report.json` in the output dir) carries the
+checkout and pinned candidate revisions, wheel/build digests from the lane
+reports, the declassified config and seed, per-claim expected/observed
+literals traced to the frozen manifest when one is supplied, receiver
+receipt fields from the delivery lane, and a recorded reason for every
+vector that was not rerun — a skipped vector never receives a PASS from the
+rehearsal. Lab scratch under the output dir is removed on success and
+failure alike. Exit codes are `0` PASS, `1` FAIL, and `2` BLOCKED (for
+example a missing dependency wheelhouse skips the provisioning fixture).
+This rehearsal is lab evidence for the installed pair, not a production
+delivery, restore, or exactly-once transport claim.
+
 ### Offline SQLite evolution input fixtures
 
 The bounded T01 fixture lane provisions a baseline Codology wheel and separate
