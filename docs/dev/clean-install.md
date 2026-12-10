@@ -115,6 +115,41 @@ revision/extras, an ambiguous candidate, damaged provenance, fixture-manifest dr
 and a changed lock file. This is an input-provenance and isolation seam for the
 governed read lane, not a matrix, oracle or refusal claim.
 
+### Queue-contract bundle pair lane
+
+`tests/inbox_contract_inputs.py` provisions one offline `[host]` candidate
+from the frozen revision it pins, builds the root wheel twice in a detached
+worktree of that revision and compares the digests, copies only dependency
+wheels whose bytes match the lock file, and stages two distinct application
+bundles (`examples/inbox_contract/baseline.py` and
+`examples/inbox_contract/extended.py`, each beside the shared `request.py`
+and `contract.py` descriptor) from the byte-pinned snapshot in
+`tests/inbox_contract_app_snapshot.json`. `load()` rehashes the wheel
+inventory against that snapshot, the lock file and every staged bundle file
+before admission; wrong or missing pins, extra wheels, a changed lock file,
+a changed bundle file, or the two bundles crossed into each other's stage
+refuse before any environment exists.
+
+To rebuild the lane inputs (the output root must be new; the dependency
+wheelhouse is local and is never downloaded):
+
+```text
+uv run --offline --no-sync python tests/inbox_contract_inputs.py --dependency-wheelhouse <local-wheelhouse> --output .tmp/inbox-contract-inputs
+```
+
+The narrow check is
+`uv run pytest -q tests/test_inbox_contract_inputs.py`. It installs the
+candidate separately for each bundle, runs an isolated `-I` child per exact
+composition pin from outside the checkout, and requires the installed
+package to come from that environment's `site-packages` with the admitted
+inventory. Each child admits its loaded graph against the staged contract
+descriptor before any dispatch: a baseline pin presented to the extended
+graph, a breaking pin presented to the baseline graph, a tampered
+membership, or an environment paired with the other bundle refuses with no
+handler call. This lane proves bundle admission and the exact
+baseline/extended semantic diff; it does not migrate a database or run a
+read journey.
+
 
 ### Exact read-closure pin lane for the governed inbox
 

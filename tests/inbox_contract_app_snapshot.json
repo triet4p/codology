@@ -1,0 +1,51 @@
+{
+  "bundles": {
+    "baseline": {
+      "files": [
+        {
+          "digest": "sha256:18d7018249b652a1a305ab72cdeaf8223c8d27ea69cca2f54ac93093dbf60a2d",
+          "path": "examples/inbox_contract/__init__.py"
+        },
+        {
+          "digest": "sha256:3f3e2baab976730c2efd6e74dcfaa6f1a52f28a4ad3622ba7f05b7c1f02f43ba",
+          "path": "examples/inbox_contract/baseline.py"
+        },
+        {
+          "digest": "sha256:2e28ceba2c30bb0eede6f244e3222b28586de4f0f65d9495d7db7093a0608129",
+          "path": "examples/inbox_contract/contract.py"
+        },
+        {
+          "digest": "sha256:ea05c9a34ec799a1d47c6e4c3d59a6e7244bf774e36c2561d8108cbd9cf40d07",
+          "path": "examples/inbox_contract/request.py"
+        }
+      ]
+    },
+    "extended": {
+      "files": [
+        {
+          "digest": "sha256:18d7018249b652a1a305ab72cdeaf8223c8d27ea69cca2f54ac93093dbf60a2d",
+          "path": "examples/inbox_contract/__init__.py"
+        },
+        {
+          "digest": "sha256:629cb3d5bc9a7c2612e9a769355f8a8b7acf3e2c50c9b9d9d1be036a680beaf7",
+          "path": "examples/inbox_contract/extended.py"
+        },
+        {
+          "digest": "sha256:2e28ceba2c30bb0eede6f244e3222b28586de4f0f65d9495d7db7093a0608129",
+          "path": "examples/inbox_contract/contract.py"
+        },
+        {
+          "digest": "sha256:ea05c9a34ec799a1d47c6e4c3d59a6e7244bf774e36c2561d8108cbd9cf40d07",
+          "path": "examples/inbox_contract/request.py"
+        }
+      ]
+    }
+  },
+  "format": "codology.inbox-contract-app-snapshot/1",
+  "lock_digest": "sha256:a5711c4ae43c00e5f3548a36c0ab5f0feb3cdfdc5a5b5256f18a41fe4c7be168",
+  "revision": "02115e504746884657b072fdc8533e8f6d2077db",
+  "root_wheel": {
+    "digest": "sha256:006235e14a534c52bc8e6c31f5ca815d71e36d7a1b84352cffba7fa7d8670fc7",
+    "filename": "codology-0.1.0-py3-none-any.whl"
+  }
+}
