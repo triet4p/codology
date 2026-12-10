@@ -16,6 +16,17 @@ The operation pin binds the exact ``ReturnLoan`` action revision and the
 ``Loan`` declaration it reads and writes. The resolver verifies the pin
 against the loaded declarations before the business read; a missing, wrong
 or mismatched pin refuses before dispatch.
+
+This door is also a business-audit seam. A refusal raised while the live
+snapshot, enrollment, pin, exact target or revision is being checked — before
+dispatch ever reaches the return gate — records one best-effort ``DENIED``
+attempt fact; a verified resolution records one mandatory ``ALLOW``/``STARTED``
+fact before dispatch, so the dispatch that follows is never unaudited at this
+door and a sink that cannot accept the fact fails closed instead. Facts carry
+only the allowlisted actor, tenant, scopes, exact pinned definition and
+policy revision: never the locator, the request key, a field value or a
+physical mapping. A request key already committed in the ledger is a replay
+and records nothing at this door, matching the engine's deduplication.
 """
 
 from __future__ import annotations
@@ -24,12 +35,21 @@ import hashlib
 import inspect
 import sqlite3
 import time
+import uuid
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import cast
 
+from codology.actions.audit import (
+    AuditSinkUnavailable,
+    new_audit_fact,
+    record_denied_attempt,
+    record_mandatory_attempt,
+)
+from codology.actions.ledger import RequestScope
 from codology.actions.results import ActionResult
+from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.typed_provider import TypedProvider
 from codology.adapters.value_codec import (
@@ -429,6 +449,8 @@ class LoanDurableReturnInvoker:
         self._scopes = tuple(scopes)
         self._boundary = PrincipalBoundary(policy)
 
+        self._audit_recorder = recorder_for_provider(provider)
+
     def return_from_locator(
         self,
         locator: object,
@@ -453,32 +475,59 @@ class LoanDurableReturnInvoker:
         request_key: object,
         grants: SessionGrantSet,
     ) -> ActionResult:
-        if type(grants) is not SessionGrantSet:
-            _refuse()
-        if (
-            type(request_key) is not str
-            or not request_key
-            or len(request_key) > _MAX_REQUEST_KEY_LENGTH
-            or request_key != request_key.strip()
-        ):
-            _refuse()
-        snapshot = self._resolver.authority.snapshot(
-            self._policy,
-            self._ticket,
-            child=self._child,
-            channel=self._channel,
-            declared={},
-            boundary=self._boundary,
-        )
-        resolved = self._resolver.resolve(
-            cast(str, locator),
-            snapshot=snapshot,
-            expected_definition=LOAN,
-            revision="exact",
-            verify_operation=self._verify_pin,
-        )
-        if resolved.definition != LOAN:
-            _refuse()
+        policy_revision = ""
+        replay = False
+        try:
+            if type(grants) is not SessionGrantSet:
+                _refuse()
+            if (
+                type(request_key) is not str
+                or not request_key
+                or len(request_key) > _MAX_REQUEST_KEY_LENGTH
+                or request_key != request_key.strip()
+            ):
+                _refuse()
+            replay = self._committed_replay(grants, cast(str, request_key))
+            snapshot = self._resolver.authority.snapshot(
+                self._policy,
+                self._ticket,
+                child=self._child,
+                channel=self._channel,
+                declared={},
+                boundary=self._boundary,
+            )
+            policy_revision = snapshot.live.fingerprint()
+            resolved = self._resolver.resolve(
+                cast(str, locator),
+                snapshot=snapshot,
+                expected_definition=LOAN,
+                revision="exact",
+                verify_operation=self._verify_pin,
+            )
+            if resolved.definition != LOAN:
+                _refuse()
+        except Exception:
+            if not replay:
+                self._record_resolver_denied(grants, policy_revision=policy_revision)
+            raise LoanDurableReturnRefused() from None
+        if not replay:
+            try:
+                record_mandatory_attempt(
+                    self._audit_recorder,
+                    new_audit_fact(
+                        actor_ref=snapshot.live.subject,
+                        tenant_id=snapshot.live.tenant,
+                        scopes=self._scopes,
+                        operation_kind="action_invoke",
+                        definition=RETURN,
+                        decision_class="ALLOW",
+                        outcome_class="STARTED",
+                        correlation_id=uuid.uuid4().hex,
+                        policy_revision=policy_revision,
+                    ),
+                )
+            except AuditSinkUnavailable:
+                raise LoanDurableReturnRefused() from None
         return return_loan(
             boundary=self._boundary,
             ticket=self._ticket,
@@ -492,6 +541,33 @@ class LoanDurableReturnInvoker:
             loan_ref=resolved.ref,
             request_key=request_key,
             scopes=self._scopes,
+        )
+
+    def _committed_replay(self, grants: SessionGrantSet, request_key: str) -> bool:
+        try:
+            return (
+                self._provider.lookup(
+                    RequestScope(
+                        tenant=grants.tenant, principal=grants.subject, action=RETURN.identity
+                    ),
+                    request_key,
+                )
+                is not None
+            )
+        except Exception:
+            return False
+
+    def _record_resolver_denied(self, grants: SessionGrantSet, *, policy_revision: str) -> None:
+        if type(grants) is not SessionGrantSet:
+            return
+        record_denied_attempt(
+            self._audit_recorder,
+            actor_ref=grants.subject,
+            tenant_id=grants.tenant,
+            scopes=self._scopes,
+            operation_kind="action_invoke",
+            definition=RETURN,
+            policy_revision=policy_revision,
         )
 
     def _verify_pin(self, pin: VerifiedOperationPin) -> None:
