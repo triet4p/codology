@@ -102,7 +102,7 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 | Sprint · Trạng thái | Phạm vi và kết quả mong đợi |
 | --- | --- |
 | **[33 · Hoàn tất: chốt phạm vi và hoàn thiện lifecycle/binding](sprint-plans/sprint-33.md)** | T01 manifest + T02 C12 (4 tổ hợp) + T03 Member + T04 Reservation.book + T07 audit seam (review PASS + checkpoint); T05 giữ evidence riêng lẻ (scope mới sang S34); T06-FU test P7 căn lại. Suite scoped 191 xanh. |
-| **[34 · Chưa bắt đầu: nối durable workflow và lập dossier M2](sprint-plans/sprint-34.md)** | Nối W1/E1 và đối soát O1 trên đường chạy thật còn bắt buộc; đề nghị đóng M2 khi từng hợp đồng đã chọn có ca dương/âm và oracle độc lập. |
+| **[34 · Hoàn tất: nối durable workflow và lập dossier M2](sprint-plans/sprint-34.md)** | T01 manifest + T02 resolver 28/28 + FU tổ hợp 20/20 (commit `6a32c98`) + T03 admission (R1→R2, commit `ed3f448`) + T04 closure 11/11 + T05 replay 36/36 + T06 mơ hồ 21/21 + T07 dossier (M2-OPEN, OPEN-5→S35). Dossier sign-off: advisor proxy. |
 | **[35 · Chưa bắt đầu: khóa installed candidate và lập dossier M3](sprint-plans/sprint-35.md)** | Khóa candidate/cặp B1–B2 exact, chạy bù đúng tổ hợp lifecycle, governance, durable, compatibility và recovery đã chọn. Đề nghị đóng M3 riêng sau M2; không cộng PASS qua candidate. |
 
 Chuẩn bị runner M3 có thể song song khi đường M2 tương ứng ổn định. **M2 và M3 vẫn mở** đến khi đủ điều kiện trong [ma trận](m2-closure-matrix.md) và có quyết định đóng riêng; kế hoạch không đổi cổng M4–M6.
