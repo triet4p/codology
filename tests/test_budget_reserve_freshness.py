@@ -19,7 +19,7 @@ import json
 import shutil
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import cast
@@ -41,10 +41,11 @@ from host_workflow_support import (
 )
 
 from codology import DefinitionKey, Principal, QueryRow, ReadGrant, VersionedRef
+from codology.actions.audit import AuditFact
 from codology.actions.binding import NoSharedTransaction, SessionPlan, bind_action
 from codology.actions.engine import invoke
 from codology.actions.ledger import LedgerEntry, LedgerUnitOfWork, RequestScope
-from codology.actions.ports import ApplyResult, GuardedWrite
+from codology.actions.ports import ApplyResult, FreshnessGuard, GuardedWrite
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.adapters.sqlite.storage import StorageBinding
 from codology.host.invoke import INVOKE_TOOL_NAME
@@ -271,10 +272,30 @@ def test_commit_time_guard_fires_when_source_changes_after_plan(tmp_path: Path) 
 
 
 class _UnguardedUnit:
-    """A transaction wrapper with no guard port: it must refuse, not commit."""
+    """A wrapper missing one optional commit port: it must refuse, not commit.
 
-    def __init__(self, inner: SQLiteUnitOfWork) -> None:
+    ``with_audit`` / ``with_guard`` choose which optional port is exposed;
+    the other delegates to the real unit. Port exposure is presence-based
+    in the committing transaction, so a withheld port is a ``None``
+    attribute rather than a method.
+    """
+
+    check_guard: Callable[[FreshnessGuard], None] | None
+    record_audit: Callable[[AuditFact], None] | None
+
+    def __init__(
+        self, inner: SQLiteUnitOfWork, *, with_audit: bool = True, with_guard: bool = False
+    ) -> None:
         self._inner = inner
+
+        def check_guard(guard: FreshnessGuard) -> None:
+            inner.check_guard(guard)
+
+        def record_audit(fact: AuditFact) -> None:
+            inner.record_audit(fact)
+
+        self.check_guard = check_guard if with_guard else None
+        self.record_audit = record_audit if with_audit else None
 
     @property
     def transaction(self) -> str:
@@ -300,11 +321,15 @@ class _UnguardedUnit:
 
 
 class _UnguardedProvider:
-    """Delegate every port except the guard port to the real provider."""
+    """Delegate every port except the commit port(s) withheld by the test."""
 
-    def __init__(self, inner: SQLiteProvider) -> None:
+    def __init__(
+        self, inner: SQLiteProvider, *, with_audit: bool = True, with_guard: bool = False
+    ) -> None:
         self._inner = inner
         self.resources = inner.resources
+        self._with_audit = with_audit
+        self._with_guard = with_guard
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
         return self._inner.resolve(ref, grant)
@@ -316,7 +341,11 @@ class _UnguardedProvider:
         return self._inner.storage_binding(definition)
 
     def begin(self, plan: SessionPlan) -> _UnguardedUnit:
-        return _UnguardedUnit(cast(SQLiteUnitOfWork, self._inner.begin(plan)))
+        return _UnguardedUnit(
+            cast(SQLiteUnitOfWork, self._inner.begin(plan)),
+            with_audit=self._with_audit,
+            with_guard=self._with_guard,
+        )
 
 
 def test_unit_without_guard_port_refuses_commit_without_mutation(tmp_path: Path) -> None:
@@ -331,8 +360,32 @@ def test_unit_without_guard_port_refuses_commit_without_mutation(tmp_path: Path)
     )
 
     # Storage that cannot enlist the guard in its transaction refuses the
-    # commit outright; no outside claim substitutes for the in-tx proof.
+    # commit outright (the audit port delegates, so only the guard port is
+    # missing); no outside claim substitutes for the in-tx proof.
     assert result.attempt.code == "UNKNOWN"  # type: ignore[attr-defined]
+    assert result.writes == ()  # type: ignore[attr-defined]
+    assert _budget_row(database) == (100_000, 0, None, None, None, None, None, 1)
+    assert _order_row(database) == ("PENDING_APPROVAL", None, 1)
+    assert _ledger_count(database) == 0
+
+
+def test_unit_without_audit_port_denied_without_mutation(tmp_path: Path) -> None:
+    database = build_database(tmp_path / "auditless.sqlite3")
+    provider = sqlite_provider(database)
+    principal = alice()
+    grants = grants_for(principal)
+    refs = _refs(provider, principal, grants)
+
+    # The guard port delegates, but no audit port is exposed: the audit
+    # pre-check refuses before any write and maps fail-closed to DENIED.
+    result = _approve_with(
+        provider=_UnguardedProvider(provider, with_guard=True, with_audit=False),
+        principal=principal,
+        grants=grants,
+        refs=refs,
+    )
+
+    assert result.attempt.code == "DENIED"  # type: ignore[attr-defined]
     assert result.writes == ()  # type: ignore[attr-defined]
     assert _budget_row(database) == (100_000, 0, None, None, None, None, None, 1)
     assert _order_row(database) == ("PENDING_APPROVAL", None, 1)

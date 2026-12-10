@@ -101,7 +101,7 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 | Sprint · Trạng thái | Phạm vi và kết quả mong đợi |
 | --- | --- |
-| **[33 · Chưa bắt đầu: chốt phạm vi và hoàn thiện lifecycle/binding](sprint-plans/sprint-33.md)** | Chốt claim matrix cho Python nhúng, SQLite file-backed chuẩn/FIELD, Procurement–Finance và Library. Hoàn thiện các lát cắt L1/C12 đã chọn; L2/G1 song song theo scope. |
+| **[33 · Hoàn tất: chốt phạm vi và hoàn thiện lifecycle/binding](sprint-plans/sprint-33.md)** | T01 manifest + T02 C12 (4 tổ hợp) + T03 Member + T04 Reservation.book + T07 audit seam (review PASS + checkpoint); T05 giữ evidence riêng lẻ (scope mới sang S34); T06-FU test P7 căn lại. Suite scoped 191 xanh. |
 | **[34 · Chưa bắt đầu: nối durable workflow và lập dossier M2](sprint-plans/sprint-34.md)** | Nối W1/E1 và đối soát O1 trên đường chạy thật còn bắt buộc; đề nghị đóng M2 khi từng hợp đồng đã chọn có ca dương/âm và oracle độc lập. |
 | **[35 · Chưa bắt đầu: khóa installed candidate và lập dossier M3](sprint-plans/sprint-35.md)** | Khóa candidate/cặp B1–B2 exact, chạy bù đúng tổ hợp lifecycle, governance, durable, compatibility và recovery đã chọn. Đề nghị đóng M3 riêng sau M2; không cộng PASS qua candidate. |
 
