@@ -97,6 +97,16 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 **Nguồn theo dõi hiện hành:** [Ma trận đóng M2](m2-closure-matrix.md) đối chiếu C01–C12, lifecycle/derived, shared authority/audit, durable write và compatibility với review đã kiểm, oracle, phụ thuộc và quyết định còn thiếu. M2 và M3 đều mở; ma trận phân biệt phần cần triển khai với phần cần thêm bằng chứng.
 
+### S33–S35 — Lộ trình đóng M2 rồi M3
+
+| Sprint · Trạng thái | Phạm vi và kết quả mong đợi |
+| --- | --- |
+| **[33 · Chưa bắt đầu: chốt phạm vi và hoàn thiện lifecycle/binding](sprint-plans/sprint-33.md)** | Chốt claim matrix cho Python nhúng, SQLite file-backed chuẩn/FIELD, Procurement–Finance và Library. Hoàn thiện các lát cắt L1/C12 đã chọn; L2/G1 song song theo scope. |
+| **[34 · Chưa bắt đầu: nối durable workflow và lập dossier M2](sprint-plans/sprint-34.md)** | Nối W1/E1 và đối soát O1 trên đường chạy thật còn bắt buộc; đề nghị đóng M2 khi từng hợp đồng đã chọn có ca dương/âm và oracle độc lập. |
+| **[35 · Chưa bắt đầu: khóa installed candidate và lập dossier M3](sprint-plans/sprint-35.md)** | Khóa candidate/cặp B1–B2 exact, chạy bù đúng tổ hợp lifecycle, governance, durable, compatibility và recovery đã chọn. Đề nghị đóng M3 riêng sau M2; không cộng PASS qua candidate. |
+
+Chuẩn bị runner M3 có thể song song khi đường M2 tương ứng ổn định. **M2 và M3 vẫn mở** đến khi đủ điều kiện trong [ma trận](m2-closure-matrix.md) và có quyết định đóng riêng; kế hoạch không đổi cổng M4–M6.
+
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
 | **M1 · Chốt ngữ nghĩa core và profile mục tiêu** — [S12 hoàn tất thiết kế](sprint-plans/sprint-12.md) | Nguồn gốc, S7–S11 và ma trận trên; không cần môi trường pilot. | [A1–A5](sprint-plans/sprint-12.md#m1-acceptance): trace/profile, contract, ca dương/âm, trách nhiệm và seam/oracle đã đặc tả. T02 bàn giao baseline module-path/API/error cho Python nhúng; T09 bàn giao hợp đồng logic lưu/resolve qua restart và host được ủy quyền; [T14 bàn giao các lane và oracle](dev/m2-m3-implementation-guide.md). Đây là nghiệm thu thiết kế, không phải runtime PASS. |
