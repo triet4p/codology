@@ -380,3 +380,13 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** An authority or separate audit store, tenant-wide audit grants, pseudonymous actors or hidden business keys, exposing request fingerprints, buffered denied attempts, unrestricted export selectors, and editing UNKNOWN facts in place.
 **Reason:** The selected boundary enables scoped investigation and independent reconciliation without exposing raw ledger payloads or weakening the atomic business commit; the owner explicitly accepted the availability and information-disclosure tradeoffs.
 **Consequences:** Mandatory business and export facts fail closed when the sink is unavailable; denied attempts remain denied but their audit evidence can be lost during sink failure. Actor account IDs and business keys/revisions are visible to authorized auditors, and UNKNOWN evidence remains append-only when later resolved.
+
+## [2026-12-10] Adopt a new lab revision, two-route cutover and dual-domain breaking membership for Sprint 31
+
+**Decision:** Chốt D1–D7 của Sprint 31: dựng cặp candidate mới từ base revision đóng băng tại T02 (D1); hai đường version B1 `@1.0.0` ở ENV-B1 và B2 additive `@1.1.0` + breaking `@2.0.0` ở ENV-B2, route theo exact pin (D2); breaking membership ở **cả hai miền** — Procurement `SupplierInvoice` → `review_queue@2.0.0`, Library `BookAcquisitionRequest` → `loan_queue@2.0.0` (D3); giữ tên `review_note`/`hold_note` và cột chuẩn/remap như memo (D4); claim FIELD remap giới hạn ở Inbox, Library `ReturnLoan`, procurement fast + approval restart, approval cross-host trên FIELD ghi `blocked` (D5); audit oracle là subset đại diện kiểu S30 (D6); retirement gồm member row Inbox giữa hai trang và một ca Link route (D7).
+
+**Alternatives considered:** Tái dùng digest S20/S22; giữ `@1.0.0` nhưng đổi bytes; chỉ breaking ở Procurement; đổi tên field; bắt buộc approval cross-host trên FIELD; chạy toàn bộ 37 case audit; chỉ retirement trên Link.
+
+**Reason:** Owner chọn cặp mới để mọi claim gắn đúng bytes hiện hành và giữ bất biến version đã phát hành. D3 chọn rộng hơn khuyến nghị để kiểm breaking membership ở cả hai miền; owner không nêu thêm lý do, không suy diễn.
+
+**Consequences:** T02 phải provision bytes/digest mới và không được kế thừa PASS cũ; T04 nhân đôi fixture/seed/refusal cho breaking Library và phải giữ claim additive Procurement độc lập; approval cross-host trên FIELD vẫn là ô `blocked` không được suy PASS. [Memo T01](../../artifacts/sprint-31/workers/S31-T01-A1.md).
