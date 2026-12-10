@@ -82,7 +82,7 @@ _PROC_HOST = Path(__file__).with_name("durable_workflow_procurement_host.py")
 _PORTS = Path(__file__).with_name("durable_workflow_field_ports.py")
 _WHEELHOUSE = _REPO / ".tmp" / "sprint-20-t01-inputs" / "wheelhouse"
 
-PINNED_REVISION = "95b52f802f766c8a86309f92fb44a6ffdd2bbe08"
+PINNED_REVISION = "21928dad0f9f1c00a639aa4ff1a64335750e24d6"
 ROOT_WHEEL = "codology-0.1.0-py3-none-any.whl"
 EXPECTED_INVENTORY = (
     ("argon2-cffi", "25.1.0"),
@@ -493,7 +493,7 @@ def _clean_environment() -> dict[str, str]:
     return environment
 
 
-def run_child(
+def spawn_child(
     pair: CandidatePair,
     phase: str,
     work: Path,
@@ -501,9 +501,9 @@ def run_child(
     *,
     locator: str = "",
     execution_id: str = "",
-) -> tuple[int, dict[str, object]]:
-    """Run one phase in a fresh child process; return (pid, parsed report)."""
-    process = subprocess.Popen(
+) -> subprocess.Popen[str]:
+    """Start one phase in a fresh child process without waiting for it."""
+    return subprocess.Popen(
         [
             str(pair.python),
             "-I",
@@ -529,6 +529,10 @@ def run_child(
         cwd=pair.app,
         env=_clean_environment(),
     )
+
+
+def finish_child(process: subprocess.Popen[str], phase: str) -> tuple[int, dict[str, object]]:
+    """Collect one spawned child and judge its origin/inventory isolation."""
     pid = process.pid
     stdout, stderr = process.communicate()
     assert process.returncode == 0, stderr[-3000:]
@@ -541,6 +545,20 @@ def run_child(
     assert inventory == EXPECTED_INVENTORY, inventory
     assert report["layout"] == "field" and report["phase"] == phase
     return pid, report
+
+
+def run_child(
+    pair: CandidatePair,
+    phase: str,
+    work: Path,
+    options: dict[str, object] | None = None,
+    *,
+    locator: str = "",
+    execution_id: str = "",
+) -> tuple[int, dict[str, object]]:
+    """Run one phase in a fresh child process; return (pid, parsed report)."""
+    process = spawn_child(pair, phase, work, options, locator=locator, execution_id=execution_id)
+    return finish_child(process, phase)
 
 
 def sealed_revision(work: Path) -> str:

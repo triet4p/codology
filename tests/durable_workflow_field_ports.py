@@ -10,20 +10,43 @@ never import this module, and no closure material is fabricated here.
 
 from __future__ import annotations
 
+import json
+import os
 import sqlite3
+import time
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
-from codology.actions.ports import ApplyResult, FreshnessGuard, GuardedWrite
-from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.actions.audit import AuditFact
+from codology.actions.binding import SessionPlan
+from codology.actions.ledger import LedgerEntry, RequestScope
+from codology.actions.outbox import EffectEnvelope
+from codology.actions.ports import (
+    ApplyResult,
+    CommitOutcomeUnknown,
+    FreshnessGuard,
+    GuardedWrite,
+    UnitOfWork,
+)
+from codology.adapters.sqlite.provider import SQLiteDecisionUnit, SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
+from codology.adapters.sqlite.storage import StorageBinding
+from codology.model.snapshot import DefinitionKey
 from codology.read.exact_read import ExactReadRefused
 from codology.read.mapping import ResourceBinding
-from codology.read.query import QueryRow, issue_provenance
+from codology.read.query import (
+    QueryPage,
+    QueryRequest,
+    QueryRow,
+    ReadGrant,
+    VersionedRef,
+    issue_provenance,
+)
 from conformance.field_fixture import FIELD_MAPS
-from conformance.fieldmap import FieldMap, FieldMappedProvider
+from conformance.fieldmap import FieldMap, FieldMappedProvider, FieldMappedUnit
 
 _MAPS: Mapping[str, FieldMap] = {item.identity: item for item in FIELD_MAPS}
 
@@ -47,8 +70,6 @@ class FieldExactReader:
         scope: str,
         fields: tuple[str, ...],
     ) -> QueryRow[object] | None:
-        from codology.model.snapshot import DefinitionKey
-
         definition_key = cast(DefinitionKey, definition)
         mapping = _MAPS.get(definition_key.identity)
         if mapping is None or mapping.definition_version != definition_key.version:
@@ -232,4 +253,123 @@ def field_resources() -> tuple[ResourceBinding, ...]:
     return tuple(bindings)
 
 
-__all__ = ["FieldExactReader", "FieldResumeProvider", "HookResumeProvider", "field_resources"]
+def _write_marker(path: Path, payload: Mapping[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps(dict(payload), sort_keys=True))
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+class _FaultUnit:
+    """Delegate unit injecting one named commit fault at the commit barrier."""
+
+    def __init__(self, inner: FieldMappedUnit, mode: str, barrier_path: Path) -> None:
+        self._inner = inner
+        self._mode = mode
+        self._barrier_path = barrier_path
+
+    @property
+    def transaction(self) -> str:
+        return self._inner.transaction
+
+    def apply(self, write: GuardedWrite) -> ApplyResult:
+        return self._inner.apply(write)
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return self._inner.lookup(scope, request_key)
+
+    def check_guard(self, guard: FreshnessGuard) -> None:
+        self._inner.check_guard(guard)
+
+    def record(self, entry: LedgerEntry) -> None:
+        self._inner.record(entry)
+
+    def record_effect(self, envelope: EffectEnvelope) -> bool:
+        return self._inner.record_effect(envelope)
+
+    def record_audit(self, fact: AuditFact) -> None:
+        self._inner.record_audit(fact)
+
+    def commit(self) -> None:
+        if self._mode == "crash_before_commit":
+            _write_marker(
+                self._barrier_path,
+                {"barrier": "crash_before_commit", "mode": self._mode, "pid": os.getpid()},
+            )
+            os._exit(86)
+        self._inner.commit()
+        if self._mode == "lost_ack_after_commit":
+            raise CommitOutcomeUnknown("commit acknowledgement lost after commit")
+
+    def rollback(self) -> None:
+        self._inner.rollback()
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+class _FaultProvider:
+    """Field provider whose invoke units carry the named commit fault."""
+
+    def __init__(self, inner: FieldMappedProvider, mode: str, barrier_path: Path) -> None:
+        self._inner = inner
+        self._mode = mode
+        self._barrier_path = barrier_path
+
+    @property
+    def resources(self) -> Mapping[str, ResourceBinding]:
+        return self._inner.resources
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        return self._inner.resolve(ref, grant)
+
+    def fetch(self, request: QueryRequest) -> QueryPage[object]:
+        return self._inner.fetch(request)
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        return self._inner.lookup(scope, request_key)
+
+    def storage_binding(self, definition: DefinitionKey) -> StorageBinding | None:
+        return self._inner.storage_binding(definition)
+
+    def query_binding_fingerprint(self, definition: DefinitionKey) -> str | None:
+        return self._inner.query_binding_fingerprint(definition)
+
+    def decision_unit(self) -> SQLiteDecisionUnit:
+        return self._inner.decision_unit()
+
+    def begin(self, plan: SessionPlan) -> UnitOfWork:
+        return _FaultUnit(
+            cast(FieldMappedUnit, self._inner.begin(plan)), self._mode, self._barrier_path
+        )
+
+
+def _park_at_race_barrier(work: Path, options: Mapping[str, object]) -> str | None:
+    """Park until the parent writes the shared release file (named barrier)."""
+    slot_value = options.get("race_slot")
+    if not slot_value:
+        return None
+    slot = str(slot_value)
+    directory = Path(str(options.get("race_dir", work / "race-barrier")))
+    _write_marker(
+        directory / f"ready-{slot}.json",
+        {"barrier": "race_release", "pid": os.getpid(), "slot": slot},
+    )
+    release = directory / "release.json"
+    deadline = time.monotonic() + 120.0
+    while not release.is_file():
+        if time.monotonic() > deadline:
+            raise RuntimeError("race barrier release timed out")
+        time.sleep(0.01)
+    return slot
+
+
+__all__ = [
+    "FieldExactReader",
+    "FieldResumeProvider",
+    "HookResumeProvider",
+    "_FaultProvider",
+    "_park_at_race_barrier",
+    "field_resources",
+]

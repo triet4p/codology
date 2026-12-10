@@ -41,6 +41,25 @@ It requires explicit `CODOLOGY_CANDIDATE_WHEELHOUSE`,
 admission/install use only those local files and do not provision from a
 package index during the test.
 
+### Commit-outcome recovery lane
+
+`tests/test_commit_outcome_recovery.py` reuses the installed
+baseline/extended pair (`provisioned_pair`) on the FIELD-remapped
+Procurement–Finance layout and judges every outcome through an
+independent read-only observer. Deterministic named barriers inside the
+child runner inject a crash before commit, a lost commit
+acknowledgement after a real commit, and a park/release race between
+two same-key workers; a separate reconcile phase returns the stored
+result only under the correct tenant/principal/action/request key and
+a live `execution.read` grant. Approval work seeded and invoked by the
+issuer side for the second enrolled host is decided and resumed by
+that host after the default flips to the extended candidate, with
+attribution from the enrollment rows, the locator audience and the
+sealed closure revision rather than process IDs. Set
+`CODOLOGY_COMMIT_OUTCOME_REPORT` to collect the machine-readable
+per-claim report. This is recovery evidence for that installed pair,
+not a delivery claim.
+
 ### Offline SQLite evolution input fixtures
 
 The bounded T01 fixture lane provisions a baseline Codology wheel and separate

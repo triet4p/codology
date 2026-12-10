@@ -32,11 +32,15 @@ from durable_workflow_field_ports import (  # noqa: E402
     FieldExactReader,
     FieldResumeProvider,
     HookResumeProvider,
+    _FaultProvider,
+    _park_at_race_barrier,
     field_resources,
 )
 
 import codology  # noqa: E402
 from codology.actions.engine import ScopedEngineProvider  # noqa: E402
+from codology.actions.ledger import LedgerProvider  # noqa: E402
+from codology.actions.results import reconcile as reconcile_execution  # noqa: E402
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore  # noqa: E402
 from codology.adapters.sqlite.exact_read import SQLiteExactReader  # noqa: E402
 from codology.adapters.sqlite.preflight import HostPreflight  # noqa: E402
@@ -82,6 +86,7 @@ from codology.model.snapshot import DefinitionKey  # noqa: E402
 from codology.model.validation import validate_modules  # noqa: E402
 from codology.read.exact_read import ExactRowReader  # noqa: E402
 from codology.read.query import (  # noqa: E402
+    Principal,
     SecureQueryProvider,
 )
 from conformance.fieldmap import FieldMappedProvider  # noqa: E402
@@ -206,6 +211,16 @@ def _open_proc_host(
     )
     policy = HostPolicyAuthority(registry)
     provider = world.provider
+    invoke_provider: object = provider
+    fault_mode = options.get("commit_fault")
+    if fault_mode:
+        if not isinstance(provider, FieldMappedProvider):
+            raise ValueError("commit faults are wired for the field layout only")
+        invoke_provider = _FaultProvider(
+            provider,
+            str(fault_mode),
+            world.root / "fault-barrier.json",
+        )
     read = HostReadToolset(
         cast(ResolvableProvider, provider), (order_read_resource(), limit_read_resource())
     )
@@ -219,7 +234,7 @@ def _open_proc_host(
         limit=LIMIT_KEY,
         linked=world.linked,
         bound=world.bound,
-        provider=cast(ScopedEngineProvider, provider),
+        provider=cast(ScopedEngineProvider, invoke_provider),
         claims=(
             _claim(APPROVE_KEY, "approve", wiring.APPROVE_PERMISSION),
             _claim(RESERVE_KEY, "reserve", wiring.RESERVE_PERMISSION),
@@ -526,6 +541,7 @@ def _procurement_phase(
                 host.grants = host.registry.authorize(
                     host.ticket, child=PROC_CHILD, channel=PROC_CHANNEL
                 )
+            race_slot = _park_at_race_barrier(work, options)
             reply = host.approver.invoke(
                 locator,
                 "PO-1",
@@ -538,6 +554,7 @@ def _procurement_phase(
                 status=(body or {}).get("status"),
                 is_error=reply.is_error,
                 execution_id=(body or {}).get("execution_id"),
+                race_slot=race_slot,
                 body=body,
             )
             return report
@@ -578,6 +595,9 @@ def _procurement_phase(
                     PROC_SCOPE,
                     actor="operator",
                 )
+                if options.get("stop_after_revoked_decide") is True:
+                    report["events"] = events
+                    return report
             decision = str(options.get("decision", "approve"))
             if decision != "none":
                 events.append({"decide": _proc_decide(host, execution_id, decision)})
@@ -604,6 +624,54 @@ def _procurement_phase(
             if options.get("resume_replay") is True:
                 events.append({"resume_replay": _proc_resume(host, execution_id)})
             report["events"] = events
+            return report
+        if phase == "reconcile":
+            world = _build_proc_world(work, layout, create=False)
+            host = _open_proc_host(world, config_path, options)
+            request_key = str(options.get("request_key", ""))
+            if options.get("revoke_record_first") is True:
+                host.authority.revoke_permission(
+                    PROC_SUBJECT,
+                    PROC_TENANT,
+                    "record",
+                    APPROVE_KEY.identity,
+                    "approve",
+                    PROC_SCOPE,
+                    actor="operator",
+                )
+                host.grants = host.registry.authorize(
+                    host.ticket, child=PROC_CHILD, channel=PROC_CHANNEL
+                )
+            record_present = any(
+                grant.operation == "record"
+                and grant.definition == APPROVE_KEY.identity
+                and grant.action == "approve"
+                and grant.scope == PROC_SCOPE
+                for grant in host.grants.permissions
+            )
+            if not record_present:
+                report.update(status="DENIED", record_grant_present=False, request_key=request_key)
+                return report
+            principal_tenant = str(options.get("principal_tenant", PROC_TENANT))
+            principal = Principal(
+                identity=PROC_SUBJECT,
+                tenant=principal_tenant,
+                permissions=frozenset({"execution.read"}),
+            )
+            result = reconcile_execution(
+                provider=cast(LedgerProvider, world.provider),
+                principal=principal,
+                action=APPROVE_KEY,
+                request_key=request_key,
+            )
+            report.update(
+                status=result.attempt.code,
+                record_grant_present=True,
+                principal_tenant=principal_tenant,
+                request_key=request_key,
+                execution_id=result.execution.execution_id if result.execution else None,
+                deduplicated=result.execution.deduplicated if result.execution else None,
+            )
             return report
         raise ValueError(f"unknown procurement phase {phase!r}")
     finally:
