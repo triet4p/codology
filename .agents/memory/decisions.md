@@ -390,3 +390,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Reason:** Owner chọn cặp mới để mọi claim gắn đúng bytes hiện hành và giữ bất biến version đã phát hành. D3 chọn rộng hơn khuyến nghị để kiểm breaking membership ở cả hai miền; owner không nêu thêm lý do, không suy diễn.
 
 **Consequences:** T02 phải provision bytes/digest mới và không được kế thừa PASS cũ; T04 nhân đôi fixture/seed/refusal cho breaking Library và phải giữ claim additive Procurement độc lập; approval cross-host trên FIELD vẫn là ô `blocked` không được suy PASS. [Memo T01](../../artifacts/sprint-31/workers/S31-T01-A1.md).
+
+## [2026-12-10] Open the S31-blocked approval cross-host FIELD cell as new S32-T01 scope
+
+**Decision:** Đưa ô approval cross-host trên FIELD (S31-D5 `blocked`) vào S32-T01 như claim phát triển/chứng minh mới: lane đầy đủ Procurement–Finance remap sau cutover (host A tạo pending B1 → host B đã enroll tiếp nhận sau cutover B2, session mới, quyền live), candidate/pin khóa trên một source revision S32 mới (tái dùng harness `provisioned_pair`, build/admit offline, ghi digest thực tế), Library giữ vai witness độc lập (không nhân delivery faults). Graph approval S31 không phát intent nên T04 phải dùng đường đã khai báo effect với pin riêng.
+**Alternatives considered:** Giữ ô đó `blocked` và giới hạn S32 vào fast-path/standard; tái dùng digest S29/S31 làm chứng cứ; gộp proof approval/reconcile với proof delivery trên cùng Action.
+**Reason:** Owner chọn hoàn thiện ô blocked trước khi vào Sprint 32 (hướng `full` chốt qua form khi advisor C1 đã về). Advisor S32T01ScopeAdvisor khuyến nghị full lane vì fast-only bỏ đúng giao điểm cần chứng minh (đổi host, giữ closure, kiểm lại quyền khi settle).
+**Consequences:** S32-T01 phải khóa manifest claim → candidate/pin → restore anchor → oracle trước T02; T02–T04 thu barrier/UNKNOWN/reconcile, restore-gate và receipt/dedup/quarantine trên candidate đã khóa; M2/M3 giữ tách nhau, lab SQLite nhúng.
