@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-**Hoàn tất; M2 đủ điều kiện đóng về kỹ thuật (chờ owner OPEN-12), M3 chờ M2 + owner.** Candidate `24d48c9` + pair B1/B2 đã khóa (T01); rerun installed đầy đủ T02–T10 (OPEN-4/5/13 đóng bằng proof); dossier T12 trace 39 cells (M3 conditionally-ready). T11 OFF mặc định. **Phụ thuộc:** [S33](sprint-33.md)/[S34](sprint-34.md), S31/S32. M2 verdict: advisor `S35-M2-CLOSE-C1` (a) đủ điều kiện — owner phê duyệt OPEN-12 khi quay lại.
+**Hoàn tất; M2/M3 ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11).** Candidate `24d48c9` + pair B1/B2 đã khóa (T01); rerun installed đầy đủ T02–T10 (OPEN-4/5/13 đóng bằng proof); dossier T12 trace 39 cells (M3 conditionally-ready). T11 OFF mặc định. **Phụ thuộc:** [S33](sprint-33.md)/[S34](sprint-34.md), S31/S32. M2 verdict: advisor `S35-M2-CLOSE-C1` (a) đủ điều kiện — owner đã phê duyệt OPEN-12.
 
 ## Phạm vi và tiêu chí nghiệm thu đề xuất
 

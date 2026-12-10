@@ -411,3 +411,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Tìm dispatch/authorization gốc; rerun checkpoint.
 **Reason:** Owner quyết sau deep-review S23–S35 (finding 3, consultation S35-DEEP-C1-Q2): thiếu chứng cứ provenance, không phải kết luận vi phạm; chi phí truy vết/rerun không tương xứng.
 **Consequences:** Finding provenance đóng ở mức INFO; các checkpoint lịch sử giữ nguyên, không dùng làm tiền lệ cho yêu cầu Bronze-only về sau.
+
+## [2026-12-11] Close M2 and M3 (OPEN-12 approval)
+
+**Decision:** Đóng M2 (core và engine Python nhúng, profile SQLite file-backed) và M3 (xác minh runtime/governance/adapter/tương thích/vận hành trên installed candidate), theo dossier S34-T07 (M2) và S35-T12 (M3).
+**Alternatives considered:** Giữ M2/M3 mở chờ thêm proof (request tích hợp traversal×queue; provenance checkpoint gốc).
+**Reason:** Owner duyệt sau deep-review S23–S35: hai finding mở đã có disposition (criterion hai-surface; provenance lịch sử INFO), proof T04 nối liền harness bàn giao (hash khớp), các ô OPEN còn lại ngoài profile hoặc đã đóng bằng proof.
+**Consequences:** M2/M3 đóng có điều kiện ghi trong dossier (FIELD default-only pair, T11 OFF, Budget-DECIDED deferred, standard/HOST ngoài profile giữ nguyên nhãn). M4–M6 vẫn cần phê duyệt riêng; không suy production từ lab profile.

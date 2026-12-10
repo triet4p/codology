@@ -1,6 +1,6 @@
 # Ma trận điều kiện đóng M2 — core và engine Python nhúng
 
-**Trạng thái: M2 chưa đóng; M3 chưa đóng.** Phạm vi gốc là Python nhúng, SQLite file-backed trước (layout chuẩn và FIELD remap theo lane), core/ports portable, host sở hữu dữ liệu và authority. Ma trận này dùng để chọn việc còn thiếu, không phải chứng nhận cho một candidate. [Roadmap](PLAN.md#milestones-tiep-theo) · [Readiness F/C](product-readiness.md#ma-tran-core-ontology) · [Guide M2–M3](dev/m2-m3-implementation-guide.md) · [Sprint 24](sprint-plans/sprint-24.md) · [Sprint 27](sprint-plans/sprint-27.md).
+**Trạng thái: M2 ĐÃ ĐÓNG; M3 ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11).** Phạm vi gốc là Python nhúng, SQLite file-backed trước (layout chuẩn và FIELD remap theo lane), core/ports portable, host sở hữu dữ liệu và authority. Ma trận này dùng để chọn việc còn thiếu, không phải chứng nhận cho một candidate. [Roadmap](PLAN.md#milestones-tiep-theo) · [Readiness F/C](product-readiness.md#ma-tran-core-ontology) · [Guide M2–M3](dev/m2-m3-implementation-guide.md) · [Sprint 24](sprint-plans/sprint-24.md) · [Sprint 27](sprint-plans/sprint-27.md).
 
 ## Cách đọc và thứ tự ưu tiên của nguồn
 
