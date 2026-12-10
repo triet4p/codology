@@ -71,3 +71,11 @@ vỡ (kể cả hàng đã tombstone) còn nguyên, và request mới sau rollba
 bundle nền. Approval cross-host trên layout FIELD remap, PostgreSQL, vận hành
 zero-downtime và restore thảm họa nằm ngoài profile của diễn tập này và được
 ghi là `blocked`/`not_evaluated` trong report, không suy thành PASS.
+
+Lane đọc tương thích FIELD (`tests/test_inbox_contract_pair_reads.py`) kiểm
+cùng bề mặt ở mức từng trang: consumer nền đi hết các trang bằng cursor trên
+schema đã migrate, Function khớp direct, mọi ref resolve tường minh về đúng
+hàng của nó, và cursor/ref do bundle nền phát bị từ chối trước provider khi
+đưa vào pin additive/breaking; pin phá vỡ thiếu quyền của member mới cũng bị
+từ chối toàn bộ. Mạch tích hợp trên luôn là bằng chứng cho vòng
+default-only, lane này chỉ bổ sung độ chi tiết của bề mặt đọc.
