@@ -12,6 +12,9 @@ Gói này đóng băng hai bundle ứng dụng của cùng một cặp miền qu
 | `request.py` | Một logical request duy nhất (projection/predicate/order/count) dùng cho cả hai bundle và mọi Function handler. |
 | `migration.py` | Migration forward cộng thêm cột nullable của bundle mở rộng trên bản sao staged của DB nền, cùng readiness gate: quan sát độc lập trước/sau, preflight migration, kiểm FK/snapshot trước khi ghi, và preflight binding nền lẫn binding cộng thêm trên schema đã mở rộng. Marker mapping revision (`inbox-mapping-v1` → `inbox-mapping-v2`) tách khỏi definition version; không có down-migration và module này không bao giờ tự đổi default. |
 | `observer.py` | Observer độc lập chỉ đọc (`mode=ro` + `query_only`): schema, hàng canonical theo `(identity, tenant, key)`, revision từng hàng, ledger/audit/outbox, FK check và marker, với expectation lấy từ descriptor đã ghim và fixture manifest chứ không lấy từ migrator. |
+| `breaking_member.py` | Fixture của lane đọc cho member phá vỡ: tạo bảng của `SupplierInvoice`/`BookAcquisitionRequest` trên file đã migrate, seed các hàng `PENDING_REVIEW` xen kẽ theo thời gian nộp, refresh DDL digest của marker trong cùng mapping revision đã migrate, và ghi canary note cộng thêm trên hàng anchor đầu tiên. |
+| `handoff_targets.py` | Các row shape đã ghim exact identity/version cho bề mặt exact-read/handoff của từng member. |
+| `read_fixture.py` | Host đọc cho từng exact pin (nền/additive/phá vỡ) trên file DB đã migrate: authority, grant theo member, deployment hai layout, provider và exact reader có đếm lệnh gọi, Function view và bề mặt resolve concrete ref. |
 
 Delta của bundle mở rộng so với bundle nền:
 
@@ -31,6 +34,8 @@ ledger/audit/outbox và mọi hàng cũ giữ nguyên (trừ cột NULL mới), 
 nền vẫn preflight xanh trên schema đã mở rộng tại mapping revision mới,
 và mọi drift đều bị từ chối trước khi ghi với default giữ ở bundle nền.
 Bảng của member phá vỡ (`SupplierInvoice`/`BookAcquisitionRequest`) không
-được migration này tạo; contract phá vỡ vẫn bị preflight từ chối cho đến
-khi host tạo bảng đó. Hành trình đọc, pending/resume và đổi default thuộc
-các bước sau.
+được migration tạo; lane đọc tạo bảng đó như fixture của chính nó (ở trên)
+và contract phá vỡ chỉ được phục vụ khi bảng cùng seed đã tồn tại. Hành
+trình đọc của consumer nền không sửa đã được kiểm trên schema đã migrate
+cùng các refusal khi input nền bị đưa vào contract chỉ-B2; pending/resume
+và đổi default vẫn thuộc các bước sau.
