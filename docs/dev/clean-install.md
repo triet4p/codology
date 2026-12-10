@@ -92,6 +92,33 @@ installed-candidate Library restore claim. Set
 `CODOLOGY_RESTORE_OPEN_REPORT` to collect the machine-readable
 per-claim report.
 
+### Delivery receipt lane
+
+`tests/test_delivery_receipts.py` (parent helpers in
+`tests/delivery_receipt_support.py`, child runner in
+`tests/delivery_receipt_runner.py`) reuses the installed candidate pair and
+stages the conditional-approval application byte-pinned beside it. The
+declared warehouse-notification effect of
+`procurement.approve_purchase_order@2.0.0` commits in a fresh child and
+relays to a receiver on its own database file; an independent read-only
+observer judges literal rows in both databases. Happy delivery writes
+exactly one notification and one dedup receipt. A transient failure at the
+receiver's named `before_write` barrier leaves no notification or receipt
+and redrives after a fresh restart to exactly one effect; a lost
+acknowledgement at `after_write` (receiver already committed) redelivers as
+a duplicate receipt with no second notification and no Action rerun.
+Restoring the business database from its pre-send backup (SQLite backup
+API) while the receiver keeps its receipt dedups by that receipt. When the
+receipt is missing or unknown after such a restore, the operator records a
+quarantine for that intent and destination and never resends it blind,
+while another committed intent still delivers. Effect-state reads go
+through the separate `effect.read` gate; the locked relay entry takes no
+principal, so redrive authority in this lane is the lab operator role by
+procedure rather than a product grant. Set
+`CODOLOGY_DELIVERY_RECEIPT_REPORT` to collect the machine-readable
+per-claim report. This is lab-receiver evidence for the installed
+candidate, not a production delivery or exactly-once transport claim.
+
 ### Offline SQLite evolution input fixtures
 
 The bounded T01 fixture lane provisions a baseline Codology wheel and separate
