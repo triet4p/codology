@@ -108,7 +108,7 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 ## Đề xuất S27–S32 — Từ nghiệp vụ hoàn chỉnh tới nghiệm thu M2/M3
 
-**S27–S31 hoàn tất; S32 chưa bắt đầu.** Mỗi sprint sau bàn giao một hành trình người dùng hoặc operator trọn vẹn; [ma trận](m2-closure-matrix.md) vẫn là nguồn gap/điều kiện đóng, bảng này chỉ định hành trình giải quyết gap.
+**S27–S32 hoàn tất.** Mỗi sprint sau bàn giao một hành trình người dùng hoặc operator trọn vẹn; [ma trận](m2-closure-matrix.md) vẫn là nguồn gap/điều kiện đóng, bảng này chỉ định hành trình giải quyết gap.
 
 | Sprint · Đề xuất | Kết quả nghiệp vụ | Đóng góp dự kiến và thứ tự phụ thuộc |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 | **[29 · Hoàn tất: tiếp tục qua restart và host khác](sprint-plans/sprint-29.md)** | Buyer duyệt đơn và thủ thư trả sách từ locator cũ qua session mới, đúng hồ sơ và quyền, không nhân đôi ghi. | **W1/C03–C04/C07/C12:** durable write hai miền, remap và approval Procurement; [review installed](../artifacts/sprint-29/reviews/S29-T05-C1-R1.md), chưa phải upgrade/restore. |
 | **[30 · Hoàn tất: điều tra và xuất dấu vết có quyền](sprint-plans/sprint-30.md)** | Auditor truy từ quyết định tới outcome của đơn/lượt mượn và chỉ xuất phần được phép; quyền nghiệp vụ không cấp quyền audit. | **G1:** audit read/export và shared authority trên SQLite lab; [candidate](../artifacts/sprint-30/workers/S30-T05-A1.md) ghi phạm vi và các ca chưa kiểm. Không đóng M2/M3. |
 | **[31 · Hoàn tất: nâng cấp mà không mất công việc đang chờ](sprint-plans/sprint-31.md)** | Operator nâng cấp, consumer B1 vẫn chạy trên B2 additive, contract mới không hút B1 vào nhầm, quay default mà giữ lịch sử và pin. | **E1/C03–C04/C09/C11–C12:** additive + breaking thật hai miền; Inbox active, Function, traversal/resolve và pending/replay xuyên cutover; [rehearsal](../artifacts/sprint-31/reviews/S31-T06-C1-R1.md) giữ schema/audit/ledger/outbox, chưa đóng M2/M3. |
-| **[32 · Khôi phục công việc và thông báo sau sự cố](sprint-plans/sprint-32.md)** | Operator đối soát `UNKNOWN`, khôi phục có gate và giao lại thông báo an toàn hoặc cách ly; có hồ sơ chốt từng claim. | **O1 + đối chiếu M2/M3:** crash/race, backup/restore, exact identity và receipt độc lập trên lab profile. Dựa trên S29–S31; dùng S11 làm mẫu chứ không kế thừa PASS. |
+| **[32 · Hoàn tất: khôi phục công việc và thông báo sau sự cố](sprint-plans/sprint-32.md)** | Operator đối soát `UNKNOWN`, khôi phục có gate và giao lại thông báo an toàn hoặc cách ly; có hồ sơ chốt từng claim. | **O1 + đối chiếu M2/M3:** crash/race, backup/restore, exact identity và receipt độc lập trên lab profile. Dựa trên S29–S31; dùng S11 làm mẫu chứ không kế thừa PASS. Ô cross-host FIELD mở từ S31-D5 `blocked` nay có evidence XHOST-1; M2/M3 chưa đóng. |
 
 **Phần không hứa đóng:** ngoài các hành trình trên, các combination/miền khác của lifecycle và Link write, writable derived/value khác, durable PO hoặc nhiều locators, approval Library, compatibility ngoài cặp/surface đã chọn và deployment/restore profile khác không tự thành PASS. D5, public API/wire/support matrix, native telemetry, IAM/isolation thật, retention/legal hold/privacy và SLO/RPO/RTO chưa được chọn cho đợt này; M4–M6 giữ nguyên cổng riêng. S32 đối chiếu phạm vi đã duyệt với evidence theo từng claim; nếu một mục cần thiết còn thiếu triển khai, bằng chứng hay owner disposition, giữ mốc tương ứng mở. Không dùng kế hoạch này để bỏ điều kiện đã duyệt.
 

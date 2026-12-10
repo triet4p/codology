@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-**Đề xuất · chưa bắt đầu.** Operator khôi phục deployment nhúng từ bộ dữ liệu/closure nhất quán, phân biệt việc đã commit và chưa biết kết quả, tiếp tục công việc có quyền và đưa thông báo tới receiver lab mà không quyết định lại nghiệp vụ. Bàn giao bài diễn tập xử lý sự cố từ lúc dừng ghi/relay tới mở lại hoặc cách ly, cùng hồ sơ đối chiếu điều kiện đóng M2/M3 cho profile đã chọn.
+**Hoàn tất theo profile SQLite lab và candidate đã kiểm.** Toàn bộ T01–T06 có evidence đúng identity: manifest 19 claim (kèm ô approval cross-host FIELD full-lane S32-XHOST-1 mở từ S31-D5 `blocked`), A1/A2/A3 trên candidate đã khóa, rehearsal operator một lệnh, dossier A4 tách M2/M3. A3-6 relay-grant giữ `blocked` có lý do; PostgreSQL, zero-downtime, disaster restore, RPO/RTO ngoài profile; M2/M3 chưa đóng. Operator khôi phục deployment nhúng từ bộ dữ liệu/closure nhất quán, phân biệt việc đã commit và chưa biết kết quả, tiếp tục công việc có quyền và đưa thông báo tới receiver lab mà không quyết định lại nghiệp vụ. Bàn giao bài diễn tập xử lý sự cố từ lúc dừng ghi/relay tới mở lại hoặc cách ly, cùng hồ sơ đối chiếu điều kiện đóng M2/M3 cho profile đã chọn.
 
 **Căn cứ:** [O1](../m2-closure-matrix.md#workflow), [S11](sprint-11.md) có lab profile riêng và observer counters; [S16](sprint-16.md) có `UNKNOWN`, [S29](sprint-29.md) exact durable paths và intent, [S30](sprint-30.md) audit có quyền, [S31](sprint-31.md) cutover chứ không restore. Dùng cổng recovery/closure đang có và [SQLite relay](../../src/codology/adapters/sqlite/relay.py) với [host wiring mẫu](../../examples/conditional_approval/consumer.py#L217-L245); chỉ receipt độc lập mới chứng minh đã giao. Không chuyển PASS S11 hay S31 sang profile này.
 
