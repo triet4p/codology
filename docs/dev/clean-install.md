@@ -60,6 +60,38 @@ sealed closure revision rather than process IDs. Set
 per-claim report. This is recovery evidence for that installed pair,
 not a delivery claim.
 
+### Restore-open gate lane
+
+`tests/test_restore_open_gate.py` (operator helpers in
+`tests/restore_open_support.py`) reuses the installed
+baseline/extended pair on the FIELD-remapped Procurement–Finance
+layout. The parent acts as the lab host-operator: after every writer
+child exits it takes a consistent backup through the SQLite backup
+API (a live file copy is not a consistent backup), restores the
+backup artifacts into a scratch root that did not exist before,
+attaches the *live* `authority.sqlite3` and `resolver-trust.sqlite3`
+stores (never a rewound snapshot), and only then lets an independent
+read-only observer compare the restored anchor against the
+stop-point anchor: per-table canonical hashes, registry/tombstones,
+ledger payloads, pending sealed revisions with closure root digests,
+locator records, enrollment rows, and
+`integrity_check`/`foreign_key_check` results. A matching anchor
+reopens writes and the sealed pending approval resumes exactly once
+on the restored copy under the enrolled resolver host. A tampered
+business backup or closure blob mismatches the anchor and quarantines
+the lane without opening a child on the corrupt copy; a revocation
+in the live authority after the anchor refuses decide/resume until
+the operator regrants; retired/purged registry keys stay tombstoned
+and are never reissued after restore; and a pre-cutover backup
+diverges from the live ledger head, so it is quarantined instead of
+being used as a rollback. `tests/test_restore_library_witness.py`
+is the independent Library witness at lab-host level: a lent loan is
+returned exactly once on restored copies of both lab layouts under
+its stored locator pin, with no delivery claim and no
+installed-candidate Library restore claim. Set
+`CODOLOGY_RESTORE_OPEN_REPORT` to collect the machine-readable
+per-claim report.
+
 ### Offline SQLite evolution input fixtures
 
 The bounded T01 fixture lane provisions a baseline Codology wheel and separate
