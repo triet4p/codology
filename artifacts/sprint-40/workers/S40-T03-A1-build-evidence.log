@@ -1,0 +1,12 @@
+PASS extract-exact-source: {'pyproject.toml': 'sha256:0dce869dfbf065ab0ecf15def12b3f1db047919f07beb0f0d5c9bba220f00862', 'uv.lock': 'sha256:a5711c4ae43c00e5f3548a36c0ab5f0feb3cdfdc5a5b5256f18a41fe4c7be168', 'src/codology/__init__.py': 'sha256:bb07ee02831761e8f6c102313854ce52a13a6cb0a805ef9e445d7f14c4832a7b'}
+PASS build-twice-identical-wheel: {'wheel': 'sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517', 'wheel_b': 'sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517', 'wheel_files': 153}
+PASS sdist-built-version-inventory: {'sdist': 'sha256:79d2b9dd9bf1efdf156187d2f1d2001d16a6b3388e4eeebe21f9974ec9f3bcd4', 'version': '0.1.0', 'sdist_files': 929, 'dev_tree_categories_present': ['conformance', 'examples', 'tests']}
+PASS sdist-provenance-refused-carries-dev-trees: artifact carries a disallowed path: codology-0.1.0/conformance/__init__.py
+PASS provenance-verify: sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517
+PASS tampered-wheel-refused: sha256:eb6baf00173d80ff8029d85b8d71abdfdc8e00127e0f57d6642d28ca4f86f99b
+PASS sbom-draft-from-lock: {'components': 44, 'host_closure': 4, 'path': 'S40-T03-A1-sbom-draft.json'}
+PASS admit-host-candidate: {'inventory': [['codology', '0.1.0', 'package'], ['argon2-cffi', '25.1.0', 'dependency'], ['argon2-cffi-bindings', '26.2.0', 'transitive'], ['cffi', '2.1.1', 'transitive'], ['pycparser', '3.12', 'transitive']]}
+PASS tampered-admission-refused-before-destination: {'destination_created': False}
+PASS clean-install-host-candidate: {'inventory': [('argon2-cffi', '25.1.0'), ('argon2-cffi-bindings', '26.2.0'), ('cffi', '2.1.1'), ('codology', '0.1.0'), ('pycparser', '3.12')], 'origin': 'F:\\ai-ml\\codology\\.tmp\\s40-t03-build\\env\\Lib\\site-packages\\codology\\__init__.py'}
+PASS child-origin-smoke: {'declarations': True, 'inventory': [['argon2-cffi', '25.1.0'], ['argon2-cffi-bindings', '26.2.0'], ['cffi', '2.1.1'], ['codology', '0.1.0'], ['pycparser', '3.12']], 'origin': 'F:\\ai-ml\\codology\\.tmp\\s40-t03-build\\env\\Lib\\site-packages\\codology\\__init__.py', 'version': '0.1.0'}
+PASS overall: 11/11 cases

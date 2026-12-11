@@ -1,0 +1,2123 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "685db59cb6043c3c2e528adc0b3bce3a5f8d09bcf7492c6ea650d1b7421f3c49"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6fe0c04218aab65c54c4ff81638cdbf848d89f5653b74d68638a137f200dd16e"
+        }
+      ],
+      "name": "appnope",
+      "purl": "pkg:pypi/appnope@1.0.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.0.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "694ae5cc8a42f4c4e2bf2ca0e64e51e23a040c6a517a85074683d3959e1346c1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741"
+        }
+      ],
+      "name": "argon2-cffi",
+      "purl": "pkg:pypi/argon2-cffi@25.1.0",
+      "scope": "host-closure",
+      "type": "library",
+      "version": "25.1.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "f21ab89bb9850f32b9ca038d9961424bb0d3669d579cbbbfed068cffa6fc0643"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5ec171ae5e52691b5f111d815cb656a8142bedc1408c3db904d1a11df44604ca"
+        },
+        {
+          "alg": "SHA256",
+          "content": "92d65a0831e78294e19d7297d101eaa871033825ad2aa7cb87af2f706062acd7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2d475baecbcb506e40ab1cb05a84c9cc913a8950061a4045fd0ec0eb54aa7fa2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f073ba5029bfc847aac130b251120ed09a4fda3a3c7ac023294710351c080835"
+        },
+        {
+          "alg": "SHA256",
+          "content": "92629f581248269326aa4cf15974326ae0f3f141ad47e2f34100c5fea7d43083"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6b344daa1aec0fdfb3160eb2ef3f429914777288bff4097fc3e5e1e1e97c642e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "df0374dd11e703522e9606318640d0cd37824264ae32c888d7f0cb4ce7aa00f1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b995a2d20c1725c92de86be8b0ce6c433b01b562ad3615530c8c04b6d3b6e9fe"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d2d4ae065e7cce4b286d3eb7c59128bfd11f8e407863b88629e9d391b864a3df"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a2787a5f57dbf91a6435a896a31b9253b4a2e16063e2e68764d2a9e61b46bf4b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ff8b35ca2033049f1d0f70c5b046d7dee7d94bbf8c3987b032692ac0d0620c4d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1e61d4840665b8937d4a5a8741c2afd76b56de94319c634f7250b8d19291d32a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5985328953da31dd3e48bbe0bd8e46d8b1dc11ecbbac7c9e743f1aeea2b5ba97"
+        },
+        {
+          "alg": "SHA256",
+          "content": "38a730ae67462338896f84860daf90af506b9d35e56599ec1cb4e096afc0f185"
+        },
+        {
+          "alg": "SHA256",
+          "content": "78c3f90627e34b45064f23ee4f76f629e100c92aadc64fca946bd87199297ca2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "02086528488a85d374655e2f2f83fea03f49764587ac49d8e10bf6471df9f163"
+        },
+        {
+          "alg": "SHA256",
+          "content": "dcb323dafcff4105ddcb7691b8b2aaac771ccf7ffab6932d77cc63bc20dc6d64"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2ed4524e0b397373b11358d9808436b6562ba1fe28ecc5d23305250989f2bf23"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0817f20fed8df025dd4347177158f38cf44c54544f53232a4cdcfe7fa6a13fa5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d98134ca7f99f6b6b1afbfc5e0fe87375ee9b0aa0e30645729d8761b9ed5bce8"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0771a338067f951844d2e8219472f4d30da498952c80f67a9c8e7b569e32d82a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "cad3e53733c9382d09a442804aaedebf82d505502f9c6cedba336fd591959b01"
+        },
+        {
+          "alg": "SHA256",
+          "content": "128796ea187b2ea2d240ab4c3a9d3d07f638c72bdb3341d4085bba1e95d85907"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4fd4e255efdf1156415093db43270da540e3752b9496edf25f34bc64eb0eca60"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d1cf917a9917dafc5665d21745b9697d73a0678a82025f4d146976b3b4a0660f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "cad283b6122f69fd8ff30b3c1d982db4947aa9bbb1728908321352fe74013fc7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9c497363618d80c59533b21538a8475b6c83cd152ecf98e31339847a484b4faa"
+        },
+        {
+          "alg": "SHA256",
+          "content": "26c35612ae797817c9a94467df2d59d449253bc2a341bd81bcaeedcf2186ce9b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0605c024d02be0896112f4dc90a896df69464c634ec578ef6b0fe6caf9777e69"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b60f1f12567f86a7087b1c4edb2b673a1e396703d3b6137f13b1f6cea8e1473f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9f9f0215ddc8638b2003f8e8c5b0c378e0e976869c40911ac015f375a60fcca4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a525e093acb8dd2cd85317577271251be1920ad4d1e5a05bffde9c7a53290cd"
+        }
+      ],
+      "name": "argon2-cffi-bindings",
+      "purl": "pkg:pypi/argon2-cffi-bindings@26.2.0",
+      "scope": "host-closure",
+      "type": "library",
+      "version": "26.2.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "3ecdbd8f2cc195f53ccada3a613538bb5f9ef6f6869129f13e03c30a677b8fe2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9da13157f5b28becde0bd374fc677dcd3c290614264eff096f167c469cd9f933"
+        }
+      ],
+      "name": "asttokens",
+      "purl": "pkg:pypi/asttokens@3.0.2",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "3.0.2"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b5bdfd1c873d4e093aabc0ca84c4ca6dbc4f752afb5c86f146d9742580c9da2e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "31348097ff5bbe827ccc41795d4dd099d9f0625e7def00ee653c137a490c2a6c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9d2055050ea716bd38b7f7f1579c275386646b4894c155a3e2f3cd62ed41b7c6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "19ee6127ee34de7d83ce3d371ebc5ed91addbdcc39f9ab15ce4eb35a4e534971"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6a8dddef476fab96d066d578fc88526767b836ab5ab21754e1d5bf3879c31c7c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f16c709686a78c727bbbf059f92b0bf41c6fc60deec706d2dc19f529175a6125"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fcd22650c908d7b7da162bbfaab594a1227a15d1643a98c68b122ac642fa2264"
+        },
+        {
+          "alg": "SHA256",
+          "content": "aa9511c62d14da7aacc9b4bf51f3f697a621e83b2d6919008243c3aad168eea3"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a2d7755bef5a12ed488f4ef1f1b69ee9191d7396083b755a5d2295f6edb4768b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e0bcb7e0f677f543555d2adff3bf19c05f66cdb4796e5ff602442ab2fe3c4ef7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "334644fbac4eff73d985a17a91226df55d0f394160c4cfb880e084c8f7161cac"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "63bbfd5ded17c4840ac07cd8f1c21ba9d9708141f840b324f422f41b207e3973"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7dbb61fe3a7699468030f71bbe5f8a0e326a151daa91beb11a6fc1f980c55e1c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f24fb43132a4c6b4cb4eb029492919b2db645be6808d738f244fd146c03c32cb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d28630f5854ab07ab1fd4aba756de52326c82e6be15d414b12793f1975048b54"
+        },
+        {
+          "alg": "SHA256",
+          "content": "661c298b4821edebead0c91edd2b00374d67ad7c5a1f7a91d4442633b79d6a72"
+        },
+        {
+          "alg": "SHA256",
+          "content": "58acb8ab8e295e6c5ea12f888cbb13cf21511ef2a3303a23f4325c29d17fe5c1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "456a61fa52d579ebf9df2e9552ead5129855dbaff6c1e5a9b1bc408809bdc062"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a4f00aa42f75d6e4595e8866e748cc1705adc0cddfeb2ca86d0d03993d63ba03"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96"
+        },
+        {
+          "alg": "SHA256",
+          "content": "64faea20f4e2613363a1a9b9c7dd73058f3ecd00133a511e72ad7c511658f527"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5c58fe613dc5e5336357eff555824a314d8e43282600435c8d1cb6a7a2fedd13"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a18a57b58cfb21fc28d72e876acf10eaed67a1ed96226f92af4df681d571c4c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ab36d55f9ed2d067327667c2fea18dda018eb628dd6347aa01dda6cf1f5d3836"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7750c6449dff7864bb9bb27ddfb0267756189201a3afc911d82b3caacd70dfc3"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0beceaabe56af686895136a2de78db54ecd8e4046b236b8fd6d6cb61389e9bf2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "49cbc70e6542d4ccccb936558d1064a8012541e78f821f955cff24e357776c94"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e2d65b31f36619cda3999b78b2aa9632e76b78448e7a56fc4240824200e7c4fc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "28907ab9bfb6aa13184cfc17c6b8e1023c5ab6fd7076d8c20a35e59fe04f8f29"
+        },
+        {
+          "alg": "SHA256",
+          "content": "51b31d1c98274844cfd7838ce00bfc27c7423a4dc00fc0772fc3331c2cc90676"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5e7cecbaadb83884793e05828cee59b210b24583b9c7425d0ba6a754fe22eb4e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "25792eac27877609e7bb06d42ff88278a6624fff2ba9bbb523c09616b117e80f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8ef53b2de9bcb9197d31854256575d59dbac0cba72ac627bb291ef5eceb74be4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "616f097f2fe415bc92a247f02e11f634e1f9e9a83d327e3c915c15089c87869e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ad2c86c495b899d862ea0f4b42891b8713a3bd45dd4105c7fd51c2a72f39f3a5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "dddad92b554513a31f272570678ba307fb9f618f05e3d4a5eacafff9eae03e1d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "da0e573f9f97159390c89d9f1a9e41908b66d408cc5b58d08cf3847d844c531b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fb92203a88b3d3053034db775110081c49d28be6551923805e039924093761e4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2ae64be792b8966f2c69538199728b290e34726562896df1e5dc8ffd8d8188e8"
+        },
+        {
+          "alg": "SHA256",
+          "content": "507a24c282e0f42f8ed737cf048572cbf580468da5555764a8331735e9c736b6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "246fa40ce8645a614ff682e0b70f37134e460eaf93a775e0cbe3cca585a67a80"
+        },
+        {
+          "alg": "SHA256",
+          "content": "471cee653ae88de62096552e6d24ccb4a5adb8c8c9f10b5054d0122c15bf2779"
+        },
+        {
+          "alg": "SHA256",
+          "content": "aeae0e330c9f6acd681f647d46cefd30c29f93e3392882e792e82080c9691399"
+        },
+        {
+          "alg": "SHA256",
+          "content": "42a494cee34437f05546455144f2b5d9ac09b1face62bcfce597d2e521066688"
+        },
+        {
+          "alg": "SHA256",
+          "content": "cc572dace3f60ef98d7b12ff411d20f5362feb31a0439eab0085bbfd349982d7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4f42141fc14250de6dde5ee7ea4432be017252d91f19c5ad043c084cea629cac"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e6e8cff14d6fb0be70a09c0bdc58096f501952d04624ebf867e0e56da2df8960"
+        },
+        {
+          "alg": "SHA256",
+          "content": "27350daa11d4f10c540e6e89dada4c54feb7256ad03e9a4dc075ebad7ba360d1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c26608d2222fb1e94487e4a387d85f13eb55d5ed725cb25a0c589ac4ee60e7bc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4be96343e422f2dfcd12ab5c9f5aebe03f82f737c6bffeca6830b3875cb44aab"
+        },
+        {
+          "alg": "SHA256",
+          "content": "937c0052c05a31ca1daf18de3158eed4dbfcb9cc107adbea227728d647be701e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "df423d40ee8654634421812bc3b196da3f9bd7d32929da813f8394c4348a5358"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a730a083190634c65cca36ba5f489531576ebd79bcd5c8e172130f6453127231"
+        },
+        {
+          "alg": "SHA256",
+          "content": "363e05fa78e15116c3c32c210ee36884fd6b9afa6d440e47112c3bd511d64cb6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "770de9db11e84213beec501cfcaa013b019820ca881e03344dea5844f7876d94"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7da0c5eff80f0197f3b3d1232ec5a682a9325f4ae9016a78f5f5ca35f9ced1f5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "06c72bb76605a4b0cd0aad6930b69d4baf7dd5d806cfc409b824191099700e66"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d9c275eaacd24aa73f94ffd6de08fc3f932424d8b6c376f4bed7cde376fe7bc3"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d18e5ac0f2f03f4f518d3e23db0f0cad7faa1da8620e9c09461d443bbf6e6692"
+        }
+      ],
+      "name": "cffi",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "scope": "host-closure",
+      "type": "library",
+      "version": "2.1.1"
+    },
+    {
+      "externalReferences": [],
+      "hashes": [],
+      "name": "codology",
+      "purl": "pkg:pypi/codology@None",
+      "scope": "lock-other",
+      "type": "library",
+      "version": null
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+        }
+      ],
+      "name": "colorama",
+      "purl": "pkg:pypi/colorama@0.4.6",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.4.6"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "2dc8048c10962d55d7ad693be1e7045d891b7ce8d999c97963a5e3e99c055971"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c615d91d75f7f04f095b30d1c1711babd43bdc6419c1be9886a85f2f4e489417"
+        }
+      ],
+      "name": "comm",
+      "purl": "pkg:pypi/comm@0.2.3",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.2.3"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "e489c7268e1c7b41e13b438d9c533d2a7af73fb59bf8cd30fead8286c1c39c4e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c21dd7e1ec22556bb41dc3bf6b86c603e440ec889c4acb27d7206354b2106c54"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c1ffb9953708b648ecf6acd2e5ad2c002bf68785ed618197dd4463a2a7226f39"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ba810a66b437e3c43ca0ce0892404f010338286263ca8e5108442d76a9485337"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f49b1d6cecf326b63c06d7f517e4a6642777f758c58cb799e7bc5a6dd74721c2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e6744ac1850c73c2ba7b29a126cf9ab74efd1831190720e8fee17ef5389c8f5d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0c1104233340196e5cbf5514e7dfdbb98968e730cfd7fdd6f3d72a082be838a9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "feea785c7bbeb8cfd5b01a63f9061c899dc468c8be81671141a29305774fa294"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d593a330297332ec435f3965c448b6d500e03f33675cf2063178bc76377a788e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a9eca6ab09a61534e923064400081e016f7e1d8430cc6e8b7a9cecd2f59e2b07"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b7dbde1fb822d100802d505b2aed6d0813b1a0a2015d495cb8798b2215d5d1e5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "225d063f81708c2546999e7edfac0198b2d5c2f144797dc64858f867948633e0"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b17a4896520f1c6da09ce76ec8215df0b85b0b6f3617526a4c65c2315340875a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a9e9d3550e15ca479c59333e90845029190531f0cacfedab3b815a57bd913947"
+        }
+      ],
+      "name": "debugpy",
+      "purl": "pkg:pypi/debugpy@1.8.22",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.8.22"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "15919cb5d667e5cb4e099511971d00d659573fff2dd5c4e6cd8b71636c7858d2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122"
+        }
+      ],
+      "name": "executing",
+      "purl": "pkg:pypi/executing@2.3.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "2.3.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
+        }
+      ],
+      "name": "iniconfig",
+      "purl": "pkg:pypi/iniconfig@2.3.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "2.3.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "4330114d22b9b33575b2c7c68753fc8faabbbcfbc60b0cdff9f14dd4ce63742f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a6757f790ddc5a6006b813d82da1a9dbb65b3a00f2b6607df776418c6566ec1c"
+        }
+      ],
+      "name": "ipykernel",
+      "purl": "pkg:pypi/ipykernel@7.4.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "7.4.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "8d717edbe293adcb1b9fdeaad7ccfb1573f62d91bc10f0ae62604dbf31e6acac"
+        },
+        {
+          "alg": "SHA256",
+          "content": "06158707d8bb83f0bb0f03cc358de185dcf2fe99187bbce03e9971c22616a7c5"
+        }
+      ],
+      "name": "ipython",
+      "purl": "pkg:pypi/ipython@9.19.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "9.19.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "09c0138009e56b6854f9535736f4171d855c8c08a563a0dcd8022f78355c7e81"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a9462224a505ade19a605f71f8fa63c2048833ce50abc86768a0d81d876dc81c"
+        }
+      ],
+      "name": "ipython-pygments-lexers",
+      "purl": "pkg:pypi/ipython-pygments-lexers@1.1.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.1.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "2f71208c3f9c1bca057c0e90d3f272aba44ace88fc4067d7587e9e069331b7e5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0fb16d86c4a4c73c37ba518c77419975e30fcc620658a8d14fbb5720cdd34142"
+        }
+      ],
+      "name": "jedi",
+      "purl": "pkg:pypi/jedi@0.20.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.20.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "9f7116294dca55f1785be880057d44544db9b1567718d92cb33c58886afb9497"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5f73f24f22fa25192cfff6b23c051932a2473a797b05734aff495b392103e14e"
+        }
+      ],
+      "name": "jupyter-client",
+      "purl": "pkg:pypi/jupyter-client@8.10.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "8.10.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "4d09aaff303b9566c3ce657f580bd089ff5c91f5f89cf7d8846c3cdf465b5508"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ebf87fdc6073d142e114c72c9e29a9d7ca03fad818c5d300ce2adc1fb0743407"
+        }
+      ],
+      "name": "jupyter-core",
+      "purl": "pkg:pypi/jupyter-core@5.9.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "5.9.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "72f3fe8fce36b70d4a5b612f899090cd0401deddc4ea90e1572b9f4bfb058c79"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3c821cf1c209f59fb2d2d64abbf5b23b67bcb2210d663f9918dd851c6da1fcf6"
+        }
+      ],
+      "name": "matplotlib-inline",
+      "purl": "pkg:pypi/matplotlib-inline@0.2.2",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.2.2"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "995b1409d926ec55e0876ea39a69bffdd8852cf1db3652c177e8c8ffdbcaf3cc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "86e77b52c3d1496b294af3c944b44213b9b82a12a5ee590c0acc4ca4692ef6c7"
+        }
+      ],
+      "name": "nest-asyncio2",
+      "purl": "pkg:pypi/nest-asyncio2@1.7.4",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.7.4"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "4ea7f88339310afebc3253f2c7a91b94bacf97d73a36a5c108962abdfaca501e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d"
+        }
+      ],
+      "name": "nodeenv",
+      "purl": "pkg:pypi/nodeenv@1.12.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.12.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+        }
+      ],
+      "name": "packaging",
+      "purl": "pkg:pypi/packaging@26.4",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "26.4"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "eaaac4c9fdd5e9e8852dc778d2d7405897ec510f2a298071453e5e3a07914bb1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c"
+        }
+      ],
+      "name": "parso",
+      "purl": "pkg:pypi/parso@0.8.7",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.8.7"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7236d1e080e4936be2dc3e326cec0af72acf9212a7e1d060210e70a47e253523"
+        }
+      ],
+      "name": "pexpect",
+      "purl": "pkg:pypi/pexpect@4.9.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "4.9.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "96893d686e84e9e6f358a9ea41a8de544df66dbf2ba6cda250e7dc73acf85b9b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1e34af590de4d978631b751eb2202f2fee4497537a17c1720b12fcf57b331392"
+        }
+      ],
+      "name": "platformdirs",
+      "purl": "pkg:pypi/platformdirs@4.14.8",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "4.14.8"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+        }
+      ],
+      "name": "pluggy",
+      "purl": "pkg:pypi/pluggy@1.7.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.7.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "9ec8a0ad96d5c56148b3f914aa79c1564c3fde5d2e6b876e7bc327e353cf8fa6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2"
+        }
+      ],
+      "name": "prompt-toolkit",
+      "purl": "pkg:pypi/prompt-toolkit@3.0.53",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "3.0.53"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "0746f5f8d406af344fd547f1c8daa5f5c33dbc293bb8d6a16d80b4bb88f59372"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2edccc433cbfa046b980b0df0171cd25bcaeb3a68fe9022db0979e7aa74a826b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e78c8603dcd9a04c7364f1a3e670cea95d51ee865e4efb3556a3a63adef958ea"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a571f2330c966c62aeda00dd24620425d4b0cc86881c89861fbc04549e5dc63"
+        },
+        {
+          "alg": "SHA256",
+          "content": "917e891983ca3c1887b4ef36447b1e0873e70c933afc831c6b6da078ba474312"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ab486563df44c17f5173621c7b198955bd6b613fb87c71c161f827d3fb149a9b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ae0aefdd8796a7737eccea863f80f81e468a1e4cf14d926bd9b6f5f2d5f90ca9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "eed63d3b4d62449571547b60578c5b2c4bcccc5387148db46e0c2313dad0ee00"
+        },
+        {
+          "alg": "SHA256",
+          "content": "7b6d09433a10592ce39b13d7be5a54fbac1d1228ed29abc880fb23df7cb694c9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1fa4ecf83bcdf6e6c8f4449aff98eefb5d0604bf88cb883d7da3d8d2d909546a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e452c464a02e7dc7822a05d25db4cde564444a67e58539a00f929c51eddda0cf"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c7663d4e37f13e884d13994247449e9f8f574bc4655d509c3b95e9ec9e2b9dc1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "11fe5a4f613759764e79c65cf11ebdf26e33d6dd34336f8a337aa2996d71c841"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ed0cace939114f62738d808fdcecd4c869222507e266e574799e9c0faa17d486"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a7b04c10f32cc88ab39cbf606e117fd74721c831c98a27dc04578deb0c16979"
+        },
+        {
+          "alg": "SHA256",
+          "content": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b0726cecd84f9474419d67252add4ac0cd9811b04d61123054b9fb6f57df6e9e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fd04ef36b4a6d599bbdb225dd1d3f51e00105f6d48a28f006da7f9822f2606d8"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b58fabe35e80b264a4e3bb23e6b96f9e45a3df7fb7eed419ac0e5947c61e47cc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8c233660f575a5a89e6d4cb65d9f938126312bca76d8fe087b947b3a1aaac9ee"
+        }
+      ],
+      "name": "psutil",
+      "purl": "pkg:pypi/psutil@7.2.2",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "7.2.2"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6"
+        }
+      ],
+      "name": "psycopg",
+      "purl": "pkg:pypi/psycopg@3.3.9",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "3.3.9"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "b98ecad106cd48998517e03aaee56f9d88f8857e043b8e3dbc2aa7facd475db6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e835af41e74176041d2290b167af92b74793b916ca3413598c39b535dd3674a5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4b44a09bb7c92666aec8a00d5d390ff6f4e573d345ccde0f71b45597511449fb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "180e4a99904d7a77f826fbb6dd16834bb3313675d8a6f055e39742fda00c33dc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "366e2021a785afed9154f83f64793f662348a9ef244fef9779175c0906e8aacc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "13bfe814718c8a1b9b656c0d754962e0027cc3e43630661825fe197babc99320"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a0ed63b05046bc40d76109d95c757d3eac38488b17c68ae9e8160040d0ed0f89"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f85821eba1f8c27e080eba955eb9dddaa638f61e363b4f3b2266bd9ec4ff73bd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "eb74f5299501f83f3ad7b8e99405ca451b77c74d65767bac7f46d22c4e9411ae"
+        },
+        {
+          "alg": "SHA256",
+          "content": "14666a85aa330058929e4abedd940f754f0e5589efae6366d95c513288856fb5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "417c3fe0ac2079a82a8c72ba214a65c66c22036a5d2d8c24c77c5708a58938b9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6bc7e10d05f236f53b184d9592e8f3d22587bc2e7b964fea9f5d0de2b1142fe5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e853041acf10de2dcb595167138dc9fc27de293d67caa1d80ed282ec27a28e87"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c25fa1ee28f8fd73aecc5e8612ab9e5700682e8e23f9422437a1617016029934"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4992acd5a7479013d52615b8c23fdce9bc22f3cacbfb1007fa474e6b5ebe94c7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "eed1ac135d652e4454777afb4e4bb52cf88520bbfa2f30ae83066cd4df656697"
+        },
+        {
+          "alg": "SHA256",
+          "content": "85b3892dbc4f5fb21880f82e3aed7329be6bee39fb58a0f059cbb1d0a382e98b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4ba688a9402e3cc9d425e6ad20f97b96698f59f867279c265c1d0ca6df9dad57"
+        },
+        {
+          "alg": "SHA256",
+          "content": "300bd86d4b81d297e204a8ba223f54ec09a4b54fd069c32a74bf75b42860703f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e01a4f4fd0e4beee23af30517123bdde838d53c3ac0ae594da019e36b3adabda"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5117a4745b3b850872140d3a66a8d83c55801916ae6e3cf502af0a794f64f9b7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "109c5df5b0e5117e01a42d3b56a2f4ccd5431bd54d25efdfc89df095ac9f9605"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0b513957b283d181ed04961567b9893cae79309e23655d54c91cb8781ad81fc5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a9ee20e3b314c1f36ec13093f1ea46161704a7304a6c334396318d36416bd330"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0793764fac48b5f0bf4d7154e38c60def4fa0cce16caa60b737f770bd29016ac"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e51c7c493f07b51be56875cfa8a7674824749fa1cda3515339ca64e628f1b992"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e5af7a6d4ca7781c03f9f628ef83ff739de8a7e7e0ffe4b6e7a8c274caea6f81"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e047c843fb5cd3c9ebc370bf9a9394cb97feb71b678f07f58419de6d1c6cb5a5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9452241b4684a6321c8e047f4b31a029823fafceddb0809827ec1d506784a3cd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9926a6f98fbfbb47ad34fab6151d5e6de917d640a07e78cf07a91005593f7c65"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0f049ea20c87608eab3df8f055e8e29743a7af42f5e3e1bdb653611194fa64eb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6ab13f8174a0a63d0b9ec39ac27dd129a4d78f22099f146455b5c3a73957cfb2"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d5281f3453caebc911b2c5553398d59e217a8101f6b2596311256ba3772167fb"
+        }
+      ],
+      "name": "psycopg-binary",
+      "purl": "pkg:pypi/psycopg-binary@3.3.9",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "3.3.9"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "5c5d0a3b48ceee0b48485e0c26037c0acd7d29765ca3fbb5cb3831d347423220"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35"
+        }
+      ],
+      "name": "ptyprocess",
+      "purl": "pkg:pypi/ptyprocess@0.7.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.7.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "260c2774686e651b79f8b8e7fc9d80b3599ea6a66334b47d5f4abb69fc2c0ea1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "96cae060a313cfaad51bb761278bfb0e62dc0248d9315a81173752dc546cd37a"
+        }
+      ],
+      "name": "pure-eval",
+      "purl": "pkg:pypi/pure-eval@0.2.4",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.2.4"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+        }
+      ],
+      "name": "pycparser",
+      "purl": "pkg:pypi/pycparser@3.12",
+      "scope": "host-closure",
+      "type": "library",
+      "version": "3.12"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+        }
+      ],
+      "name": "pygments",
+      "purl": "pkg:pypi/pygments@2.21.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "2.21.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "523c0a97c60da6333234955c277730c9cf4f5bd6d5399e7b7d2b0fc5d3599524"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2a6b4b3298c9eec174c5ed83bd338de6eee82df2992f3e1930e6199d381be36f"
+        }
+      ],
+      "name": "pyright",
+      "purl": "pkg:pypi/pyright@1.1.414",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "1.1.414"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588"
+        }
+      ],
+      "name": "pytest",
+      "purl": "pkg:pypi/pytest@9.2.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "9.2.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "d7295ff14fdc0f92f662100bfb6c551d160ca090f2939f1ec5b9794265c03f06"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c"
+        }
+      ],
+      "name": "python-dateutil",
+      "purl": "pkg:pypi/python-dateutil@4.0.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "4.0.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "bbedb3d1d99babc625f1dd9d7438acefd442b36b75073fd6bc1ef7c0a4b96d56"
+        },
+        {
+          "alg": "SHA256",
+          "content": "15155fd8f308d3bd47f67a8f6cc809f9db90abbf63c514c384a17622e2cf080f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ad8b828407caee77ff3ab0bdb2984ee8d48922328b226e8fda7c84a71a55dbb4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "858fe25231e0fd8612da142efde019faa5ef63fa150a821a27870e791b38c798"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8b174298b57d5c2397c74fbefd656101d477357035916881970ed5f53b7b904c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "cffd75359342ef88c86c287c99b16b2b100795dab467fd5398bcedd87d49bce7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "220095b4c11b0542ae5c0d67411331d3819753ee9ec0468e63a4ca6fd4ccf50f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e9e12fe784529e12177937aee8c714b7aed8913a2429ee2567400c904d4d55b5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d317685b83663fbd03ca8b5c34add7463e9bed094e3e1a69d2a895130b64ffaf"
+        },
+        {
+          "alg": "SHA256",
+          "content": "07dd778d7cf242a1e131bfad6244f64df59441dda7ea639d037d0fdb22112b6c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3ea8e8fa5c097e68fef91d70b150fda96f307758103868018fc4deeb9c214122"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2187a5ca80691a5edb30690f02d9fb714e2c32d3dfdeb652e159ff5da2dd4283"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a418d35be0a0a2693bf1990d831a744ee2f012b8268b3e0c6cb28b06c2769d76"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e9012762d869d620dad3c83fb5ff8f4900490decddd98caf6ff80847176c4be0"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fca5c2352c499e8355b581ddecfe52538984131b7efc052a30e2d32426baf637"
+        },
+        {
+          "alg": "SHA256",
+          "content": "91ac316f440aca4e6eaf3786f54b80f4ab433e5cc4e5e9b82eb44a27c5c987cd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d292cedc7250db240e9f41994cf3eefe2c7606c702ef5c56aab8d4f03870108c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "924f870055c05926887157485efe903c8f9668d0f3f19d56df7612bcb3d662cb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6dac496cd8aacf185a634e5cc8930331db1627dd214a58ee4c27948ce4ae79af"
+        },
+        {
+          "alg": "SHA256",
+          "content": "665b1a3d35a4ffe6cfa626191a5439108159d51d17bd9d44f1beb1690114adfc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0fedab58520a5091ffa62547eb507bea44882ce72d49929fa9626061ae1b9a2c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1b9b9d11e2e775a81d0e8b5c6cb76a395ddaa7c6b6373f3b0d2c8f8146d95f4a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "169a522c4d166c3bc7b67ed827d3beda549a8e65c4015c9410687757fb39852f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0228fe121f05a8b638ef218dde7508477a8c46200a588f71ce7143d85987cdd7"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8a3d02fc710302a23c9a67b287bc13f2992067d398c3192b50eb0e30d44ed885"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2b9f08778b608fe4f6250e2d132f41b4f99fa8d03051cf2809b1c0420def81b4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "81fcd4e798f384a158b1790171a63541e66ccdee5a139a4dd0848a6e88dc7b9e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e9b87a6f40b62c7cd47691fc2ba4fdc28bef58f5fccf48eaf39940d183d2a16c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "23ddfe5d4d0c6ea529614c8999065d609a113f343c7e60dda9746d7dcb00d766"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b437cf437fe737e17082625f470258f12e4bf5d56edfb88cb21d3aa4089fcef9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "bc2cc98f37a14a3c9baccc18173a9fca9c6d18ffb233bca7079e58b2e47ee7f8"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a1e092726596141e8ad2cc7f542fd366ddd692b8a9e254d2972ac47b399b982"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0c9c332883373eb85b72f4d912a9a4402ba7702709fa783d3c76ff2bd703a491"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1f724caa222b1ae3c48f7d25147c816c8bde56fb109c164a650f0502b9005ab6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "129ca693e543940527e105144dcacdf9e0ec01d41421098e08893de8227aca58"
+        },
+        {
+          "alg": "SHA256",
+          "content": "39b9ff1fbab854ccbc53da0e79cb6b78b61b470fb7c191b89aa034825ea9a883"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3b850eaa955ae7edb926fe266600e57da818255d1f6ee9c3d8049967aa4a22cc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f0b9d192b285a9d38e390e762011f2672432742a301859b6c8cb4fab5f10f687"
+        }
+      ],
+      "name": "pyzmq",
+      "purl": "pkg:pypi/pyzmq@27.3.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "27.3.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "2b04276561331300325040bdca21460770029ec574d4c479099e39e8ad1ed43c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "084d9c8f5ec718e7eba007dba339e7cb4f7571d2f267558ae080bf428fb6a69b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9d44ef2140402043fd6f689ef541858b80883a8b0a02e38539ef0614ebe57d0c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9fbddc08577592e283c265d865e0182de6e33db185494db7b06290d989d888e5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "435241c61af5909a022f76219d3d1bf24730dc1bf0acabb5ddf4b569ab3cbb30"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d006bbb2945edb17b0ce6a0c1b5f5a8d81ba11dbac294a0a925effa22ce34feb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fd661702202a89c00a4c9d0339008805fa5876bfa1c57e165495c2e62230dfbf"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6a12c50a33936dc00db2be21ba25fb168a8b95c55eda2a3ac85005af69885e4b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b5aba93b3db4b70c5697e4fee6e0d5b9c8452a9a3a03679611cadc25915a2173"
+        },
+        {
+          "alg": "SHA256",
+          "content": "aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0692088e6b33455572fb18465e891b443f196e98dc1986825685c77ff6f4c5ac"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fb589e032806bb942e4fb526f30b80a1a64112147ed9f1d38cc3de2e255b6f45"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1939b3d701c7b6981b7cf93473de5bf88b129b9ba84efaed5154cc517c44634d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1a0bea6aa1216e0ec4cd35d3dbccec0d772a7c2aad28ec9c6e82571dff2c20b0"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3db61f5015600543a581b07fa7f6f64afa0eeedefe16034cadd88c4074087582"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c2f4af6670b7a0501904e881bb3f1f24bd0d964dec1eedbd85f0eb73786e1128"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d8b14e1473dc86ab9069cf7a2ba5041dc012f59110201844ed04cfddf07055a0"
+        }
+      ],
+      "name": "ruff",
+      "purl": "pkg:pypi/ruff@0.17.6",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.17.6"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "836a778de4fec4dcd1dcd89ed8abff8a221f58308462e1c4aa2a3cf30148f0b9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d5558e0c25a4cb0853cddad3d77da9891a08cb85dd9f9f91b9f8cd66e511e695"
+        }
+      ],
+      "name": "stack-data",
+      "purl": "pkg:pypi/stack-data@0.6.3",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.6.3"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "28e6311402af59c8b02e3fa0f5e7d8eb465b25081381803b127d97e6a4395d5a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a8d3e6acde5a80d13b13b5e4c7c226ca682f31d0a62b6c33cea038714bc2de1b"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1b6ff57cc69b339f8feb9e7b567b0e0eacb16bfaf234159496623ef7a67ba640"
+        },
+        {
+          "alg": "SHA256",
+          "content": "da6ce2da215810d56539fa6cac77d9e27f4d8139c6868c53436b2fe933f43c79"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8cd28b2cacbe63d53e28a38546a3492b488417eeb3f7ecf10954476fc2508882"
+        },
+        {
+          "alg": "SHA256",
+          "content": "25b2619274bca77d0eb7b4d96dcf2d1142bb9bf172ad6a7491a1e1f82e6e48fa"
+        },
+        {
+          "alg": "SHA256",
+          "content": "77dd6e0c659fdc45824e0746988ac5c060c2a9fee9b8cbbcdb999b3f29d3cd10"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b62fded687e55acaf9e36c1230b006066a35b3f6df093ba1fd3b2ff592070e1d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ecef88054d8a77878f61061ff67dfc5e1c17d1f7334890ab508b310e8e68ee46"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ca95e762df1ca761f330e3f2a034c15ac144569844b52527a5a9eca9f524c0f1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8cae3d8f2585be01670da9fd5010c61724c51b61ecd4c06820e95874739daf7c"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6596f3e939962f13099ce8d1a96b83226e908ca369b193370a6efa84585a1601"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0f0f596a0dab6826aa21d103c7bc242e3fb7cfc99c5c3d44a35ba8c83abbdca4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "5cb82ca38596e1350fceaf994f287847f82f7b8436380d36ba0937a03107d0ee"
+        },
+        {
+          "alg": "SHA256",
+          "content": "58d2f47e7b54fded3407dbbbe4e59d29ca627f85bf6c0f21f0b151c6c7fc9c53"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ed0bc5a1a9f6346e7bdadc106fa2d4c6e79d71d8b2df4366260ab3baf36a8399"
+        },
+        {
+          "alg": "SHA256",
+          "content": "54c80f9bed0bf1533ecf5a90dc59651645622d62b0bcffa2692d108a1f794917"
+        },
+        {
+          "alg": "SHA256",
+          "content": "eb67ba2cbf598e842f14684eab029a5a4ba7ab587e8c4e40940a77ed0596b31e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d83bac141bd9360d8e995ec512097be19ead2e9213c3e7088510a036f3192b8d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "60aad449dbcebaa8d69bff50c6ba39858fab8d256e779a99bb30ebf6724b9b48"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b9ce0d6548bd73b1329075b247d3fdc61538922f558ee42059e08f5df53fc197"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ce5a18654f5d56d11400ab5d87103660e14deceab41818a06a42acc8dbbe427d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3298fce72c35f836eab4c4db8b960104ff1ea718033a6b5e236f04efe3a1b6e1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0223e827cedf4e35ebb035e57a0d9974563cd043e3a53f8bb72a859b6f53777e"
+        },
+        {
+          "alg": "SHA256",
+          "content": "533185c89be3ffb01656c9425da4ff42587a3af784b37d39fe762e8fce3b2dbe"
+        },
+        {
+          "alg": "SHA256",
+          "content": "fbaa022a49a27b65668592cf43b898ff3978cbe4e6926fdfe24dbef59053bd26"
+        },
+        {
+          "alg": "SHA256",
+          "content": "4bc6c60faf86162df25ba2ff5611d27b6ef8226de9d61c07a0fab53c169630a5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "71c16b382b22d3234913a3f74a1ea84bede197d11eb03871df17bb123088dfa5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "510c7261ed986ecd6f74edc1a13412759e7abc2e8be3a6c85e15f6c53e1f3c84"
+        },
+        {
+          "alg": "SHA256",
+          "content": "01dc73e3697eb94d78c42e03931ab621da97d12fdfb6339e64ff5a934b220fcf"
+        },
+        {
+          "alg": "SHA256",
+          "content": "95bd4751357bef52aa655e236b9667ff054885de4b118e4ce9ba5c06e12ef5d0"
+        },
+        {
+          "alg": "SHA256",
+          "content": "29bce3190c2973fcd2171c95eeab8bf06d2f7a7eb107455ce3e4662c704aecdb"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b777fbe0bdb2c4dc764aadf5f70e9b23b2e536c339d61c799d3ea1b575a7c285"
+        },
+        {
+          "alg": "SHA256",
+          "content": "15443805d6b7aa11610cc6c5be7e71b4a93369aeb2ca5a13c2def53a3af5ba45"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b77ab23d1520c807d11e703e79b020d3bc3676a0f5ebc8531f46d3fac8aecb2f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "872249311539281c1e8a5d8d6f27f478bf705a9bd931bf374b6b31b05177dfda"
+        },
+        {
+          "alg": "SHA256",
+          "content": "08b808e8d3312c268f9fe1ffebfcfaaf342e7fe4ac40d219a7e1b58bac547d6f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "8d475f4053c693b5c1483eb4845824129b0b51c65712e736b3c2ea1c8f6080cd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e923e75c9d641cdb8bbac60070a2dccdb684fc555af2bff48b0eaded0f88c2dc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a72f70b1aa630fa2106d39a025e2be75c272b7ec8233da94e2f407ea754cc32d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "2fbfd2510b6163b189773155a8246c025cb260ccc7cd12ad18c36c54f5617bb9"
+        },
+        {
+          "alg": "SHA256",
+          "content": "3c35091add5863feb9cf651851bb1b23592f1f9551b5dfed72837c83ea4e5b85"
+        },
+        {
+          "alg": "SHA256",
+          "content": "065bc741478b168df9baf754956a3010c04d1330bb45a84833d807c29e11b257"
+        }
+      ],
+      "name": "tornado",
+      "purl": "pkg:pypi/tornado@6.6.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "6.6.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "ed900c2b631aa3a112811139fa97b8d2c3bad5e989656bba4b7e52c7852c18c1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f775618166caa0396c8e337099240f2bd3e5e917d203b2e6fbe21a58d3cb1f6b"
+        }
+      ],
+      "name": "traitlets",
+      "purl": "pkg:pypi/traitlets@5.16.1",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "5.16.1"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5"
+        },
+        {
+          "alg": "SHA256",
+          "content": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+        }
+      ],
+      "name": "typing-extensions",
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "4.16.0"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+        }
+      ],
+      "name": "tzdata",
+      "purl": "pkg:pypi/tzdata@2026.6",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "2026.6"
+    },
+    {
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pypi.org/simple"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA256",
+          "content": "713534e2ecb16e0fc39f19e0a5dda997da76d010953e9e8f803e7971f8accd80"
+        },
+        {
+          "alg": "SHA256",
+          "content": "020031ef4b8d11c8f3247103b9fb9ea5adea7474ed2bb0a3beeb1633c6ab00e6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a7e0ccc62c7171a8f6b47f7127559e8d9fbfa36d36dfffefb409655dd669717d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "34964815cfb6e11bc1600d0c7e1ae483c8377b88717c2e7f86f243033e10e2ee"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a631629c8a131f7fa58c99bc0630f7011bcdc385146b1ebac9d74becba2b6a90"
+        },
+        {
+          "alg": "SHA256",
+          "content": "61ffb194ccf2224ff552b46912aa44f1bc841f8ef751b193335b317a286b7c03"
+        },
+        {
+          "alg": "SHA256",
+          "content": "6ac35755bb1748b2e36f9ea758e90da251824d530b5fe46fb7a68b9d1ba2d985"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ff7b3f3d69c38a45840349ad8d33e61d7ebaf0f2cd74b659f8baf5660d807f39"
+        },
+        {
+          "alg": "SHA256",
+          "content": "76523d4013b1373b74654b19f4c68ce2af2deb00bacdd7ef497403eeeaff2ec6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f94b1c6d1252013826756c395279738d75386a7a06b3262900ac7c2719fafed4"
+        },
+        {
+          "alg": "SHA256",
+          "content": "83392b339571c9f1161a360079229c65099c96801433fb71757ab183ce9742b0"
+        },
+        {
+          "alg": "SHA256",
+          "content": "775076a8da66a9cea8e135331800ee2aa579d6898c23745ab7f19d1d637388e6"
+        },
+        {
+          "alg": "SHA256",
+          "content": "a83a10f25bda6cf6ecb471adc7026a69e2ef7aafc90e9fb3d05231800d5772f3"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e977155cd5d53d15aa7e70acaa72c28a00bd63a1bb5d25143961964908fafc8d"
+        },
+        {
+          "alg": "SHA256",
+          "content": "507aca0875120b669fdc4e901a7645e62fd7646a6eecfaa56f0c0ca9b899f100"
+        },
+        {
+          "alg": "SHA256",
+          "content": "210316fc465bda32d558206c0e72da5541aea9b648593176a03dfd6195db80df"
+        },
+        {
+          "alg": "SHA256",
+          "content": "b452f39d40e9955f03701444d6c177529576ea6338922fcd88f438dc08b2bb31"
+        },
+        {
+          "alg": "SHA256",
+          "content": "f026612a7932e6405b8c9d45c1c64bcbc2a5036ca8fc4983fda923e2863382b1"
+        },
+        {
+          "alg": "SHA256",
+          "content": "d265e7f5b53e1bb4e6ac70318e4efdc21000a7fd6e6f1598889e59fd7a1ecedd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "be39e31075b4dbead45501db182472e0489a2d4173f7d7f81ca0a3849a4dfdcc"
+        },
+        {
+          "alg": "SHA256",
+          "content": "c2aa6317c42bfacb15874284cdc83885627b4f1fadfdab8c24b95e28103ea638"
+        },
+        {
+          "alg": "SHA256",
+          "content": "89e3aa2e2b79fd13867db468f0c15a6ca135eb4b9e6b8268d0442235dbb6c04a"
+        },
+        {
+          "alg": "SHA256",
+          "content": "9e658e25eb69291bcb25a0b90b5ea1472e6d5e025fb4862a02a47233714f7bdf"
+        },
+        {
+          "alg": "SHA256",
+          "content": "435694fb059a1335d883388f2321e315be465d3e0f1849e50ad5548465ff46fd"
+        },
+        {
+          "alg": "SHA256",
+          "content": "e44a4315c60a3707e4cabce9e73bdd50184be5cf829d3c334a8f35bf66a79b44"
+        },
+        {
+          "alg": "SHA256",
+          "content": "0e83dbb5d10874d3ace494358b6aa3b21b552359b1a553f3a37fef25705876f3"
+        },
+        {
+          "alg": "SHA256",
+          "content": "1c28f4a21e8cb13fd31e9961a78e78c34c24ea5fe62309f8976cf592bb51946f"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ff9601ca3d5c3de3748c029c0e1c9c66e72115d0b31922b6707b024be61bd947"
+        },
+        {
+          "alg": "SHA256",
+          "content": "ef205150ff317032d633de2d8ca26d03dc8d5ba6a00294f6acfd1d0cfe1365d6"
+        }
+      ],
+      "name": "wcwidth",
+      "purl": "pkg:pypi/wcwidth@0.9.5",
+      "scope": "lock-other",
+      "type": "library",
+      "version": "0.9.5"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "name": "codology",
+      "purl": "pkg:pypi/codology@0.1.0",
+      "type": "application",
+      "version": "0.1.0"
+    },
+    "properties": [
+      {
+        "name": "codology:draft",
+        "value": "true"
+      },
+      {
+        "name": "codology:source-revision",
+        "value": "c1564ecc583203d5cc7c4510080f79dfaaf16d85"
+      },
+      {
+        "name": "codology:lock-sha256",
+        "value": "sha256:a5711c4ae43c00e5f3548a36c0ab5f0feb3cdfdc5a5b5256f18a41fe4c7be168"
+      }
+    ]
+  },
+  "notes": "DRAFT generated from uv.lock for S40-T03 prep only. No SBOM/attestation policy, channel, license, or signing claim is made (OD-M6-02 GAP).",
+  "specVersion": "1.5"
+}
