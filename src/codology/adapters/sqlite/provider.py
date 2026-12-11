@@ -7,6 +7,7 @@ import re
 import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -250,6 +251,172 @@ def _pushdown_predicate(
             values.extend(part_values)
         return f"({' AND '.join(clauses)})", tuple(values)
     raise UnsupportedSecureQuery(f"unsupported predicate type {type(predicate).__name__}.")
+
+
+@dataclass(frozen=True)
+class _ReadPlan:
+    """The one policy-filtered statement and what the count, proof and page phases need."""
+
+    statement: str
+    parameters: tuple[object, ...]
+    selected: tuple[str, ...]
+    key: str
+    version: str
+    tenant: str
+    scope: str
+    order: str
+    table: str
+    count_where: str
+    count_parameters: tuple[object, ...]
+    proof_where: str
+    proof_parameters: tuple[object, ...]
+    active: ActiveSetFilter | None
+
+
+def _read_plan(
+    request: QueryRequest, binding: ResourceBinding, active: ActiveSetFilter | None
+) -> _ReadPlan:
+    """Build the one statement that filters policy, predicate, lifecycle and cursor."""
+    key = _identifier(binding.key_column, "key column")
+    version = _identifier(binding.version_column, "version column")
+    tenant = _identifier(binding.tenant_column, "tenant column")
+    scope = _identifier(binding.scope_column, "scope column")
+    order = _identifier(request.order.field, "order column")
+    table = _identifier(binding.table, "table")
+    columns = (key, version, *binding.columns, tenant, scope)
+    selected = tuple(dict.fromkeys((*columns, order)))
+
+    placeholders = ", ".join("?" for _ in request.grant.scopes)
+    predicates = [f"{tenant} = ?", f"{scope} IN ({placeholders})"]
+    parameters: list[object] = [request.grant.tenant, *request.grant.scopes]
+    if request.predicate is not None:
+        clause, values = _pushdown_predicate(request.predicate, selected, binding)
+        predicates.append(clause)
+        parameters.extend(values)
+    count_where = " AND ".join(predicates)
+    count_parameters = tuple(parameters)
+    proof_where = count_where
+    proof_parameters = count_parameters
+    if active is not None:
+        state_table = _identifier(active.state_table, "state table")
+        state_definition = _identifier(active.definition_column, "definition column")
+        state_tenant = _identifier(active.tenant_column, "state tenant column")
+        state_key = _identifier(active.key_column, "state key column")
+        state_column = _identifier(active.state_column, "state column")
+        predicates.append(
+            f"EXISTS (SELECT 1 FROM {state_table} AS state "
+            f"WHERE state.{state_definition} = ? "
+            f"AND state.{state_tenant} = {tenant} "
+            f"AND state.{state_key} = {key} "
+            f"AND state.{state_column} = ?)"
+        )
+        parameters.extend([active.definition_identity, active.active_state])
+        count_where = " AND ".join(predicates)
+        count_parameters = tuple(parameters)
+    after = request.after
+    if after is not None and after.order_value is not None:
+        operator = ">" if request.order.direction == "asc" else "<"
+        predicates.append(
+            f"({order} {operator} ? OR ({order} = ? AND {key} > ?) OR {order} IS NULL)"
+        )
+        parameters.extend([after.order_value, after.order_value, after.key])
+    elif after is not None:
+        predicates.append(f"({order} IS NULL AND {key} > ?)")
+        parameters.append(after.key)
+    direction = "ASC" if request.order.direction == "asc" else "DESC"
+    statement = (
+        f"SELECT {', '.join(selected)} FROM {table} WHERE {' AND '.join(predicates)} "
+        f"ORDER BY {order} {direction} NULLS LAST, {key} ASC LIMIT ?"
+    )
+    return _ReadPlan(
+        statement,
+        (*parameters, request.limit + 1),
+        selected,
+        key,
+        version,
+        tenant,
+        scope,
+        order,
+        table,
+        count_where,
+        count_parameters,
+        proof_where,
+        proof_parameters,
+        active,
+    )
+
+
+def _prove_active(connection: sqlite3.Connection, plan: _ReadPlan) -> None:
+    """Refuse the page unless every candidate row proves a known lifecycle state."""
+    active = plan.active
+    if active is None:
+        return
+    actual = tuple(
+        (str(row[1]), str(row[2]).upper(), int(row[3]), int(row[5]))
+        for row in connection.execute(f"PRAGMA table_info({active.state_table})").fetchall()
+    )
+    expected = (
+        (active.definition_column, "TEXT", 1, 1),
+        (active.tenant_column, "TEXT", 1, 2),
+        (active.key_column, "TEXT", 1, 3),
+        (active.state_column, "TEXT", 1, 0),
+    )
+    schema = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (active.state_table,),
+    ).fetchone()
+    normalized = (
+        "" if schema is None or schema[0] is None else " ".join(str(schema[0]).upper().split())
+    )
+    expected_check = (
+        f"CHECK ({active.state_column.upper()} IN ("
+        + ", ".join(f"'{state.upper()}'" for state in active.known_states)
+        + "))"
+    )
+    if actual != expected or expected_check not in normalized:
+        raise ActiveSetUnavailable("the lifecycle table no longer matches its claim.")
+    state_placeholders = ", ".join("?" for _ in active.known_states)
+    unproven = connection.execute(
+        f"SELECT 1 FROM {plan.table} AS business WHERE {plan.proof_where} "
+        f"AND NOT EXISTS (SELECT 1 FROM {active.state_table} AS state "
+        f"WHERE state.{active.definition_column} = ? "
+        f"AND state.{active.tenant_column} = business.{plan.tenant} "
+        f"AND state.{active.key_column} = business.{plan.key} "
+        f"AND state.{active.state_column} IN ({state_placeholders})) LIMIT 1",
+        (*plan.proof_parameters, active.definition_identity, *active.known_states),
+    ).fetchone()
+    if unproven is not None:
+        raise ActiveSetUnavailable("a candidate row has no proven lifecycle state.")
+
+
+def _page(
+    request: QueryRequest,
+    plan: _ReadPlan,
+    fetched: Sequence[Sequence[object]],
+    count: int | None,
+) -> QueryPage[object]:
+    """Project fetched records into issued rows and the next opaque cursor."""
+    page = fetched[: request.limit]
+    selected = plan.selected
+    rows = tuple(
+        QueryRow.issue(
+            request.definition,
+            str(record[selected.index(plan.key)]),
+            int(cast(int, record[selected.index(plan.version)])),
+            {name: record[index] for index, name in enumerate(selected)},
+            provenance=issue_provenance(
+                str(record[selected.index(plan.tenant)]),
+                (str(record[selected.index(plan.scope)]),),
+            ),
+        )
+        for record in page
+    )
+    next_cursor: str | None = None
+    if len(fetched) > request.limit and rows:
+        next_cursor = issue_cursor(
+            request.cursor_scope, page[-1][selected.index(plan.order)], rows[-1].key
+        )
+    return QueryPage(rows=rows, count=count, next_cursor=next_cursor)
 
 
 class SQLiteUnitOfWork(SQLiteGuardCheck):
@@ -722,8 +889,10 @@ class SQLiteProvider:
             business_audit_table=self.business_audit_table,
         )
 
-    def fetch(self, request: QueryRequest) -> QueryPage[object]:
-        """Answer one authorized query with a single policy-filtered read."""
+    def _authorize_read(
+        self, request: QueryRequest
+    ) -> tuple[ResourceBinding, ActiveSetFilter | None]:
+        """The exact mapping and lifecycle claim this read arms, before any query."""
         binding = self.resources.get(request.definition.identity)
         if binding is None or binding.version != request.definition.version:
             raise UnsupportedSecureQuery(
@@ -772,155 +941,35 @@ class SQLiteProvider:
             raise UnsupportedSecureQuery(
                 f"resource {binding.identity!r} has no tenant/scope read mapping."
             )
+        return binding, active
 
-        key_column = _identifier(binding.key_column, "key column")
-        version_column = _identifier(binding.version_column, "version column")
-        tenant_column = _identifier(binding.tenant_column, "tenant column")
-        scope_column = _identifier(binding.scope_column, "scope column")
-        order_column = _identifier(request.order.field, "order column")
-        table = _identifier(binding.table, "table")
-        columns = (key_column, version_column, *binding.columns, tenant_column, scope_column)
-        selected = tuple(dict.fromkeys((*columns, order_column)))
-        readable = selected
-
-        predicates = [f"{tenant_column} = ?"]
-        parameters: list[object] = [request.grant.tenant]
-        placeholders = ", ".join("?" for _ in request.grant.scopes)
-        predicates.append(f"{scope_column} IN ({placeholders})")
-        parameters.extend(request.grant.scopes)
-
-        if request.predicate is not None:
-            clause, values = _pushdown_predicate(request.predicate, readable, binding)
-            predicates.append(clause)
-            parameters.extend(values)
-        filtered_where = " AND ".join(predicates)
-        filtered_parameters = tuple(parameters)
-        base_where = filtered_where
-        base_parameters = filtered_parameters
-        state_table = ""
-        state_definition = ""
-        state_tenant = ""
-        state_key = ""
-        state_column = ""
-        if active is not None:
-            state_table = _identifier(active.state_table, "state table")
-            state_definition = _identifier(active.definition_column, "definition column")
-            state_tenant = _identifier(active.tenant_column, "state tenant column")
-            state_key = _identifier(active.key_column, "state key column")
-            state_column = _identifier(active.state_column, "state column")
-            predicates.append(
-                f"EXISTS (SELECT 1 FROM {state_table} AS state "
-                f"WHERE state.{state_definition} = ? "
-                f"AND state.{state_tenant} = {tenant_column} "
-                f"AND state.{state_key} = {key_column} "
-                f"AND state.{state_column} = ?)"
-            )
-            parameters.extend([active.definition_identity, active.active_state])
-            filtered_where = " AND ".join(predicates)
-            filtered_parameters = tuple(parameters)
-
-        paged_where = filtered_where
-        if request.after is not None:
-            operator = ">" if request.order.direction == "asc" else "<"
-            after_value, after_key = request.after.order_value, request.after.key
-            if after_value is None:
-                paged_where = f"{filtered_where} AND ({order_column} IS NULL AND {key_column} > ?)"
-                parameters.append(after_key)
-            else:
-                paged_where = (
-                    f"{filtered_where} AND ({order_column} {operator} ? OR "
-                    f"({order_column} = ? AND {key_column} > ?) OR {order_column} IS NULL)"
-                )
-                parameters.extend([after_value, after_value, after_key])
-        direction = "ASC" if request.order.direction == "asc" else "DESC"
-        statement = (
-            f"SELECT {', '.join(selected)} FROM {table} WHERE {paged_where} "
-            f"ORDER BY {order_column} {direction} NULLS LAST, {key_column} ASC LIMIT ?"
-        )
-
-        count: int | None = None
+    def fetch(self, request: QueryRequest) -> QueryPage[object]:
+        """Answer one authorized query with a single policy-filtered read."""
+        binding, active = self._authorize_read(request)
+        plan = _read_plan(request, binding, active)
         with closing(
             sqlite3.connect(self.database, timeout=self.timeout, isolation_level=None)
         ) as conn:
             conn.execute("PRAGMA query_only = ON")
-            if active is not None:
-                actual = tuple(
-                    (str(row[1]), str(row[2]).upper(), int(row[3]), int(row[5]))
-                    for row in conn.execute(f"PRAGMA table_info({state_table})").fetchall()
-                )
-                expected = (
-                    (state_definition, "TEXT", 1, 1),
-                    (state_tenant, "TEXT", 1, 2),
-                    (state_key, "TEXT", 1, 3),
-                    (state_column, "TEXT", 1, 0),
-                )
-                schema = conn.execute(
-                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
-                    (state_table,),
-                ).fetchone()
-                normalized = (
-                    ""
-                    if schema is None or schema[0] is None
-                    else " ".join(str(schema[0]).upper().split())
-                )
-                expected_check = (
-                    f"CHECK ({state_column.upper()} IN ("
-                    + ", ".join(f"'{state.upper()}'" for state in active.known_states)
-                    + "))"
-                )
-                if actual != expected or expected_check not in normalized:
-                    raise ActiveSetUnavailable("the lifecycle table no longer matches its claim.")
-                state_placeholders = ", ".join("?" for _ in active.known_states)
-                unproven = conn.execute(
-                    f"SELECT 1 FROM {table} AS business WHERE {base_where} "
-                    f"AND NOT EXISTS (SELECT 1 FROM {state_table} AS state "
-                    f"WHERE state.{state_definition} = ? "
-                    f"AND state.{state_tenant} = business.{tenant_column} "
-                    f"AND state.{state_key} = business.{key_column} "
-                    f"AND state.{state_column} IN ({state_placeholders})) LIMIT 1",
-                    (*base_parameters, active.definition_identity, *active.known_states),
-                ).fetchone()
-                if unproven is not None:
-                    raise ActiveSetUnavailable("a candidate row has no proven lifecycle state.")
+            _prove_active(conn, plan)
             duplicate = conn.execute(
-                f"SELECT {key_column} FROM {table} "
-                f"WHERE {tenant_column} = ? "
-                f"GROUP BY {key_column} HAVING COUNT(*) > 1 LIMIT 1",
+                f"SELECT {plan.key} FROM {plan.table} "
+                f"WHERE {plan.tenant} = ? "
+                f"GROUP BY {plan.key} HAVING COUNT(*) > 1 LIMIT 1",
                 (request.grant.tenant,),
             ).fetchone()
             if duplicate is not None:
                 raise DuplicateKey("the requested set has a duplicate canonical key in its tenant.")
-
+            count = None
             if request.count_requested:
                 found = conn.execute(
-                    f"SELECT COUNT(*) FROM {table} WHERE {filtered_where}",
-                    filtered_parameters,
+                    f"SELECT COUNT(*) FROM {plan.table} WHERE {plan.count_where}",
+                    plan.count_parameters,
                 ).fetchone()
                 assert found is not None
                 count = int(found[0])
-            fetched = conn.execute(statement, (*parameters, request.limit + 1)).fetchall()
-
-        page = fetched[: request.limit]
-        rows = tuple(
-            QueryRow.issue(
-                request.definition,
-                str(record[selected.index(key_column)]),
-                int(record[selected.index(version_column)]),
-                {name: record[index] for index, name in enumerate(selected)},
-                provenance=issue_provenance(
-                    str(record[selected.index(tenant_column)]),
-                    (str(record[selected.index(scope_column)]),),
-                ),
-            )
-            for record in page
-        )
-
-        next_cursor: str | None = None
-        if len(fetched) > request.limit and rows:
-            next_cursor = issue_cursor(
-                request.cursor_scope, page[-1][selected.index(order_column)], rows[-1].key
-            )
-        return QueryPage(rows=rows, count=count, next_cursor=next_cursor)
+            fetched = conn.execute(plan.statement, plan.parameters).fetchall()
+        return _page(request, plan, fetched, count)
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
         """Resolve a ref only under the tenant and scope of the row that issued it."""
