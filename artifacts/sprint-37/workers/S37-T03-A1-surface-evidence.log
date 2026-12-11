@@ -1,0 +1,46 @@
+{"case": "S0-discover-surface", "ok": true, "detail": "surface=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve']"}
+{"case": "T01-traverse-absent-failclosed", "ok": true, "detail": "link tool not registered on M4 surface; workflow fallthrough refuses: ('resume refused',)"}
+{"case": "S0-discover-approver", "ok": true, "detail": "approver surface=['host_approval_decide', 'host_approval_pending']"}
+{"case": "P02-read-projection", "ok": true, "detail": "row={\"definition\": \"procurement.purchase_order\", \"fields\": {\"amount\": 120000, \"status\": \"PENDING\"}, \"handle\": \"href_-j3P7_MbuDlIlx6olwepvQaqdpMZbnCj\", \"key\": \"PO-1\", \"revision\": 1} count=1"}
+{"case": "N10-budget-absent-from-consumer-read", "ok": true, "detail": "budget resource not registered on consumer surface; no ceiling/reserved in order reply"}
+{"case": "P03-resolve-handle", "ok": true, "detail": "resolved={\"definition\": \"procurement.purchase_order\", \"fields\": {\"amount\": 120000, \"status\": \"PENDING\"}, \"key\": \"PO-1\", \"revision\": 1}"}
+{"case": "P05-validate-no-effect", "ok": true, "detail": "live authorize + resolve passed; observer identical (no ledger/outbox)"}
+{"case": "P06-durable-cross-session-pending", "ok": true, "detail": "status=AWAITING_APPROVAL error=False texts=('{\"execution_id\":\"2dc35ceafbdd4bd9927ddf3155e5c9af\",\"request_key\":\"tenant-a:app-inbox:approve:PO-1:t03-p06\",\"status\":\"AWAITING_APPROVAL\"}',)"}
+{"case": "P06-observer-pending", "ok": true, "detail": "po=('PO-1', 'tenant-a', 'team-1', 'PENDING', 120000, 1) budget=('B-1', 'tenant-a', 'team-1', 1000000, 0, 1) ledger=(('tenant-a', 'app-inbox', 'procurement.approve_purchase_order', 'tenant-a:app-inbox:approve:PO-1:t03-p06', '2dc35ceafbdd4bd9927ddf3155e5c9af', '2.0.0', 'AWAITING_APPROVAL'),) outbox=0 decisions=0"}
+{"case": "C04-cross-requester-resume-refused", "ok": true, "detail": "automation resume of app execution refused: ('resume refused',)"}
+{"case": "P07-pending-decide", "ok": true, "detail": "decide_error=False material_keys=['comparisons', 'manifest_digest', 'objects'] decisions=1"}
+{"case": "P08-resume-record-committed", "ok": true, "detail": "resume=COMMITTED record=COMMITTED po=('PO-1', 'tenant-a', 'team-1', 'APPROVED', 120000, 2) budget=('B-1', 'tenant-a', 'team-1', 1000000, 120000, 2) outbox=1"}
+{"case": "C04-join-host-consumer", "ok": true, "detail": "ledger=(('tenant-a', 'app-inbox', 'procurement.approve_purchase_order', 'tenant-a:app-inbox:approve:PO-1:t03-p06', '2dc35ceafbdd4bd9927ddf3155e5c9af', '2.0.0', 'COMMITTED'),) trace=[{'principal': 'app-inbox', 'op': 'invoke_durable', 'request_key': 'tenant-a:app-inbox:approve:PO-1:t03-p06', 'execution_id': '2dc35ceafbdd4bd9927ddf3155e5c9af'}, {'principal': 'app-inbox', 'op': 'resume', 'request_key': 'tenant-a:app-inbox:approve:PO-1:t03-p06', 'execution_id': '2dc35ceafbdd4bd9927ddf3155e5c9af'}]"}
+{"case": "P04-function-projection", "ok": true, "detail": "body={\"call_id\": \"919ec561204a45f58b843db59c31e041\", \"function\": \"procurement.finance_projection\", \"result\": 120000}"}
+{"case": "N16-function-handler-throws", "ok": true, "detail": "texts=('function call refused',) (handler RuntimeError mapped by host; observer unchanged)"}
+{"case": "N16-function-self-declared", "ok": true, "detail": "texts=('function call refused',)"}
+{"case": "N16-function-no-permission", "ok": true, "detail": "texts=('function call refused',)"}
+{"case": "N16-function-dependency-revoked", "ok": true, "detail": "texts=('function call refused',)"}
+{"case": "P04b-function-reads-reserved", "ok": true, "detail": "result=150000 (expected 120000+30000); observer unchanged by call"}
+{"case": "N10-forced-projection-refused-wholesale", "ok": true, "detail": "texts=('read refused',) rows=none partial=none observer_incl_audit_unchanged=True"}
+{"case": "N10-control-order-projection-ok", "ok": true, "detail": "control_fields=['amount', 'status'] (refusal is projection-specific, surface alive)"}
+{"case": "O01-ordinary-invoke-fast-commit", "ok": true, "detail": "status=COMMITTED po=('PO-1', 'tenant-a', 'team-1', 'APPROVED', 99999, 2) budget=('B-1', 'tenant-a', 'team-1', 1000000, 99999, 2)"}
+{"case": "P10-replay-idempotent", "ok": true, "detail": "replay={\"children\": [\"finance.reserve_budget\"], \"committed\": [{\"key\": \"B-1\", \"resource\": \"finance.budget\", \"version\": 1}, {\"key\": \"PO-1\", \"resource\": \"procurement.purchase_order\", \"version\": 1}], \"deduplicated\": true, \"executio fetches_before=2 after=2"}
+{"case": "P09-durable-fast-commit", "ok": true, "detail": "status=COMMITTED decisions=0 outbox=1"}
+{"case": "V01-revoke-between-validate-invoke", "ok": true, "detail": "validate_ok=True reply=('invoke refused',) begin_delta=0"}
+{"case": "N03c-revoke-at-final-gate-rollback", "ok": true, "detail": "stages=2 reply=('invoke refused',) observer_unchanged=True"}
+{"case": "N05-fake-handle", "ok": true, "detail": "texts=('read refused',)"}
+{"case": "N05-cross-session-handle", "ok": true, "detail": "texts=('read refused',)"}
+{"case": "N05-tampered-and-handle-as-locator", "ok": true, "detail": "tampered=('invoke refused',) handle_as_locator=('invoke refused',) observer_unchanged=True"}
+{"case": "N08-setup-self-invoke-pending", "ok": true, "detail": "status=AWAITING_APPROVAL"}
+{"case": "N08-self-approval-pending-refused", "ok": true, "detail": "texts=('approval refused',)"}
+{"case": "N13-decide-fingerprint-enum-extrakey", "ok": true, "detail": "wrong=('approval refused',) enum=('approval refused',) extra=('approval refused',) decisions=0"}
+{"case": "N13-decide-after-deadline", "ok": true, "detail": "expired decide texts=('approval refused',) decisions=0 (before=0) orders_eq=True budgets_eq=True outbox_eq=True"}
+{"case": "N14a-requester-revoked-resume-denied", "ok": true, "detail": "body_status=DENIED is_error=False outbox=0"}
+{"case": "N14b-approver-revoked-resume-reapproval", "ok": true, "detail": "body_status=AWAITING_APPROVAL outcomes=(('871441b3cd0a44f4b70ee5d1b32f20f5:AP-baf4489e3e5941c5bd8eff1640641a28', '871441b3cd0a44f4b70ee5d1b32f20f5', 'REAPPROVAL'),) outbox=0"}
+{"case": "N11-wrong-pin-durable-refused", "ok": true, "detail": "texts=('invoke refused',) begin_delta=0"}
+{"case": "N12-stale-durable-tool-layer", "ok": true, "detail": "texts=('invoke refused',) begin_delta=0"}
+{"case": "N12-stale-durable-inprocess-layer", "ok": true, "detail": "DurableTargetStale (DurableTargetStale) -> CONFLICT/read per §7.2"}
+{"case": "N12-current-state-not-declared-refused", "ok": true, "detail": "DurableResolveRefused reason=revision"}
+{"case": "N15-setup-commit", "ok": true, "detail": "status=COMMITTED"}
+{"case": "N15-record-cross-requester-unknown", "ok": true, "detail": "body={'request_key': 't03-rec-001', 'status': 'UNKNOWN'} (indistinguishable from absent key per §6.10)"}
+{"case": "N15-record-without-execution-read-refused", "ok": true, "detail": "texts=('record refused',)"}
+{"case": "N15-record-unknown-key", "ok": true, "detail": "body={'request_key': 't03-rec-unknown', 'status': 'UNKNOWN'}"}
+{"case": "N15-record-self-declared-refused", "ok": true, "detail": "texts=('record refused',)"}
+{"summary": {"total": 44, "failed": []}}
+{"teardown": "removed"}
