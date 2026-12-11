@@ -71,13 +71,13 @@ from codology.actions.outbox import (
     require_outbox_binding,
 )
 from codology.actions.ports import (
+    ApplyResult,
     CommitOutcomeUnknown,
     GuardedWrite,
     ScopedEngineProvider,
     StalePlan,
     TransactionUnavailable,
     UnitOfWork,
-    ResourceSpec,
 )
 from codology.actions.results import (
     KEY_MISUSE_DETAIL as _KEY_MISUSE_DETAIL,
@@ -116,7 +116,7 @@ from codology.actions.waiting import (
     claim_awaiting_key,
 )
 from codology.actions.write_scope import scoped_write
-from codology.declarations import Action, ObjectRef
+from codology.declarations import Action, Approval, ObjectRef
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
@@ -322,22 +322,19 @@ def invoke(
     fingerprint: str | None = None
     execution_id = uuid.uuid4().hex
     audit_scopes = tenant_grant_scopes(grants, principal.tenant)
-    _attempt_kwargs = {
-        "actor_ref": principal.identity,
-        "tenant_id": principal.tenant,
-        "scopes": audit_scopes,
-        "operation_kind": "action_invoke",
-        "definition": action,
-        "correlation_id": execution_id,
-        "policy_revision": policy_revision,
-    }
 
     def _finish(result: ActionResult) -> ActionResult:
         finish_attempt(
             audit,
             result.attempt.code,
             deduplicated=bool(result.execution and result.execution.deduplicated),
-            **_attempt_kwargs,  # type: ignore[arg-type]
+            actor_ref=principal.identity,
+            tenant_id=principal.tenant,
+            scopes=audit_scopes,
+            operation_kind="action_invoke",
+            definition=action,
+            correlation_id=execution_id,
+            policy_revision=policy_revision,
         )
         return result
 
@@ -346,38 +343,46 @@ def invoke(
             "DENIED", detail, reason=reason, request_key=request_key, intent_fingerprint=fingerprint
         )
 
-    try:
+    def _authorize() -> tuple[LinkedDefinition, type[Action]]:
         entry = linked_action(linked, action, bound)
         declaration = cast(type[Action], entry.definition.declaration)
         if declaration.permission not in principal.permissions:
             raise InvokeDenied("the requester lacks the action's invoke permission.")
-        approval = declaration.approval
-        effects = _effects_for(declaration, linked, bound)
+        return entry, declaration
 
-        if request_key is not None:
-            scope = request_scope(principal, action)
-            fingerprint = compute_intent_fingerprint(action, parameters)
-            unit = provider.begin(bound_session(bound))
-            stored = cast(LedgerUnitOfWork, unit).lookup(scope, request_key)
-            if stored is not None:
-                pinned = compute_intent_fingerprint(
-                    DefinitionKey(action.identity, stored.action_version), parameters
-                )
-                if intent_fingerprint is not None and intent_fingerprint != pinned:
-                    raise InvokeDenied(_KEY_MISUSE_DETAIL)
-                if stored.intent_fingerprint != pinned:
-                    raise InvokeDenied(_KEY_MISUSE_DETAIL)
-                fingerprint = pinned
-                replayed = _replay(stored)
-                if replayed is None:
-                    raise InvokeDenied("the stored execution cannot be verified.")
-                discard_unit(unit)
-                return _finish(replayed)
-            if intent_fingerprint is not None and intent_fingerprint != fingerprint:
+    def _pin_request(approval: Approval | None) -> ActionResult | None:
+        nonlocal scope, fingerprint, unit
+        if request_key is None:
+            return None
+        scope = request_scope(principal, action)
+        fingerprint = compute_intent_fingerprint(action, parameters)
+        unit = provider.begin(bound_session(bound))
+        stored = cast(LedgerUnitOfWork, unit).lookup(scope, request_key)
+        if stored is not None:
+            pinned = compute_intent_fingerprint(
+                DefinitionKey(action.identity, stored.action_version), parameters
+            )
+            if intent_fingerprint is not None and intent_fingerprint != pinned:
                 raise InvokeDenied(_KEY_MISUSE_DETAIL)
-            if approval is not None:
-                discard_unit(unit)
-                unit = None
+            if stored.intent_fingerprint != pinned:
+                raise InvokeDenied(_KEY_MISUSE_DETAIL)
+            fingerprint = pinned
+            replayed = _replay(stored)
+            if replayed is None:
+                raise InvokeDenied("the stored execution cannot be verified.")
+            discard_unit(unit)
+            return replayed
+        if intent_fingerprint is not None and intent_fingerprint != fingerprint:
+            raise InvokeDenied(_KEY_MISUSE_DETAIL)
+        if approval is not None:
+            discard_unit(unit)
+            unit = None
+        return None
+
+    def _resolve(
+        entry: LinkedDefinition, declaration: type[Action], effects: tuple[DeclaredEffect, ...]
+    ) -> tuple[_Execution, dict[str, object]]:
+        nonlocal execution
         arguments = _arguments(entry, action, parameters, provider, principal, grants)
         columns = {identity: tuple(spec.columns) for identity, spec in provider.resources.items()}
         allowed_writes = declared_writes(linked, declaration.writes)
@@ -406,77 +411,84 @@ def invoke(
         )
         handler = cast(Callable[..., object], vars(declaration)["handler"])
         handler(declaration(), ctx, **arguments)
+        return execution, arguments
 
-        if approval is not None:
-            versions = tuple(
-                ObjectVersion(value.definition.identity, value.key, value.version)
-                for value in arguments.values()
-                if isinstance(value, ResolvedObject)
-            )
-            scopes = tuple(sorted({name for grant in grants.values() for name in grant.scopes}))
-            awaiting = build_awaiting(
-                approval=approval,
-                arguments=arguments,
-                canonical_input=cast(Mapping[str, object], canonicalize(dict(parameters))),
-                object_versions=versions,
-                linked=linked,
-                action=action,
-                principal=principal,
+    def _awaiting(
+        approval: Approval | None, declaration: type[Action], arguments: Mapping[str, object]
+    ) -> ActionResult | None:
+        if approval is None:
+            return None
+        versions = tuple(
+            ObjectVersion(value.definition.identity, value.key, value.version)
+            for value in arguments.values()
+            if isinstance(value, ResolvedObject)
+        )
+        scopes = tuple(sorted({name for grant in grants.values() for name in grant.scopes}))
+        awaiting = build_awaiting(
+            approval=approval,
+            arguments=arguments,
+            canonical_input=cast(Mapping[str, object], canonicalize(dict(parameters))),
+            object_versions=versions,
+            linked=linked,
+            action=action,
+            principal=principal,
+            scopes=scopes,
+            expires_at=approval_expires_at,
+            permission=declaration.permission,
+        )
+        if awaiting is None:
+            return None
+        if scope is None or request_key is None or fingerprint is None:
+            raise InvokeDenied("an approval wait needs a scoped request key.")
+        if authorize_pending is not None:
+            authorize_pending(awaiting)
+        existing = claim_awaiting_key(
+            provider,
+            bound_session(bound),
+            scope,
+            request_key,
+            fingerprint,
+            action.version,
+            awaiting,
+            seal=seal_pending,
+            audit_recorder=audit,
+            audit_fact=waiting_outcome_fact(
+                audit,
+                actor_ref=principal.identity,
+                tenant_id=principal.tenant,
                 scopes=scopes,
-                expires_at=approval_expires_at,
-                permission=declaration.permission,
-            )
-            if awaiting is not None:
-                if scope is None or request_key is None or fingerprint is None:
-                    raise InvokeDenied("an approval wait needs a scoped request key.")
-                if authorize_pending is not None:
-                    authorize_pending(awaiting)
-                existing = claim_awaiting_key(
-                    provider,
-                    bound_session(bound),
-                    scope,
-                    request_key,
-                    fingerprint,
-                    action.version,
-                    awaiting,
-                    seal=seal_pending,
-                    audit_recorder=audit,
-                    audit_fact=waiting_outcome_fact(
-                        audit,
-                        actor_ref=principal.identity,
-                        tenant_id=principal.tenant,
-                        scopes=scopes,
-                        definition=action,
-                        correlation_id=awaiting.execution_id,
-                        policy_revision=policy_revision,
-                    ),
-                )
-                if existing is not None:
-                    return _finish(_stored_replay(existing, request_key, fingerprint))
-                intent = awaiting.material_intent
-                return _finish(
-                    ActionResult(
-                        AttemptOutcome("AWAITING_APPROVAL", None, request_key, fingerprint),
-                        ExecutionRecord(
-                            awaiting.execution_id,
-                            "AWAITING_APPROVAL",
-                            awaiting.action,
-                            awaiting.requester,
-                            (),
-                            intent.child_keys,
-                            False,
-                            awaiting.pinned_manifest,
-                            intent,
-                            awaiting.required_approval,
-                            awaiting.canonical_input,
-                        ),
-                    )
-                )
-        registrations = tuple(execution.registrations)
+                definition=action,
+                correlation_id=awaiting.execution_id,
+                policy_revision=policy_revision,
+            ),
+        )
+        if existing is not None:
+            return _stored_replay(existing, request_key, fingerprint)
+        intent = awaiting.material_intent
+        return ActionResult(
+            AttemptOutcome("AWAITING_APPROVAL", None, request_key, fingerprint),
+            ExecutionRecord(
+                awaiting.execution_id,
+                "AWAITING_APPROVAL",
+                awaiting.action,
+                awaiting.requester,
+                (),
+                intent.child_keys,
+                False,
+                awaiting.pinned_manifest,
+                intent,
+                awaiting.required_approval,
+                awaiting.canonical_input,
+            ),
+        )
+
+    def _commit() -> tuple[ExecutionRecord, tuple[ApplyResult, ...]]:
+        active = cast(_Execution, execution)
+        registrations = tuple(active.registrations)
         if not registrations:
             raise InvokeDenied("a write-declaring action registered no mutation.")
         writes = _guarded(registrations, bound, provider, principal, grants)
-        guard_pairs = freshness_guards(tuple(execution.guards), bound, provider, principal, grants)
+        guard_pairs = freshness_guards(tuple(active.guards), bound, provider, principal, grants)
         changes = tuple(
             CommittedChange(
                 item.target.definition.identity, item.target.key, item.target.version, item.changes
@@ -484,13 +496,12 @@ def invoke(
             for item in registrations
         )
         record = ExecutionRecord(
-            execution_id, "COMMITTED", action, principal, changes, tuple(execution.children)
+            execution_id, "COMMITTED", action, principal, changes, tuple(active.children)
         )
         envelopes = tuple(
             envelope(item, execution_id=execution_id, action=action, approver=None)
-            for item in execution.pending_effects
+            for item in active.pending_effects
         )
-
         ledger_entry: LedgerEntry | None = None
         if request_key is not None and scope is not None and fingerprint is not None:
             ledger_entry = LedgerEntry(
@@ -502,6 +513,7 @@ def invoke(
                 "COMMITTED",
                 encode_result(_stored_result(record)),
             )
+        authorize = authorize_plan
         results = commit_guarded_writes(
             provider,
             bound_session(bound),
@@ -510,7 +522,7 @@ def invoke(
             unit=unit,
             effects=envelopes,
             bound=bound,
-            before_commit=(lambda: authorize_plan(writes)) if authorize_plan is not None else None,
+            before_commit=(lambda: authorize(writes)) if authorize is not None else None,
             guards=tuple(guard for _, guard in guard_pairs),
             audit_recorder=audit,
             audit_fact=committed_outcome_fact(
@@ -524,6 +536,20 @@ def invoke(
                 changes=tuple(AuditChange(c.resource, c.key, c.version) for c in changes),
             ),
         )
+        return record, tuple(results)
+
+    try:
+        entry, declaration = _authorize()
+        approval = declaration.approval
+        effects = _effects_for(declaration, linked, bound)
+        replayed = _pin_request(approval)
+        if replayed is not None:
+            return _finish(replayed)
+        execution, arguments = _resolve(entry, declaration, effects)
+        pending = _awaiting(approval, declaration, arguments)
+        if pending is not None:
+            return _finish(pending)
+        record, results = _commit()
 
     except BusinessRejected as exc:
         discard_unit(unit)
@@ -558,7 +584,7 @@ def invoke(
         ActionResult(
             attempt=AttemptOutcome("COMMITTED", None, request_key, fingerprint),
             execution=record,
-            writes=tuple(results),
+            writes=results,
         )
     )
 
