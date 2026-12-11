@@ -22,6 +22,33 @@ uv run ruff format --check .
 
 `uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
 
+### Tầng kiểm tra: một selector versioned duy nhất
+
+Nguồn duy nhất cho lựa chọn theo tầng là [`tests/test_tiers.json`](../../tests/test_tiers.json) (schema `codology.test-tiers/v1`), thực thi qua `tests/run_tiers.py`. Mọi lane pytest khai báo selector và số node thu thập kỳ vọng theo từng lớp test; runner đối chiếu số thu thập thật với khai báo (đọc báo cáo JUnit của chính lần chạy), nên mất vector, thêm vector chưa đăng ký, lane rỗng hoặc bất kỳ skip nào trong lane bắt buộc đều fail với lý do có tên lane — không lane nào được xanh giả bằng skip/`BLOCKED`. Thêm hoặc bớt test phải cập nhật JSON trong cùng thay đổi.
+
+| Lane | Nội dung | Thu thập kỳ vọng (phiên bản hiện tại) |
+|---|---|---:|
+| `fast` | Logic/**khai báo thuần, không DB/process/cài wheel**: `test_annotations.py`, `test_handler.py`, `test_definition_identity.py` | 14 |
+| `scoped` | Hồi quy mặc định: cổng và caller thật trên SQLite file-backed do test sở hữu (baseline 87 node cộng caller mở rộng của các đợt restructure trước: migration, link traversal/query, query pages/aggregate/domain-read, typed active/exact read, host invoke, waiting) | 236 |
+| `import-boundary` | Quét AST ranh giới import recovery/effect trên cây nguồn thật | 11 |
+| `conformance-subset` | Đúng một node SQLite của conformance harness, không kéo ca PostgreSQL thiếu precondition vào lane này | 1 |
+| `default` | Composite của bốn lane trên — cổng CI mặc định, không phải bare `pytest` | 262 |
+| `proof-*` | Lane chứng minh opt-in theo claim (installed candidate, cross-process, cutover, ma trận runner): chỉ chạy khi gọi đích danh, không nằm trong `default` | theo từng lane |
+
+```bash
+uv run python tests/run_tiers.py --check            # chỉ đối chiếu cấu hình + số thu thập, không chạy test
+uv run python tests/run_tiers.py --lane fast        # unit nhanh, không provisioning
+uv run python tests/run_tiers.py --lane default     # cổng mặc định (fast + scoped + import-boundary + conformance-subset)
+uv run python tests/run_tiers.py --lane proof-queue-read-matrix   # proof opt-in một lane, không tương tác
+uv run python tests/run_tiers.py --list             # liệt kê lane và mục tiêu thu thập
+```
+
+Exit code của runner: `0` đạt; `1` lane fail (test sai, lane rỗng, skip trong lane bắt buộc, hoặc lệch số thu thập); `2` lỗi cấu hình/cách gọi. Lane proof dạng script truyền thẳng exit code của script con — `2` ở đó giữ nguyên nghĩa `BLOCKED` đã ghi của từng runner, không đọc là đạt. Bare `uv run pytest` ở khối lệnh trên chỉ là thu thập khám phá toàn cây (gồm file proof và file chờ điều kiện ngoài như PostgreSQL): kết quả của nó không phải cổng theo tầng và skip trong đó không được tính là xanh.
+
+Session fixture proof (`installed`/`provisioned`, audit, pending pair) đăng ký lười trong `tests/conftest.py`: module hỗ trợ nặng chỉ được import khi một test thật sự yêu cầu fixture. Nhờ vậy lane `fast` không nạp module provisioning, không chạy DB/process/wheel nào, dù vẫn thu thập dưới `tests/` như mọi lane khác.
+
+Mapping chuyển đổi (former → retained) nằm ngay trong trường `former` của từng lane trong JSON: selector baseline 113 node và các selector ad-hoc cho caller/migration/hotspot của từng đợt restructure trước đều map về lane `fast`/`scoped`/`import-boundary`/`conformance-subset` tương ứng ở trên; các entry proof đã có (`tests/run_durable_process.py`, `conformance.queue_read_matrix`, cutover rehearsal, installed durable Library/Procurement) được giữ nguyên lệnh con, chỉ đổi đường vào thành lane `proof-*` opt-in.
+
 Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller. Fixture canonical (`conformance/canonical.py`) đổi thêm tên cột key, seed cùng key ở tenant/type khác và có biến thể DDL không unique để kiểm từ chối trùng trước page/count/ref cùng provenance của ref.
 
 ### Hai fixture miền độc lập
