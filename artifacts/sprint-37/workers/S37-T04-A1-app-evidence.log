@@ -1,0 +1,33 @@
+{"case": "S0-discover-app-surface", "ok": true, "detail": "app surface=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve']"}
+{"case": "P02-list-allowlist-view", "ok": true, "detail": "views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}] rendered='PO-1 PENDING amount=120000 [procurement.purchase_order]'"}
+{"case": "P02-render-no-field-outside-allowlist", "ok": true, "detail": "rendered inbox and view dicts carry only allowlisted fields"}
+{"case": "P03-resolve-live", "ok": true, "detail": "resolved={'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}"}
+{"case": "P05-preflight-no-effect", "ok": true, "detail": "preflight passed; observer identical (no ledger/outbox)"}
+{"case": "P06-new-session-relist", "ok": true, "detail": "fresh login + fresh handle resolve to the same projected row"}
+{"case": "P06-invoke-pending", "ok": true, "detail": "status=AWAITING_APPROVAL execution_id_present=True"}
+{"case": "P06-observer-pending", "ok": true, "detail": "po=('PO-1', 'tenant-a', 'team-1', 'PENDING', 120000, 1) budget=('B-1', 'tenant-a', 'team-1', 1000000, 0, 1) ledger=(('tenant-a', 'app-inbox', 'procurement.approve_purchase_order', 'tenant-a:app-inbox:approve:PO-1:t04-p06', 'fd8ba7957a2a4b1c80b677038b0e5dfa', '2.0.0', 'AWAITING_APPROVAL'),) outbox=0 decisions=0"}
+{"case": "P06-render-pending", "ok": true, "detail": "rendered='PO-1 PENDING amount=120000 [procurement.purchase_order]\\nexecution tenant-a:app-inbox:approve:PO-1:t04-p06: AWAITING_APPROVAL'"}
+{"case": "C04-cross-requester-resume-refused", "ok": true, "detail": "texts=('resume refused',)"}
+{"case": "C04-cross-requester-record-unknown", "ok": true, "detail": "body={'request_key': 'tenant-a:app-inbox:approve:PO-1:t04-p06', 'status': 'UNKNOWN'}"}
+{"case": "N07-app-cannot-pending-or-decide", "ok": true, "detail": "pending_texts=('approval refused',) decide_texts=('approval refused',) decisions=0"}
+{"case": "P07-approver-decide", "ok": true, "detail": "decide_error=False decisions=1 po=('PENDING', 120000, 1)"}
+{"case": "P08-resume-record-committed", "ok": true, "detail": "resume=COMMITTED record=COMMITTED po=('APPROVED', 120000, 2) budget=(120000, 2) outbox=1"}
+{"case": "P08-render-terminal", "ok": true, "detail": "rendered='PO-1 APPROVED amount=120000 [procurement.purchase_order]\\nexecution tenant-a:app-inbox:approve:PO-1:t04-p06: COMMITTED'"}
+{"case": "P09-fast-commit-same-app", "ok": true, "detail": "view_amounts=[99999] status=COMMITTED po=('APPROVED', 99999, 2) decisions=0"}
+{"case": "P09-reconcile-committed", "ok": true, "detail": "record=COMMITTED"}
+{"case": "R1-invoke-pending-before-reject", "ok": true, "detail": "status=AWAITING_APPROVAL"}
+{"case": "R2-approver-reject-recorded", "ok": true, "detail": "decide_error=False decisions=1"}
+{"case": "R3-resume-after-reject-terminal-deny", "ok": true, "detail": "resume_status=None resume_sentence='resume refused' record=REJECTED"}
+{"case": "R4-observer-after-deny", "ok": true, "detail": "po=('PENDING', 120000, 1) budget=(0, 1) outbox=0 decisions=1 ledger=(('tenant-a', 'app-inbox', 'procurement.approve_purchase_order', 'tenant-a:app-inbox:approve:PO-1:t04-rej', '9882f7cc5abe459ea783a26a68e0789a', '2.0.0', 'REJECTED'),)"}
+{"case": "R5-render-deny", "ok": true, "detail": "rendered='PO-1 PENDING amount=120000 [procurement.purchase_order]\\nexecution tenant-a:app-inbox:approve:PO-1:t04-rej: REJECTED'"}
+{"case": "F1-wrong-pin-durable-refused", "ok": true, "detail": "sentence='invoke refused' begin_delta=0"}
+{"case": "F2-order-handle-as-locator-refused", "ok": true, "detail": "sentence='invoke refused' handle_present=True"}
+{"case": "F3-revoke-query-between-list-resolve", "ok": true, "detail": "sentence='read refused'"}
+{"case": "F4-no-read-grant-list-refused-empty-render", "ok": true, "detail": "sentence='read refused' rendered=''"}
+{"case": "F5-revoke-invoke-between-preflight-invoke", "ok": true, "detail": "preflight=True sentence='invoke refused' begin_delta=0"}
+{"case": "F6-n09-extra-keys-refused", "ok": true, "detail": "outcomes=['status', 'amount', 'amount_minor', 'definition-other-version', 'tenant'] begin_delta=0"}
+{"case": "C06-coordinator-binding-refused", "ok": true, "detail": "own_binding_ok=True presented_under_coordinator=SessionRefused app_binding=(s37t03-app-inbox-c06,s37t03-pipe-app-inbox-c06)"}
+{"case": "C01-app-source-scan", "ok": true, "detail": "banned_found=[] amount_comparison=False forbidden_imports=[] imports=['__future__', 'collections.abc', 'dataclasses', 'json', 'typing']"}
+{"case": "C05-same-build-both-journeys", "ok": true, "detail": "main_digest=840924486816503f fast_digest=840924486816503f"}
+{"summary": {"total": 31, "failed": []}}
+{"teardown": "removed"}
