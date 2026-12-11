@@ -761,6 +761,40 @@ Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checko
 
 Kết quả ghi tại [evidence cài sạch](../../artifacts/sprint-10/artifacts/t08/evidence.json).
 
+### Installed integrated consumer candidate lane
+
+`tests/consumer_candidate_inputs.py` provisions one offline `[host]`
+candidate from the reviewed revision `bff84cb2ed57faed58d69b3088188b8da1257adc`
+(root wheel digest `sha256:7abd4b88…07517`, built twice offline with identical
+bytes) and stages the integrated consumer application beside it: the app,
+automation job and AI requester builds, plus the conditional-approval graph,
+schema, fixture and runtime wiring, every file byte-pinned by the separate
+snapshot in `tests/installed_consumer_app_snapshot.json`. The host config also
+pins the consumer contract `m4-consumer/1.0.0`, the exact runtime child build
+`omp/19.4.11` (checked against both `omp --version` on the host and the
+installed launcher pin), the pinned definition versions of the approval
+journey, and the paired newer-default revision set staged in the same graph
+file. `load()` rehashes every record from local files before any admission
+exists, so a wrong runtime, contract, definition or paired pin — or changed
+consumer or wheel bytes — is refused with no admission destination created.
+
+To rebuild the lane inputs (the output root must be new; the dependency
+wheelhouse is local and is never downloaded):
+
+```text
+uv run --offline --no-sync python tests/consumer_candidate_inputs.py --dependency-wheelhouse <local-wheelhouse> --output <input-root>
+```
+
+The narrow checks are `uv run pytest -q tests/test_installed_consumer_candidate.py`
+and the runnable admission evidence
+`uv run python artifacts/sprint-38/workers/S38-T01-A1-admission-evidence.py`,
+which recomputes the staged digests independently, installs the admitted
+candidate in a fresh environment outside the checkout import path, probes the
+child for origin, inventory and graph pins, and writes
+`artifacts/sprint-38/workers/S38-T01-A1-admission-manifest.json`. This lane
+proves candidate admission only; it runs no consumer journey and claims no
+upgrade, delivery or pilot result.
+
 ## Giới hạn
 
 - Kênh là workspace-local, không network, không publish công khai, không push Git và không release.
