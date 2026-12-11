@@ -76,6 +76,7 @@ def _as_count(value: Any) -> int | None:
         return value
     return None
 
+
 def _as_str_list(value: Any) -> tuple[str, ...] | None:
     if not isinstance(value, list):
         return None
