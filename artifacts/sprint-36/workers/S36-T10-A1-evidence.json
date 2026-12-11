@@ -1,0 +1,779 @@
+{
+ "schema": "codology.sprint36.t10.evidence/v1",
+ "task": "S36-T10",
+ "attempt": "S36-T10-A1",
+ "baseline_head": "287d90f94cfdcaa4ca4d7bd2179f7ca22783f522",
+ "candidate_head": "a6982646864f5c7c2e3f5f4f8a50e50b8bd108c5",
+ "tool_versions": {
+  "radon": "6.0.1",
+  "python": "3.13.17"
+ },
+ "src_files_changed_baseline_to_candidate": [
+  "src/codology/actions/engine.py",
+  "src/codology/adapters/sqlite/link_routes.py",
+  "src/codology/adapters/sqlite/migration_plan.py",
+  "src/codology/adapters/sqlite/provider.py"
+ ],
+ "radon_candidate": {
+  "src/codology/adapters/sqlite/migration_plan.py": [
+   {
+    "qualified_name": "_collect_declared",
+    "complexity": 12,
+    "lineno": 79,
+    "endline": 134
+   },
+   {
+    "qualified_name": "_link_pairs",
+    "complexity": 12,
+    "lineno": 261,
+    "endline": 320
+   },
+   {
+    "qualified_name": "_validate_conversions",
+    "complexity": 9,
+    "lineno": 341,
+    "endline": 408
+   },
+   {
+    "qualified_name": "_check_role_pairs",
+    "complexity": 8,
+    "lineno": 227,
+    "endline": 247
+   },
+   {
+    "qualified_name": "_conversion_refusal",
+    "complexity": 8,
+    "lineno": 411,
+    "endline": 479
+   },
+   {
+    "qualified_name": "_collect_bindings",
+    "complexity": 6,
+    "lineno": 55,
+    "endline": 76
+   },
+   {
+    "qualified_name": "_check_field_set",
+    "complexity": 6,
+    "lineno": 189,
+    "endline": 213
+   },
+   {
+    "qualified_name": "_check_rename_ambiguity",
+    "complexity": 5,
+    "lineno": 323,
+    "endline": 336
+   },
+   {
+    "qualified_name": "resource_plans",
+    "complexity": 3,
+    "lineno": 27,
+    "endline": 52
+   },
+   {
+    "qualified_name": "_plan_resource",
+    "complexity": 3,
+    "lineno": 137,
+    "endline": 159
+   },
+   {
+    "qualified_name": "_check_definition_pins",
+    "complexity": 3,
+    "lineno": 163,
+    "endline": 184
+   },
+   {
+    "qualified_name": "_field_pairs",
+    "complexity": 2,
+    "lineno": 252,
+    "endline": 258
+   },
+   {
+    "qualified_name": "_role_pairs",
+    "complexity": 1,
+    "lineno": 218,
+    "endline": 223
+   }
+  ],
+  "src/codology/adapters/sqlite/link_routes.py": [
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._statement",
+    "complexity": 17,
+    "lineno": 249,
+    "endline": 441
+   },
+   {
+    "qualified_name": "_validate_node_values",
+    "complexity": 11,
+    "lineno": 116,
+    "endline": 139
+   },
+   {
+    "qualified_name": "_validate_edge_references",
+    "complexity": 11,
+    "lineno": 142,
+    "endline": 164
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter.supports_route",
+    "complexity": 9,
+    "lineno": 212,
+    "endline": 223
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._authorize_request",
+    "complexity": 8,
+    "lineno": 225,
+    "endline": 247
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._fetch",
+    "complexity": 8,
+    "lineno": 498,
+    "endline": 517
+   },
+   {
+    "qualified_name": "_has_retired_node",
+    "complexity": 7,
+    "lineno": 98,
+    "endline": 113
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter.execute_route",
+    "complexity": 6,
+    "lineno": 444,
+    "endline": 473
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._collect",
+    "complexity": 6,
+    "lineno": 519,
+    "endline": 541
+   },
+   {
+    "qualified_name": "_append_target_row",
+    "complexity": 5,
+    "lineno": 167,
+    "endline": 196
+   },
+   {
+    "qualified_name": "_RouteRun.progress",
+    "complexity": 5,
+    "lineno": 76,
+    "endline": 87
+   },
+   {
+    "qualified_name": "_RouteRun.check_cancel_then_deadline",
+    "complexity": 4,
+    "lineno": 89,
+    "endline": 95
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._prepare",
+    "complexity": 4,
+    "lineno": 475,
+    "endline": 496
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter.__init__",
+    "complexity": 3,
+    "lineno": 204,
+    "endline": 210
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._finish",
+    "complexity": 3,
+    "lineno": 543,
+    "endline": 561
+   },
+   {
+    "qualified_name": "_quote",
+    "complexity": 2,
+    "lineno": 53,
+    "endline": 56
+   },
+   {
+    "qualified_name": "_placeholders",
+    "complexity": 2,
+    "lineno": 59,
+    "endline": 60
+   },
+   {
+    "qualified_name": "SQLiteLinkRouteAdapter._statement::select",
+    "complexity": 1,
+    "lineno": 260,
+    "endline": 263
+   }
+  ],
+  "src/codology/adapters/sqlite/provider.py": [
+   {
+    "qualified_name": "SQLiteProvider._authorize_read",
+    "complexity": 24,
+    "lineno": 892,
+    "endline": 944
+   },
+   {
+    "qualified_name": "SQLiteProvider.resolve",
+    "complexity": 17,
+    "lineno": 974,
+    "endline": 1031
+   },
+   {
+    "qualified_name": "_prove_active",
+    "complexity": 10,
+    "lineno": 349,
+    "endline": 389
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.apply",
+    "complexity": 10,
+    "lineno": 456,
+    "endline": 500
+   },
+   {
+    "qualified_name": "_pushdown_predicate",
+    "complexity": 9,
+    "lineno": 228,
+    "endline": 253
+   },
+   {
+    "qualified_name": "_read_plan",
+    "complexity": 9,
+    "lineno": 276,
+    "endline": 345
+   },
+   {
+    "qualified_name": "SQLiteProvider.__init__",
+    "complexity": 8,
+    "lineno": 755,
+    "endline": 792
+   },
+   {
+    "qualified_name": "_record_effect",
+    "complexity": 7,
+    "lineno": 171,
+    "endline": 201
+   },
+   {
+    "qualified_name": "SQLiteProvider.storage_binding",
+    "complexity": 7,
+    "lineno": 794,
+    "endline": 813
+   },
+   {
+    "qualified_name": "SQLiteProvider.begin",
+    "complexity": 7,
+    "lineno": 815,
+    "endline": 852
+   },
+   {
+    "qualified_name": "_encode",
+    "complexity": 6,
+    "lineno": 211,
+    "endline": 225
+   },
+   {
+    "qualified_name": "_page",
+    "complexity": 5,
+    "lineno": 392,
+    "endline": 419
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.record",
+    "complexity": 4,
+    "lineno": 517,
+    "endline": 542
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.rollback",
+    "complexity": 4,
+    "lineno": 567,
+    "endline": 574
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.rollback",
+    "complexity": 4,
+    "lineno": 726,
+    "endline": 733
+   },
+   {
+    "qualified_name": "SQLiteProvider.decision_unit",
+    "complexity": 4,
+    "lineno": 869,
+    "endline": 889
+   },
+   {
+    "qualified_name": "SQLiteProvider.fetch",
+    "complexity": 4,
+    "lineno": 946,
+    "endline": 972
+   },
+   {
+    "qualified_name": "_require_text",
+    "complexity": 3,
+    "lineno": 165,
+    "endline": 168
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork._require_open",
+    "complexity": 3,
+    "lineno": 452,
+    "endline": 454
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.lookup",
+    "complexity": 3,
+    "lineno": 502,
+    "endline": 515
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit._require_open",
+    "complexity": 3,
+    "lineno": 605,
+    "endline": 607
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.find_decision",
+    "complexity": 3,
+    "lineno": 609,
+    "endline": 622
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.find_execution",
+    "complexity": 3,
+    "lineno": 624,
+    "endline": 645
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.record_decision",
+    "complexity": 3,
+    "lineno": 648,
+    "endline": 672
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.record_attempt",
+    "complexity": 3,
+    "lineno": 674,
+    "endline": 695
+   },
+   {
+    "qualified_name": "_stored_entry",
+    "complexity": 2,
+    "lineno": 120,
+    "endline": 135
+   },
+   {
+    "qualified_name": "_identifier",
+    "complexity": 2,
+    "lineno": 204,
+    "endline": 208
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.record_audit",
+    "complexity": 2,
+    "lineno": 544,
+    "endline": 550
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.commit",
+    "complexity": 2,
+    "lineno": 557,
+    "endline": 565
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.close",
+    "complexity": 2,
+    "lineno": 576,
+    "endline": 583
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.record_audit",
+    "complexity": 2,
+    "lineno": 697,
+    "endline": 703
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.transition_rejected",
+    "complexity": 2,
+    "lineno": 705,
+    "endline": 716
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.commit",
+    "complexity": 2,
+    "lineno": 718,
+    "endline": 724
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.close",
+    "complexity": 2,
+    "lineno": 735,
+    "endline": 742
+   },
+   {
+    "qualified_name": "SQLiteProvider.lookup",
+    "complexity": 2,
+    "lineno": 855,
+    "endline": 867
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.__init__",
+    "complexity": 1,
+    "lineno": 425,
+    "endline": 446
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.transaction",
+    "complexity": 1,
+    "lineno": 449,
+    "endline": 450
+   },
+   {
+    "qualified_name": "SQLiteUnitOfWork.record_effect",
+    "complexity": 1,
+    "lineno": 552,
+    "endline": 555
+   },
+   {
+    "qualified_name": "SQLiteDecisionUnit.__init__",
+    "complexity": 1,
+    "lineno": 589,
+    "endline": 603
+   }
+  ],
+  "src/codology/actions/engine.py": [
+   {
+    "qualified_name": "HandlerCtx.call",
+    "complexity": 20,
+    "lineno": 241,
+    "endline": 287
+   },
+   {
+    "qualified_name": "invoke",
+    "complexity": 13,
+    "lineno": 299,
+    "endline": 587
+   },
+   {
+    "qualified_name": "invoke::_awaiting",
+    "complexity": 12,
+    "lineno": 416,
+    "endline": 481
+   },
+   {
+    "qualified_name": "_child_arguments",
+    "complexity": 12,
+    "lineno": 630,
+    "endline": 669
+   },
+   {
+    "qualified_name": "_arguments",
+    "complexity": 11,
+    "lineno": 592,
+    "endline": 627
+   },
+   {
+    "qualified_name": "invoke::_pin_request",
+    "complexity": 10,
+    "lineno": 353,
+    "endline": 380
+   },
+   {
+    "qualified_name": "invoke::_commit",
+    "complexity": 10,
+    "lineno": 485,
+    "endline": 539
+   },
+   {
+    "qualified_name": "_resolve_scoped",
+    "complexity": 5,
+    "lineno": 672,
+    "endline": 689
+   },
+   {
+    "qualified_name": "recompute_action",
+    "complexity": 5,
+    "lineno": 731,
+    "endline": 793
+   },
+   {
+    "qualified_name": "HandlerCtx.require",
+    "complexity": 5,
+    "lineno": 223,
+    "endline": 228
+   },
+   {
+    "qualified_name": "_guarded",
+    "complexity": 4,
+    "lineno": 703,
+    "endline": 728
+   },
+   {
+    "qualified_name": "HandlerCtx.resolve",
+    "complexity": 3,
+    "lineno": 230,
+    "endline": 238
+   },
+   {
+    "qualified_name": "invoke::_finish",
+    "complexity": 2,
+    "lineno": 326,
+    "endline": 339
+   },
+   {
+    "qualified_name": "invoke::_authorize",
+    "complexity": 2,
+    "lineno": 346,
+    "endline": 351
+   },
+   {
+    "qualified_name": "invoke::_resolve",
+    "complexity": 2,
+    "lineno": 382,
+    "endline": 414
+   },
+   {
+    "qualified_name": "guard_recomputed",
+    "complexity": 2,
+    "lineno": 797,
+    "endline": 808
+   },
+   {
+    "qualified_name": "HandlerCtx.calls",
+    "complexity": 2,
+    "lineno": 216,
+    "endline": 217
+   },
+   {
+    "qualified_name": "invoke::_denied",
+    "complexity": 1,
+    "lineno": 341,
+    "endline": 343
+   },
+   {
+    "qualified_name": "_effects_for",
+    "complexity": 1,
+    "lineno": 290,
+    "endline": 296
+   },
+   {
+    "qualified_name": "_resolved",
+    "complexity": 1,
+    "lineno": 692,
+    "endline": 699
+   },
+   {
+    "qualified_name": "HandlerCtx.__init__",
+    "complexity": 1,
+    "lineno": 173,
+    "endline": 199
+   },
+   {
+    "qualified_name": "HandlerCtx.principal",
+    "complexity": 1,
+    "lineno": 203,
+    "endline": 205
+   },
+   {
+    "qualified_name": "HandlerCtx.reads",
+    "complexity": 1,
+    "lineno": 208,
+    "endline": 209
+   },
+   {
+    "qualified_name": "HandlerCtx.writes",
+    "complexity": 1,
+    "lineno": 212,
+    "endline": 213
+   },
+   {
+    "qualified_name": "HandlerCtx.uow",
+    "complexity": 1,
+    "lineno": 220,
+    "endline": 221
+   }
+  ]
+ },
+ "radon_hotspots": [
+  {
+   "file": "src/codology/adapters/sqlite/migration_plan.py",
+   "entry": "resource_plans",
+   "cc_before": 65,
+   "cc_after": 3,
+   "file_max_before": 65,
+   "file_max_after": 12
+  },
+  {
+   "file": "src/codology/adapters/sqlite/link_routes.py",
+   "entry": "SQLiteLinkRouteAdapter.execute_route",
+   "cc_before": 62,
+   "cc_after": 6,
+   "closure_progress_before": 5,
+   "replacement": "_RouteRun.progress",
+   "replacement_cc_after": 5,
+   "file_max_before": 62,
+   "file_max_after": 17,
+   "note": "SQLiteLinkRouteAdapter._statement CC 17 unchanged"
+  },
+  {
+   "file": "src/codology/adapters/sqlite/provider.py",
+   "entry": "SQLiteProvider.fetch",
+   "cc_before": 47,
+   "cc_after": 4,
+   "file_max_before": 47,
+   "file_max_after": 24
+  },
+  {
+   "file": "src/codology/actions/engine.py",
+   "entry": "invoke",
+   "cc_before": 42,
+   "cc_after": 13,
+   "file_max_before": 42,
+   "file_max_after": 20,
+   "note": "HandlerCtx.call CC 20 pre-existing unchanged; invoke::_finish 2 / invoke::_denied 1 retained"
+  }
+ ],
+ "code_stats": {
+  "command": "code-stats src/codology tests conformance examples --no-open --no-git --format text --top 9 --exclude __pycache__",
+  "baseline": {
+   "files": 596,
+   "code_lines": 190058
+  },
+  "candidate": {
+   "files": 600,
+   "code_lines": 189855,
+   "src_codology_files": 150,
+   "src_codology_code": 50375,
+   "tests_files": 310,
+   "tests_code": 111003,
+   "conformance_files": 33,
+   "conformance_code": 9466,
+   "examples_files": 107,
+   "examples_code": 19011
+  }
+ },
+ "case_ids": {
+  "baseline_default_count": 113,
+  "candidate_default_count": 261,
+  "baseline_missing_in_candidate": [],
+  "extra_vs_baseline": 148,
+  "arithmetic": "113 + 149 (T06 caller expansion) - 1 (T07 scoped subsumed-delete) = 261; T07 union-merge is in exploratory test_host_record.py, not in any lane",
+  "merges": [
+   {
+    "former": "tests/test_link_traversal.py::test_target_set_is_consistent_and_independent_observer_sees_no_side_effects",
+    "retained": "tests/test_link_traversal.py::test_route_fans_out_and_deduplicates_fan_in_targets_in_one_read",
+    "kind": "subsumed-delete"
+   },
+   {
+    "former": "tests/test_host_record.py::test_invoke_only_principal_cannot_read_record",
+    "retained": "tests/test_host_record.py::test_revoked_record_permission_leaks_no_result",
+    "kind": "union-merge",
+    "lane": "exploratory, not in default"
+   }
+  ]
+ },
+ "runs_on_candidate": [
+  {
+   "command": "uv run python tests/run_tiers.py --check",
+   "exit": 0,
+   "observed": "fast 14, scoped 235, import-boundary 11, conformance-subset 1, proof-cutover 1, proof-installed-durable-library 9, proof-installed-durable-procurement 12"
+  },
+  {
+   "command": "uv run python tests/run_tiers.py --lane default",
+   "exit": 0,
+   "observed": "261 passed, 0 skipped (fast 14 in 1.74s, scoped 235 in 172.13s, import-boundary 11 in 2.57s, conformance-subset 1 in 6.61s)"
+  },
+  {
+   "command": "uv run python artifacts/sprint-36/workers/S36-T04-A1-parity.py",
+   "exit": 0,
+   "observed": "PASS 57/57 identical; candidate_sha256 5750ec8ad0bd424733023b3f6558d5aec7e9255c2db758dca303609d96a304aa unchanged; regenerated JSON differs only in head_rev/generated_at"
+  },
+  {
+   "command": "uv run python artifacts/sprint-36/workers/S36-T05-A2-parity.py",
+   "exit": 0,
+   "observed": "PASS 22/22 identical; output JSON unchanged in every field"
+  },
+  {
+   "command": "uv run python tests/run_tiers.py --lane proof-cutover",
+   "exit": 0,
+   "observed": "1 passed in 91.30s (migration proof)"
+  },
+  {
+   "command": "uv run python -m pytest -q tests/test_installed_traversal_authority.py",
+   "exit": 0,
+   "observed": "4 passed in 139.37s (link proof representative)"
+  },
+  {
+   "command": "uv run python tests/run_tiers.py --lane proof-installed-durable-library",
+   "exit": 1,
+   "observed": "8 passed, 1 failed: test_cross_domain_locators_refused ModuleNotFoundError codology.actions.audit in staged runner; identical signature to T06 base 542b3d1 and T08 HEAD-worktree run. PRE-EXISTING RED, not a PASS."
+  },
+  {
+   "command": "uv run python -m pytest -q tests/test_pending_restart_pins.py",
+   "exit": 0,
+   "observed": "2 passed in 73.76s (T08 pending family representative)"
+  },
+  {
+   "command": "uv run ruff check src/codology/adapters/sqlite src/codology/actions tests/test_query.py tests/test_transaction.py",
+   "exit": 1,
+   "observed": "8 errors, all in src/codology/adapters/sqlite/durable_store.py; identical signature to T09 section 12 at 3704bf9"
+  },
+  {
+   "command": "uv run ruff format --check (same scope)",
+   "exit": 1,
+   "observed": "3 files would reformat: durable_store.py, exact_read.py, storage.py; identical to T09"
+  },
+  {
+   "command": "uv run pyright (T09 strict scope, 6 files)",
+   "exit": 1,
+   "observed": "3 errors, all reportPrivateUsage at src/codology/actions/engine.py:111; identical to T09; ResourceSpec error from T01 baseline already fixed by T05"
+  }
+ ],
+ "not_run_or_blocked": [
+  {
+   "lane": "proof-queue-read-matrix",
+   "status": "not rerun in T10; deterministic pre-existing red at T06 base 542b3d1 (continuation_live FAIL 4/4 combos, 2/2 runs)"
+  },
+  {
+   "lane": "proof-durable-process",
+   "status": "BLOCKED/not-run: no green evidence on any S36 candidate"
+  },
+  {
+   "lane": "proof-installed-durable-procurement",
+   "status": "BLOCKED/not-run in T10 (T08 covered ruff/pyright only)"
+  },
+  {
+   "lane": "test_installed_traversal_results",
+   "status": "not rerun in T10; T08 evidence 4 passed on equivalent tree (KHỚP-CŨ, not a T10 PASS claim)"
+  },
+  {
+   "lane": "book/loan/traversal candidate-inputs provision lanes",
+   "status": "pre-existing red identical before/after T08 refactor (pin drift); not rerun in T10"
+  },
+  {
+   "lane": "full installed proof suite",
+   "status": "BLOCKED by claim scope: representative lanes only"
+  },
+  {
+   "lane": "D5 PostgreSQL link_routes (experimental)",
+   "status": "BLOCKED/out of S36 scope; no PostgreSQL env"
+  },
+  {
+   "lane": "external/live lanes",
+   "status": "BLOCKED: no env/DSN/secret by design; skip is never counted as PASS"
+  },
+  {
+   "lane": "tests/test_typed_object.py",
+   "status": "pre-existing 21 failures identical before/after T04 (fixture DDL duplicate column); not in default, not rerun in T10"
+  },
+  {
+   "lane": "GitHub Actions real run",
+   "status": "BLOCKED: no push/PR in scope; workflows verified locally with exact workflow commands. Runner OS / action SHA approval / required check remain OD-S36-02."
+  }
+ ],
+ "open_decisions_not_chosen_by_t10": [
+  "OD-S36-01 (CC thresholds)",
+  "OD-S36-02 (CI runner OS, action SHA approval, required check, disposition of pre-existing strict errors)"
+ ],
+ "verdict": "Parity holds where rerun on candidate; pre-existing reds keep identical signatures; unrun lanes are reported BLOCKED/not-run, never PASS."
+}
