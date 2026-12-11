@@ -1,0 +1,28 @@
+PASS credential-gate: present fingerprint=sha256:0d536396715b
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS candidate-admit-install: Scripts/python.exe
+PASS child-origin: Lib/site-packages/codology/__init__.py
+PASS child-inventory: distributions=5
+PASS runtime-pins: expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+PASS deny-cross-tenant-own-reads: tenant_a_rows=1 only_own=True tenant_b_rows=1 only_own=True
+PASS deny-cross-tenant-resolve-both-directions: texts_ab=('read refused',) texts_ba=('read refused',) observer_unchanged=True
+PASS deny-cross-tenant-invoke-both-directions: texts_a=('invoke refused',) texts_b=('invoke refused',) begin_delta_a=0 begin_delta_b=0 observer_unchanged=True
+PASS deny-revoke-between-query-resolve: control_resolve_ok=True texts=('read refused',) fetch_delta=0 observer_unchanged=True
+PASS deny-revoke-after-validate-invoke-replay: validated_before_revoke=True texts_first=('invoke refused',) texts_replay=('invoke refused',) begin_delta=0 observer_unchanged=True
+PASS deny-revoke-at-final-gate-rollback: stages=2 texts=('invoke refused',) observer_unchanged=True
+PASS deny-revoke-before-resume-replay: setup_pending_decided=True texts_first=('resume refused',) texts_replay=('resume refused',) observer_unchanged=True outbox_len=0
+PASS deny-forged-and-raw-id-handle: control_resolve_ok=True forged_texts=('read refused',) raw_id_texts=('read refused',) observer_unchanged=True
+PASS deny-cross-session-handle: texts=('read refused',) observer_unchanged=True
+PASS deny-dead-session-handle: texts=('read refused',) observer_unchanged=True
+PASS deny-tampered-locator-and-handle-as-locator: tampered_texts=('invoke refused',) handle_as_locator_texts=('invoke refused',) begin_delta=0 observer_unchanged=True
+PASS deny-invoke-extra-and-missing-keys: variants=6 all_invoke_refused=True begin_delta=0 observer_unchanged=True
+PASS deny-tool-not-on-surface: unknown_texts=('resume refused',) link_texts=('resume refused',) observer_unchanged=True
+PASS deny-self-declared-query-keys: texts=('read refused',) fetch_delta=0 observer_unchanged=True
+PASS deny-decide-invalid-payloads: setup_pending_ok=True texts_wrong_fp=('approval refused',) texts_enum=('approval refused',) texts_extra=('approval refused',) decisions=0 observer_unchanged=True
+PASS deny-decide-after-expiry: setup_pending_ok=True texts=('approval refused',) observer_unchanged=True
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=PASS exit_code=0 report=S38-T04-A1-deny.json

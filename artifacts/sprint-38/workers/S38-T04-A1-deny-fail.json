@@ -1,0 +1,184 @@
+{
+  "candidate": {
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_relative": "Lib/site-packages/codology/__init__.py"
+  },
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T04_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:23219520e8b4",
+  "exit_code": 1,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "run_id": "5142ef0bb1",
+  "schema": "codology.e2e-deny-report/1",
+  "teardown": {
+    "run_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:23219520e8b4",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "Scripts/python.exe",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "Lib/site-packages/codology/__init__.py",
+      "status": "PASS",
+      "vector": "child-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/0.0.0-wrong observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "FAIL",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "{\"finance.budget\": \"1.0.0\", \"finance.reserve_budget\": \"1.0.0\", \"paired_child\": \"1.1.0\", \"paired_root\": \"2.1.0\", \"procurement.approve_purchase_order\": \"2.0.0\", \"procurement.finance_projection\": \"1.0.0\", \"procurement.purchase_order\": \"1.0.0\"}",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-cross-tenant-own-reads"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-cross-tenant-resolve-both-directions"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-cross-tenant-invoke-both-directions"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-revoke-between-query-resolve"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-revoke-after-validate-invoke-replay"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-revoke-at-final-gate-rollback"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-revoke-before-resume-replay"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-forged-and-raw-id-handle"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-cross-session-handle"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-dead-session-handle"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-tampered-locator-and-handle-as-locator"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-invoke-extra-and-missing-keys"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-tool-not-on-surface"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-self-declared-query-keys"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-decide-invalid-payloads"
+    },
+    {
+      "detail": "not_attempted_candidate_not_passed",
+      "status": "BLOCKED",
+      "vector": "deny-decide-after-expiry"
+    },
+    {
+      "detail": "run_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "FAIL",
+  "verdict_scope": "deny_vectors_only_excluding_not_checked_ko_acl"
+}

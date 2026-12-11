@@ -1,0 +1,28 @@
+PASS credential-gate: present fingerprint=sha256:23219520e8b4
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS candidate-admit-install: Scripts/python.exe
+PASS child-origin: Lib/site-packages/codology/__init__.py
+PASS child-inventory: distributions=5
+FAIL runtime-pins: expected=omp/0.0.0-wrong observed=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+BLOCKED deny-cross-tenant-own-reads: not_attempted_candidate_not_passed
+BLOCKED deny-cross-tenant-resolve-both-directions: not_attempted_candidate_not_passed
+BLOCKED deny-cross-tenant-invoke-both-directions: not_attempted_candidate_not_passed
+BLOCKED deny-revoke-between-query-resolve: not_attempted_candidate_not_passed
+BLOCKED deny-revoke-after-validate-invoke-replay: not_attempted_candidate_not_passed
+BLOCKED deny-revoke-at-final-gate-rollback: not_attempted_candidate_not_passed
+BLOCKED deny-revoke-before-resume-replay: not_attempted_candidate_not_passed
+BLOCKED deny-forged-and-raw-id-handle: not_attempted_candidate_not_passed
+BLOCKED deny-cross-session-handle: not_attempted_candidate_not_passed
+BLOCKED deny-dead-session-handle: not_attempted_candidate_not_passed
+BLOCKED deny-tampered-locator-and-handle-as-locator: not_attempted_candidate_not_passed
+BLOCKED deny-invoke-extra-and-missing-keys: not_attempted_candidate_not_passed
+BLOCKED deny-tool-not-on-surface: not_attempted_candidate_not_passed
+BLOCKED deny-self-declared-query-keys: not_attempted_candidate_not_passed
+BLOCKED deny-decide-invalid-payloads: not_attempted_candidate_not_passed
+BLOCKED deny-decide-after-expiry: not_attempted_candidate_not_passed
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=FAIL exit_code=1 report=S38-T04-A1-deny-fail.json

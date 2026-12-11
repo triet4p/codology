@@ -1,0 +1,22 @@
+BLOCKED credential-gate: missing_credential_env
+BLOCKED candidate-provision: not_attempted_missing_prerequisite
+BLOCKED candidate-admit-install: not_attempted_missing_prerequisite
+BLOCKED deny-cross-tenant-own-reads: not_attempted_missing_prerequisite
+BLOCKED deny-cross-tenant-resolve-both-directions: not_attempted_missing_prerequisite
+BLOCKED deny-cross-tenant-invoke-both-directions: not_attempted_missing_prerequisite
+BLOCKED deny-revoke-between-query-resolve: not_attempted_missing_prerequisite
+BLOCKED deny-revoke-after-validate-invoke-replay: not_attempted_missing_prerequisite
+BLOCKED deny-revoke-at-final-gate-rollback: not_attempted_missing_prerequisite
+BLOCKED deny-revoke-before-resume-replay: not_attempted_missing_prerequisite
+BLOCKED deny-forged-and-raw-id-handle: not_attempted_missing_prerequisite
+BLOCKED deny-cross-session-handle: not_attempted_missing_prerequisite
+BLOCKED deny-dead-session-handle: not_attempted_missing_prerequisite
+BLOCKED deny-tampered-locator-and-handle-as-locator: not_attempted_missing_prerequisite
+BLOCKED deny-invoke-extra-and-missing-keys: not_attempted_missing_prerequisite
+BLOCKED deny-tool-not-on-surface: not_attempted_missing_prerequisite
+BLOCKED deny-self-declared-query-keys: not_attempted_missing_prerequisite
+BLOCKED deny-decide-invalid-payloads: not_attempted_missing_prerequisite
+BLOCKED deny-decide-after-expiry: not_attempted_missing_prerequisite
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T04-A1-deny-blocked.json
