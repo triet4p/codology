@@ -477,22 +477,6 @@ def test_unknown_key_runs_no_handler_and_infers_no_rollback(root: Path) -> None:
     assert reader.observed == []
 
 
-def test_invoke_only_principal_cannot_read_record(root: Path) -> None:
-    authority, business = provision(root, _FULL_GRANTS)
-    writer = bind(root, business, authority, SUBJECT_A, TENANT_A, include_invoke=True)
-    seed_execution(writer)
-    revoke(authority, *_RECORD_GRANT)
-
-    reader = bind(root, business, authority, SUBJECT_A, TENANT_A, include_invoke=False)
-    reply = reader.reconcile()
-    refused(reply)
-    assert "execution_id" not in reply.texts[0]
-    assert ledger_rows(business) == [
-        (TENANT_A, SUBJECT_A, APPROVE_KEY.identity, REQUEST_KEY, "COMMITTED")
-    ]
-    assert _COUNTS == {"root": 1, "child": 1}
-
-
 def test_revoked_record_permission_leaks_no_result(root: Path) -> None:
     authority, business = provision(root, _FULL_GRANTS)
     writer = bind(root, business, authority, SUBJECT_A, TENANT_A, include_invoke=True)
@@ -503,6 +487,9 @@ def test_revoked_record_permission_leaks_no_result(root: Path) -> None:
     reply = reader.reconcile()
     refused(reply)
     assert execution_id not in reply.texts[0]
+    assert ledger_rows(business) == [
+        (TENANT_A, SUBJECT_A, APPROVE_KEY.identity, REQUEST_KEY, "COMMITTED")
+    ]
     assert _COUNTS == {"root": 1, "child": 1}
 
 

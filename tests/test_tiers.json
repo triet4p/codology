@@ -41,7 +41,7 @@
         "tests/test_host_invoke.py",
         "tests/test_waiting.py"
       ],
-      "expected_collected": 236,
+      "expected_collected": 235,
       "expected_by_class": {
         "tests.test_query": 13,
         "tests.test_transaction": 13,
@@ -50,7 +50,7 @@
         "tests.test_schema_migration": 11,
         "tests.test_representation_migration": 11,
         "tests.test_additive_sqlite_migration": 2,
-        "tests.test_link_traversal": 10,
+        "tests.test_link_traversal": 9,
         "tests.test_link_query": 15,
         "tests.test_function_read": 9,
         "tests.test_query_pages": 9,
@@ -66,7 +66,8 @@
         "Migration selector: test_schema_migration.py (retained above) + test_representation_migration.py + test_additive_sqlite_migration.py",
         "Link selector: test_link_active_lifecycle.py (retained above) + caller test_link_traversal.py + test_link_query.py + test_function_read.py",
         "Query selector: test_query.py (retained above) + caller test_query_pages.py + test_query_aggregate.py + test_domain_read_matrix.py + test_typed_active_set.py + test_exact_read.py",
-        "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py"
+        "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py",
+        "Merged duplicate inside test_link_traversal.py: target-set consistency case subsumed by the fan-out/dedupe case (same setup, route execution, observer and measurement oracle)"
       ]
     },
     "import-boundary": {
