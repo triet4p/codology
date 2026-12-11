@@ -1,0 +1,13 @@
+PASS provision-offline: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS independent-app-digests-vs-snapshot: 12 files
+PASS independent-wheel-digests-vs-pins: 5 wheels
+PASS admit-and-install-non-editable: Scripts/python.exe
+PASS child-origin-in-environment: Lib/site-packages/codology/__init__.py
+PASS child-inventory-matches-admission: 5 distributions
+PASS runtime-pins: omp=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-schema-consumer-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+PASS fail-closed-wrong-omp-pin: reason=wrong_omp_pin
+PASS fail-closed-wrong-definition-pin: reason=wrong_definition_pin
+PASS fail-closed-changed-app-file: reason=app_digest_mismatch
+PASS fail-closed-changed-wheel-bytes: reason=candidate_wheel_digest_mismatch
+verdict=PASS manifest=F:\ai-ml\codology\artifacts\sprint-38\workers\S38-T01-A1-admission-manifest.json teardown=removed

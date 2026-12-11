@@ -1,0 +1,234 @@
+{
+  "app_files": {
+    "artifacts/sprint-37/workers/ai_consumer.py": "sha256:57699fee191e3dd716bc1c4c79e2f0a6299179ad814bda2b6c4e9e076d2a3cf3",
+    "artifacts/sprint-37/workers/automation_job.py": "sha256:cdc0bc28658fb69ae65c0932e614e825e6730d2b38a9b8d9937246f237fa68c3",
+    "artifacts/sprint-37/workers/inbox_app.py": "sha256:840924486816503feaded0bd58976fd81a1dbd9aa17bc3181de90243687e15e4",
+    "examples/__init__.py": "sha256:419d54d84f7eeed1c1bfbaa48ac864ce60277e1308bbc1d47095ea258b020570",
+    "examples/conditional_approval/__init__.py": "sha256:cb4d5dc2ac928c8524dfcbb845aff16fb4fa07365c85b2d540461b090b084ee2",
+    "examples/conditional_approval/consumer.py": "sha256:ea3882bd81451636fc1c9abc1ed00219dc7c10283beef53f848903fe676f2449",
+    "examples/conditional_approval/database.py": "sha256:01ca7ac67d0e66c27ba3526ad8944ca70ff77c47e7473047ac781c3d284e9339",
+    "examples/conditional_approval/declarations.py": "sha256:c261af8db46f9e5ca7b98a98d8d7cd404c6149c2ccc437443bf748d035524385",
+    "examples/conditional_approval/durable_budget.py": "sha256:910285be8e647fcc28c3e5d60a2aee78c22c8d8990acbfb44e8bd6f623ec964d",
+    "examples/conditional_approval/host_acceptance_observer.py": "sha256:2a6be9b23502860ba4cffa7906f4ac7953b586c63580811937987fb0b81035c0",
+    "examples/conditional_approval/host_acceptance_support.py": "sha256:09eb2e8a118ade5788facf5a4ca8fb25751d5ca07aa026869075254365095ede",
+    "examples/conditional_approval/wiring.py": "sha256:269bc82ba0ccfbf1ada8b0eff8d205c67864034e6718a889fbdb657e73d6f54b"
+  },
+  "cases": [
+    {
+      "case": "provision-offline",
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS"
+    },
+    {
+      "case": "independent-app-digests-vs-snapshot",
+      "detail": "12 files",
+      "status": "PASS"
+    },
+    {
+      "case": "independent-wheel-digests-vs-pins",
+      "detail": "5 wheels",
+      "status": "PASS"
+    },
+    {
+      "case": "admit-and-install-non-editable",
+      "detail": "Scripts/python.exe",
+      "status": "PASS"
+    },
+    {
+      "case": "child-origin-in-environment",
+      "detail": "Lib/site-packages/codology/__init__.py",
+      "status": "PASS"
+    },
+    {
+      "case": "child-inventory-matches-admission",
+      "detail": "5 distributions",
+      "status": "PASS"
+    },
+    {
+      "case": "runtime-pins",
+      "detail": "omp=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "PASS"
+    },
+    {
+      "case": "child-graph-schema-consumer-pins",
+      "detail": "{\"finance.budget\": \"1.0.0\", \"finance.reserve_budget\": \"1.0.0\", \"paired_child\": \"1.1.0\", \"paired_root\": \"2.1.0\", \"procurement.approve_purchase_order\": \"2.0.0\", \"procurement.finance_projection\": \"1.0.0\", \"procurement.purchase_order\": \"1.0.0\"}",
+      "status": "PASS"
+    },
+    {
+      "case": "fail-closed-wrong-omp-pin",
+      "detail": "reason=wrong_omp_pin",
+      "status": "PASS"
+    },
+    {
+      "case": "fail-closed-wrong-definition-pin",
+      "detail": "reason=wrong_definition_pin",
+      "status": "PASS"
+    },
+    {
+      "case": "fail-closed-changed-app-file",
+      "detail": "reason=app_digest_mismatch",
+      "status": "PASS"
+    },
+    {
+      "case": "fail-closed-changed-wheel-bytes",
+      "detail": "reason=candidate_wheel_digest_mismatch",
+      "status": "PASS"
+    }
+  ],
+  "child": {
+    "ai_tools": [
+      "host_read_query",
+      "host_read_resolve",
+      "host_business_invoke",
+      "host_function_call",
+      "host_business_record"
+    ],
+    "app_tools": [
+      "host_read_query",
+      "host_read_resolve",
+      "host_business_resume",
+      "host_business_record"
+    ],
+    "definitions": {
+      "finance.budget": "1.0.0",
+      "finance.reserve_budget": "1.0.0",
+      "paired_child": "1.1.0",
+      "paired_root": "2.1.0",
+      "procurement.approve_purchase_order": "2.0.0",
+      "procurement.finance_projection": "1.0.0",
+      "procurement.purchase_order": "1.0.0"
+    },
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "job_tools": [
+      "host_read_query",
+      "host_read_resolve",
+      "host_business_resume",
+      "host_business_record"
+    ],
+    "origin": "Lib/site-packages/codology/__init__.py",
+    "schema_tables": [
+      "purchase_orders",
+      "budgets",
+      "request_ledger",
+      "outbox",
+      "approval_decisions",
+      "approval_audit",
+      "approval_resume_outcomes"
+    ]
+  },
+  "extras": [
+    "host"
+  ],
+  "fixture_digest": "sha256:01ca7ac67d0e66c27ba3526ad8944ca70ff77c47e7473047ac781c3d284e9339",
+  "profile": {
+    "contract": "m4-consumer/1.0.0",
+    "definitions": {
+      "finance.budget": "1.0.0",
+      "finance.reserve_budget": "1.0.0",
+      "procurement.approve_purchase_order": "2.0.0",
+      "procurement.finance_projection": "1.0.0",
+      "procurement.purchase_order": "1.0.0"
+    },
+    "omp_pin": "omp/19.4.11",
+    "paired": {
+      "file": "examples/conditional_approval/declarations.py",
+      "paired_child_version": "1.1.0",
+      "paired_version": "2.1.0",
+      "pinned_version": "2.0.0",
+      "role": "paired_graph"
+    }
+  },
+  "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+  "roles": {
+    "ai": "sha256:57699fee191e3dd716bc1c4c79e2f0a6299179ad814bda2b6c4e9e076d2a3cf3",
+    "app": "sha256:840924486816503feaded0bd58976fd81a1dbd9aa17bc3181de90243687e15e4",
+    "automation": "sha256:cdc0bc28658fb69ae65c0932e614e825e6730d2b38a9b8d9937246f237fa68c3",
+    "durable_runtime": "sha256:910285be8e647fcc28c3e5d60a2aee78c22c8d8990acbfb44e8bd6f623ec964d",
+    "example_consumer": "sha256:ea3882bd81451636fc1c9abc1ed00219dc7c10283beef53f848903fe676f2449",
+    "fixture": "sha256:01ca7ac67d0e66c27ba3526ad8944ca70ff77c47e7473047ac781c3d284e9339",
+    "function_graph": "sha256:09eb2e8a118ade5788facf5a4ca8fb25751d5ca07aa026869075254365095ede",
+    "graph": "sha256:c261af8db46f9e5ca7b98a98d8d7cd404c6149c2ccc437443bf748d035524385",
+    "observer": "sha256:2a6be9b23502860ba4cffa7906f4ac7953b586c63580811937987fb0b81035c0",
+    "paired_graph": "sha256:c261af8db46f9e5ca7b98a98d8d7cd404c6149c2ccc437443bf748d035524385",
+    "runtime_wiring": "sha256:269bc82ba0ccfbf1ada8b0eff8d205c67864034e6718a889fbdb657e73d6f54b",
+    "schema": "sha256:01ca7ac67d0e66c27ba3526ad8944ca70ff77c47e7473047ac781c3d284e9339"
+  },
+  "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517",
+  "roots": [
+    "argon2-cffi"
+  ],
+  "runtime": {
+    "omp_launcher_pin": "omp/19.4.11",
+    "omp_observed": "omp/19.4.11",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17",
+    "sqlite": "3.50.4",
+    "uv": "uv 0.13.5 (46776a95d 2026-10-21 x86_64-pc-windows-msvc)"
+  },
+  "schema_digest": "sha256:01ca7ac67d0e66c27ba3526ad8944ca70ff77c47e7473047ac781c3d284e9339",
+  "teardown": "removed",
+  "verdict": "PASS",
+  "wheels": [
+    {
+      "digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517",
+      "filename": "codology-0.1.0-py3-none-any.whl",
+      "kind": "package",
+      "name": "codology",
+      "observed_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517",
+      "version": "0.1.0"
+    },
+    {
+      "digest": "sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741",
+      "filename": "argon2_cffi-25.1.0-py3-none-any.whl",
+      "kind": "dependency",
+      "name": "argon2-cffi",
+      "observed_digest": "sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741",
+      "version": "25.1.0"
+    },
+    {
+      "digest": "sha256:d2d4ae065e7cce4b286d3eb7c59128bfd11f8e407863b88629e9d391b864a3df",
+      "filename": "argon2_cffi_bindings-26.2.0-cp310-abi3-win_amd64.whl",
+      "kind": "transitive",
+      "name": "argon2-cffi-bindings",
+      "observed_digest": "sha256:d2d4ae065e7cce4b286d3eb7c59128bfd11f8e407863b88629e9d391b864a3df",
+      "version": "26.2.0"
+    },
+    {
+      "digest": "sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d",
+      "filename": "cffi-2.1.1-cp313-cp313-win_amd64.whl",
+      "kind": "transitive",
+      "name": "cffi",
+      "observed_digest": "sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d",
+      "version": "2.1.1"
+    },
+    {
+      "digest": "sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "kind": "transitive",
+      "name": "pycparser",
+      "observed_digest": "sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "version": "3.12"
+    }
+  ]
+}
