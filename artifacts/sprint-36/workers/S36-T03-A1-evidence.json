@@ -1,0 +1,301 @@
+{
+ "task": "S36-T03",
+ "attempt": "S36-T03-A1",
+ "head_before_refactor": "2b67923aadd5e1bfc22b8a1c60c80b657b0c1330",
+ "target_file": "src/codology/adapters/sqlite/link_routes.py",
+ "measurement_command": "uv run radon cc -s -j src/codology/adapters/sqlite/link_routes.py (radon 6.0.1, Python 3.13.17)",
+ "before": {
+  "source": "working tree at HEAD 2b67923 captured before refactor",
+  "lines": 512,
+  "entries": [
+   {
+    "type": "method",
+    "rank": "F",
+    "name": "execute_route",
+    "complexity": 62,
+    "lineno": 302,
+    "endline": 509,
+    "qualified_name": "SQLiteLinkRouteAdapter.execute_route"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "progress",
+    "complexity": 5,
+    "lineno": 345,
+    "endline": 357,
+    "qualified_name": "SQLiteLinkRouteAdapter.execute_route::progress"
+   },
+   {
+    "type": "method",
+    "rank": "C",
+    "name": "_statement",
+    "complexity": 17,
+    "lineno": 100,
+    "endline": 299,
+    "qualified_name": "SQLiteLinkRouteAdapter._statement"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "select",
+    "complexity": 1,
+    "lineno": 118,
+    "endline": 121,
+    "qualified_name": "SQLiteLinkRouteAdapter._statement::select"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "supports_route",
+    "complexity": 9,
+    "lineno": 63,
+    "endline": 74,
+    "qualified_name": "SQLiteLinkRouteAdapter.supports_route"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "_authorize_request",
+    "complexity": 8,
+    "lineno": 76,
+    "endline": 98,
+    "qualified_name": "SQLiteLinkRouteAdapter._authorize_request"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "__init__",
+    "complexity": 3,
+    "lineno": 55,
+    "endline": 61,
+    "qualified_name": "SQLiteLinkRouteAdapter.__init__"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_quote",
+    "complexity": 2,
+    "lineno": 42,
+    "endline": 45,
+    "qualified_name": "_quote"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_placeholders",
+    "complexity": 2,
+    "lineno": 48,
+    "endline": 49,
+    "qualified_name": "_placeholders"
+   }
+  ]
+ },
+ "after": {
+  "source": "working tree candidate",
+  "lines": 564,
+  "entries": [
+   {
+    "type": "method",
+    "rank": "C",
+    "name": "_statement",
+    "complexity": 17,
+    "lineno": 249,
+    "endline": 441,
+    "qualified_name": "SQLiteLinkRouteAdapter._statement"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "select",
+    "complexity": 1,
+    "lineno": 260,
+    "endline": 263,
+    "qualified_name": "SQLiteLinkRouteAdapter._statement::select"
+   },
+   {
+    "type": "function",
+    "rank": "C",
+    "name": "_validate_node_values",
+    "complexity": 11,
+    "lineno": 116,
+    "endline": 139,
+    "qualified_name": "_validate_node_values"
+   },
+   {
+    "type": "function",
+    "rank": "C",
+    "name": "_validate_edge_references",
+    "complexity": 11,
+    "lineno": 142,
+    "endline": 164,
+    "qualified_name": "_validate_edge_references"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "supports_route",
+    "complexity": 9,
+    "lineno": 212,
+    "endline": 223,
+    "qualified_name": "SQLiteLinkRouteAdapter.supports_route"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "_authorize_request",
+    "complexity": 8,
+    "lineno": 225,
+    "endline": 247,
+    "qualified_name": "SQLiteLinkRouteAdapter._authorize_request"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "_fetch",
+    "complexity": 8,
+    "lineno": 498,
+    "endline": 517,
+    "qualified_name": "SQLiteLinkRouteAdapter._fetch"
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_has_retired_node",
+    "complexity": 7,
+    "lineno": 98,
+    "endline": 113,
+    "qualified_name": "_has_retired_node"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "execute_route",
+    "complexity": 6,
+    "lineno": 444,
+    "endline": 473,
+    "qualified_name": "SQLiteLinkRouteAdapter.execute_route"
+   },
+   {
+    "type": "method",
+    "rank": "B",
+    "name": "_collect",
+    "complexity": 6,
+    "lineno": 519,
+    "endline": 541,
+    "qualified_name": "SQLiteLinkRouteAdapter._collect"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_append_target_row",
+    "complexity": 5,
+    "lineno": 167,
+    "endline": 196,
+    "qualified_name": "_append_target_row"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "progress",
+    "complexity": 5,
+    "lineno": 76,
+    "endline": 87,
+    "qualified_name": "_RouteRun.progress"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "check_cancel_then_deadline",
+    "complexity": 4,
+    "lineno": 89,
+    "endline": 95,
+    "qualified_name": "_RouteRun.check_cancel_then_deadline"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "_prepare",
+    "complexity": 4,
+    "lineno": 475,
+    "endline": 496,
+    "qualified_name": "SQLiteLinkRouteAdapter._prepare"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "__init__",
+    "complexity": 3,
+    "lineno": 204,
+    "endline": 210,
+    "qualified_name": "SQLiteLinkRouteAdapter.__init__"
+   },
+   {
+    "type": "method",
+    "rank": "A",
+    "name": "_finish",
+    "complexity": 3,
+    "lineno": 543,
+    "endline": 561,
+    "qualified_name": "SQLiteLinkRouteAdapter._finish"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_quote",
+    "complexity": 2,
+    "lineno": 53,
+    "endline": 56,
+    "qualified_name": "_quote"
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_placeholders",
+    "complexity": 2,
+    "lineno": 59,
+    "endline": 60,
+    "qualified_name": "_placeholders"
+   }
+  ]
+ },
+ "summary": {
+  "execute_route_before": 62,
+  "execute_route_after": 6,
+  "nested_progress_before": 5,
+  "nested_progress_after": null,
+  "route_run_progress_after": 5,
+  "max_per_function_file_before": 62,
+  "max_per_function_file_after": 17,
+  "new_helper_max_after": 11
+ },
+ "runs": [
+  {
+   "command": "uv run pytest -q tests/test_link_active_lifecycle.py",
+   "when": "before",
+   "result": "34 passed in 99.26s"
+  },
+  {
+   "command": "uv run pytest -q tests/test_link_active_lifecycle.py",
+   "when": "after",
+   "result": "34 passed in 91.06s"
+  },
+  {
+   "command": "uv run pytest -q tests/test_link_traversal.py tests/test_link_query.py tests/test_function_read.py",
+   "when": "after",
+   "result": "34 passed in 9.36s"
+  },
+  {
+   "command": "uv run ruff check src/codology/adapters/sqlite/link_routes.py",
+   "result": "All checks passed (exit 0)"
+  },
+  {
+   "command": "uv run ruff format --check src/codology/adapters/sqlite/link_routes.py",
+   "result": "1 file already formatted (exit 0)"
+  },
+  {
+   "command": "uv run pyright src/codology/adapters/sqlite/link_routes.py",
+   "result": "0 errors, 0 warnings, 0 informations (exit 0)"
+  }
+ ]
+}
