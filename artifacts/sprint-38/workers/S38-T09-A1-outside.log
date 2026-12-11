@@ -1,0 +1,22 @@
+PASS credential-gate: present fingerprint=sha256:21fac692190d
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS outside-root-location: root=%TEMP%/s38-outside-3067b09107 under_temp=True inside_checkout=False
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS wheel-pin: filename=codology-0.1.0-py3-none-any.whl digest_match=True
+PASS candidate-admit-install: environment=%TEMP%/s38-outside-3067b09107/environment harness_files=3 uv_python=3.13
+PASS child-probe-origin: origin=%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages/codology/__init__.py probe_pid=10656 parent_pid=30252 checkout_in_syspath=False
+PASS child-inventory: distributions=5
+PASS runtime-pins: expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-pins: definitions=7 threshold=100000
+PASS process-a-pending: pid=12056 status=AWAITING_APPROVAL execution_present=True pin=2.0.0 ledger_rows=1
+PASS process-a-exited: pid=12056 parent_pid=30252 exit=0 reaped_by_parent=True
+PASS independent-observer-after-a: ledger_rows=1 status=AWAITING_APPROVAL pin=2.0.0 same_execution=True
+PASS process-b-resolve: pid=22284 key=B-1 revision=1 values={'ceiling': 1000000, 'reserved': 0} reauthorized=fresh_session_snapshot distinct_pid=True
+PASS process-b-replay: status=AWAITING_APPROVAL same_execution=True observer_equal=True
+PASS process-b-resume: status=COMMITTED committed_ok=True decided_ok=True
+PASS process-b-record: status=COMMITTED same_execution=True replayed=True observer_equal=True
+PASS independent-observer-after-b: ledger_rows=1 status=COMMITTED pin=2.0.0 same_execution=True decisions=1 outbox_rows=1
+PASS teardown: outside_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=PASS exit_code=0 report=S38-T09-A1-outside.json

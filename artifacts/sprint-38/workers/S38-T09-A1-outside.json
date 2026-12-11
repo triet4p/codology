@@ -1,0 +1,235 @@
+{
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T09_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:21fac692190d",
+  "exit_code": 0,
+  "independent_observer": {
+    "after_a": {
+      "budget_reserved": 0,
+      "budget_version": 1,
+      "decisions": 0,
+      "execution_id": "63ceeb994eed431ba29eaac6cdfa54b7",
+      "ledger_action": "procurement.approve_purchase_order",
+      "ledger_pin": "2.0.0",
+      "ledger_rows": 1,
+      "ledger_status": "AWAITING_APPROVAL",
+      "outbox_rows": 0,
+      "po_amount": 120000,
+      "po_status": "PENDING",
+      "po_version": 1
+    },
+    "after_b": {
+      "budget_reserved": 120000,
+      "budget_version": 2,
+      "decisions": 1,
+      "execution_id": "63ceeb994eed431ba29eaac6cdfa54b7",
+      "ledger_action": "procurement.approve_purchase_order",
+      "ledger_pin": "2.0.0",
+      "ledger_rows": 1,
+      "ledger_status": "COMMITTED",
+      "outbox_rows": 1,
+      "po_amount": 120000,
+      "po_status": "APPROVED",
+      "po_version": 2
+    }
+  },
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "outside": {
+    "checkout_in_initial_sys_path": false,
+    "environment_symbolic": "%TEMP%/s38-outside-3067b09107/environment",
+    "inside_checkout": false,
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_symbolic": "%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages/codology/__init__.py",
+    "probe_exit": 0,
+    "probe_pid": 10656,
+    "root_symbolic": "%TEMP%/s38-outside-3067b09107",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517",
+    "root_wheel_filename": "codology-0.1.0-py3-none-any.whl",
+    "site_packages_symbolic": "%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages",
+    "sys_path_symbolic": [
+      "<elsewhere>/python313.zip",
+      "<elsewhere>/DLLs",
+      "<elsewhere>/Lib",
+      "<elsewhere>/Python313",
+      "%TEMP%/s38-outside-3067b09107/environment",
+      "%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages"
+    ]
+  },
+  "processes": {
+    "a": {
+      "checkout_in_initial_sys_path": false,
+      "examples_origin_symbolic": "%TEMP%/s38-outside-3067b09107/inputs/app/examples/__init__.py",
+      "execution_id": "63ceeb994eed431ba29eaac6cdfa54b7",
+      "exit": 0,
+      "locator_fingerprint": "sha256:5897bf207cd0",
+      "origin_symbolic": "%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages/codology/__init__.py",
+      "pid": 12056,
+      "request_key": "tenant-a:app-inbox:approve:PO-1:t09-outside",
+      "status": "AWAITING_APPROVAL"
+    },
+    "b": {
+      "checkout_in_initial_sys_path": false,
+      "examples_origin_symbolic": "%TEMP%/s38-outside-3067b09107/inputs/app/examples/__init__.py",
+      "execution_id": "63ceeb994eed431ba29eaac6cdfa54b7",
+      "exit": 0,
+      "origin_symbolic": "%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages/codology/__init__.py",
+      "pid": 22284,
+      "record_status": "COMMITTED",
+      "replay_status": "AWAITING_APPROVAL",
+      "resolved": {
+        "definition": "DefinitionKey(identity='finance.budget', version='1.0.0')",
+        "key": "B-1",
+        "revision": 1,
+        "values": {
+          "ceiling": 1000000,
+          "reserved": 0
+        }
+      },
+      "resume_status": "COMMITTED"
+    },
+    "parent_pid": 30252
+  },
+  "run_id": "3067b09107",
+  "schema": "codology.e2e-outside-restart-report/1",
+  "teardown": {
+    "outside_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:21fac692190d",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "root=%TEMP%/s38-outside-3067b09107 under_temp=True inside_checkout=False",
+      "status": "PASS",
+      "vector": "outside-root-location"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "filename=codology-0.1.0-py3-none-any.whl digest_match=True",
+      "status": "PASS",
+      "vector": "wheel-pin"
+    },
+    {
+      "detail": "environment=%TEMP%/s38-outside-3067b09107/environment harness_files=3 uv_python=3.13",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "origin=%TEMP%/s38-outside-3067b09107/environment/Lib/site-packages/codology/__init__.py probe_pid=10656 parent_pid=30252 checkout_in_syspath=False",
+      "status": "PASS",
+      "vector": "child-probe-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "PASS",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "definitions=7 threshold=100000",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "pid=12056 status=AWAITING_APPROVAL execution_present=True pin=2.0.0 ledger_rows=1",
+      "status": "PASS",
+      "vector": "process-a-pending"
+    },
+    {
+      "detail": "pid=12056 parent_pid=30252 exit=0 reaped_by_parent=True",
+      "status": "PASS",
+      "vector": "process-a-exited"
+    },
+    {
+      "detail": "ledger_rows=1 status=AWAITING_APPROVAL pin=2.0.0 same_execution=True",
+      "status": "PASS",
+      "vector": "independent-observer-after-a"
+    },
+    {
+      "detail": "pid=22284 key=B-1 revision=1 values={'ceiling': 1000000, 'reserved': 0} reauthorized=fresh_session_snapshot distinct_pid=True",
+      "status": "PASS",
+      "vector": "process-b-resolve"
+    },
+    {
+      "detail": "status=AWAITING_APPROVAL same_execution=True observer_equal=True",
+      "status": "PASS",
+      "vector": "process-b-replay"
+    },
+    {
+      "detail": "status=COMMITTED committed_ok=True decided_ok=True",
+      "status": "PASS",
+      "vector": "process-b-resume"
+    },
+    {
+      "detail": "status=COMMITTED same_execution=True replayed=True observer_equal=True",
+      "status": "PASS",
+      "vector": "process-b-record"
+    },
+    {
+      "detail": "ledger_rows=1 status=COMMITTED pin=2.0.0 same_execution=True decisions=1 outbox_rows=1",
+      "status": "PASS",
+      "vector": "independent-observer-after-b"
+    },
+    {
+      "detail": "outside_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "PASS",
+  "verdict_scope": "outside_two_process_restart_only_excluding_not_checked_ko_acl"
+}

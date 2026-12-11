@@ -1,0 +1,171 @@
+{
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T09_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:647d392a02c8",
+  "exit_code": 1,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "outside": {
+    "checkout_in_initial_sys_path": false,
+    "environment_symbolic": "%TEMP%/s38-outside-147750c28a/environment",
+    "inside_checkout": false,
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_symbolic": "%TEMP%/s38-outside-147750c28a/environment/Lib/site-packages/codology/__init__.py",
+    "probe_exit": 0,
+    "probe_pid": 19200,
+    "root_symbolic": "%TEMP%/s38-outside-147750c28a",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517",
+    "root_wheel_filename": "codology-0.1.0-py3-none-any.whl",
+    "site_packages_symbolic": "%TEMP%/s38-outside-147750c28a/environment/Lib/site-packages",
+    "sys_path_symbolic": [
+      "<elsewhere>/python313.zip",
+      "<elsewhere>/DLLs",
+      "<elsewhere>/Lib",
+      "<elsewhere>/Python313",
+      "%TEMP%/s38-outside-147750c28a/environment",
+      "%TEMP%/s38-outside-147750c28a/environment/Lib/site-packages"
+    ]
+  },
+  "run_id": "147750c28a",
+  "schema": "codology.e2e-outside-restart-report/1",
+  "teardown": {
+    "outside_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:647d392a02c8",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "root=%TEMP%/s38-outside-147750c28a under_temp=True inside_checkout=False",
+      "status": "PASS",
+      "vector": "outside-root-location"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "filename=codology-0.1.0-py3-none-any.whl digest_match=True",
+      "status": "PASS",
+      "vector": "wheel-pin"
+    },
+    {
+      "detail": "environment=%TEMP%/s38-outside-147750c28a/environment harness_files=3 uv_python=3.13",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "origin=%TEMP%/s38-outside-147750c28a/environment/Lib/site-packages/codology/__init__.py probe_pid=19200 parent_pid=4516 checkout_in_syspath=False",
+      "status": "PASS",
+      "vector": "child-probe-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/0.0.0-wrong observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "FAIL",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "definitions=7 threshold=100000",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-a-pending"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-a-exited"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "independent-observer-after-a"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-b-resolve"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-b-replay"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-b-resume"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "process-b-record"
+    },
+    {
+      "detail": "not_attempted_prior_failure",
+      "status": "BLOCKED",
+      "vector": "independent-observer-after-b"
+    },
+    {
+      "detail": "outside_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "FAIL",
+  "verdict_scope": "outside_two_process_restart_only_excluding_not_checked_ko_acl"
+}

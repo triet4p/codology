@@ -1,0 +1,20 @@
+BLOCKED credential-gate: missing_credential_env
+BLOCKED outside-root-location: not_attempted_missing_prerequisite
+BLOCKED candidate-provision: not_attempted_missing_prerequisite
+BLOCKED candidate-admit-install: not_attempted_missing_prerequisite
+BLOCKED wheel-pin: not_attempted_missing_prerequisite
+BLOCKED child-probe-origin: not_attempted_missing_prerequisite
+BLOCKED child-inventory: not_attempted_missing_prerequisite
+BLOCKED runtime-pins: not_attempted_missing_prerequisite
+BLOCKED child-graph-pins: not_attempted_missing_prerequisite
+BLOCKED process-a-pending: not_attempted_missing_prerequisite
+BLOCKED process-a-exited: not_attempted_missing_prerequisite
+BLOCKED independent-observer-after-a: not_attempted_missing_prerequisite
+BLOCKED process-b-resolve: not_attempted_missing_prerequisite
+BLOCKED process-b-replay: not_attempted_missing_prerequisite
+BLOCKED process-b-resume: not_attempted_missing_prerequisite
+BLOCKED process-b-record: not_attempted_missing_prerequisite
+BLOCKED independent-observer-after-b: not_attempted_missing_prerequisite
+PASS teardown: outside_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T09-A1-outside-blocked.json
