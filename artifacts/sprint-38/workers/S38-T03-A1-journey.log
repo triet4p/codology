@@ -1,0 +1,48 @@
+PASS credential-gate: present fingerprint=sha256:ec97d110eecb
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS candidate-admit-install: Scripts/python.exe
+PASS staged-consumer-digests: consumers=3 digests={"ai_consumer.py": "sha256:57699fee191e", "automation_job.py": "sha256:cdc0bc28658f", "inbox_app.py": "sha256:840924486816"}
+PASS child-origin: Lib/site-packages/codology/__init__.py
+PASS child-inventory: distributions=5
+PASS runtime-pins: expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+PASS app-discover: tools=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve'] traverse_absent=True
+PASS app-read-allowlist: views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}]
+PASS app-resolve-live: resolved={'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}
+PASS app-function-projection: finance_projection_result=120000
+PASS app-validate-no-effect: preflight=True observer_unchanged=True
+PASS app-invoke-pending: status=AWAITING_APPROVAL execution_present=True
+PASS app-observer-pending: pin=2.0.0
+PASS app-replay-pending-dedup: replay=AWAITING_APPROVAL same_execution=True
+PASS app-approver-decide-separate: decisions=1 principal={"identity":"approver-reviewer","permissions":["purchase_order.approve"],"tenant":"tenant-a"} po=('PENDING', 120000, 1)
+PASS app-resume-committed: resume=COMMITTED
+PASS app-observer-committed: pin=2.0.0
+PASS app-replay-after-commit: record=COMMITTED same_execution=True
+PASS job-discover: tools=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve'] traverse_absent=True
+PASS job-read-resolve-allowlist: views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}]
+PASS job-function-projection: finance_projection_result=120000
+PASS job-validate-no-effect: reconcile_before_invoke=UNKNOWN observer_unchanged=True
+PASS job-invoke-pending: status=AWAITING_APPROVAL invoked=True calls=1
+PASS job-observer-pending: pin=2.0.0
+PASS job-replay-pending-dedup: replay=AWAITING_APPROVAL same_execution=True
+PASS job-approver-decide-separate: decisions=1 principal={"identity":"approver-reviewer","permissions":["purchase_order.approve"],"tenant":"tenant-a"} po=('PENDING', 120000, 1)
+PASS job-resume-committed: status=COMMITTED resumed=True calls=0
+PASS job-observer-committed: pin=2.0.0
+PASS job-replay-after-commit: refire=COMMITTED calls=0 same_execution=True
+PASS ai-discover-surface: wire_tools=['host_business_invoke', 'host_business_record', 'host_function_call', 'host_read_query', 'host_read_resolve'] resume_absent=True traverse_absent=True
+PASS ai-validate-no-effect: preflight=True observer_unchanged=True
+PASS ai-spawn-pinned-child: version=omp/19.4.11 secret_env=[] workspace_entries=[] binding_match=True
+PASS ai-rpc-discover: registered=['host_business_invoke', 'host_business_record', 'host_function_call', 'host_read_query', 'host_read_resolve'] subject=ai-requester
+PASS ai-live-turn-sequence: served=['host_read_query', 'host_read_resolve', 'host_function_call', 'host_business_invoke'] invoke_status=AWAITING_APPROVAL execution_present=True
+PASS ai-observer-pending: pin=2.0.0
+PASS ai-replay-pending-dedup: replay=AWAITING_APPROVAL same_execution=True
+PASS ai-approver-decide-separate: decisions=1 principal={"identity":"approver-reviewer","permissions":["purchase_order.approve"],"tenant":"tenant-a"} po=('PENDING', 120000, 1)
+PASS ai-resume-committed: resume=COMMITTED note=resume_host_operated_not_model_bound
+PASS ai-observer-committed: pin=2.0.0
+PASS ai-replay-after-commit: record=COMMITTED same_execution=True
+PASS observer-same-action-semantics: consumers=3 pending_identical=True committed_identical=True pin=2.0.0
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=PASS exit_code=0 report=S38-T03-A1-journey.json

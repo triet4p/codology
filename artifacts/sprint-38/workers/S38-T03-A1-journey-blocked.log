@@ -1,0 +1,10 @@
+BLOCKED credential-gate: missing_credential_env
+BLOCKED candidate-provision: not_attempted_missing_prerequisite
+BLOCKED candidate-admit-install: not_attempted_missing_prerequisite
+BLOCKED app-journey: not_attempted_missing_prerequisite
+BLOCKED job-journey: not_attempted_missing_prerequisite
+BLOCKED ai-journey: not_attempted_missing_prerequisite
+BLOCKED observer-same-action-semantics: not_attempted_missing_prerequisite
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T03-A1-journey-blocked.json

@@ -1,0 +1,63 @@
+{
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T03_RUNNER_CREDENTIAL",
+  "exit_code": 2,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "run_id": "c1110202d8",
+  "schema": "codology.e2e-journey-report/1",
+  "teardown": {
+    "run_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "missing_credential_env",
+      "status": "BLOCKED",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "app-journey"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "job-journey"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "ai-journey"
+    },
+    {
+      "detail": "not_attempted_missing_prerequisite",
+      "status": "BLOCKED",
+      "vector": "observer-same-action-semantics"
+    },
+    {
+      "detail": "run_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "BLOCKED",
+  "verdict_scope": "journey_vectors_only_excluding_not_checked_ko_acl"
+}

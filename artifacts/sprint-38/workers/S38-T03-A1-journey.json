@@ -1,0 +1,411 @@
+{
+  "candidate": {
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_relative": "Lib/site-packages/codology/__init__.py",
+    "staged_consumers": {
+      "ai_consumer.py": "sha256:57699fee191e",
+      "automation_job.py": "sha256:cdc0bc28658f",
+      "inbox_app.py": "sha256:840924486816"
+    }
+  },
+  "consumers": {
+    "ai": {
+      "committed": {
+        "budget_reserved_version": [
+          120000,
+          2
+        ],
+        "committed": true,
+        "decisions_len": 1,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "COMMITTED",
+        "outbox_len": 1,
+        "po": [
+          "APPROVED",
+          120000,
+          2
+        ]
+      },
+      "execution_present": true,
+      "pending": {
+        "budget_reserved_version": [
+          0,
+          1
+        ],
+        "committed": false,
+        "decisions_len": 0,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "AWAITING_APPROVAL",
+        "outbox_len": 0,
+        "po": [
+          "PENDING",
+          120000,
+          1
+        ]
+      },
+      "principal": "ai-requester"
+    },
+    "app": {
+      "committed": {
+        "budget_reserved_version": [
+          120000,
+          2
+        ],
+        "committed": true,
+        "decisions_len": 1,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "COMMITTED",
+        "outbox_len": 1,
+        "po": [
+          "APPROVED",
+          120000,
+          2
+        ]
+      },
+      "execution_present": true,
+      "pending": {
+        "budget_reserved_version": [
+          0,
+          1
+        ],
+        "committed": false,
+        "decisions_len": 0,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "AWAITING_APPROVAL",
+        "outbox_len": 0,
+        "po": [
+          "PENDING",
+          120000,
+          1
+        ]
+      },
+      "principal": "app-inbox"
+    },
+    "job": {
+      "committed": {
+        "budget_reserved_version": [
+          120000,
+          2
+        ],
+        "committed": true,
+        "decisions_len": 1,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "COMMITTED",
+        "outbox_len": 1,
+        "po": [
+          "APPROVED",
+          120000,
+          2
+        ]
+      },
+      "execution_present": true,
+      "pending": {
+        "budget_reserved_version": [
+          0,
+          1
+        ],
+        "committed": false,
+        "decisions_len": 0,
+        "ledger_action": "procurement.approve_purchase_order",
+        "ledger_len": 1,
+        "ledger_pin": "2.0.0",
+        "ledger_status": "AWAITING_APPROVAL",
+        "outbox_len": 0,
+        "po": [
+          "PENDING",
+          120000,
+          1
+        ]
+      },
+      "principal": "automation-reconciler"
+    }
+  },
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T03_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:ec97d110eecb",
+  "exit_code": 0,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "run_id": "34c74e6089",
+  "schema": "codology.e2e-journey-report/1",
+  "teardown": {
+    "run_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:ec97d110eecb",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "Scripts/python.exe",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "consumers=3 digests={\"ai_consumer.py\": \"sha256:57699fee191e\", \"automation_job.py\": \"sha256:cdc0bc28658f\", \"inbox_app.py\": \"sha256:840924486816\"}",
+      "status": "PASS",
+      "vector": "staged-consumer-digests"
+    },
+    {
+      "detail": "Lib/site-packages/codology/__init__.py",
+      "status": "PASS",
+      "vector": "child-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "PASS",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "{\"finance.budget\": \"1.0.0\", \"finance.reserve_budget\": \"1.0.0\", \"paired_child\": \"1.1.0\", \"paired_root\": \"2.1.0\", \"procurement.approve_purchase_order\": \"2.0.0\", \"procurement.finance_projection\": \"1.0.0\", \"procurement.purchase_order\": \"1.0.0\"}",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "tools=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve'] traverse_absent=True",
+      "status": "PASS",
+      "vector": "app-discover"
+    },
+    {
+      "detail": "views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}]",
+      "status": "PASS",
+      "vector": "app-read-allowlist"
+    },
+    {
+      "detail": "resolved={'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}",
+      "status": "PASS",
+      "vector": "app-resolve-live"
+    },
+    {
+      "detail": "finance_projection_result=120000",
+      "status": "PASS",
+      "vector": "app-function-projection"
+    },
+    {
+      "detail": "preflight=True observer_unchanged=True",
+      "status": "PASS",
+      "vector": "app-validate-no-effect"
+    },
+    {
+      "detail": "status=AWAITING_APPROVAL execution_present=True",
+      "status": "PASS",
+      "vector": "app-invoke-pending"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "app-observer-pending"
+    },
+    {
+      "detail": "replay=AWAITING_APPROVAL same_execution=True",
+      "status": "PASS",
+      "vector": "app-replay-pending-dedup"
+    },
+    {
+      "detail": "decisions=1 principal={\"identity\":\"approver-reviewer\",\"permissions\":[\"purchase_order.approve\"],\"tenant\":\"tenant-a\"} po=('PENDING', 120000, 1)",
+      "status": "PASS",
+      "vector": "app-approver-decide-separate"
+    },
+    {
+      "detail": "resume=COMMITTED",
+      "status": "PASS",
+      "vector": "app-resume-committed"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "app-observer-committed"
+    },
+    {
+      "detail": "record=COMMITTED same_execution=True",
+      "status": "PASS",
+      "vector": "app-replay-after-commit"
+    },
+    {
+      "detail": "tools=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve'] traverse_absent=True",
+      "status": "PASS",
+      "vector": "job-discover"
+    },
+    {
+      "detail": "views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}]",
+      "status": "PASS",
+      "vector": "job-read-resolve-allowlist"
+    },
+    {
+      "detail": "finance_projection_result=120000",
+      "status": "PASS",
+      "vector": "job-function-projection"
+    },
+    {
+      "detail": "reconcile_before_invoke=UNKNOWN observer_unchanged=True",
+      "status": "PASS",
+      "vector": "job-validate-no-effect"
+    },
+    {
+      "detail": "status=AWAITING_APPROVAL invoked=True calls=1",
+      "status": "PASS",
+      "vector": "job-invoke-pending"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "job-observer-pending"
+    },
+    {
+      "detail": "replay=AWAITING_APPROVAL same_execution=True",
+      "status": "PASS",
+      "vector": "job-replay-pending-dedup"
+    },
+    {
+      "detail": "decisions=1 principal={\"identity\":\"approver-reviewer\",\"permissions\":[\"purchase_order.approve\"],\"tenant\":\"tenant-a\"} po=('PENDING', 120000, 1)",
+      "status": "PASS",
+      "vector": "job-approver-decide-separate"
+    },
+    {
+      "detail": "status=COMMITTED resumed=True calls=0",
+      "status": "PASS",
+      "vector": "job-resume-committed"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "job-observer-committed"
+    },
+    {
+      "detail": "refire=COMMITTED calls=0 same_execution=True",
+      "status": "PASS",
+      "vector": "job-replay-after-commit"
+    },
+    {
+      "detail": "wire_tools=['host_business_invoke', 'host_business_record', 'host_function_call', 'host_read_query', 'host_read_resolve'] resume_absent=True traverse_absent=True",
+      "status": "PASS",
+      "vector": "ai-discover-surface"
+    },
+    {
+      "detail": "preflight=True observer_unchanged=True",
+      "status": "PASS",
+      "vector": "ai-validate-no-effect"
+    },
+    {
+      "detail": "version=omp/19.4.11 secret_env=[] workspace_entries=[] binding_match=True",
+      "status": "PASS",
+      "vector": "ai-spawn-pinned-child"
+    },
+    {
+      "detail": "registered=['host_business_invoke', 'host_business_record', 'host_function_call', 'host_read_query', 'host_read_resolve'] subject=ai-requester",
+      "status": "PASS",
+      "vector": "ai-rpc-discover"
+    },
+    {
+      "detail": "served=['host_read_query', 'host_read_resolve', 'host_function_call', 'host_business_invoke'] invoke_status=AWAITING_APPROVAL execution_present=True",
+      "status": "PASS",
+      "vector": "ai-live-turn-sequence"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "ai-observer-pending"
+    },
+    {
+      "detail": "replay=AWAITING_APPROVAL same_execution=True",
+      "status": "PASS",
+      "vector": "ai-replay-pending-dedup"
+    },
+    {
+      "detail": "decisions=1 principal={\"identity\":\"approver-reviewer\",\"permissions\":[\"purchase_order.approve\"],\"tenant\":\"tenant-a\"} po=('PENDING', 120000, 1)",
+      "status": "PASS",
+      "vector": "ai-approver-decide-separate"
+    },
+    {
+      "detail": "resume=COMMITTED note=resume_host_operated_not_model_bound",
+      "status": "PASS",
+      "vector": "ai-resume-committed"
+    },
+    {
+      "detail": "pin=2.0.0",
+      "status": "PASS",
+      "vector": "ai-observer-committed"
+    },
+    {
+      "detail": "record=COMMITTED same_execution=True",
+      "status": "PASS",
+      "vector": "ai-replay-after-commit"
+    },
+    {
+      "detail": "consumers=3 pending_identical=True committed_identical=True pin=2.0.0",
+      "status": "PASS",
+      "vector": "observer-same-action-semantics"
+    },
+    {
+      "detail": "run_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "PASS",
+  "verdict_scope": "journey_vectors_only_excluding_not_checked_ko_acl"
+}
