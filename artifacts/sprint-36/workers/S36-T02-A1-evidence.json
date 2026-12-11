@@ -1,0 +1,187 @@
+{
+ "task": "S36-T02",
+ "attempt": "S36-T02-A1",
+ "head": "287d90f94cfdcaa4ca4d7bd2179f7ca22783f522",
+ "target_file": "src/codology/adapters/sqlite/migration_plan.py",
+ "measurement_command": "uv run radon cc -s -j <file> (radon 6.0.1, Python 3.13.17)",
+ "before": {
+  "source": "git show HEAD:src/codology/adapters/sqlite/migration_plan.py",
+  "lines": 376,
+  "entries": [
+   {
+    "type": "function",
+    "rank": "F",
+    "endline": 376,
+    "col_offset": 0,
+    "name": "resource_plans",
+    "complexity": 65,
+    "lineno": 25,
+    "closures": []
+   }
+  ]
+ },
+ "after": {
+  "source": "working tree candidate",
+  "lines": 479,
+  "entries": [
+   {
+    "type": "function",
+    "rank": "C",
+    "name": "_collect_declared",
+    "endline": 134,
+    "col_offset": 0,
+    "lineno": 79,
+    "complexity": 12,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "C",
+    "name": "_link_pairs",
+    "endline": 320,
+    "col_offset": 0,
+    "lineno": 261,
+    "complexity": 12,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_validate_conversions",
+    "endline": 408,
+    "col_offset": 0,
+    "lineno": 341,
+    "complexity": 9,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_check_role_pairs",
+    "endline": 247,
+    "col_offset": 0,
+    "lineno": 227,
+    "complexity": 8,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_conversion_refusal",
+    "endline": 479,
+    "col_offset": 0,
+    "lineno": 411,
+    "complexity": 8,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_collect_bindings",
+    "endline": 76,
+    "col_offset": 0,
+    "lineno": 55,
+    "complexity": 6,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "B",
+    "name": "_check_field_set",
+    "endline": 213,
+    "col_offset": 0,
+    "lineno": 189,
+    "complexity": 6,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_check_rename_ambiguity",
+    "endline": 336,
+    "col_offset": 0,
+    "lineno": 323,
+    "complexity": 5,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "resource_plans",
+    "endline": 52,
+    "col_offset": 0,
+    "lineno": 27,
+    "complexity": 3,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_plan_resource",
+    "endline": 159,
+    "col_offset": 0,
+    "lineno": 137,
+    "complexity": 3,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_check_definition_pins",
+    "endline": 184,
+    "col_offset": 0,
+    "lineno": 163,
+    "complexity": 3,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_field_pairs",
+    "endline": 258,
+    "col_offset": 0,
+    "lineno": 252,
+    "complexity": 2,
+    "closures": []
+   },
+   {
+    "type": "function",
+    "rank": "A",
+    "name": "_role_pairs",
+    "endline": 223,
+    "col_offset": 0,
+    "lineno": 218,
+    "complexity": 1,
+    "closures": []
+   }
+  ]
+ },
+ "entry_cc": {
+  "resource_plans_before": 65,
+  "resource_plans_after": 3
+ },
+ "max_per_function_before": 65,
+ "max_per_function_after": 12,
+ "new_helpers_max_cc": 12,
+ "test_runs": {
+  "before": {
+   "tests/test_schema_migration.py+test_representation_migration.py+test_additive_sqlite_migration.py": "24 passed in 10.91s",
+   "tests/test_cutover_rehearsal.py": "1 passed in 178.61s"
+  },
+  "after": {
+   "tests/test_schema_migration.py+test_representation_migration.py+test_additive_sqlite_migration.py": "24 passed in 10.20s",
+   "tests/test_cutover_rehearsal.py": "1 passed in 143.83s"
+  }
+ },
+ "lint_type_after": {
+  "ruff_check": "All checks passed (exit 0)",
+  "ruff_format_check": "1 file already formatted (exit 0)",
+  "pyright_scoped_file": "0 errors, 0 warnings"
+ },
+ "changed_files": [
+  "src/codology/adapters/sqlite/migration_plan.py",
+  "artifacts/sprint-36/workers/S36-T02-A1.md",
+  "artifacts/sprint-36/workers/S36-T02-A1-evidence.json"
+ ],
+ "commit_push": "not attempted (Full route; worker freezes source at ready_for_review)"
+}
