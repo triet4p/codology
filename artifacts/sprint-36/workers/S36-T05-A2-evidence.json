@@ -1,0 +1,599 @@
+{
+ "attempt": "S36-T05-A2",
+ "base_rev": "20af0748c9849550eeee477978595610585443f4",
+ "candidate_engine_sha256": "4727ed45def98a4c807cbc725ed613b4e9621f7f3ab6e7091de18aca19621b05",
+ "cc_before_after": {
+  "HandlerCtx.call": {
+   "after": 20,
+   "before": 20
+  },
+  "_arguments": {
+   "after": 11,
+   "before": 11
+  },
+  "_child_arguments": {
+   "after": 12,
+   "before": 12
+  },
+  "invoke": {
+   "after": 13,
+   "before": 42
+  },
+  "invoke::_authorize": {
+   "after": 2,
+   "before": null
+  },
+  "invoke::_awaiting": {
+   "after": 12,
+   "before": null
+  },
+  "invoke::_commit": {
+   "after": 10,
+   "before": null
+  },
+  "invoke::_denied": {
+   "after": 1,
+   "before": 1
+  },
+  "invoke::_finish": {
+   "after": 2,
+   "before": 2
+  },
+  "invoke::_pin_request": {
+   "after": 10,
+   "before": null
+  },
+  "invoke::_resolve": {
+   "after": 2,
+   "before": null
+  },
+  "recompute_action": {
+   "after": 5,
+   "before": 5
+  }
+ },
+ "cc_max_per_function_after": 20,
+ "cc_max_per_function_before": 42,
+ "changed_files": [
+  "src/codology/actions/engine.py",
+  "artifacts/sprint-36/workers/S36-T05-A2.md",
+  "artifacts/sprint-36/workers/S36-T05-A2-evidence.json",
+  "artifacts/sprint-36/workers/S36-T05-A2-parity.py",
+  "artifacts/sprint-36/workers/S36-T05-A2-parity.json"
+ ],
+ "commit_status": "not attempted (Full route; worker does not commit/push)",
+ "fresh_start_note": "A1 gold uncommitted diff discarded per Main directive; engine.py restored to base (CC 42 verified) before this A2 split. Phase names only taken as ideas from S36-T05-A1-handoff.md.",
+ "line_budget": {
+  "after": 834,
+  "before": 808,
+  "delta": 26,
+  "reason": "In-file split only (no move to another file): 5 phase signatures (9 lines incl. wrapping), 5 blank separators, 2 nonlocal lines (_pin_request; _resolve round-2 correctness fix), 4 added returns, 2 awaiting guard returns, 1 cast alias + 1 authorizer alias in _commit; offset by inlining _attempt_kwargs into _finish (-3 net) and removing unused ResourceSpec import (-1). Needs owner disposition like OD-S36-03 (LOW-2); file remains under 1500 hard cap."
+ },
+ "lint_type": {
+  "pyright_after": "3 errors: same 3x reportPrivateUsage only; 0 new errors",
+  "pyright_before": "4 errors: ResourceSpec unused + 3x reportPrivateUsage (uow_context _SEAL/_Registration/_Stale, line 111)",
+  "ruff_check_after": "All checks passed (exit 0)",
+  "ruff_check_before": "exit 1, 2 pre-existing errors in engine.py (I001 import sorting + F401 unused ResourceSpec)",
+  "ruff_format_after": "1 file already formatted",
+  "ruff_format_before": "1 file already formatted"
+ },
+ "measurement_command": "uv run radon cc -s -j src/codology/actions/engine.py",
+ "new_helpers_max_cc": 12,
+ "parity": {
+  "harness": "artifacts/sprint-36/workers/S36-T05-A2-parity.py",
+  "mismatches": [],
+  "output": "artifacts/sprint-36/workers/S36-T05-A2-parity.json",
+  "result": "22/22 identical",
+  "scenario_outcome_codes_on_base": {
+   "awaiting_changed_intent": [
+    "AWAITING_APPROVAL",
+    "DENIED"
+   ],
+   "awaiting_first_and_replay": [
+    "AWAITING_APPROVAL",
+    "AWAITING_APPROVAL"
+   ],
+   "awaiting_no_request_key": [
+    "DENIED"
+   ],
+   "business_reject": [
+    "REJECTED"
+   ],
+   "changed_intent_same_key": [
+    "COMMITTED",
+    "DENIED"
+   ],
+   "child_call_permission": [
+    "DENIED",
+    "COMMITTED"
+   ],
+   "child_then_reject": [
+    "REJECTED"
+   ],
+   "commit_once": [
+    "COMMITTED"
+   ],
+   "dual_write_one_txn": [
+    "COMMITTED"
+   ],
+   "field_authorizer_denies": [
+    "DENIED"
+   ],
+   "intent_fingerprint_mismatch": [
+    "DENIED"
+   ],
+   "missing_parameter": [
+    "DENIED"
+   ],
+   "no_mutation_registered": [
+    "DENIED"
+   ],
+   "permission_lost_after_query": [
+    "DENIED"
+   ],
+   "replay_same_key": [
+    "COMMITTED",
+    "COMMITTED"
+   ],
+   "revoked_scope": [
+    "DENIED"
+   ],
+   "stale_ref": [
+    "StalePlan"
+   ],
+   "stranger_no_leak": [
+    "DENIED"
+   ],
+   "undeclared_write_denied": [
+    "DENIED"
+   ],
+   "world_change_stale": [
+    "StalePlan"
+   ],
+   "wrong_ref_type": [
+    "DENIED"
+   ],
+   "wrong_ref_version": [
+    "DENIED"
+   ]
+  }
+ },
+ "radon_after": [
+  {
+   "closures": [],
+   "complexity": 20,
+   "endline": 287,
+   "lineno": 241,
+   "qualified_name": "HandlerCtx.call",
+   "type": "method"
+  },
+  {
+   "closures": [
+    {
+     "complexity": 2,
+     "endline": 339,
+     "lineno": 326,
+     "name": "_finish",
+     "qualified_name": "invoke::_finish"
+    },
+    {
+     "complexity": 1,
+     "endline": 343,
+     "lineno": 341,
+     "name": "_denied",
+     "qualified_name": "invoke::_denied"
+    },
+    {
+     "complexity": 2,
+     "endline": 351,
+     "lineno": 346,
+     "name": "_authorize",
+     "qualified_name": "invoke::_authorize"
+    },
+    {
+     "complexity": 10,
+     "endline": 380,
+     "lineno": 353,
+     "name": "_pin_request",
+     "qualified_name": "invoke::_pin_request"
+    },
+    {
+     "complexity": 2,
+     "endline": 414,
+     "lineno": 382,
+     "name": "_resolve",
+     "qualified_name": "invoke::_resolve"
+    },
+    {
+     "complexity": 12,
+     "endline": 481,
+     "lineno": 416,
+     "name": "_awaiting",
+     "qualified_name": "invoke::_awaiting"
+    },
+    {
+     "complexity": 10,
+     "endline": 539,
+     "lineno": 485,
+     "name": "_commit",
+     "qualified_name": "invoke::_commit"
+    }
+   ],
+   "complexity": 13,
+   "endline": 587,
+   "lineno": 299,
+   "qualified_name": "invoke",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 12,
+   "endline": 669,
+   "lineno": 630,
+   "qualified_name": "_child_arguments",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 11,
+   "endline": 627,
+   "lineno": 592,
+   "qualified_name": "_arguments",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 689,
+   "lineno": 672,
+   "qualified_name": "_resolve_scoped",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 793,
+   "lineno": 731,
+   "qualified_name": "recompute_action",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 287,
+   "lineno": 159,
+   "qualified_name": "HandlerCtx",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 228,
+   "lineno": 223,
+   "qualified_name": "HandlerCtx.require",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 4,
+   "endline": 728,
+   "lineno": 703,
+   "qualified_name": "_guarded",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 3,
+   "endline": 238,
+   "lineno": 230,
+   "qualified_name": "HandlerCtx.resolve",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 2,
+   "endline": 808,
+   "lineno": 797,
+   "qualified_name": "guard_recomputed",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 2,
+   "endline": 217,
+   "lineno": 216,
+   "qualified_name": "HandlerCtx.calls",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 296,
+   "lineno": 290,
+   "qualified_name": "_effects_for",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 699,
+   "lineno": 692,
+   "qualified_name": "_resolved",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 137,
+   "lineno": 136,
+   "qualified_name": "BusinessRejected",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 156,
+   "lineno": 141,
+   "qualified_name": "_Execution",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 199,
+   "lineno": 173,
+   "qualified_name": "HandlerCtx.__init__",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 205,
+   "lineno": 203,
+   "qualified_name": "HandlerCtx.principal",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 209,
+   "lineno": 208,
+   "qualified_name": "HandlerCtx.reads",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 213,
+   "lineno": 212,
+   "qualified_name": "HandlerCtx.writes",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 221,
+   "lineno": 220,
+   "qualified_name": "HandlerCtx.uow",
+   "type": "method"
+  }
+ ],
+ "radon_before": [
+  {
+   "closures": [
+    {
+     "complexity": 2,
+     "endline": 342,
+     "lineno": 335,
+     "name": "_finish",
+     "qualified_name": "invoke::_finish"
+    },
+    {
+     "complexity": 1,
+     "endline": 346,
+     "lineno": 344,
+     "name": "_denied",
+     "qualified_name": "invoke::_denied"
+    }
+   ],
+   "complexity": 42,
+   "endline": 561,
+   "lineno": 299,
+   "qualified_name": "invoke",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 20,
+   "endline": 287,
+   "lineno": 241,
+   "qualified_name": "HandlerCtx.call",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 12,
+   "endline": 643,
+   "lineno": 604,
+   "qualified_name": "_child_arguments",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 11,
+   "endline": 601,
+   "lineno": 566,
+   "qualified_name": "_arguments",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 663,
+   "lineno": 646,
+   "qualified_name": "_resolve_scoped",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 767,
+   "lineno": 705,
+   "qualified_name": "recompute_action",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 287,
+   "lineno": 159,
+   "qualified_name": "HandlerCtx",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 5,
+   "endline": 228,
+   "lineno": 223,
+   "qualified_name": "HandlerCtx.require",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 4,
+   "endline": 702,
+   "lineno": 677,
+   "qualified_name": "_guarded",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 3,
+   "endline": 238,
+   "lineno": 230,
+   "qualified_name": "HandlerCtx.resolve",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 2,
+   "endline": 782,
+   "lineno": 771,
+   "qualified_name": "guard_recomputed",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 2,
+   "endline": 217,
+   "lineno": 216,
+   "qualified_name": "HandlerCtx.calls",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 296,
+   "lineno": 290,
+   "qualified_name": "_effects_for",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 673,
+   "lineno": 666,
+   "qualified_name": "_resolved",
+   "type": "function"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 137,
+   "lineno": 136,
+   "qualified_name": "BusinessRejected",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 156,
+   "lineno": 141,
+   "qualified_name": "_Execution",
+   "type": "class"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 199,
+   "lineno": 173,
+   "qualified_name": "HandlerCtx.__init__",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 205,
+   "lineno": 203,
+   "qualified_name": "HandlerCtx.principal",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 209,
+   "lineno": 208,
+   "qualified_name": "HandlerCtx.reads",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 213,
+   "lineno": 212,
+   "qualified_name": "HandlerCtx.writes",
+   "type": "method"
+  },
+  {
+   "closures": [],
+   "complexity": 1,
+   "endline": 221,
+   "lineno": 220,
+   "qualified_name": "HandlerCtx.uow",
+   "type": "method"
+  }
+ ],
+ "role": "silver-task",
+ "round_2_correction": {
+  "finding": "MEDIUM-1: _resolve assigned local execution without nonlocal, so except BusinessRejected saw outer execution None and REJECTED lost execution.children.",
+  "fix": "Restored `nonlocal execution` in _resolve so _Execution is published to the invoke cell before the handler runs (return tuple retained).",
+  "new_parity_vectors": [
+   "child_then_reject (REJECTED, children [[finance.reserve_budget, 1.0.0]] on base and candidate; identity with pre-fix candidate would be [])",
+   "awaiting_first_and_replay",
+   "awaiting_changed_intent",
+   "awaiting_no_request_key"
+  ],
+  "parity_result": "22/22 identical",
+  "pyright_after": "3 pre-existing reportPrivateUsage only; 0 new",
+  "review_cycle": "S36-T05-C1",
+  "round": 2,
+  "ruff_after": "check + format clean",
+  "tests_after": "60 passed in 51.28s"
+ },
+ "route": "full",
+ "target_file": "src/codology/actions/engine.py",
+ "task": "S36-T05",
+ "tests": {
+  "after": "60 passed in 51.28s (candidate, round-2 correction applied)",
+  "before": "60 passed in 21.50s (base 20af074, clean engine.py)",
+  "node_counts": {
+   "test_host_invoke_caller_durable": 16,
+   "test_invoke": 16,
+   "test_transaction": 13,
+   "test_waiting_approval_phase": 15,
+   "total": 60
+  },
+  "round2_selector": "tests/test_transaction.py tests/test_invoke.py tests/test_host_invoke.py tests/test_waiting.py",
+  "selector": "tests/test_transaction.py tests/test_invoke.py tests/test_host_invoke.py tests/test_waiting.py"
+ }
+}

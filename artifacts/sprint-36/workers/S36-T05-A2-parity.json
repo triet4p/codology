@@ -1,0 +1,4543 @@
+{
+ "base_rev": "20af0748c9849550eeee477978595610585443f4",
+ "candidate_engine_sha256": "4727ed45def98a4c807cbc725ed613b4e9621f7f3ab6e7091de18aca19621b05",
+ "identical_count": 22,
+ "mismatches": [],
+ "scenario_count": 22,
+ "scenarios": {
+  "awaiting_changed_intent": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_waiting",
+       "rk-wait-2",
+       "EXECEXEC",
+       "EXEC",
+       "1.0.0",
+       "AWAITING_APPROVAL",
+       "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-2",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2",
+         "EXECEXEC",
+         "EXEC",
+         "1.0.0",
+         "AWAITING_APPROVAL",
+         "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-wait-2",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_waiting",
+       "rk-wait-2",
+       "EXECEXEC",
+       "EXEC",
+       "1.0.0",
+       "AWAITING_APPROVAL",
+       "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-2",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2",
+         "EXECEXEC",
+         "EXEC",
+         "1.0.0",
+         "AWAITING_APPROVAL",
+         "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-wait-2",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-2"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "awaiting_first_and_replay": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_waiting",
+       "rk-wait-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.0.0",
+       "AWAITING_APPROVAL",
+       "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.0.0",
+         "AWAITING_APPROVAL",
+         "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": true,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_waiting",
+       "rk-wait-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.0.0",
+       "AWAITING_APPROVAL",
+       "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.0.0",
+         "AWAITING_APPROVAL",
+         "{\"action\":{\"identity\":\"procurement.approve_waiting\",\"version\":\"1.0.0\"},\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"created_at\":\"TS\",\"execution_id\":\"EXEC\",\"material_intent\":{\"canonical_input\":{\"order\":{\"__ref__\":[{\"__definition__\":[\"procurement.purchase_order\",\"1.0.0\"]},\"PO-1\",1,\"A\",[\"team1\"]]},\"reason\":\"approved\"},\"children\":[],\"comparisons\":[{\"parameter\":\"reason\",\"path\":[],\"value\":\"approved\"}],\"fingerprint\":\"EXECEXEC\",\"manifest_digest\":\"sha256:EXECEXEC\",\"object_versions\":[{\"identity\":\"procurement.purchase_order\",\"key\":\"PO-1\",\"version\":1}],\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\"},\"pinned_manifest\":\"{\\\"children\\\":[],\\\"effects\\\":[],\\\"format\\\":\\\"codology.manifest/1\\\",\\\"ontology\\\":[{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.purchase_order\\\",\\\"kind\\\":\\\"ObjectType\\\",\\\"version\\\":\\\"1.0.0\\\"}],\\\"root\\\":{\\\"digest\\\":\\\"sha256:EXECEXEC\\\",\\\"identity\\\":\\\"procurement.approve_waiting\\\",\\\"kind\\\":\\\"Action\\\",\\\"version\\\":\\\"1.0.0\\\"}}\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"required_approval\":{\"approval_id\":\"AP-EXEC\",\"callback_key\":\"EXEC:AP-EXEC\",\"expires_at\":\"TS\",\"intent_fingerprint\":\"EXECEXEC\",\"permission\":\"purchase_order.approve\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"role\":\"finance_director\",\"scope\":[\"team1\"],\"self_approval\":false,\"tenant\":\"A\"}}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "AWAITING_APPROVAL",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_waiting",
+         "1.0.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": true,
+        "status": "AWAITING_APPROVAL"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-wait-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_waiting",
+         "rk-wait-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "awaiting_no_request_key": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "an approval wait needs a scoped request key.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "an approval wait needs a scoped request key.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "business_reject": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "REJECTED",
+       "detail": "reason_required",
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "REJECTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "REJECTED",
+       "detail": "reason_required",
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [],
+        "deduplicated": false,
+        "status": "REJECTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "changed_intent_same_key": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_order",
+       "rk-change-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.1.0",
+       "COMMITTED",
+       "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-change-1",
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.1.0",
+         "COMMITTED",
+         "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-change-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_order",
+       "rk-change-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.1.0",
+       "COMMITTED",
+       "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-change-1",
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.1.0",
+         "COMMITTED",
+         "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-change-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-change-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "child_call_permission": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       60000,
+       2
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 3,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the requester has no live delegated permission for this call.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.call_reserve",
+         "1.1.0"
+        ],
+        "children": [
+         [
+          "finance.reserve_budget",
+          "1.0.0"
+         ]
+        ],
+        "committed": [
+         [
+          "finance.budget",
+          "B-1",
+          1,
+          "(Assignment(column='balance', op='set', value=60000),)"
+         ],
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "finance.budget",
+         "B-1",
+         1,
+         "T0"
+        ],
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE budgets SET balance = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND balance = ?",
+        [
+         60000,
+         "B-1",
+         1,
+         "A",
+         "team1",
+         100000
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       60000,
+       2
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 3,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the requester has no live delegated permission for this call.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.call_reserve",
+         "1.1.0"
+        ],
+        "children": [
+         [
+          "finance.reserve_budget",
+          "1.0.0"
+         ]
+        ],
+        "committed": [
+         [
+          "finance.budget",
+          "B-1",
+          1,
+          "(Assignment(column='balance', op='set', value=60000),)"
+         ],
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "finance.budget",
+         "B-1",
+         1,
+         "T0"
+        ],
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE budgets SET balance = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND balance = ?",
+        [
+         60000,
+         "B-1",
+         1,
+         "A",
+         "team1",
+         100000
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "child_then_reject": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 2,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "REJECTED",
+       "detail": "after_child_reject",
+       "execution": {
+        "action": [
+         "procurement.reject_after_child",
+         "1.0.0"
+        ],
+        "children": [
+         [
+          "finance.reserve_budget",
+          "1.0.0"
+         ]
+        ],
+        "committed": [],
+        "deduplicated": false,
+        "status": "REJECTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 2,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "REJECTED",
+       "detail": "after_child_reject",
+       "execution": {
+        "action": [
+         "procurement.reject_after_child",
+         "1.0.0"
+        ],
+        "children": [
+         [
+          "finance.reserve_budget",
+          "1.0.0"
+         ]
+        ],
+        "committed": [],
+        "deduplicated": false,
+        "status": "REJECTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "commit_once": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "dual_write_one_txn": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       60000,
+       2
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_and_reserve",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ],
+         [
+          "finance.budget",
+          "B-1",
+          1,
+          "(Assignment(column='balance', op='set', value=60000),)"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ],
+        [
+         "finance.budget",
+         "B-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "UPDATE budgets SET balance = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND balance = ?",
+        [
+         60000,
+         "B-1",
+         1,
+         "A",
+         "team1",
+         100000
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       60000,
+       2
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_and_reserve",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ],
+         [
+          "finance.budget",
+          "B-1",
+          1,
+          "(Assignment(column='balance', op='set', value=60000),)"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ],
+        [
+         "finance.budget",
+         "B-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM budgets WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "B-1"
+        ]
+       ],
+       [
+        "SELECT id, version, balance, tenant, scope FROM budgets WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "B-1"
+        ]
+       ],
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "UPDATE budgets SET balance = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND balance = ?",
+        [
+         60000,
+         "B-1",
+         1,
+         "A",
+         "team1",
+         100000
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "field_authorizer_denies": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "invoke request was refused by the engine gate.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "invoke request was refused by the engine gate.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "intent_fingerprint_mismatch": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-fp-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-fp-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the request key and intent do not match the stored result.",
+       "execution": null,
+       "fingerprint": "EXECEXEC",
+       "reason": "KEY_MISUSE",
+       "request_key": "rk-fp-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-fp-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "missing_parameter": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "parameters must match the declared parameter names exactly.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "parameters must match the declared parameter names exactly.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  },
+  "no_mutation_registered": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "a write-declaring action registered no mutation.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "a write-declaring action registered no mutation.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "permission_lost_after_query": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the requester lacks the action's invoke permission.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the requester lacks the action's invoke permission.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  },
+  "replay_same_key": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_order",
+       "rk-replay-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.1.0",
+       "COMMITTED",
+       "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-replay-1",
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.1.0",
+         "COMMITTED",
+         "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": true,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-replay-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "APPROVED",
+       40000,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": [
+      [
+       "A",
+       "alice",
+       "procurement.approve_order",
+       "rk-replay-1",
+       "EXECEXEC",
+       "EXEC",
+       "1.1.0",
+       "COMMITTED",
+       "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+      ]
+     ]
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": false,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-replay-1",
+       "writes": [
+        [
+         "procurement.purchase_order",
+         "PO-1",
+         1,
+         "T0"
+        ]
+       ]
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ],
+       [
+        "UPDATE purchase_orders SET status = ?, approved_amount = ?, version = version + 1 WHERE id = ? AND version = ? AND tenant = ? AND scope IN (?) AND status = ?",
+        [
+         "APPROVED",
+         40000,
+         "PO-1",
+         1,
+         "A",
+         "team1",
+         "PENDING_APPROVAL"
+        ]
+       ],
+       [
+        "INSERT INTO request_ledger (tenant, principal, action, request_key, intent_fingerprint, execution_id, action_version, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1",
+         "EXECEXEC",
+         "EXEC",
+         "1.1.0",
+         "COMMITTED",
+         "{\"action\":{\"identity\":\"procurement.approve_order\",\"version\":\"1.1.0\"},\"children\":[],\"committed\":[{\"changes\":[{\"column\":\"status\",\"op\":\"set\",\"value\":\"APPROVED\"},{\"column\":\"approved_amount\",\"op\":\"set\",\"value\":40000}],\"key\":\"PO-1\",\"resource\":\"procurement.purchase_order\",\"version\":1}],\"execution_id\":\"EXEC\",\"requester\":{\"identity\":\"alice\",\"permissions\":[\"budget.reserve\",\"purchase_order.approve\",\"purchase_order.read\"],\"tenant\":\"A\"},\"status\":\"COMMITTED\"}"
+        ]
+       ]
+      ]
+     },
+     {
+      "outcome": {
+       "code": "COMMITTED",
+       "detail": null,
+       "execution": {
+        "action": [
+         "procurement.approve_order",
+         "1.1.0"
+        ],
+        "children": [],
+        "committed": [
+         [
+          "procurement.purchase_order",
+          "PO-1",
+          1,
+          "(Assignment(column='status', op='set', value='APPROVED'), Assignment(column='approved_amount', op='set', value=40000))"
+         ]
+        ],
+        "deduplicated": true,
+        "status": "COMMITTED"
+       },
+       "fingerprint": "EXECEXEC",
+       "reason": null,
+       "request_key": "rk-replay-1",
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA busy_timeout = 10000",
+        []
+       ],
+       [
+        "PRAGMA foreign_keys = ON",
+        []
+       ],
+       [
+        "BEGIN IMMEDIATE",
+        []
+       ],
+       [
+        "SELECT intent_fingerprint, execution_id, action_version, status, payload FROM request_ledger WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
+        [
+         "A",
+         "alice",
+         "procurement.approve_order",
+         "rk-replay-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "revoked_scope": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref is outside the current tenant or scope.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref is outside the current tenant or scope.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  },
+  "stale_ref": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "StalePlan",
+       "detail": "the resolved world changed; re-read and recompute before retrying.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "StalePlan",
+       "detail": "the resolved world changed; re-read and recompute before retrying.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "stranger_no_leak": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "invoke request was refused by the engine gate.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "invoke request was refused by the engine gate.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  },
+  "undeclared_write_denied": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref type is outside the declared read set.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref type is outside the declared read set.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "world_change_stale": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "CANCELLED",
+       null,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "StalePlan",
+       "detail": "the resolved world changed; re-read and recompute before retrying.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "CANCELLED",
+       null,
+       1,
+       2
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 1,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "StalePlan",
+       "detail": "the resolved world changed; re-read and recompute before retrying.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": [
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ],
+       [
+        "PRAGMA query_only = ON",
+        []
+       ],
+       [
+        "SELECT COUNT(*) FROM purchase_orders WHERE tenant = ? AND id = ?",
+        [
+         "A",
+         "PO-1"
+        ]
+       ],
+       [
+        "SELECT id, version, status, approved_amount, tenant, scope FROM purchase_orders WHERE tenant = ? AND scope IN (?) AND id = ?",
+        [
+         "A",
+         "team1",
+         "PO-1"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "identical": true
+  },
+  "wrong_ref_type": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref does not match the declared parameter type.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref does not match the declared parameter type.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  },
+  "wrong_ref_version": {
+   "base": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref does not match the declared parameter type.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "candidate": {
+    "db": {
+     "budgets": [
+      [
+       "B-1",
+       "A",
+       "team1",
+       100000,
+       1
+      ]
+     ],
+     "outbox": [],
+     "purchase_orders": [
+      [
+       "PO-1",
+       "A",
+       "team1",
+       "PENDING_APPROVAL",
+       null,
+       1,
+       1
+      ]
+     ],
+     "request_ledger": []
+    },
+    "handler_runs": 0,
+    "invokes": [
+     {
+      "outcome": {
+       "code": "DENIED",
+       "detail": "the ref does not match the declared parameter type.",
+       "execution": null,
+       "fingerprint": null,
+       "reason": null,
+       "request_key": null,
+       "writes": []
+      },
+      "sql": []
+     }
+    ]
+   },
+   "identical": true
+  }
+ }
+}
