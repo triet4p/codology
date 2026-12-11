@@ -1,0 +1,21 @@
+$ uv run --locked python tests/run_tiers.py --lane default
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\fast-13784.xml tests/test_annotations.py tests/test_handler.py tests/test_definition_identity.py
+..............                                                           [100%]
+14 passed in 0.48s
+tier lane=fast collected=14 passed=14 failures=0 errors=0 skipped=0 status=pass
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\scoped-13784.xml tests/test_query.py tests/test_transaction.py tests/test_invoke.py tests/test_link_active_lifecycle.py tests/test_schema_migration.py tests/test_representation_migration.py tests/test_additive_sqlite_migration.py tests/test_link_traversal.py tests/test_link_query.py tests/test_function_read.py tests/test_query_pages.py tests/test_query_aggregate.py tests/test_domain_read_matrix.py tests/test_typed_active_set.py tests/test_exact_read.py tests/test_host_invoke.py tests/test_waiting.py
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 91%]
+...................                                                      [100%]
+235 passed in 88.93s (0:01:28)
+tier lane=scoped collected=235 passed=235 failures=0 errors=0 skipped=0 status=pass
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\import-boundary-13784.xml tests/test_import_boundaries.py
+...........                                                              [100%]
+11 passed in 0.71s
+tier lane=import-boundary collected=11 passed=11 failures=0 errors=0 skipped=0 status=pass
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\conformance-subset-13784.xml tests/test_conformance_harness.py::test_sqlite_baseline_cases_pass_for_both_slices
+.                                                                        [100%]
+1 passed in 0.88s
+tier lane=conformance-subset collected=1 passed=1 failures=0 errors=0 skipped=0 status=pass
+tier lane=default composite status=pass

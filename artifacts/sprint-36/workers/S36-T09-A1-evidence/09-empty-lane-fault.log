@@ -1,0 +1,9 @@
+$ uv run --locked python tests/run_tiers.py --lane empty-fault --config .tmp/t09-faults/empty.json
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\empty-fault-25088.xml .tmp/t09-faults/test_empty_fault.py
+
+no tests ran in 0.23s
+tier lane=empty-fault collected=0 passed=0 failures=0 errors=0 skipped=0 status=failTIER FAIL lane=empty-fault: pytest exit 5
+
+TIER FAIL lane=empty-fault: lane collected 0 tests (empty lane is not a pass)
+TIER FAIL lane=empty-fault: collected 0 != expected 1 (vector lost or added)
+TIER FAIL lane=empty-fault: class t09_empty collected 0 != expected 1

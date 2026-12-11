@@ -1,0 +1,168 @@
+$ uv run --locked ruff check src/codology/adapters/sqlite src/codology/actions tests/test_query.py tests/test_transaction.py
+I001 [*] Import block is un-sorted or un-formatted
+  --> src\codology\adapters\sqlite\durable_store.py:10:1
+   |
+ 8 |   """
+ 9 |
+10 | / from __future__ import annotations
+11 | |
+12 | | import contextlib
+13 | | import hashlib
+14 | | import hmac
+15 | | import json
+16 | | import sqlite3
+17 | | from collections.abc import Sequence
+18 | | from pathlib import Path
+19 | | from typing import cast, final
+20 | |
+21 | | from codology.read.durable_locator import (
+22 | |     DurableLocatorError,
+23 | |     DurableLocatorRecord,
+24 | |     LOCATOR_FORMAT_VERSION,
+25 | |     LocatorCommitUnknown,
+26 | |     LocatorScopeBlocked,
+27 | |     decode_locator_record,
+28 | |     encode_locator_record,
+29 | |     locator_scope_key,
+30 | |     validate_locator_identifier,
+31 | | )
+   | |_^
+help: Organize imports
+   |
+21 | from codology.read.durable_locator import (
+22 +     LOCATOR_FORMAT_VERSION,
+23 |     DurableLocatorError,
+24 |     DurableLocatorRecord,
+   -     LOCATOR_FORMAT_VERSION,
+25 |     LocatorCommitUnknown,
+   |
+
+SIM105 Use `contextlib.suppress(sqlite3.Error)` instead of `try`-`except`-`pass`
+   --> src\codology\adapters\sqlite\durable_store.py:98:17
+    |
+ 96 |           except sqlite3.Error:
+ 97 |               if connection is not None:
+ 98 | /                 try:
+ 99 | |                     connection.rollback()
+100 | |                 except sqlite3.Error:
+101 | |                     pass
+    | |________________________^
+102 |               raise DurableLocatorError("durable locator store unavailable") from None
+103 |           finally:
+    |
+help: Replace `try`-`except`-`pass` with `with contextlib.suppress(sqlite3.Error): ...`
+    |
+97  |             if connection is not None:
+    -                 try:
+98  +                 with contextlib.suppress(sqlite3.Error):
+99  |                     connection.rollback()
+    -                 except sqlite3.Error:
+    -                     pass
+100 |             raise DurableLocatorError("durable locator store unavailable") from None
+    |
+note: This is an unsafe fix and may change runtime behavior
+
+E501 Line too long (105 > 100)
+   --> src\codology\adapters\sqlite\durable_store.py:118:101
+    |
+116 |                 connection.execute(
+117 |                     "INSERT INTO durable_locator_record "
+118 |                     "(record_id, namespace_id, payload, integrity, operation_id) VALUES (?, ?, ?, ?, ?)",
+    |                                                                                                     ^^^^^
+119 |                     (record.record_id, record.namespace_id, payload, signature, operation_id),
+120 |                 )
+    |
+
+SIM105 Use `contextlib.suppress(sqlite3.Error)` instead of `try`-`except`-`pass`
+   --> src\codology\adapters\sqlite\durable_store.py:137:17
+    |
+135 |                   raise DurableLocatorError("durable locator already exists") from None
+136 |               except sqlite3.Error:
+137 | /                 try:
+138 | |                     connection.rollback()
+139 | |                 except sqlite3.Error:
+140 | |                     pass
+    | |________________________^
+141 |                   raise LocatorCommitUnknown(
+142 |                       "locator persistence outcome unknown; reconcile before retry"
+    |
+help: Replace `try`-`except`-`pass` with `with contextlib.suppress(sqlite3.Error): ...`
+    |
+136 |             except sqlite3.Error:
+    -                 try:
+137 +                 with contextlib.suppress(sqlite3.Error):
+138 |                     connection.rollback()
+    -                 except sqlite3.Error:
+    -                     pass
+139 |                 raise LocatorCommitUnknown(
+    |
+note: This is an unsafe fix and may change runtime behavior
+
+E501 Line too long (102 > 100)
+   --> src\codology\adapters\sqlite\durable_store.py:437:101
+    |
+435 |                 with sqlite3.connect(self._path) as connection:
+436 |                     pin = connection.execute(
+437 |                         "SELECT 1 FROM durable_locator_pin WHERE pin_reference = ? AND record_id = ?",
+    |                                                                                                     ^^
+438 |                         (record.pin_reference, locator),
+439 |                     ).fetchone()
+    |
+
+E501 Line too long (102 > 100)
+   --> src\codology\adapters\sqlite\durable_store.py:496:101
+    |
+494 |             with sqlite3.connect(self._path) as connection:
+495 |                 cursor = connection.execute(
+496 |                     "UPDATE durable_locator_lifecycle SET state = ?, integrity = ? WHERE record_id = "
+    |                                                                                                     ^^
+497 |                     "? AND (state != 'tombstoned' OR ? = 'tombstoned') AND record_id IN "
+498 |                     "(SELECT record_id FROM durable_locator_record WHERE namespace_id = ?)",
+    |
+
+E501 Line too long (105 > 100)
+   --> src\codology\adapters\sqlite\durable_store.py:528:101
+    |
+526 |             ("lineage", record.lineage), ("audience", record.audience),
+527 |             ("kind", target.kind), ("definition_identity", target.definition_identity),
+528 |             ("definition_version", target.definition_version), ("host_namespace", target.host_namespace),
+    |                                                                                                     ^^^^^
+529 |             ("tenant", target.tenant), ("canonical_key", target.canonical_key), ("scope", target.scope),
+530 |         ):
+    |
+
+E501 Line too long (104 > 100)
+   --> src\codology\adapters\sqlite\durable_store.py:529:101
+    |
+527 |             ("kind", target.kind), ("definition_identity", target.definition_identity),
+528 |             ("definition_version", target.definition_version), ("host_namespace", target.host_namespace),
+529 |             ("tenant", target.tenant), ("canonical_key", target.canonical_key), ("scope", target.scope),
+    |                                                                                                     ^^^^
+530 |         ):
+531 |             validate_locator_identifier(value, name)
+    |
+
+E402 Module level import not at top of file
+   --> tests\test_query.py:466:1
+    |
+464 |     assert _state(path) == before
+465 |
+466 | import hashlib as _t09_unused_fault
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Move module level imports to top of file
+
+F401 [*] `hashlib` imported but unused
+   --> tests\test_query.py:466:19
+    |
+464 |     assert _state(path) == before
+465 |
+466 | import hashlib as _t09_unused_fault
+    |                   ^^^^^^^^^^^^^^^^^
+help: Remove unused import: `hashlib`
+    |
+465 |
+    - import hashlib as _t09_unused_fault
+    |
+
+Found 10 errors.
+[*] 2 fixable with `--fix` (2 unsafe fixes available with `--fix --unsafe-fixes`).

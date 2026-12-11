@@ -1,0 +1,28 @@
+SECTION 01 ruff-lint-fault exit=1 expect=1 fault=F401:_t09_unused_fault
+SECTION 01 restored=OK sha256=448e3e8fe96da87f1859ca3e8c85b6373b1d2557168ca91322de3f543a564c41
+SECTION 02 ruff-format-fault exit=1 expect=1 fault=test_query.py:would-reformat
+SECTION 02 restored=OK sha256=448e3e8fe96da87f1859ca3e8c85b6373b1d2557168ca91322de3f543a564c41
+SECTION 03 pyright-fault exit=1 expect=1 fault=test_query.py:_t09_type_fault
+SECTION 03 restored=OK sha256=448e3e8fe96da87f1859ca3e8c85b6373b1d2557168ca91322de3f543a564c41
+SECTION 04 fast-fault exit=1 expect=1 fault=assert-flip:test_annotations
+SECTION 04 restored=OK sha256=28c6b9d3504fa847ff550df3d5cb203932cad8df2b3c8e0846270a0201ad156b
+SECTION 05 skip-fault exit=1 expect=1 fault=1-skipped-in-required-lane
+SECTION 05 restored=OK sha256=28c6b9d3504fa847ff550df3d5cb203932cad8df2b3c8e0846270a0201ad156b
+SECTION 06 import-fault exit=1 expect=1 fault=outbox->relay
+SECTION 06 restored=OK sha256=739393ab7511978c8325bad83f83c3318870758483c51e18a3c340a0eed1d466
+SECTION 07 conformance-fault exit=1 expect=1 fault=expected-PASSED-to-FAILED
+SECTION 07 restored=OK sha256=21275f8fb98553fc41f03ac2a06cb13ec9ac54250cb49a1301b4dd2766de48d4
+scratch configs written
+SECTION 08 count-mismatch exit=1 expect=1 fault=fast-expected-999-vs-14
+SECTION 09 empty-lane exit=1 expect=1 fault=collected-0
+SECTION 10 bad-config exit=2 expect=2 fault=malformed-json
+HARNESS DONE
+SECTION 11 scoped-fault exit=1 expect=1 fault=assert-flip:test_query
+SECTION 11 restored=OK sha256=448e3e8fe96da87f1859ca3e8c85b6373b1d2557168ca91322de3f543a564c41
+HARNESS DONE
+SECTION 12a clean-ruff-check exit=1 expect=1-preexisting
+SECTION 12b clean-ruff-format exit=1 expect=1-preexisting
+SECTION 12c clean-pyright exit=1 expect=1-preexisting
+SECTION 12d clean-tier-check exit=0 expect=0
+SECTION 12e clean-default exit=0 expect=0
+HARNESS DONE

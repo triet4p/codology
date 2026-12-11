@@ -1,0 +1,105 @@
+$ uv run --locked ruff format --check src/codology/adapters/sqlite src/codology/actions tests/test_query.py tests/test_transaction.py
+unformatted: File would be reformatted
+   --> src\codology\adapters\sqlite\durable_store.py:75:21
+    |
+74  |             primary_key = tuple(
+    -                 name for name, _position in sorted(
+75  +                 name
+76  +                 for name, _position in sorted(
+77  |                     ((str(row[1]), int(row[5])) for row in columns if int(row[5])),
+--------------------------------------------------------------------------------
+152 |
+    -     def persist_batch(
+    -         self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    -     ) -> tuple[str, ...]:
+153 +     def persist_batch(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> tuple[str, ...]:
+154 |         """Persist one issuance attempt atomically and return its locators.
+--------------------------------------------------------------------------------
+235 |         return tuple(
+    -             existing.get(operation_id, record.record_id)
+    -             for record, operation_id, _ in prepared
+236 +             existing.get(operation_id, record.record_id) for record, operation_id, _ in prepared
+237 |         )
+238 |
+    -     def _commit_fresh(
+    -         self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
+    -     ) -> None:
+239 +     def _commit_fresh(self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]) -> None:
+240 |         connection: sqlite3.Connection | None = None
+--------------------------------------------------------------------------------
+251 |                     if pending is None or pending[0] != operation_id:
+    -                         raise LocatorCommitUnknown(
+    -                             "locator ambiguity marker is not durable"
+    -                         )
+252 +                         raise LocatorCommitUnknown("locator ambiguity marker is not durable")
+253 |                 for record, operation_id, _ in fresh:
+--------------------------------------------------------------------------------
+299 |
+    -     def confirm_issuance(
+    -         self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    -     ) -> None:
+300 +     def confirm_issuance(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None:
+301 |         """Clear ambiguity markers only after the locators are handed over.
+--------------------------------------------------------------------------------
+319 |
+    -     def mark_ambiguous(
+    -         self, entries: Sequence[tuple[DurableLocatorRecord, str]]
+    -     ) -> None:
+320 +     def mark_ambiguous(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None:
+321 |         """Durably block reissuance after the writer lost its commit answer."""
+--------------------------------------------------------------------------------
+362 |
+    -     def _clear_pending(
+    -         self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
+    -     ) -> None:
+363 +     def _clear_pending(self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]) -> None:
+364 |         try:
+--------------------------------------------------------------------------------
+512 |         for name, value in (
+    -             ("record_id", record.record_id), ("issuer_id", record.issuer_id),
+    -             ("lineage", record.lineage), ("audience", record.audience),
+    -             ("kind", target.kind), ("definition_identity", target.definition_identity),
+    -             ("definition_version", target.definition_version), ("host_namespace", target.host_namespace),
+    -             ("tenant", target.tenant), ("canonical_key", target.canonical_key), ("scope", target.scope),
+513 +             ("record_id", record.record_id),
+514 +             ("issuer_id", record.issuer_id),
+515 +             ("lineage", record.lineage),
+516 +             ("audience", record.audience),
+517 +             ("kind", target.kind),
+518 +             ("definition_identity", target.definition_identity),
+519 +             ("definition_version", target.definition_version),
+520 +             ("host_namespace", target.host_namespace),
+521 +             ("tenant", target.tenant),
+522 +             ("canonical_key", target.canonical_key),
+523 +             ("scope", target.scope),
+524 |         ):
+    |
+
+unformatted: File would be reformatted
+  --> src\codology\adapters\sqlite\exact_read.py:82:52
+   |
+81 |         duplicate = (
+   -             f"SELECT COUNT(*) FROM {binding.table} "
+   -             f"WHERE {tenant_column} = ? AND {key_column} = ?"
+82 +             f"SELECT COUNT(*) FROM {binding.table} WHERE {tenant_column} = ? AND {key_column} = ?"
+83 |         )
+   |
+
+unformatted: File would be reformatted
+  --> src\codology\adapters\sqlite\storage.py:92:1
+   |
+91 |
+92 +
+93 | @dataclass(frozen=True, slots=True)
+   |
+
+unformatted: File would be reformatted
+   --> tests\test_query.py:467:23
+    |
+466 |
+    - def _t09_format_fault( ) :
+467 + def _t09_format_fault():
+468 |     return 1
+    |
+
+4 files would be reformatted, 36 files already formatted

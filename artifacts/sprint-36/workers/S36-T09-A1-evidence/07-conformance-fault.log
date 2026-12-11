@@ -1,0 +1,30 @@
+$ uv run --locked python tests/run_tiers.py --lane conformance-subset
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\conformance-subset-18228.xml tests/test_conformance_harness.py::test_sqlite_baseline_cases_pass_for_both_slices
+F                                                                        [100%]
+================================== FAILURES ===================================
+_______________ test_sqlite_baseline_cases_pass_for_both_slices _______________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-2000/test_sqlite_baseline_cases_pas0')
+
+    def test_sqlite_baseline_cases_pass_for_both_slices(tmp_path: Path) -> None:
+        sqlite, _ = target_topologies()
+    
+        for case in CASES:
+            result = run_case(sqlite, case, tmp_path)
+    
+>           assert result.status is CaseStatus.FAILED, result.detail
+E           AssertionError: expected outcome observed
+E           assert <CaseStatus.PASSED: 'passed'> is <CaseStatus.FAILED: 'failed'>
+E            +  where <CaseStatus.PASSED: 'passed'> = CaseResult(topology='sqlite-file', case='main_slice', status=<CaseStatus.PASSED: 'passed'>, detail='expected outcome observed').status
+E            +  and   <CaseStatus.FAILED: 'failed'> = CaseStatus.FAILED
+
+tests\test_conformance_harness.py:60: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_conformance_harness.py::test_sqlite_baseline_cases_pass_for_both_slices - AssertionError: expected outcome observed
+assert <CaseStatus.PASSED: 'passed'> is <CaseStatus.FAILED: 'failed'>
+ +  where <CaseStatus.PASSED: 'passed'> = CaseResult(topology='sqlite-file', case='main_slice', status=<CaseStatus.PASSED: 'passed'>, detail='expected outcome observed').status
+ +  and   <CaseStatus.FAILED: 'failed'> = CaseStatus.FAILED
+1 failed in 1.32s
+tier lane=conformance-subset collected=1 passed=0 failures=1 errors=0 skipped=0 status=failTIER FAIL lane=conformance-subset: pytest exit 1
+
+TIER FAIL lane=conformance-subset: 1 failures

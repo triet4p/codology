@@ -1,0 +1,41 @@
+$ uv run --locked python tests/run_tiers.py --lane fast
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\fast-23548.xml tests/test_annotations.py tests/test_handler.py tests/test_definition_identity.py
+F.............                                                           [100%]
+================================== FAILURES ===================================
+___________ test_raw_annotations_keep_forward_references_as_written ___________
+
+    def test_raw_annotations_keep_forward_references_as_written() -> None:
+        class FinanceBudget:
+            pass
+    
+        class ProcurementAction:
+            budget: FinanceBudget
+    
+>       assert raw_annotations(ProcurementAction) == {"budget": "T09FaultWrong"}
+E       AssertionError: assert {'budget': 'FinanceBudget'} == {'budget': 'T09FaultWrong'}
+E         
+E         Differing items:
+E         {'budget': 'FinanceBudget'} != {'budget': 'T09FaultWrong'}
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           {
+E         -     'budget': 'T09FaultWrong',
+E         +     'budget': 'FinanceBudget',
+E           }
+
+tests\test_annotations.py:15: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_annotations.py::test_raw_annotations_keep_forward_references_as_written - AssertionError: assert {'budget': 'FinanceBudget'} == {'budget': 'T09FaultWrong'}
+  
+  Differing items:
+  {'budget': 'FinanceBudget'} != {'budget': 'T09FaultWrong'}
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+    {
+  -     'budget': 'T09FaultWrong',
+  +     'budget': 'FinanceBudget',
+    }
+1 failed, 13 passed in 0.97s
+tier lane=fast collected=14 passed=13 failures=1 errors=0 skipped=0 status=failTIER FAIL lane=fast: pytest exit 1
+
+TIER FAIL lane=fast: 1 failures

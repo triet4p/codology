@@ -20,7 +20,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-`uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff ở trên phải exit 0, kể cả với code block Python trong tệp Markdown.
+`uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff toàn repo ở trên hiện chưa đạt trên cây sạch vì còn nhiều lỗi có sẵn ngoài scope cổng, nên không dùng làm gate; cổng Ruff/Pyright của workflow dùng scope tường minh trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 
@@ -50,6 +50,27 @@ Session fixture proof (`installed`/`provisioned`, audit, pending pair) đăng k�
 Mapping chuyển đổi (former → retained) nằm ngay trong trường `former` của từng lane trong JSON: selector baseline 113 node và các selector ad-hoc cho caller/migration/hotspot của từng đợt restructure trước đều map về lane `fast`/`scoped`/`import-boundary`/`conformance-subset` tương ứng ở trên; các entry proof đã có (`tests/run_durable_process.py`, `conformance.queue_read_matrix`, cutover rehearsal, installed durable Library/Procurement) được giữ nguyên lệnh con, chỉ đổi đường vào thành lane `proof-*` opt-in.
 
 Bộ chạy `conformance` dùng hai topology độc lập, chung một expected outcome và đọc state bằng kết nối đối soát riêng. Exit `0` chỉ khi mọi topology chạy và đạt; exit `2` nghĩa là có topology mục tiêu không hội đủ điều kiện, exit `1` là ca đã chạy nhưng sai kỳ vọng. Khi thiếu driver/endpoint hoặc provider PostgreSQL, bộ chạy ghi rõ `missing precondition` và `INCOMPLETE`, không dùng provider thay thế và không đọc là xanh/conformance. Fixture FIELD (`conformance/field_fixture.py`) dùng cùng runner và consumer nhưng đổi tên bảng/cột vật lý; một lớp map trong `conformance/fieldmap.py` dịch tên field đã khai sang cột và trả `values` theo tên đã khai, không đổi declaration, handler hay caller. Fixture canonical (`conformance/canonical.py`) đổi thêm tên cột key, seed cùng key ở tenant/type khác và có biến thể DDL không unique để kiểm từ chối trùng trước page/count/ref cùng provenance của ref.
+
+### Workflow regression (GitHub Actions)
+
+Cổng mặc định cho pull request là workflow đã version hóa `.github/workflows/regression.yml` (chạy trên `pull_request`, `push` vào `main`, và gọi thủ công): checkout sạch, `setup-uv` + Python 3.13, `uv sync --locked` tôn trọng lockfile, rồi lần lượt Ruff lint/format theo scope tường minh, Pyright strict theo scope tường minh, đối chiếu selector bằng `--check`, và bốn lane bắt buộc `fast` / `scoped` / `import-boundary` / `conformance-subset` của selector versioned ở trên. Các lệnh sau đây là đúng các lệnh của workflow, chạy được nguyên văn ở local:
+
+```bash
+uv run --locked ruff check src/codology/adapters/sqlite src/codology/actions tests/test_query.py tests/test_transaction.py
+uv run --locked ruff format --check src/codology/adapters/sqlite src/codology/actions tests/test_query.py tests/test_transaction.py
+uv run --locked pyright src/codology/adapters/sqlite/migration_plan.py src/codology/adapters/sqlite/link_routes.py src/codology/adapters/sqlite/provider.py src/codology/actions/engine.py tests/test_query.py tests/test_transaction.py
+uv run --locked python tests/run_tiers.py --check
+uv run --locked python tests/run_tiers.py --lane fast
+uv run --locked python tests/run_tiers.py --lane scoped
+uv run --locked python tests/run_tiers.py --lane import-boundary
+uv run --locked python tests/run_tiers.py --lane conformance-subset
+```
+
+Workflow không dùng secret hay dịch vụ ngoài, quyền chỉ có `contents: read`, và không bước nào được hạ mức lỗi hay bỏ qua khi đỏ: lỗi Ruff/Pyright, test fail, lane rỗng, skip trong lane bắt buộc hoặc lệch số thu thập đều làm workflow fail. Trên GitHub Actions các bước dừng tuần tự tại cổng đỏ đầu tiên; từng cổng vẫn chạy độc lập bằng đúng lệnh ở trên. Lệnh tổng hợp một lần của bốn lane kiểm tra là `uv run python tests/run_tiers.py --lane default`.
+
+Lane proof (`proof-*`: cài candidate, cross-process, cutover, ma trận runner) không nằm trong workflow mặc định và không chạy trên pull request. Chúng chỉ chạy qua `.github/workflows/proof.yml` khi gọi thủ công (`workflow_dispatch`) với đúng một lane được chọn theo claim; workflow proof không gắn với trigger pull request/push nên không chặn cổng mặc định. Ở local, gọi đích danh từng lane bằng `uv run python tests/run_tiers.py --lane <proof-lane>` như các lệnh ở trên.
+
+Trạng thái hiện tại của scope cổng (đo trên cây sạch): bốn lane kiểm tra đạt, nhưng các bước Ruff/Pyright của workflow đỏ vì lỗi có sẵn trong scope — Ruff check có 8 lỗi trong `src/codology/adapters/sqlite/durable_store.py` (I001, SIM105, E501), Ruff format có 3 file chưa đúng định dạng (`durable_store.py`, `exact_read.py`, `storage.py` trong cùng thư mục), và Pyright strict có 3 lỗi `reportPrivateUsage` tại `src/codology/actions/engine.py:111` (import `_SEAL`/`_Registration`/`_Stale` từ `uow_context`). Workflow giữ nguyên các lỗi này làm cổng fail thật chứ không tự cắt file khỏi scope hay hạ mức lỗi; việc xử lý (sửa các lỗi cơ học trong scope, thu hẹp scope tường minh kèm lý do, hoặc baseline có thời hạn) chờ quyết định của chủ dự án, cùng với việc duyệt hệ điều hành runner (đề xuất `ubuntu-latest`), duyệt SHA các action đã pin (`actions/checkout`, `astral-sh/setup-uv`) trước khi merge, và bật required check trên nhánh bảo vệ nếu có quyền.
 
 ### Hai fixture miền độc lập
 

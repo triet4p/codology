@@ -1,0 +1,38 @@
+$ uv run --locked python tests/run_tiers.py --lane scoped
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\scoped-15076.xml tests/test_query.py tests/test_transaction.py tests/test_invoke.py tests/test_link_active_lifecycle.py tests/test_schema_migration.py tests/test_representation_migration.py tests/test_additive_sqlite_migration.py tests/test_link_traversal.py tests/test_link_query.py tests/test_function_read.py tests/test_query_pages.py tests/test_query_aggregate.py tests/test_domain_read_matrix.py tests/test_typed_active_set.py tests/test_exact_read.py tests/test_host_invoke.py tests/test_waiting.py
+............F........................................................... [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 91%]
+...................                                                      [100%]
+================================== FAILURES ===================================
+_____________________ test_query_connection_is_read_only ______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-2001/test_query_connection_is_read_0')
+
+    def test_query_connection_is_read_only(tmp_path: Path) -> None:
+        path = _database(tmp_path)
+        before = _state(path)
+        page: QueryPage[PurchaseOrder] = query(
+            provider=_provider(path),
+            principal=_principal(),
+            grant=_grant(),
+            from_=_DEFINITION,
+            target=PurchaseOrder,
+            order=OrderBy("created_at"),
+            predicate=Comparison("status", "==", "CANCELLED"),
+            limit=5,
+            count_requested=True,
+        )
+        assert page.rows == ()
+>       assert page.count == 999
+E       assert 0 == 999
+E        +  where 0 = QueryPage(rows=(), count=0, next_cursor=None).count
+
+tests\test_query.py:463: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_query.py::test_query_connection_is_read_only - assert 0 == 999
+ +  where 0 = QueryPage(rows=(), count=0, next_cursor=None).count
+1 failed, 234 passed in 99.80s (0:01:39)
+tier lane=scoped collected=235 passed=234 failures=1 errors=0 skipped=0 status=failTIER FAIL lane=scoped: pytest exit 1
+
+TIER FAIL lane=scoped: 1 failures

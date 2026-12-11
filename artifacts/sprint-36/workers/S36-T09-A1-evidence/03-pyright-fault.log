@@ -1,0 +1,10 @@
+$ uv run --locked pyright src/codology/adapters/sqlite/migration_plan.py src/codology/adapters/sqlite/link_routes.py src/codology/adapters/sqlite/provider.py src/codology/actions/engine.py tests/test_query.py tests/test_transaction.py
+f:\ai-ml\codology\src\codology\actions\engine.py
+  f:\ai-ml\codology\src\codology\actions\engine.py:111:42 - error: "_SEAL" is private and used outside of the module in which it is declared (reportPrivateUsage)
+  f:\ai-ml\codology\src\codology\actions\engine.py:111:76 - error: "_Registration" is private and used outside of the module in which it is declared (reportPrivateUsage)
+  f:\ai-ml\codology\src\codology\actions\engine.py:111:91 - error: "_Stale" is private and used outside of the module in which it is declared (reportPrivateUsage)
+f:\ai-ml\codology\tests\test_query.py
+  f:\ai-ml\codology\tests\test_query.py:467:5 - error: Function "_t09_type_fault" is not accessed (reportUnusedFunction)
+  f:\ai-ml\codology\tests\test_query.py:468:18 - error: Type "Literal['not-an-int']" is not assignable to declared type "int"
+    "Literal['not-an-int']" is not assignable to "int" (reportAssignmentType)
+5 errors, 0 warnings, 0 informations

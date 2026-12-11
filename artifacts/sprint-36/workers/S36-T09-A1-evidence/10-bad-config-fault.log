@@ -1,0 +1,2 @@
+$ uv run --locked python tests/run_tiers.py --check --config .tmp/t09-faults/bad.json
+TIER CONFIG FAIL: cannot read tier config .tmp\t09-faults\bad.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)

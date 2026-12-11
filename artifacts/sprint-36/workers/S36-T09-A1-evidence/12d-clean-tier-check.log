@@ -1,0 +1,8 @@
+$ uv run --locked python tests/run_tiers.py --check
+tier check lane=conformance-subset collected=1 expected=1 status=pass
+tier check lane=fast collected=14 expected=14 status=pass
+tier check lane=import-boundary collected=11 expected=11 status=pass
+tier check lane=proof-cutover collected=1 expected=1 status=pass
+tier check lane=proof-installed-durable-library collected=9 expected=9 status=pass
+tier check lane=proof-installed-durable-procurement collected=12 expected=12 status=pass
+tier check lane=scoped collected=235 expected=235 status=pass

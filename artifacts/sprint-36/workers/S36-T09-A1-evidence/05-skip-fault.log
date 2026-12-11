@@ -1,0 +1,6 @@
+$ uv run --locked python tests/run_tiers.py --lane fast
++ F:\ai-ml\codology\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --junitxml=F:\ai-ml\codology\.tmp\tier-runs\fast-6888.xml tests/test_annotations.py tests/test_handler.py tests/test_definition_identity.py
+s.............                                                           [100%]
+13 passed, 1 skipped in 0.74s
+tier lane=fast collected=14 passed=13 failures=0 errors=0 skipped=1 status=failTIER FAIL lane=fast: 1 skipped in a required lane (skip/BLOCKED is not a pass)
+
