@@ -1,0 +1,955 @@
+{
+  "task": "S36-T04",
+  "attempt": "S36-T04-A1",
+  "head_before_refactor": "9265066389e3ef4217aeb3b502f798e28e2722b8",
+  "target_file": "src/codology/adapters/sqlite/provider.py",
+  "measurement_command": "uv run radon cc -s -j src/codology/adapters/sqlite/provider.py (radon 6.0.1, Python 3.13.17)",
+  "line_budget": {
+    "before": 995,
+    "after": 1044,
+    "delta": 49,
+    "hard_cap": 1500,
+    "note": "Extraction stayed in the assigned file; no block moved to another file. The delta is named-phase signatures, one frozen plan record, blank lines and docstrings; the fetch body itself shrank from 199 to 27 lines.",
+    "owner_decision": "OD-S36-03: owner waived the grandfathered-file non-growth rule for this task (keep the in-file split at 1044 lines, still under the 1500 hard cap)."
+  },
+  "before": {
+    "source": "git HEAD 9265066",
+    "lines": 995,
+    "entries": [
+      {
+        "type": "method",
+        "rank": "F",
+        "name": "fetch",
+        "qualified_name": "SQLiteProvider.fetch",
+        "complexity": 47,
+        "lineno": 725,
+        "endline": 923
+      },
+      {
+        "type": "method",
+        "rank": "C",
+        "name": "resolve",
+        "qualified_name": "SQLiteProvider.resolve",
+        "complexity": 17,
+        "lineno": 925,
+        "endline": 982
+      },
+      {
+        "type": "class",
+        "rank": "C",
+        "name": "SQLiteProvider",
+        "qualified_name": "SQLiteProvider",
+        "complexity": 14,
+        "lineno": 578,
+        "endline": 982
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "apply",
+        "qualified_name": "SQLiteUnitOfWork.apply",
+        "complexity": 10,
+        "lineno": 289,
+        "endline": 333
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_pushdown_predicate",
+        "qualified_name": "_pushdown_predicate",
+        "complexity": 9,
+        "lineno": 227,
+        "endline": 252
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "__init__",
+        "qualified_name": "SQLiteProvider.__init__",
+        "complexity": 8,
+        "lineno": 588,
+        "endline": 625
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_record_effect",
+        "qualified_name": "_record_effect",
+        "complexity": 7,
+        "lineno": 170,
+        "endline": 200
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "storage_binding",
+        "qualified_name": "SQLiteProvider.storage_binding",
+        "complexity": 7,
+        "lineno": 627,
+        "endline": 646
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "begin",
+        "qualified_name": "SQLiteProvider.begin",
+        "complexity": 7,
+        "lineno": 648,
+        "endline": 685
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_encode",
+        "qualified_name": "_encode",
+        "complexity": 6,
+        "lineno": 210,
+        "endline": 224
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "SQLiteUnitOfWork",
+        "qualified_name": "SQLiteUnitOfWork",
+        "complexity": 4,
+        "lineno": 255,
+        "endline": 416
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record",
+        "qualified_name": "SQLiteUnitOfWork.record",
+        "complexity": 4,
+        "lineno": 350,
+        "endline": 375
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "rollback",
+        "qualified_name": "SQLiteUnitOfWork.rollback",
+        "complexity": 4,
+        "lineno": 400,
+        "endline": 407
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "rollback",
+        "qualified_name": "SQLiteDecisionUnit.rollback",
+        "complexity": 4,
+        "lineno": 559,
+        "endline": 566
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "decision_unit",
+        "qualified_name": "SQLiteProvider.decision_unit",
+        "complexity": 4,
+        "lineno": 702,
+        "endline": 722
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_require_text",
+        "qualified_name": "_require_text",
+        "complexity": 3,
+        "lineno": 164,
+        "endline": 167
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "_require_open",
+        "qualified_name": "SQLiteUnitOfWork._require_open",
+        "complexity": 3,
+        "lineno": 285,
+        "endline": 287
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "lookup",
+        "qualified_name": "SQLiteUnitOfWork.lookup",
+        "complexity": 3,
+        "lineno": 335,
+        "endline": 348
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "SQLiteDecisionUnit",
+        "qualified_name": "SQLiteDecisionUnit",
+        "complexity": 3,
+        "lineno": 419,
+        "endline": 575
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "_require_open",
+        "qualified_name": "SQLiteDecisionUnit._require_open",
+        "complexity": 3,
+        "lineno": 438,
+        "endline": 440
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "find_decision",
+        "qualified_name": "SQLiteDecisionUnit.find_decision",
+        "complexity": 3,
+        "lineno": 442,
+        "endline": 455
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "find_execution",
+        "qualified_name": "SQLiteDecisionUnit.find_execution",
+        "complexity": 3,
+        "lineno": 457,
+        "endline": 478
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_decision",
+        "qualified_name": "SQLiteDecisionUnit.record_decision",
+        "complexity": 3,
+        "lineno": 481,
+        "endline": 505
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_attempt",
+        "qualified_name": "SQLiteDecisionUnit.record_attempt",
+        "complexity": 3,
+        "lineno": 507,
+        "endline": 528
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_stored_entry",
+        "qualified_name": "_stored_entry",
+        "complexity": 2,
+        "lineno": 119,
+        "endline": 134
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_identifier",
+        "qualified_name": "_identifier",
+        "complexity": 2,
+        "lineno": 203,
+        "endline": 207
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_audit",
+        "qualified_name": "SQLiteUnitOfWork.record_audit",
+        "complexity": 2,
+        "lineno": 377,
+        "endline": 383
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "commit",
+        "qualified_name": "SQLiteUnitOfWork.commit",
+        "complexity": 2,
+        "lineno": 390,
+        "endline": 398
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "close",
+        "qualified_name": "SQLiteUnitOfWork.close",
+        "complexity": 2,
+        "lineno": 409,
+        "endline": 416
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_audit",
+        "qualified_name": "SQLiteDecisionUnit.record_audit",
+        "complexity": 2,
+        "lineno": 530,
+        "endline": 536
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "transition_rejected",
+        "qualified_name": "SQLiteDecisionUnit.transition_rejected",
+        "complexity": 2,
+        "lineno": 538,
+        "endline": 549
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "commit",
+        "qualified_name": "SQLiteDecisionUnit.commit",
+        "complexity": 2,
+        "lineno": 551,
+        "endline": 557
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "close",
+        "qualified_name": "SQLiteDecisionUnit.close",
+        "complexity": 2,
+        "lineno": 568,
+        "endline": 575
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "lookup",
+        "qualified_name": "SQLiteProvider.lookup",
+        "complexity": 2,
+        "lineno": 688,
+        "endline": 700
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "UnknownResource",
+        "qualified_name": "UnknownResource",
+        "complexity": 1,
+        "lineno": 138,
+        "endline": 139
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "InvalidColumn",
+        "qualified_name": "InvalidColumn",
+        "complexity": 1,
+        "lineno": 142,
+        "endline": 143
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "CurrencyMismatch",
+        "qualified_name": "CurrencyMismatch",
+        "complexity": 1,
+        "lineno": 146,
+        "endline": 147
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "DuplicateKey",
+        "qualified_name": "DuplicateKey",
+        "complexity": 1,
+        "lineno": 150,
+        "endline": 151
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "ConstraintViolation",
+        "qualified_name": "ConstraintViolation",
+        "complexity": 1,
+        "lineno": 154,
+        "endline": 155
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "__init__",
+        "qualified_name": "SQLiteUnitOfWork.__init__",
+        "complexity": 1,
+        "lineno": 258,
+        "endline": 279
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "transaction",
+        "qualified_name": "SQLiteUnitOfWork.transaction",
+        "complexity": 1,
+        "lineno": 282,
+        "endline": 283
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_effect",
+        "qualified_name": "SQLiteUnitOfWork.record_effect",
+        "complexity": 1,
+        "lineno": 385,
+        "endline": 388
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "__init__",
+        "qualified_name": "SQLiteDecisionUnit.__init__",
+        "complexity": 1,
+        "lineno": 422,
+        "endline": 436
+      }
+    ]
+  },
+  "after": {
+    "source": "working tree candidate",
+    "lines": 1044,
+    "entries": [
+      {
+        "type": "method",
+        "rank": "D",
+        "name": "_authorize_read",
+        "qualified_name": "SQLiteProvider._authorize_read",
+        "complexity": 24,
+        "lineno": 892,
+        "endline": 944
+      },
+      {
+        "type": "method",
+        "rank": "C",
+        "name": "resolve",
+        "qualified_name": "SQLiteProvider.resolve",
+        "complexity": 17,
+        "lineno": 974,
+        "endline": 1031
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_prove_active",
+        "qualified_name": "_prove_active",
+        "complexity": 10,
+        "lineno": 349,
+        "endline": 389
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "apply",
+        "qualified_name": "SQLiteUnitOfWork.apply",
+        "complexity": 10,
+        "lineno": 456,
+        "endline": 500
+      },
+      {
+        "type": "class",
+        "rank": "B",
+        "name": "SQLiteProvider",
+        "qualified_name": "SQLiteProvider",
+        "complexity": 10,
+        "lineno": 745,
+        "endline": 1031
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_pushdown_predicate",
+        "qualified_name": "_pushdown_predicate",
+        "complexity": 9,
+        "lineno": 228,
+        "endline": 253
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_read_plan",
+        "qualified_name": "_read_plan",
+        "complexity": 9,
+        "lineno": 276,
+        "endline": 345
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "__init__",
+        "qualified_name": "SQLiteProvider.__init__",
+        "complexity": 8,
+        "lineno": 755,
+        "endline": 792
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_record_effect",
+        "qualified_name": "_record_effect",
+        "complexity": 7,
+        "lineno": 171,
+        "endline": 201
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "storage_binding",
+        "qualified_name": "SQLiteProvider.storage_binding",
+        "complexity": 7,
+        "lineno": 794,
+        "endline": 813
+      },
+      {
+        "type": "method",
+        "rank": "B",
+        "name": "begin",
+        "qualified_name": "SQLiteProvider.begin",
+        "complexity": 7,
+        "lineno": 815,
+        "endline": 852
+      },
+      {
+        "type": "function",
+        "rank": "B",
+        "name": "_encode",
+        "qualified_name": "_encode",
+        "complexity": 6,
+        "lineno": 211,
+        "endline": 225
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_page",
+        "qualified_name": "_page",
+        "complexity": 5,
+        "lineno": 392,
+        "endline": 419
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "SQLiteUnitOfWork",
+        "qualified_name": "SQLiteUnitOfWork",
+        "complexity": 4,
+        "lineno": 422,
+        "endline": 583
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record",
+        "qualified_name": "SQLiteUnitOfWork.record",
+        "complexity": 4,
+        "lineno": 517,
+        "endline": 542
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "rollback",
+        "qualified_name": "SQLiteUnitOfWork.rollback",
+        "complexity": 4,
+        "lineno": 567,
+        "endline": 574
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "rollback",
+        "qualified_name": "SQLiteDecisionUnit.rollback",
+        "complexity": 4,
+        "lineno": 726,
+        "endline": 733
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "decision_unit",
+        "qualified_name": "SQLiteProvider.decision_unit",
+        "complexity": 4,
+        "lineno": 869,
+        "endline": 889
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "fetch",
+        "qualified_name": "SQLiteProvider.fetch",
+        "complexity": 4,
+        "lineno": 946,
+        "endline": 972
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_require_text",
+        "qualified_name": "_require_text",
+        "complexity": 3,
+        "lineno": 165,
+        "endline": 168
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "_require_open",
+        "qualified_name": "SQLiteUnitOfWork._require_open",
+        "complexity": 3,
+        "lineno": 452,
+        "endline": 454
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "lookup",
+        "qualified_name": "SQLiteUnitOfWork.lookup",
+        "complexity": 3,
+        "lineno": 502,
+        "endline": 515
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "SQLiteDecisionUnit",
+        "qualified_name": "SQLiteDecisionUnit",
+        "complexity": 3,
+        "lineno": 586,
+        "endline": 742
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "_require_open",
+        "qualified_name": "SQLiteDecisionUnit._require_open",
+        "complexity": 3,
+        "lineno": 605,
+        "endline": 607
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "find_decision",
+        "qualified_name": "SQLiteDecisionUnit.find_decision",
+        "complexity": 3,
+        "lineno": 609,
+        "endline": 622
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "find_execution",
+        "qualified_name": "SQLiteDecisionUnit.find_execution",
+        "complexity": 3,
+        "lineno": 624,
+        "endline": 645
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_decision",
+        "qualified_name": "SQLiteDecisionUnit.record_decision",
+        "complexity": 3,
+        "lineno": 648,
+        "endline": 672
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_attempt",
+        "qualified_name": "SQLiteDecisionUnit.record_attempt",
+        "complexity": 3,
+        "lineno": 674,
+        "endline": 695
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_stored_entry",
+        "qualified_name": "_stored_entry",
+        "complexity": 2,
+        "lineno": 120,
+        "endline": 135
+      },
+      {
+        "type": "function",
+        "rank": "A",
+        "name": "_identifier",
+        "qualified_name": "_identifier",
+        "complexity": 2,
+        "lineno": 204,
+        "endline": 208
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_audit",
+        "qualified_name": "SQLiteUnitOfWork.record_audit",
+        "complexity": 2,
+        "lineno": 544,
+        "endline": 550
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "commit",
+        "qualified_name": "SQLiteUnitOfWork.commit",
+        "complexity": 2,
+        "lineno": 557,
+        "endline": 565
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "close",
+        "qualified_name": "SQLiteUnitOfWork.close",
+        "complexity": 2,
+        "lineno": 576,
+        "endline": 583
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_audit",
+        "qualified_name": "SQLiteDecisionUnit.record_audit",
+        "complexity": 2,
+        "lineno": 697,
+        "endline": 703
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "transition_rejected",
+        "qualified_name": "SQLiteDecisionUnit.transition_rejected",
+        "complexity": 2,
+        "lineno": 705,
+        "endline": 716
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "commit",
+        "qualified_name": "SQLiteDecisionUnit.commit",
+        "complexity": 2,
+        "lineno": 718,
+        "endline": 724
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "close",
+        "qualified_name": "SQLiteDecisionUnit.close",
+        "complexity": 2,
+        "lineno": 735,
+        "endline": 742
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "lookup",
+        "qualified_name": "SQLiteProvider.lookup",
+        "complexity": 2,
+        "lineno": 855,
+        "endline": 867
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "UnknownResource",
+        "qualified_name": "UnknownResource",
+        "complexity": 1,
+        "lineno": 139,
+        "endline": 140
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "InvalidColumn",
+        "qualified_name": "InvalidColumn",
+        "complexity": 1,
+        "lineno": 143,
+        "endline": 144
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "CurrencyMismatch",
+        "qualified_name": "CurrencyMismatch",
+        "complexity": 1,
+        "lineno": 147,
+        "endline": 148
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "DuplicateKey",
+        "qualified_name": "DuplicateKey",
+        "complexity": 1,
+        "lineno": 151,
+        "endline": 152
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "ConstraintViolation",
+        "qualified_name": "ConstraintViolation",
+        "complexity": 1,
+        "lineno": 155,
+        "endline": 156
+      },
+      {
+        "type": "class",
+        "rank": "A",
+        "name": "_ReadPlan",
+        "qualified_name": "_ReadPlan",
+        "complexity": 1,
+        "lineno": 257,
+        "endline": 273
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "__init__",
+        "qualified_name": "SQLiteUnitOfWork.__init__",
+        "complexity": 1,
+        "lineno": 425,
+        "endline": 446
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "transaction",
+        "qualified_name": "SQLiteUnitOfWork.transaction",
+        "complexity": 1,
+        "lineno": 449,
+        "endline": 450
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "record_effect",
+        "qualified_name": "SQLiteUnitOfWork.record_effect",
+        "complexity": 1,
+        "lineno": 552,
+        "endline": 555
+      },
+      {
+        "type": "method",
+        "rank": "A",
+        "name": "__init__",
+        "qualified_name": "SQLiteDecisionUnit.__init__",
+        "complexity": 1,
+        "lineno": 589,
+        "endline": 603
+      }
+    ]
+  },
+  "summary": {
+    "fetch": {
+      "before": 47,
+      "after": 4
+    },
+    "entry_target": {
+      "direction": "<=30 per OD-S36-01 sketch",
+      "observed": 4
+    },
+    "new_helpers": {
+      "SQLiteProvider._authorize_read": 24,
+      "function._read_plan": 9,
+      "function._prove_active": 10,
+      "function._page": 5,
+      "_ReadPlan (class summary, excluded)": 1
+    },
+    "new_helper_max": 24,
+    "helper_limit": 25,
+    "max_per_function": {
+      "before": 47,
+      "after": 24,
+      "increased": false
+    },
+    "unchanged_hotspots": {
+      "SQLiteProvider.resolve": {
+        "before": 17,
+        "after": 17
+      }
+    },
+    "class_summary_note": "class entries excluded from per-function gate per T01 baseline convention"
+  },
+  "parity": {
+    "harness_path": "artifacts/sprint-36/workers/S36-T04-A1-parity.py",
+    "output_path": "artifacts/sprint-36/workers/S36-T04-A1-parity.json",
+    "rerun_command": "uv run python artifacts/sprint-36/workers/S36-T04-A1-parity.py",
+    "base_rev": "9265066389e3ef4217aeb3b502f798e28e2722b8",
+    "head_rev": "9265066",
+    "candidate_sha256": "5750ec8ad0bd424733023b3f6558d5aec7e9255c2db758dca303609d96a304aa",
+    "fixtures": [
+      "clean",
+      "duplicate_key",
+      "missing_state"
+    ],
+    "scenario_count": 19,
+    "comparison_count": 57,
+    "identical": 57,
+    "mismatches": 0,
+    "result": "PASS",
+    "compared": "executed SQL text, bind parameters, page rows/instance_version/values, count, next_cursor, and exception class/message per request",
+    "scenarios": [
+      "active_bad_claim",
+      "active_cursor",
+      "active_page",
+      "bad_predicate_type",
+      "desc_after",
+      "money",
+      "no_count",
+      "null_order_after",
+      "null_order_plain",
+      "pending_page",
+      "pending_page2",
+      "plain",
+      "plain_count",
+      "scope_denied",
+      "traverse_internal",
+      "traverse_navigable",
+      "traverse_unmapped",
+      "unreadable_field",
+      "unsupported_op"
+    ],
+    "refusal_paths_covered": [
+      "DuplicateKey (duplicate canonical key) — in the 57-case run",
+      "ActiveSetUnavailable (unproven candidate lifecycle state) — in the 57-case run",
+      "UnsupportedSecureQuery (unsupported predicate/traversal/field) — in the 57-case run",
+      "ActiveSetUnavailable (lifecycle CHECK drift) — verified in the round-1 harness; source unchanged, outside the 3-fixture/57-case rerun target"
+    ],
+    "note": "Replaces the temporary .tmp harness from round 1; retained in the assigned artifacts directory and reruns against base_rev 9265066."
+  },
+  "runs": {
+    "pytest_test_query_before": "13 passed in 2.78s",
+    "pytest_test_query_after": "13 passed (final combined run 84 passed in 72.63s)",
+    "pytest_callers_before": "21 failed, 84 passed in 69.18s (failures all in test_typed_object.py)",
+    "pytest_callers_after": "84 passed in 72.63s; test_typed_object.py still 21 failed, same sqlite3.OperationalError",
+    "pytest_command": "uv run pytest -q tests/test_query.py tests/test_query_pages.py tests/test_query_aggregate.py tests/test_domain_read_matrix.py tests/test_typed_active_set.py tests/test_exact_read.py",
+    "preexisting_failure": {
+      "nodes": "tests/test_typed_object.py (21 tests)",
+      "error": "sqlite3.OperationalError: duplicate column name: po_settlement_minor",
+      "cause": "tests/test_temporal_value_codec.py::_TEMPORAL_SCHEMA appends po_settlement_minor to conformance/field_fixture.py::FIELD_SCHEMA, which already declares it; the DDL fails before any provider call",
+      "status": "identical before and after the refactor; outside T04 scope"
+    },
+    "ruff_check": "All checks passed (exit 0)",
+    "ruff_format_check": "1 file already formatted (exit 0)",
+    "pyright": "0 errors, 0 warnings (exit 0)",
+    "scope": "src/codology/adapters/sqlite/provider.py"
+  },
+  "review_rounds": [
+    {
+      "cycle": "S36-T04-C1",
+      "round": 1,
+      "verdict": "changes_requested",
+      "finding": "LOW-1: parity harness was not retained durably"
+    },
+    {
+      "cycle": "S36-T04-C1",
+      "round": 2,
+      "action": "retained rerunnable harness plus machine-readable output under artifacts/sprint-36/workers/: 57/57 identical, no source semantics change",
+      "status": "ready_for_review"
+    }
+  ]
+}

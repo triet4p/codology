@@ -1,0 +1,421 @@
+{
+  "task": "S36-T04",
+  "attempt": "S36-T04-A1",
+  "harness": "artifacts/sprint-36/workers/S36-T04-A1-parity.py",
+  "base_rev": "9265066389e3ef4217aeb3b502f798e28e2722b8",
+  "head_rev": "9265066",
+  "candidate_sha256": "5750ec8ad0bd424733023b3f6558d5aec7e9255c2db758dca303609d96a304aa",
+  "generated_at": "2026-12-11T03:27:22+00:00",
+  "fixtures": [
+    "clean",
+    "duplicate_key",
+    "missing_state"
+  ],
+  "scenario_count": 19,
+  "comparison_count": 57,
+  "identical": 57,
+  "mismatches": 0,
+  "result": "PASS",
+  "comparisons": [
+    {
+      "fixture": "clean",
+      "scenario": "plain",
+      "status": "identical",
+      "outcome": "page:rows=4,count=None,cursor=none",
+      "statement_count": 3
+    },
+    {
+      "fixture": "clean",
+      "scenario": "plain_count",
+      "status": "identical",
+      "outcome": "page:rows=4,count=4,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "pending_page",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "pending_page2",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "desc_after",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "null_order_after",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=none",
+      "statement_count": 3
+    },
+    {
+      "fixture": "clean",
+      "scenario": "null_order_plain",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=set",
+      "statement_count": 3
+    },
+    {
+      "fixture": "clean",
+      "scenario": "money",
+      "status": "identical",
+      "outcome": "page:rows=1,count=1,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "unsupported_op",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "unreadable_field",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "bad_predicate_type",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "traverse_internal",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "traverse_navigable",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "traverse_unmapped",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "clean",
+      "scenario": "scope_denied",
+      "status": "identical",
+      "outcome": "page:rows=0,count=0,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "clean",
+      "scenario": "no_count",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=set",
+      "statement_count": 3
+    },
+    {
+      "fixture": "clean",
+      "scenario": "active_page",
+      "status": "identical",
+      "outcome": "page:rows=2,count=4,cursor=set",
+      "statement_count": 7
+    },
+    {
+      "fixture": "clean",
+      "scenario": "active_cursor",
+      "status": "identical",
+      "outcome": "page:rows=2,count=4,cursor=none",
+      "statement_count": 7
+    },
+    {
+      "fixture": "clean",
+      "scenario": "active_bad_claim",
+      "status": "identical",
+      "outcome": "raise:ActiveSetUnavailable",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "plain",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "plain_count",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "pending_page",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "pending_page2",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "desc_after",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "null_order_after",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "null_order_plain",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "money",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "unsupported_op",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "unreadable_field",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "bad_predicate_type",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "traverse_internal",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "traverse_navigable",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "traverse_unmapped",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "scope_denied",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "no_count",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 2
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "active_page",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 5
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "active_cursor",
+      "status": "identical",
+      "outcome": "raise:DuplicateKey",
+      "statement_count": 5
+    },
+    {
+      "fixture": "duplicate_key",
+      "scenario": "active_bad_claim",
+      "status": "identical",
+      "outcome": "raise:ActiveSetUnavailable",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "plain",
+      "status": "identical",
+      "outcome": "page:rows=4,count=None,cursor=none",
+      "statement_count": 3
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "plain_count",
+      "status": "identical",
+      "outcome": "page:rows=4,count=4,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "pending_page",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "pending_page2",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "desc_after",
+      "status": "identical",
+      "outcome": "page:rows=1,count=3,cursor=set",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "null_order_after",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=none",
+      "statement_count": 3
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "null_order_plain",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=set",
+      "statement_count": 3
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "money",
+      "status": "identical",
+      "outcome": "page:rows=1,count=1,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "unsupported_op",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "unreadable_field",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "bad_predicate_type",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "traverse_internal",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "traverse_navigable",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "traverse_unmapped",
+      "status": "identical",
+      "outcome": "raise:UnsupportedSecureQuery",
+      "statement_count": 0
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "scope_denied",
+      "status": "identical",
+      "outcome": "page:rows=0,count=0,cursor=none",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "no_count",
+      "status": "identical",
+      "outcome": "page:rows=2,count=None,cursor=set",
+      "statement_count": 3
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "active_page",
+      "status": "identical",
+      "outcome": "raise:ActiveSetUnavailable",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "active_cursor",
+      "status": "identical",
+      "outcome": "raise:ActiveSetUnavailable",
+      "statement_count": 4
+    },
+    {
+      "fixture": "missing_state",
+      "scenario": "active_bad_claim",
+      "status": "identical",
+      "outcome": "raise:ActiveSetUnavailable",
+      "statement_count": 0
+    }
+  ],
+  "mismatch_details": []
+}
