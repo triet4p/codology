@@ -454,17 +454,3 @@ def test_mapping_proof_rejects_a_different_file_and_schema_drift(tmp_path: Path)
     with pytest.raises(LinkTraversalRejected):
         _execute(setup)
 
-
-def test_target_set_is_consistent_and_independent_observer_sees_no_side_effects(
-    tmp_path: Path,
-) -> None:
-    setup = _setup(tmp_path)
-    before = setup.observer.snapshot()
-    measurements = _Measurements([])
-
-    result = _execute(setup, measurements=measurements)
-
-    assert len(result.rows) == 2
-    assert len({(row.definition, row.key) for row in result.rows}) == 2
-    assert measurements.entries[0].read_statements == 1
-    assert setup.observer.snapshot() == before

@@ -29,10 +29,10 @@ Nguồn duy nhất cho lựa chọn theo tầng là [`tests/test_tiers.json`](..
 | Lane | Nội dung | Thu thập kỳ vọng (phiên bản hiện tại) |
 |---|---|---:|
 | `fast` | Logic/**khai báo thuần, không DB/process/cài wheel**: `test_annotations.py`, `test_handler.py`, `test_definition_identity.py` | 14 |
-| `scoped` | Hồi quy mặc định: cổng và caller thật trên SQLite file-backed do test sở hữu (baseline 87 node cộng caller mở rộng của các đợt restructure trước: migration, link traversal/query, query pages/aggregate/domain-read, typed active/exact read, host invoke, waiting) | 236 |
+| `scoped` | Hồi quy mặc định: cổng và caller thật trên SQLite file-backed do test sở hữu (baseline 87 node cộng caller mở rộng của các đợt restructure trước: migration, link traversal/query, query pages/aggregate/domain-read, typed active/exact read, host invoke, waiting) | 235 |
 | `import-boundary` | Quét AST ranh giới import recovery/effect trên cây nguồn thật | 11 |
 | `conformance-subset` | Đúng một node SQLite của conformance harness, không kéo ca PostgreSQL thiếu precondition vào lane này | 1 |
-| `default` | Composite của bốn lane trên — cổng CI mặc định, không phải bare `pytest` | 262 |
+| `default` | Composite của bốn lane trên — cổng CI mặc định, không phải bare `pytest` | 261 |
 | `proof-*` | Lane chứng minh opt-in theo claim (installed candidate, cross-process, cutover, ma trận runner): chỉ chạy khi gọi đích danh, không nằm trong `default` | theo từng lane |
 
 ```bash
