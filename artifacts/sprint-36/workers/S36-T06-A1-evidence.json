@@ -1,0 +1,107 @@
+{
+  "schema": "codology.sprint36.t06.evidence/v1",
+  "task": "S36-T06",
+  "attempt": "S36-T06-A1",
+  "base_head": "542b3d117de82d350da8ac25f8c2e34a52899082",
+  "selector_source": "tests/test_tiers.json",
+  "selector_schema": "codology.test-tiers/v1",
+  "selector_version": 1,
+  "runner": "tests/run_tiers.py",
+  "changed_files": [
+    "tests/test_tiers.json (new)",
+    "tests/run_tiers.py (new)",
+    "tests/conftest.py (lazy fixture registration)",
+    "docs/dev/testing.md (tier taxonomy section)",
+    "artifacts/sprint-36/workers/S36-T06-A1.md (this record)",
+    "artifacts/sprint-36/workers/S36-T06-A1-evidence.json (this file)"
+  ],
+  "lanes": {
+    "fast": {"expected_collected": 14},
+    "scoped": {"expected_collected": 236, "note": "baseline 87 + expanded callers 149 (T02 representation/additive 13, T03 traversal/query/function_read 34, T04 query_pages/aggregate/domain_read/typed_active/exact 71, T05 host_invoke/waiting 31)"},
+    "import-boundary": {"expected_collected": 11},
+    "conformance-subset": {"expected_collected": 1},
+    "default": {"includes": ["fast", "scoped", "import-boundary", "conformance-subset"], "expected_collected": 262},
+    "proof-durable-process": {"kind": "command", "opt_in": true, "not_run": "not selected for smoke; durable installed lane sampled instead"},
+    "proof-queue-read-matrix": {"kind": "command", "opt_in": true},
+    "proof-cutover": {"kind": "pytest", "opt_in": true, "expected_collected": 1},
+    "proof-installed-durable-library": {"kind": "pytest", "opt_in": true, "expected_collected": 9},
+    "proof-installed-durable-procurement": {"kind": "pytest", "opt_in": true, "expected_collected": 12, "not_run": "not selected; library lane sampled"}
+  },
+  "fail_semantics": {
+    "pytest_lane_exit_1_on": ["pytest non-zero exit", "0 collected (empty lane)", "any skipped", "any failure/error", "collected != expected_collected", "per-class collected != expected_by_class", "unregistered class collected"],
+    "config_exit_2_on": ["unreadable/invalid JSON", "schema/version mismatch", "empty selectors/includes/argv", "missing selector file", "expected_by_class sum != expected_collected", "composite including non-pytest or unknown lane", "unknown --lane"],
+    "command_lane": "child exit code passed through (script exit 2 keeps its BLOCKED meaning, never rewritten to pass)"
+  },
+  "runs": [
+    {
+      "command": "uv run python tests/run_tiers.py --check",
+      "exit": 0,
+      "observed": "all pytest lanes collect exactly expected: conformance-subset 1, fast 14, import-boundary 11, proof-cutover 1, proof-installed-durable-library 9, proof-installed-durable-procurement 12, scoped 236"
+    },
+    {
+      "command": "uv run python tests/run_tiers.py --lane fast",
+      "exit": 0,
+      "observed": "14 passed in 1.77s; tier lane collected=14 passed=14 failures=0 errors=0 skipped=0 status=pass"
+    },
+    {
+      "command": "PYTHONPATH=.tmp uv run pytest -q -p probe_tier_plugin tests/test_annotations.py tests/test_handler.py tests/test_definition_identity.py (throwaway sessionfinish probe in .tmp, deleted after)",
+      "exit": 0,
+      "observed": "14 passed; PROBE heavy-support-loaded=[] (durable_workflows_candidate_support, installed_audit_candidate_support, pending_restart_support all absent from sys.modules at session finish)"
+    },
+    {
+      "command": "uv run python tests/run_tiers.py --lane default",
+      "exit": 0,
+      "observed": "fast 14 passed (1.51s), scoped 236 passed (173.27s), import-boundary 11 passed (2.15s), conformance-subset 1 passed (3.81s), composite status=pass, 0 skipped in every lane"
+    },
+    {
+      "command": "uv run python tests/run_tiers.py --lane proof-cutover",
+      "exit": 0,
+      "observed": "1 passed in 78.98s; collected=1 passed=1 skipped=0 status=pass. Exercises provisioned_pair lazy wrapper live."
+    },
+    {
+      "command": "CODOLOGY_DURABLE_WORKFLOWS_REPORT=.tmp/tier-proof-report.json uv run python tests/run_tiers.py --lane proof-installed-durable-library",
+      "exit": 1,
+      "observed": "8 passed, 1 failed in 198.85s; report file written (verdict PASS, 19 cases) proving _write_report delegation and provisioned/installed wrappers. Failure: test_cross_domain_locators_refused -> staged procurement runner ModuleNotFoundError: No module named codology.actions.audit. Runner correctly failed the lane (exit 1). PRE-EXISTING at base: pinned candidate revision 26f3477b244bd3dc12aec5cf745f721637834c16 has no src/codology/actions/audit.py (git cat-file proof) while current staged ports tests/durable_workflow_field_ports.py:23 imports it; T06 touched neither pin nor ports nor src."
+    },
+    {
+      "command": "uv run python tests/run_tiers.py --lane proof-queue-read-matrix (run twice)",
+      "exit": 1,
+      "observed": "both runs exit 1: continuation_live FAIL in all 4 domain/layout combos, observed CodologyError: the request cannot be served now; other 20 cases PASS; report artifacts/queue-read-matrix/3724fd688309.json. Deterministic at base (2/2), last PASS report b3a5d740ae28.json dated 2026-12-06 (pre sprint-36). NOT T06-caused: T06 changed no src/conformance/examples code and python -m conformance.queue_read_matrix does not load tests/conftest.py. Pre-existing red proof lane at HEAD after T02-T05; reported as finding, not fixed (outside T06 scope)."
+    }
+  ],
+  "fail_demos": [
+    {
+      "scenario": "missing vector: mutated copy of config in .tmp with fast expected 14->15 (test_annotations 4->5)",
+      "command": "uv run python tests/run_tiers.py --config .tmp/tier-demo-missing-vector.json --lane fast",
+      "exit": 1,
+      "observed": "14 passed by pytest itself, runner still FAIL: collected 14 != expected 15; class tests.test_annotations collected 4 != expected 5"
+    },
+    {
+      "scenario": "skip in required lane: throwaway .tmp test file with 1 pass + 1 skip, demo config expecting 2",
+      "command": "uv run python tests/run_tiers.py --config .tmp/tier-demo-skip.json --lane demo-skip",
+      "exit": 1,
+      "observed": "1 passed, 1 skipped by pytest; runner FAIL solely: 1 skipped in a required lane (skip/BLOCKED is not a pass)"
+    }
+  ],
+  "static_checks": [
+    {"command": "uv run ruff check tests/run_tiers.py tests/conftest.py", "exit": 0, "observed": "All checks passed"},
+    {"command": "uv run ruff format --check tests/run_tiers.py tests/conftest.py", "exit": 0, "observed": "2 files already formatted"},
+    {"command": "uv run pyright tests/run_tiers.py tests/conftest.py", "exit": 0, "observed": "0 errors, 0 warnings (strict, repo config)"}
+  ],
+  "round_2_corrections": {
+    "cycle": "S36-T06-C1 round 2 (prior round 1 changes_requested: LOW-1 + LOW-2 only)",
+    "LOW-1": "tests/test_tiers.json former strings carry domain labels only (Locked fast-unit / Baseline scoped-regression / Migration / Link / Query / Invoke / Locked import-boundary / Locked SQLite conformance subset / Cutover rehearsal); grep -nE 'T0[0-9]|S36|sprint' tests/test_tiers.json -> no matches; former->retained mapping semantics unchanged",
+    "LOW-2": "tests/conftest.py docstring rephrased in present tense with no past-behavior history; wrapper behavior unchanged",
+    "reruns": [
+      {"command": "uv run python tests/run_tiers.py --check", "exit": 0, "observed": "all pytest lanes collect exactly expected (1/14/11/1/9/12/236)"},
+      {"command": "uv run python tests/run_tiers.py --lane fast", "exit": 0, "observed": "14 passed in 1.30s, skipped=0, status=pass"},
+      {"command": "uv run ruff check tests/run_tiers.py tests/conftest.py && uv run ruff format --check tests/run_tiers.py tests/conftest.py", "exit": 0, "observed": "All checks passed; 2 files already formatted"},
+      {"command": "uv run pyright tests/run_tiers.py tests/conftest.py", "exit": 0, "observed": "0 errors, 0 warnings"}
+    ]
+  },
+  "limitations": [
+    "audit_provisioned/audit_installed lazy wrappers use the same delegate mechanism proven live for provisioned/installed (library lane) and provisioned_pair (cutover lane), but were not executed against live provisioning in T06 runs.",
+    "Wall times are this machine's observed durations, not proposed gates.",
+    "Per-class count checks rely on pytest JUnit classname (tests.<module>); a pytest junit format change would fail lanes loudly with per-class reasons rather than pass silently."
+  ]
+}
