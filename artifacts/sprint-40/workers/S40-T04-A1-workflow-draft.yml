@@ -1,0 +1,200 @@
+# S40-T04-A1 DRAFT — CI workflow for the approved-profile lanes (PREP ONLY).
+#
+# Status: DRAFT stored under artifacts/. It is NOT installed in .github/,
+# has never run on a remote runner, uses no secrets, and must not be
+# activated until the owner approves the support profile (OD-M6-01) and
+# the lane set below. The existing .github/workflows/regression.yml and
+# proof.yml remain the only versioned workflows; this draft only maps
+# lanes, it does not replace them.
+#
+# Lane mapping (see S40-T04-A1-mapping.md):
+#   reg-ubuntu        ubuntu-latest   Python 3.13  SQLite   S36 regression steps
+#   reg-windows       windows-latest  Python 3.13  SQLite   same steps, Windows mirror
+#   install-exact     windows-latest  Python 3.13  SQLite   exact-revision wheel,
+#                                     admitted + clean-installed with [host] closure
+#   blocked-guard     (always)        PostgreSQL backend, [postgres] extra closure,
+#                                     and every profile with no lane above stay
+#                                     BLOCKED: this job fails closed until the
+#                                     owner approves a profile (OD-M6-01) and a
+#                                     real lane + evidence exist for it. A missing
+#                                     lane is never read as a pass, and no local
+#                                     result is inherited by a remote lane.
+#
+# Activation notes for whoever promotes this draft (not done by S40-T04):
+# - The install-exact job runs the committed local-evidence script, whose
+#   pinned revision constant must be bumped to the activation revision,
+#   and whose offline dependency wheelhouse (.tmp/dependency-wheelhouse)
+#   must be staged by a recorded step before that run.
+# - Until the first recorded remote run of reg-ubuntu, the ubuntu-remote
+#   lane itself remains BLOCKED in the mapping; running local Windows
+#   steps does not fill it.
+
+name: CI profiles (DRAFT S40-T04)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-profiles-draft-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_NO_PROGRESS: "1"
+
+jobs:
+  reg-ubuntu:
+    name: P36 regression steps (ubuntu, Python 3.13, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python 3.13
+        run: uv python install 3.13
+
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.13
+
+      - name: Ruff lint (scoped)
+        run: >-
+          uv run --locked ruff check
+          src/codology/adapters/sqlite src/codology/actions
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Ruff format check (scoped)
+        run: >-
+          uv run --locked ruff format --check
+          src/codology/adapters/sqlite src/codology/actions
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Pyright strict (scoped)
+        run: >-
+          uv run --locked pyright
+          src/codology/adapters/sqlite/migration_plan.py
+          src/codology/adapters/sqlite/link_routes.py
+          src/codology/adapters/sqlite/provider.py
+          src/codology/actions/engine.py
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Tier selector check
+        run: uv run --locked python tests/run_tiers.py --check
+
+      - name: Fast unit lane
+        run: uv run --locked python tests/run_tiers.py --lane fast
+
+      - name: Scoped regression lane
+        run: uv run --locked python tests/run_tiers.py --lane scoped
+
+      - name: Import-boundary lane
+        run: uv run --locked python tests/run_tiers.py --lane import-boundary
+
+      - name: SQLite conformance subset lane
+        run: uv run --locked python tests/run_tiers.py --lane conformance-subset
+
+  reg-windows:
+    name: P36 regression steps (windows, Python 3.13, SQLite)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python 3.13
+        run: uv python install 3.13
+
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.13
+
+      - name: Ruff lint (scoped)
+        run: >-
+          uv run --locked ruff check
+          src/codology/adapters/sqlite src/codology/actions
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Ruff format check (scoped)
+        run: >-
+          uv run --locked ruff format --check
+          src/codology/adapters/sqlite src/codology/actions
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Pyright strict (scoped)
+        run: >-
+          uv run --locked pyright
+          src/codology/adapters/sqlite/migration_plan.py
+          src/codology/adapters/sqlite/link_routes.py
+          src/codology/adapters/sqlite/provider.py
+          src/codology/actions/engine.py
+          tests/test_query.py tests/test_transaction.py
+
+      - name: Tier selector check
+        run: uv run --locked python tests/run_tiers.py --check
+
+      - name: Fast unit lane
+        run: uv run --locked python tests/run_tiers.py --lane fast
+
+      - name: Scoped regression lane
+        run: uv run --locked python tests/run_tiers.py --lane scoped
+
+      - name: Import-boundary lane
+        run: uv run --locked python tests/run_tiers.py --lane import-boundary
+
+      - name: SQLite conformance subset lane
+        run: uv run --locked python tests/run_tiers.py --lane conformance-subset
+
+  install-exact:
+    name: Exact-revision wheel build, admit, clean install ([host])
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python 3.13
+        run: uv python install 3.13
+
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.13
+
+      # Prerequisite not yet staged by this draft: populate the locked
+      # [host] dependency wheelhouse at .tmp/dependency-wheelhouse from
+      # uv.lock digests (recorded step required before activation).
+      - name: Admit and clean-install the exact candidate
+        run: >-
+          uv run --locked python
+          artifacts/sprint-40/workers/S40-T04-A1-local-evidence.py
+
+  blocked-guard:
+    name: Missing lanes stay BLOCKED (fail closed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail until a lane exists for every approved profile
+        run: |
+          echo "::error::BLOCKED lanes have no approved profile lane yet: \
+          PostgreSQL backend; [postgres] extra closure install/backend; \
+          ubuntu-remote until its first recorded remote run; macOS; \
+          Python 3.12/3.14+; non-SQLite backends. See \
+          artifacts/sprint-40/workers/S40-T04-A1-mapping.md (OD-M6-01)."
+          exit 1
