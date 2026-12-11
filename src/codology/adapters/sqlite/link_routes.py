@@ -5,7 +5,9 @@ from __future__ import annotations
 # pyright: reportPrivateUsage=false
 import re
 import sqlite3
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
+from dataclasses import dataclass
 from time import monotonic
 from typing import Literal, cast
 
@@ -38,6 +40,15 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SYSTEM_FIELDS = frozenset({"id", "key", "version", "tenant", "scope"})
 _PROGRESS_INTERVAL = 1000
 
+_Statement = tuple[
+    str,
+    tuple[object, ...],
+    tuple[dict[str, int], ...],
+    dict[int, int],
+    tuple[tuple[str, int], ...],
+    tuple[ActiveSetFilter | None, ...],
+]
+
 
 def _quote(identifier: str) -> str:
     if not _IDENTIFIER.fullmatch(identifier):
@@ -47,6 +58,144 @@ def _quote(identifier: str) -> str:
 
 def _placeholders(count: int) -> str:
     return ", ".join("?" for _ in range(count))
+
+
+@dataclass
+class _RouteRun:
+    """Mutable state shared by the named phases of one route execution."""
+
+    request: _AuthorizedRouteRequest
+    connection: sqlite3.Connection | None = None
+    work_units: int = 0
+    read_statements: int = 0
+    expansions: int | None = None
+    result_count: int | None = None
+    outcome: Literal["completed", "budget_exhausted", "cancelled", "corrupt", "refused"] = "refused"
+    stop_reason: Literal["work", "time", "cancel"] | None = None
+
+    def progress(self) -> int:
+        self.work_units += 1
+        if self.request.limits.cancel is not None and self.request.limits.cancel.is_set():
+            self.stop_reason = "cancel"
+            return 1
+        if monotonic() >= self.request.deadline:
+            self.stop_reason = "time"
+            return 1
+        if self.work_units >= self.request.limits.max_work_units:
+            self.stop_reason = "work"
+            return 1
+        return 0
+
+    def check_cancel_then_deadline(self) -> None:
+        if self.request.limits.cancel is not None and self.request.limits.cancel.is_set():
+            self.stop_reason = "cancel"
+            raise LinkTraversalCancelled(_CANCELLED)
+        if monotonic() >= self.request.deadline:
+            self.stop_reason = "time"
+            raise LinkTraversalLimitExceeded(_LIMIT)
+
+
+def _has_retired_node(
+    node_values: Sequence[Mapping[str, object]],
+    lifecycle_claims: Sequence[ActiveSetFilter | None],
+) -> bool:
+    for index, node in enumerate(node_values):
+        if node["key"] is None:
+            continue
+        claim = lifecycle_claims[index]
+        if claim is None:
+            raise LinkTraversalRejected(_REJECTED)
+        state = node["lifecycle"]
+        if type(state) is not str or state not in claim.known_states:
+            raise LinkTraversalRejected(_REJECTED)
+        if state != claim.active_state:
+            return True
+    return False
+
+
+def _validate_node_values(
+    request: _AuthorizedRouteRequest,
+    node_values: Sequence[Mapping[str, object]],
+) -> None:
+    for index, node in enumerate(node_values):
+        key = node["key"]
+        if key is None:
+            if index == 0:
+                raise LinkTraversalCorruption(_CORRUPT)
+            continue
+        grant = (
+            request.grants[request.plan.source]
+            if index == 0
+            else request.grants[request.plan.edges[index - 1].target]
+        )
+        if (
+            type(key) is not str
+            or not key
+            or type(node["version"]) is not int
+            or node["tenant"] != grant.tenant
+            or type(node["scope"]) is not str
+            or node["scope"] not in grant.scopes
+        ):
+            raise LinkTraversalCorruption(_CORRUPT)
+
+
+def _validate_edge_references(
+    request: _AuthorizedRouteRequest,
+    record: Sequence[object],
+    reference_indexes: Mapping[int, int],
+    node_values: Sequence[Mapping[str, object]],
+) -> None:
+    for index, edge in enumerate(request.plan.edges):
+        source_key = node_values[index]["key"]
+        if source_key is None:
+            continue
+        target_key = node_values[index + 1]["key"]
+        if edge.foreign_key_side == "source":
+            reference = record[reference_indexes[index]]
+            if reference is None:
+                if edge.optionality == "required":
+                    raise LinkTraversalCorruption(_CORRUPT)
+                continue
+            if type(reference) is not str or not reference:
+                raise LinkTraversalCorruption(_CORRUPT)
+            if target_key is None:
+                raise LinkTraversalCorruption(_CORRUPT)
+        elif target_key is None and edge.optionality == "required":
+            raise LinkTraversalCorruption(_CORRUPT)
+
+
+def _append_target_row(
+    request: _AuthorizedRouteRequest,
+    record: Sequence[object],
+    output_indexes: Sequence[tuple[str, int]],
+    node_values: Sequence[Mapping[str, object]],
+    seen: set[tuple[str, str]],
+    targets: list[QueryRow[object]],
+    run: _RouteRun,
+) -> None:
+    final = node_values[-1]
+    key = final["key"]
+    if key is None:
+        return
+    tenant = cast(str, final["tenant"])
+    scope = cast(str, final["scope"])
+    identity = (tenant, cast(str, key))
+    if identity in seen:
+        return
+    if len(targets) >= request.limits.max_rows:
+        run.result_count = len(targets) + 1
+        raise LinkTraversalLimitExceeded(_LIMIT)
+    seen.add(identity)
+    values = {name: record[column] for name, column in output_indexes}
+    targets.append(
+        QueryRow.issue(
+            request.plan.target,
+            cast(str, key),
+            cast(int, final["version"]),
+            values,
+            provenance=issue_provenance(tenant, (scope,)),
+        )
+    )
 
 
 class SQLiteLinkRouteAdapter:
@@ -99,14 +248,7 @@ class SQLiteLinkRouteAdapter:
 
     def _statement(
         self, request: _AuthorizedRouteRequest, connection: sqlite3.Connection
-    ) -> tuple[
-        str,
-        tuple[object, ...],
-        tuple[dict[str, int], ...],
-        dict[int, int],
-        tuple[tuple[str, int], ...],
-        tuple[ActiveSetFilter | None, ...],
-    ]:
+    ) -> _Statement:
         plan = request.plan
         resources = self.proof.graph.resources
         bindings = self.provider.resources
@@ -305,208 +447,118 @@ class SQLiteLinkRouteAdapter:
         observer: LinkTraversalObserver | None,
     ) -> tuple[QueryRow[object], ...]:
         """Run one bounded JOIN statement and return only complete target rows."""
-        expansions: int | None = None
-        result_count: int | None = None
-        work_units = 0
-        read_statements = 0
-        outcome: Literal["completed", "budget_exhausted", "cancelled", "corrupt", "refused"] = (
-            "refused"
-        )
-        connection: sqlite3.Connection | None = None
-        stop_reason: list[Literal["work", "time", "cancel"] | None] = [None]
+        run = _RouteRun(request)
         try:
-            if not isinstance(cast(object, request), _AuthorizedRouteRequest):
-                raise LinkTraversalRejected(_REJECTED)
-            self._authorize_request(request)
-            if request.plan.hops > request.limits.max_depth:
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            if request.limits.cancel is not None and request.limits.cancel.is_set():
-                raise LinkTraversalCancelled(_CANCELLED)
-            if monotonic() >= request.deadline:
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            remaining = request.deadline - monotonic()
-            if remaining <= 0:
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            connection = sqlite3.connect(
-                self.provider.database,
-                timeout=min(self.provider.timeout, remaining),
-                isolation_level=None,
-            )
-            connection.execute("PRAGMA query_only = ON")
-            (
-                statement,
-                parameters,
-                node_indexes,
-                reference_indexes,
-                output_indexes,
-                lifecycle_claims,
-            ) = self._statement(request, connection)
-
-            def progress() -> int:
-                nonlocal work_units
-                work_units += 1
-                if request.limits.cancel is not None and request.limits.cancel.is_set():
-                    stop_reason[0] = "cancel"
-                    return 1
-                if monotonic() >= request.deadline:
-                    stop_reason[0] = "time"
-                    return 1
-                if work_units >= request.limits.max_work_units:
-                    stop_reason[0] = "work"
-                    return 1
-                return 0
-
-            connection.set_progress_handler(progress, _PROGRESS_INTERVAL)
-            if request.limits.cancel is not None and request.limits.cancel.is_set():
-                stop_reason[0] = "cancel"
-                raise LinkTraversalCancelled(_CANCELLED)
-            if monotonic() >= request.deadline:
-                stop_reason[0] = "time"
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            read_statements = 1
-            try:
-                found = connection.execute(statement, parameters).fetchall()
-            except sqlite3.OperationalError:
-                if stop_reason[0] == "cancel":
-                    raise LinkTraversalCancelled(_CANCELLED) from None
-                if stop_reason[0] in ("time", "work"):
-                    raise LinkTraversalLimitExceeded(_LIMIT) from None
-                raise LinkTraversalRejected(_REJECTED) from None
-            expansions = len(found)
-            if expansions > request.limits.max_expansions:
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            if monotonic() >= request.deadline:
-                raise LinkTraversalLimitExceeded(_LIMIT)
-            if request.limits.cancel is not None and request.limits.cancel.is_set():
-                raise LinkTraversalCancelled(_CANCELLED)
-
-            targets: list[QueryRow[object]] = []
-            seen: set[tuple[str, str]] = set()
-            for record in found:
-                if request.limits.cancel is not None and request.limits.cancel.is_set():
-                    stop_reason[0] = "cancel"
-                    raise LinkTraversalCancelled(_CANCELLED)
-                if monotonic() >= request.deadline:
-                    stop_reason[0] = "time"
-                    raise LinkTraversalLimitExceeded(_LIMIT)
-                node_values = [
-                    {name: record[column] for name, column in indexes.items()}
-                    for indexes in node_indexes
-                ]
-                if lifecycle_claims[0] is not None:
-                    retired_path = False
-                    for index, node in enumerate(node_values):
-                        if node["key"] is None:
-                            continue
-                        claim = lifecycle_claims[index]
-                        if claim is None:
-                            raise LinkTraversalRejected(_REJECTED)
-                        state = node["lifecycle"]
-                        if type(state) is not str or state not in claim.known_states:
-                            raise LinkTraversalRejected(_REJECTED)
-                        if state != claim.active_state:
-                            retired_path = True
-                            break
-                    if retired_path:
-                        continue
-                for index, node in enumerate(node_values):
-                    key = node["key"]
-                    if key is None:
-                        if index == 0:
-                            raise LinkTraversalCorruption(_CORRUPT)
-                        continue
-                    grant = (
-                        request.grants[request.plan.source]
-                        if index == 0
-                        else request.grants[request.plan.edges[index - 1].target]
-                    )
-                    if (
-                        type(key) is not str
-                        or not key
-                        or type(node["version"]) is not int
-                        or node["tenant"] != grant.tenant
-                        or type(node["scope"]) is not str
-                        or node["scope"] not in grant.scopes
-                    ):
-                        raise LinkTraversalCorruption(_CORRUPT)
-
-                for index, edge in enumerate(request.plan.edges):
-                    source_key = node_values[index]["key"]
-                    if source_key is None:
-                        continue
-                    target_key = node_values[index + 1]["key"]
-                    if edge.foreign_key_side == "source":
-                        reference = record[reference_indexes[index]]
-                        if reference is None:
-                            if edge.optionality == "required":
-                                raise LinkTraversalCorruption(_CORRUPT)
-                            continue
-                        if type(reference) is not str or not reference:
-                            raise LinkTraversalCorruption(_CORRUPT)
-                        if target_key is None:
-                            raise LinkTraversalCorruption(_CORRUPT)
-                    elif target_key is None and edge.optionality == "required":
-                        raise LinkTraversalCorruption(_CORRUPT)
-
-                final = node_values[-1]
-                key = final["key"]
-                if key is None:
-                    continue
-                tenant = cast(str, final["tenant"])
-                scope = cast(str, final["scope"])
-                identity = (tenant, key)
-                if identity in seen:
-                    continue
-                if len(targets) >= request.limits.max_rows:
-                    result_count = len(targets) + 1
-                    raise LinkTraversalLimitExceeded(_LIMIT)
-                seen.add(identity)
-                values = {name: record[column] for name, column in output_indexes}
-                targets.append(
-                    QueryRow.issue(
-                        request.plan.target,
-                        key,
-                        cast(int, final["version"]),
-                        values,
-                        provenance=issue_provenance(tenant, (scope,)),
-                    )
-                )
-            result_count = len(targets)
-            outcome = "completed"
-            return tuple(targets)
+            prepared = self._prepare(run)
+            found = self._fetch(run, prepared)
+            rows = self._collect(run, prepared, found)
+            run.outcome = "completed"
+            return rows
         except LinkTraversalCancelled:
-            outcome = "cancelled"
+            run.outcome = "cancelled"
             raise
         except LinkTraversalLimitExceeded:
-            outcome = "budget_exhausted"
+            run.outcome = "budget_exhausted"
             raise
         except LinkTraversalCorruption:
-            outcome = "corrupt"
+            run.outcome = "corrupt"
             raise
         except LinkTraversalRejected:
-            outcome = "refused"
+            run.outcome = "refused"
             raise
         except Exception:
-            outcome = "refused"
+            run.outcome = "refused"
             raise LinkTraversalRejected(_REJECTED) from None
         finally:
-            if connection is not None:
-                try:
-                    connection.set_progress_handler(None, 0)
-                finally:
-                    connection.close()
-            if observer is not None:
-                measurement = LinkTraversalMeasurement(
-                    depth=request.plan.hops,
-                    expansions=expansions,
-                    rows=result_count,
-                    work_units=work_units,
-                    read_statements=read_statements,
-                    elapsed_seconds=max(0.0, monotonic() - request.started_at),
-                    outcome=outcome,
-                )
-                with suppress(Exception):
-                    observer.observe(measurement)
+            self._finish(run, observer)
+
+    def _prepare(self, run: _RouteRun) -> _Statement:
+        request = run.request
+        if not isinstance(cast(object, request), _AuthorizedRouteRequest):
+            raise LinkTraversalRejected(_REJECTED)
+        self._authorize_request(request)
+        if request.plan.hops > request.limits.max_depth:
+            raise LinkTraversalLimitExceeded(_LIMIT)
+        run.check_cancel_then_deadline()
+        remaining = request.deadline - monotonic()
+        if remaining <= 0:
+            raise LinkTraversalLimitExceeded(_LIMIT)
+        connection = sqlite3.connect(
+            self.provider.database,
+            timeout=min(self.provider.timeout, remaining),
+            isolation_level=None,
+        )
+        run.connection = connection
+        connection.execute("PRAGMA query_only = ON")
+        prepared = self._statement(request, connection)
+        connection.set_progress_handler(run.progress, _PROGRESS_INTERVAL)
+        run.check_cancel_then_deadline()
+        return prepared
+
+    def _fetch(self, run: _RouteRun, prepared: _Statement) -> tuple[tuple[object, ...], ...]:
+        request = run.request
+        connection = cast(sqlite3.Connection, run.connection)
+        run.read_statements = 1
+        try:
+            found = connection.execute(prepared[0], prepared[1]).fetchall()
+        except sqlite3.OperationalError:
+            if run.stop_reason == "cancel":
+                raise LinkTraversalCancelled(_CANCELLED) from None
+            if run.stop_reason in ("time", "work"):
+                raise LinkTraversalLimitExceeded(_LIMIT) from None
+            raise LinkTraversalRejected(_REJECTED) from None
+        run.expansions = len(found)
+        if run.expansions > request.limits.max_expansions:
+            raise LinkTraversalLimitExceeded(_LIMIT)
+        if monotonic() >= request.deadline:
+            raise LinkTraversalLimitExceeded(_LIMIT)
+        if request.limits.cancel is not None and request.limits.cancel.is_set():
+            raise LinkTraversalCancelled(_CANCELLED)
+        return tuple(found)
+
+    def _collect(
+        self,
+        run: _RouteRun,
+        prepared: _Statement,
+        found: Sequence[Sequence[object]],
+    ) -> tuple[QueryRow[object], ...]:
+        request = run.request
+        _, _, node_indexes, reference_indexes, output_indexes, lifecycle_claims = prepared
+        targets: list[QueryRow[object]] = []
+        seen: set[tuple[str, str]] = set()
+        for record in found:
+            run.check_cancel_then_deadline()
+            node_values = [
+                {name: record[column] for name, column in indexes.items()}
+                for indexes in node_indexes
+            ]
+            if lifecycle_claims[0] is not None and _has_retired_node(node_values, lifecycle_claims):
+                continue
+            _validate_node_values(request, node_values)
+            _validate_edge_references(request, record, reference_indexes, node_values)
+            _append_target_row(request, record, output_indexes, node_values, seen, targets, run)
+        run.result_count = len(targets)
+        return tuple(targets)
+
+    def _finish(self, run: _RouteRun, observer: LinkTraversalObserver | None) -> None:
+        connection = run.connection
+        if connection is not None:
+            try:
+                connection.set_progress_handler(None, 0)
+            finally:
+                connection.close()
+        if observer is not None:
+            measurement = LinkTraversalMeasurement(
+                depth=run.request.plan.hops,
+                expansions=run.expansions,
+                rows=run.result_count,
+                work_units=run.work_units,
+                read_statements=run.read_statements,
+                elapsed_seconds=max(0.0, monotonic() - run.request.started_at),
+                outcome=run.outcome,
+            )
+            with suppress(Exception):
+                observer.observe(measurement)
 
 
 __all__ = ["SQLiteLinkRouteAdapter"]
