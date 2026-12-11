@@ -3,9 +3,9 @@
   "attempt": "S36-T04-A1",
   "harness": "artifacts/sprint-36/workers/S36-T04-A1-parity.py",
   "base_rev": "9265066389e3ef4217aeb3b502f798e28e2722b8",
-  "head_rev": "9265066",
+  "head_rev": "a698264",
   "candidate_sha256": "5750ec8ad0bd424733023b3f6558d5aec7e9255c2db758dca303609d96a304aa",
-  "generated_at": "2026-12-11T03:27:22+00:00",
+  "generated_at": "2026-12-11T06:23:48+00:00",
   "fixtures": [
     "clean",
     "duplicate_key",
