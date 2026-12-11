@@ -30,6 +30,7 @@ __all__ = [
     "provisioned_pair",
 ]
 
+
 def _delegate(fixture_def: Any, *args: Any) -> Iterator[Any]:
     # Pytest's fixture definition does not expose __wrapped__ to pyright.
     fn = cast("Callable[..., Iterator[Any]]", fixture_def.__wrapped__)
