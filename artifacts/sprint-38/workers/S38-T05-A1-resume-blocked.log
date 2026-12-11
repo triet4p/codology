@@ -1,0 +1,17 @@
+BLOCKED credential-gate: missing_credential_env
+BLOCKED candidate-provision: not_attempted_missing_prerequisite
+BLOCKED candidate-admit-install: not_attempted_missing_prerequisite
+BLOCKED resume-fresh-resolve-locator-after-restart: not_attempted_missing_prerequisite
+BLOCKED resume-fresh-durable-invoke-pending: not_attempted_missing_prerequisite
+BLOCKED resume-fresh-replay-same-execution-pin: not_attempted_missing_prerequisite
+BLOCKED resume-fresh-resume-committed: not_attempted_missing_prerequisite
+BLOCKED resume-fresh-record-after-commit: not_attempted_missing_prerequisite
+BLOCKED resume-lost-receipt-unknown-but-committed: not_attempted_missing_prerequisite
+BLOCKED resume-lost-receipt-reconcile-committed: not_attempted_missing_prerequisite
+BLOCKED resume-lost-receipt-replay-no-second-commit: not_attempted_missing_prerequisite
+BLOCKED resume-mid-invoke-error-rollback: not_attempted_missing_prerequisite
+BLOCKED resume-mid-invoke-error-no-stored-record: not_attempted_missing_prerequisite
+BLOCKED resume-mid-invoke-error-retry-commits-once: not_attempted_missing_prerequisite
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T05-A1-resume-blocked.json

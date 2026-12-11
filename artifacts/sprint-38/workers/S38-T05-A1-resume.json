@@ -1,0 +1,159 @@
+{
+  "candidate": {
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_relative": "Lib/site-packages/codology/__init__.py"
+  },
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T05_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:1e35132af861",
+  "exit_code": 0,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "run_id": "f4fab3c3c5",
+  "schema": "codology.e2e-resume-report/1",
+  "teardown": {
+    "run_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:1e35132af861",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "Scripts/python.exe",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "Lib/site-packages/codology/__init__.py",
+      "status": "PASS",
+      "vector": "child-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "PASS",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "{\"finance.budget\": \"1.0.0\", \"finance.reserve_budget\": \"1.0.0\", \"paired_child\": \"1.1.0\", \"paired_root\": \"2.1.0\", \"procurement.approve_purchase_order\": \"2.0.0\", \"procurement.finance_projection\": \"1.0.0\", \"procurement.purchase_order\": \"1.0.0\"}",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "resolved_key=B-1 revision=1 values={'ceiling': 1000000, 'reserved': 0} reauthorized=fresh_session_snapshot",
+      "status": "PASS",
+      "vector": "resume-fresh-resolve-locator-after-restart"
+    },
+    {
+      "detail": "status=AWAITING_APPROVAL pin=2.0.0 execution_present=True",
+      "status": "PASS",
+      "vector": "resume-fresh-durable-invoke-pending"
+    },
+    {
+      "detail": "replay=AWAITING_APPROVAL same_execution=True pin=2.0.0 observer_unchanged=True begin_delta=1",
+      "status": "PASS",
+      "vector": "resume-fresh-replay-same-execution-pin"
+    },
+    {
+      "detail": "resume=COMMITTED pin=2.0.0 decisions=1",
+      "status": "PASS",
+      "vector": "resume-fresh-resume-committed"
+    },
+    {
+      "detail": "record=COMMITTED same_execution=True pin=2.0.0 observer_unchanged=True",
+      "status": "PASS",
+      "vector": "resume-fresh-record-after-commit"
+    },
+    {
+      "detail": "reply_status=UNKNOWN execution_in_reply=False observer_status=COMMITTED pin=2.0.0",
+      "status": "PASS",
+      "vector": "resume-lost-receipt-unknown-but-committed"
+    },
+    {
+      "detail": "record=COMMITTED execution_present=True pin=2.0.0 observer_unchanged=True lookup_delta_first=1",
+      "status": "PASS",
+      "vector": "resume-lost-receipt-reconcile-committed"
+    },
+    {
+      "detail": "replay=COMMITTED same_execution=True lookup_delta_second=1 begin_delta_second=0 resume_unit_delta_second=0 ledger_rows=1 observer_unchanged_second=True",
+      "status": "PASS",
+      "vector": "resume-lost-receipt-replay-no-second-commit"
+    },
+    {
+      "detail": "stages=2 texts=('invoke refused',) observer_unchanged=True",
+      "status": "PASS",
+      "vector": "resume-mid-invoke-error-rollback"
+    },
+    {
+      "detail": "record=UNKNOWN observer_unchanged=True",
+      "status": "PASS",
+      "vector": "resume-mid-invoke-error-no-stored-record"
+    },
+    {
+      "detail": "retry=COMMITTED deduplicated=False pin=2.0.0 begin_delta=2",
+      "status": "PASS",
+      "vector": "resume-mid-invoke-error-retry-commits-once"
+    },
+    {
+      "detail": "run_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "PASS",
+  "verdict_scope": "resume_vectors_only_excluding_not_checked_ko_acl"
+}
