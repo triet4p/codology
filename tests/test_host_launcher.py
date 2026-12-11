@@ -288,7 +288,7 @@ def emit(frame: dict[str, object]) -> None:
 
 def child(mode: str) -> int:
     if mode == "--version":
-        sys.stdout.write("omp/19.2.1\n")
+        sys.stdout.write("omp/19.4.11\n")
         sys.stdout.flush()
         return 0
     if mode == "invalid":

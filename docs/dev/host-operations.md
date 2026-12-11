@@ -243,7 +243,7 @@ Giới hạn thực tế: anchor H04 chỉ bảo vệ credential; trạng thái 
 
 ## Khởi chạy child OMP theo profile
 
-`codology.host.launcher.launch_child()` khởi chạy đúng bản OMP đã pin (`omp/19.2.1`, kiểm bằng `--version` trước khi spawn) qua JSONL stdio, không qua shell. Mọi bản khác bị từ chối; không có đường fallback sang công cụ trực tiếp hay môi trường rộng hơn. Child JSONL được decode tường minh bằng UTF-8 với lỗi strict, không phụ thuộc locale mặc định của parent; trên Windows, mặc định cp1252 không còn làm hỏng launch probe khi frame `get_state` chứa ký tự ngoài ASCII.
+`codology.host.launcher.launch_child()` khởi chạy đúng bản OMP đã pin (`omp/19.4.11`, kiểm bằng `--version` trước khi spawn) qua JSONL stdio, không qua shell. Mọi bản khác bị từ chối; không có đường fallback sang công cụ trực tiếp hay môi trường rộng hơn. Child JSONL được decode tường minh bằng UTF-8 với lỗi strict, không phụ thuộc locale mặc định của parent; trên Windows, mặc định cp1252 không còn làm hỏng launch probe khi frame `get_state` chứa ký tự ngoài ASCII.
 
 ```python
 from pathlib import Path
@@ -341,7 +341,7 @@ Các `stage` có thể gặp sau khi nhập passphrase là `login`, `membership`
 `credentials`, `throttled`, `workspace`, `version`, `executable`, `config`,
 `expired`) và không nêu account nào. Có thể chia sẻ nguyên file diagnostic này
 mà không kèm secret; nếu cần điều tra thêm, chạy `omp --version` và đối chiếu
-với build đã pin `omp/19.2.1`.
+với build đã pin `omp/19.4.11`.
 
 ```python
 from pathlib import Path

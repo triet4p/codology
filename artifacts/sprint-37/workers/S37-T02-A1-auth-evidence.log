@@ -1,0 +1,32 @@
+{"case": "S0-provision", "ok": true, "detail": "7 principals provisioned in real AuthorityStore with audited grants"}
+{"case": "S0-bad-login", "ok": true, "detail": "wrong password refused (LoginRefused)"}
+{"case": "S0-login-sessions", "ok": true, "detail": "all 7 principals logged in via HostLogin; distinct tickets/bindings"}
+{"case": "S0-tenant-open-mismatch", "ok": true, "detail": "session open refused reason=revoked"}
+{"case": "P01-discover-matrix", "ok": true, "detail": "{\"ai\": {\"approval-root\": false, \"invoke-root\": true, \"query-budget\": true, \"query-order\": true}, \"app\": {\"approval-root\": false, \"invoke-root\": true, \"query-budget\": true, \"query-order\": true}, \"approver\": {\"approval-root\": true, \"invoke-root\": false, \"query-budget\": false, \"query-order\": false}, \"automation\": {\"approval-root\": false, \"invoke-root\": true, \"query-budget\": true, \"query-order\": true}, \"foreign\": {\"approval-root\": false, \"invoke-root\": true, \"query-budget\": true, \"query-order\": true}, \"no-budget\": {\"approval-root\": false, \"invoke-root\": false, \"query-budget\": false, \"query-order\": true}, \"wrong-scope\": {\"approval-root\": false, \"invoke-root\": false, \"query-budget\": false, \"query-order\": false}}"}
+{"case": "C06-ai-child-spawn-record", "ok": true, "detail": "version=omp/19.4.11 child=child-ai-host-spawned channel=pipe-ai-host-1 session_subject=ai-requester tenant=tenant-a provider_channel=none tools=['host_launch_probe']"}
+{"case": "C02-child-env", "ok": true, "detail": "actual child env names=['PATH', 'SystemRoot', 'TEMP', 'TMP'] secret_marker_hits=[] workspace_entries=[]"}
+{"case": "P02-N01-app-query", "ok": true, "detail": "keys=['PO-1'] count=1"}
+{"case": "P03-app-resolve", "ok": true, "detail": "resolved key=PO-1 status=PENDING row={\"definition\": \"procurement.purchase_order\", \"fields\": {\"amount\": 120000, \"status\": \"PENDING\"}, \"key\": \"PO-1\", \"revision\": 1}"}
+{"case": "P05-app-validate", "ok": true, "detail": "live invoke authorize before invoke"}
+{"case": "P06-app-invoke", "ok": true, "detail": "status=AWAITING_APPROVAL execution=e916a64d"}
+{"case": "P06-observer-pending", "ok": true, "detail": "PO-1=PENDING B-1.reserved=0 counts={'request_ledger': 1, 'outbox': 0, 'approval_decisions': 0}"}
+{"case": "P07-approver-pending", "ok": true, "detail": "pending keys=['action', 'execution_id', 'expires_at', 'intent_fingerprint', 'material', 'request_key', 'requester', 'role', 'scope', 'self_approval', 'status', 'tenant'] fingerprint=yes"}
+{"case": "P07-approver-decide", "ok": true, "detail": "decision=APPROVE PO-1 still PENDING (no write at decide)"}
+{"case": "N04-self-declared-variants", "ok": true, "detail": "fields=['tenant', 'subject', 'principal', 'permissions', 'grants', 'scope', 'tenantId'] failures=[] last_texts=('read refused',)"}
+{"case": "N04-raw-id-as-handle", "ok": true, "detail": "texts=('read refused',) provider_calls=0 observer_unchanged=True"}
+{"case": "N04-self-declared-invoke", "ok": true, "detail": "texts=('invoke refused',) begin_calls=0 observer_unchanged=True"}
+{"case": "N03a-revoke-before-resolve", "ok": true, "detail": "texts=('read refused',) fetch_calls=0 resolve_calls=0"}
+{"case": "N03b-revoke-before-invoke", "ok": true, "detail": "validate_ok=True reply_texts=('invoke refused',) begin_calls=0 counts_unchanged=True"}
+{"case": "N07-ai-cannot-pending", "ok": true, "detail": "texts=('approval refused',)"}
+{"case": "N02-wrong-scope-query", "ok": true, "detail": "texts=('read refused',) fetch_calls=0"}
+{"case": "N19-no-budget-read", "ok": true, "detail": "texts=('read refused',) fetch_calls=0"}
+{"case": "N01-tenant-b-isolation", "ok": true, "detail": "tenant-b visible keys=['PO-9']"}
+{"case": "N01-cross-tenant-resolve", "ok": true, "detail": "foreign_resolves_app_handle=('read refused',) app_resolves_foreign_handle=('read refused',)"}
+{"case": "P-automation-positive", "ok": true, "detail": "validate=True invoke_status=AWAITING_APPROVAL"}
+{"case": "P-ai-positive", "ok": true, "detail": "validate=True invoke_status=AWAITING_APPROVAL"}
+{"case": "C06-coordinator-binding", "ok": true, "detail": "coordinator child refused=True app-child refused=True"}
+{"case": "N18-membership-reissue", "ok": true, "detail": "after_revoke_refused=True old_ticket_after_regrant_dead=True new_login_works=True"}
+{"case": "N18-idle-expiry", "ok": true, "detail": "idle-expired ticket refused reason=expired"}
+{"case": "S0-authority-audit", "info": "{\"tables\": [\"admin_audit\"], \"counts\": {\"admin_audit\": 67}}"}
+{"case": "TEARDOWN", "ok": true, "detail": "sessions_logged_out=5 already_dead_by_refusal=2 ai_child_exit=0 deployment_removed=True"}
+{"summary": {"total": 30, "failed": []}}

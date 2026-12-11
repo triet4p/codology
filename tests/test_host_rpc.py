@@ -47,7 +47,7 @@ TOOL = HostToolDefinition(
     },
 )
 OBSERVATION = LaunchObservation(
-    version="omp/19.2.1",
+    version="omp/19.4.11",
     protocol_version=1,
     supported_protocol_versions=(1, 2),
     max_frame_bytes=1024 * 1024,
