@@ -1,0 +1,19 @@
+BLOCKED credential-gate: missing_credential_env
+BLOCKED candidate-provision: not_attempted_missing_prerequisite
+BLOCKED candidate-admit-install: not_attempted_missing_prerequisite
+BLOCKED upgrade-setup-pending-pin: not_attempted_missing_prerequisite
+BLOCKED upgrade-host-ddl-normalized: not_attempted_missing_prerequisite
+BLOCKED upgrade-additive-preflight: not_attempted_missing_prerequisite
+BLOCKED upgrade-additive-apply: not_attempted_missing_prerequisite
+BLOCKED upgrade-additive-preserves-rows: not_attempted_missing_prerequisite
+BLOCKED upgrade-gate-accepts-upgraded-schema: not_attempted_missing_prerequisite
+BLOCKED upgrade-gate-rejects-old-mapping: not_attempted_missing_prerequisite
+BLOCKED upgrade-pending-replay-after-upgrade: not_attempted_missing_prerequisite
+BLOCKED upgrade-pending-resume-committed-after-upgrade: not_attempted_missing_prerequisite
+BLOCKED upgrade-committed-replay-after-upgrade: not_attempted_missing_prerequisite
+BLOCKED upgrade-breaking-definition-version-denied: not_attempted_missing_prerequisite
+BLOCKED upgrade-breaking-codec-denied: not_attempted_missing_prerequisite
+BLOCKED upgrade-default-rollback-no-restore: not_attempted_missing_prerequisite
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T06-A1-upgrade-blocked.json

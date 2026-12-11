@@ -1,0 +1,25 @@
+PASS credential-gate: present fingerprint=sha256:d899dac9114a
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS candidate-admit-install: Scripts/python.exe
+PASS child-origin: Lib/site-packages/codology/__init__.py
+PASS child-inventory: distributions=5
+PASS runtime-pins: expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11
+PASS child-graph-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+PASS upgrade-setup-pending-pin: status=AWAITING_APPROVAL pin=2.0.0 execution_present=True
+PASS upgrade-host-ddl-normalized: pk_columns=tenant,id observer_unchanged=True pin=2.0.0
+PASS upgrade-additive-preflight: ok=True codes=- observer_unchanged=True
+PASS upgrade-additive-apply: steps=1 backup_created=True counts_equal=True
+PASS upgrade-additive-preserves-rows: observer_unchanged=True memo_present=True memo_nulls=3/3 pin=2.0.0
+PASS upgrade-gate-accepts-upgraded-schema: ok=True codes=-
+PASS upgrade-gate-rejects-old-mapping: ok=False codes=schema_version_drift
+PASS upgrade-pending-replay-after-upgrade: replay=AWAITING_APPROVAL same_execution=True pin=2.0.0 observer_unchanged=True
+PASS upgrade-pending-resume-committed-after-upgrade: resume=COMMITTED pin=2.0.0 decisions=1
+PASS upgrade-committed-replay-after-upgrade: record=COMMITTED same_execution=True pin=2.0.0 observer_unchanged=True
+PASS upgrade-breaking-definition-version-denied: codes=definition_version_changed observer_unchanged=True backup_created=False pin=2.0.0
+PASS upgrade-breaking-codec-denied: codes=codec_changed observer_unchanged=True backup_created=False pin=2.0.0
+PASS upgrade-default-rollback-no-restore: default_schema=data-v2 gate_ok=True restored=False backup_ledger=AWAITING_APPROVAL live_ledger=COMMITTED pin=2.0.0
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=PASS exit_code=0 report=S38-T06-A1-upgrade.json

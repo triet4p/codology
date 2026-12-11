@@ -1,0 +1,169 @@
+{
+  "candidate": {
+    "inventory": [
+      [
+        "argon2-cffi",
+        "25.1.0"
+      ],
+      [
+        "argon2-cffi-bindings",
+        "26.2.0"
+      ],
+      [
+        "cffi",
+        "2.1.1"
+      ],
+      [
+        "codology",
+        "0.1.0"
+      ],
+      [
+        "pycparser",
+        "3.12"
+      ]
+    ],
+    "origin_relative": "Lib/site-packages/codology/__init__.py"
+  },
+  "contract": "m4-consumer/1.0.0",
+  "credential_env": "CODOLOGY_T06_RUNNER_CREDENTIAL",
+  "credential_fingerprint": "sha256:d899dac9114a",
+  "exit_code": 0,
+  "ko_acl": {
+    "basis": "OD-M4-03 carve-out",
+    "status": "NOT_CHECKED"
+  },
+  "manifest": {
+    "manifest_verdict": "PASS",
+    "revision": "bff84cb2ed57faed58d69b3088188b8da1257adc",
+    "root_wheel_digest": "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+  },
+  "run_id": "faf3c2f353",
+  "schema": "codology.e2e-upgrade-report/1",
+  "teardown": {
+    "run_root_removed": true
+  },
+  "vectors": [
+    {
+      "detail": "present fingerprint=sha256:d899dac9114a",
+      "status": "PASS",
+      "vector": "credential-gate"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4",
+      "status": "PASS",
+      "vector": "admission-manifest"
+    },
+    {
+      "detail": "wheelhouse_present",
+      "status": "PASS",
+      "vector": "approved-resources"
+    },
+    {
+      "detail": "revision=bff84cb2ed57faed58d69b3088188b8da1257adc",
+      "status": "PASS",
+      "vector": "candidate-provision"
+    },
+    {
+      "detail": "Scripts/python.exe",
+      "status": "PASS",
+      "vector": "candidate-admit-install"
+    },
+    {
+      "detail": "Lib/site-packages/codology/__init__.py",
+      "status": "PASS",
+      "vector": "child-origin"
+    },
+    {
+      "detail": "distributions=5",
+      "status": "PASS",
+      "vector": "child-inventory"
+    },
+    {
+      "detail": "expected=omp/19.4.11 observed=omp/19.4.11 launcher=omp/19.4.11",
+      "status": "PASS",
+      "vector": "runtime-pins"
+    },
+    {
+      "detail": "{\"finance.budget\": \"1.0.0\", \"finance.reserve_budget\": \"1.0.0\", \"paired_child\": \"1.1.0\", \"paired_root\": \"2.1.0\", \"procurement.approve_purchase_order\": \"2.0.0\", \"procurement.finance_projection\": \"1.0.0\", \"procurement.purchase_order\": \"1.0.0\"}",
+      "status": "PASS",
+      "vector": "child-graph-pins"
+    },
+    {
+      "detail": "status=AWAITING_APPROVAL pin=2.0.0 execution_present=True",
+      "status": "PASS",
+      "vector": "upgrade-setup-pending-pin"
+    },
+    {
+      "detail": "pk_columns=tenant,id observer_unchanged=True pin=2.0.0",
+      "status": "PASS",
+      "vector": "upgrade-host-ddl-normalized"
+    },
+    {
+      "detail": "ok=True codes=- observer_unchanged=True",
+      "status": "PASS",
+      "vector": "upgrade-additive-preflight"
+    },
+    {
+      "detail": "steps=1 backup_created=True counts_equal=True",
+      "status": "PASS",
+      "vector": "upgrade-additive-apply"
+    },
+    {
+      "detail": "observer_unchanged=True memo_present=True memo_nulls=3/3 pin=2.0.0",
+      "status": "PASS",
+      "vector": "upgrade-additive-preserves-rows"
+    },
+    {
+      "detail": "ok=True codes=-",
+      "status": "PASS",
+      "vector": "upgrade-gate-accepts-upgraded-schema"
+    },
+    {
+      "detail": "ok=False codes=schema_version_drift",
+      "status": "PASS",
+      "vector": "upgrade-gate-rejects-old-mapping"
+    },
+    {
+      "detail": "replay=AWAITING_APPROVAL same_execution=True pin=2.0.0 observer_unchanged=True",
+      "status": "PASS",
+      "vector": "upgrade-pending-replay-after-upgrade"
+    },
+    {
+      "detail": "resume=COMMITTED pin=2.0.0 decisions=1",
+      "status": "PASS",
+      "vector": "upgrade-pending-resume-committed-after-upgrade"
+    },
+    {
+      "detail": "record=COMMITTED same_execution=True pin=2.0.0 observer_unchanged=True",
+      "status": "PASS",
+      "vector": "upgrade-committed-replay-after-upgrade"
+    },
+    {
+      "detail": "codes=definition_version_changed observer_unchanged=True backup_created=False pin=2.0.0",
+      "status": "PASS",
+      "vector": "upgrade-breaking-definition-version-denied"
+    },
+    {
+      "detail": "codes=codec_changed observer_unchanged=True backup_created=False pin=2.0.0",
+      "status": "PASS",
+      "vector": "upgrade-breaking-codec-denied"
+    },
+    {
+      "detail": "default_schema=data-v2 gate_ok=True restored=False backup_ledger=AWAITING_APPROVAL live_ledger=COMMITTED pin=2.0.0",
+      "status": "PASS",
+      "vector": "upgrade-default-rollback-no-restore"
+    },
+    {
+      "detail": "run_root_removed=True",
+      "status": "PASS",
+      "vector": "teardown"
+    },
+    {
+      "detail": "carve-out accepted residual risk; not claimed by this runner",
+      "status": "NOT_CHECKED",
+      "vector": "ko-acl-direct-file-access"
+    }
+  ],
+  "verdict": "PASS",
+  "verdict_scope": "upgrade_vectors_only_excluding_not_checked_ko_acl"
+}
