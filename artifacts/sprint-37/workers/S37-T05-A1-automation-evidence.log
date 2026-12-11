@@ -1,0 +1,31 @@
+{"case": "S0-discover-job-surface", "ok": true, "detail": "job surface=['host_business_invoke', 'host_business_record', 'host_business_resume', 'host_function_call', 'host_read_query', 'host_read_resolve']"}
+{"case": "J1-list-allowlist-view", "ok": true, "detail": "views=[{'id': 'PO-1', 'status': 'PENDING', 'amount': 120000, 'definition': 'procurement.purchase_order'}]"}
+{"case": "J2-run1-ack-lost-unknown", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: UNKNOWN execution=- invoked=True resumed=False invoke_calls=1"}
+{"case": "J2-observer-pending-after-lost-ack", "ok": true, "detail": "ledger=(('tenant-a', 'automation-reconciler', 'procurement.approve_purchase_order', 'tenant-a:automation-reconciler:approve:PO-1:t05-job', '4ac2fa7bad5747839828c0311a46c30c', '2.0.0', 'AWAITING_APPROVAL'),) outbox=0"}
+{"case": "J3-run2-reconcile-first-no-invoke", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: AWAITING_APPROVAL execution=4ac2fa7bad5747839828c0311a46c30c invoked=False resumed=False invoke_calls=0"}
+{"case": "J4-job-cannot-pending-or-decide", "ok": true, "detail": "pending_texts=('approval refused',) decide_texts=('approval refused',)"}
+{"case": "J5-approver-decide-no-business-write", "ok": true, "detail": "decisions=1 outbox=0"}
+{"case": "J6-crash-after-decide-reconcile-only", "ok": true, "detail": "reconciled=AWAITING_APPROVAL execution_id_present=True"}
+{"case": "J7-run4-resume-terminal-committed", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: COMMITTED execution=4ac2fa7bad5747839828c0311a46c30c invoked=False resumed=True po=('APPROVED', 120000, 2) ledger=(('tenant-a', 'automation-reconciler', 'procurement.approve_purchase_order', 'tenant-a:automation-reconciler:approve:PO-1:t05-job', '4ac2fa7bad5747839828c0311a46c30c', '2.0.0', 'COMMITTED'),)"}
+{"case": "J7-record-committed", "ok": true, "detail": "record=COMMITTED"}
+{"case": "N15-job-record-unknown-key", "ok": true, "detail": "unknown_key_record=UNKNOWN execution_id=None"}
+{"case": "J8-scheduler-refire-replay-safe", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: COMMITTED execution=4ac2fa7bad5747839828c0311a46c30c invoked=False resumed=False invoke_calls=0"}
+{"case": "N15-cross-requester-resume-refused", "ok": true, "detail": "texts=('resume refused',)"}
+{"case": "N15-cross-requester-record-unknown", "ok": true, "detail": "body={'request_key': 'tenant-a:automation-reconciler:approve:PO-1:t05-job', 'status': 'UNKNOWN'}"}
+{"case": "P10-replay-setup-pending", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: AWAITING_APPROVAL execution=2e25eae5b4034e69ac59021590431894 invoked=True resumed=False"}
+{"case": "P10-replay-same-key-same-intent-dedup", "ok": true, "detail": "replay=AWAITING_APPROVAL same_execution=True"}
+{"case": "P10-same-key-changed-intent-refused", "ok": true, "detail": "sentence='invoke refused'"}
+{"case": "F1-fast-commit-same-job", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: COMMITTED execution=26e7c2354f1a454a999c925ff87baf9b invoked=True resumed=False"}
+{"case": "F2-refire-after-commit-replay-safe", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: COMMITTED execution=26e7c2354f1a454a999c925ff87baf9b invoked=False resumed=False invoke_calls=0"}
+{"case": "D1-invoke-pending-before-reject", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: AWAITING_APPROVAL execution=0be9cb57c61b456ebcfb55cea399d893 invoked=True resumed=False"}
+{"case": "D2-approver-reject-recorded", "ok": true, "detail": "decide_error=False"}
+{"case": "D3-run-after-reject-terminal-deny", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: REJECTED execution=0be9cb57c61b456ebcfb55cea399d893 invoked=False resumed=False ledger=(('tenant-a', 'automation-reconciler', 'procurement.approve_purchase_order', 'tenant-a:automation-reconciler:approve:PO-1:t05-job', '0be9cb57c61b456ebcfb55cea399d893', '2.0.0', 'REJECTED'),)"}
+{"case": "V1-revoke-invoke-before-resume-fail-closed", "ok": true, "detail": "run=job tenant-a:automation-reconciler:approve:PO-1:t05-job: AWAITING_APPROVAL execution=7b706894ee8848cea89ac98bfb5007b9 invoked=False resumed=False"}
+{"case": "V2-revoke-record-before-run-fail-closed", "ok": true, "detail": "sentence='record refused' invoke_calls=0"}
+{"case": "V3-revoke-read-before-run-fail-closed", "ok": true, "detail": "sentence='read refused' invoke_calls=0"}
+{"case": "W1-wrong-pin-invoke-refused", "ok": true, "detail": "sentence='invoke refused'"}
+{"case": "C06-coordinator-binding-refused", "ok": true, "detail": "own_binding_ok=True presented_under_coordinator=SessionRefused job_binding=(s37t03-automation-reconciler-bind,s37t03-pipe-automation-reconciler-bind)"}
+{"case": "C01-job-source-scan", "ok": true, "detail": "banned_found=[] amount_comparison=False forbidden_imports=[] imports=['__future__', 'collections.abc', 'dataclasses', 'json', 'typing']"}
+{"case": "C05-same-build-both-journeys", "ok": true, "detail": "main_digest=cdc0bc28658fb69a fast_digest=cdc0bc28658fb69a"}
+{"summary": {"total": 29, "failed": []}}
+{"teardown": "removed"}
