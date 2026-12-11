@@ -15,12 +15,12 @@ from codology import (
 from examples.break_glass_access.access_control import (
     DEFINITIONS as ACCESS_CONTROL_DEFINITIONS,
 )
-from examples.break_glass_access.access_control import AccessControl, AccessControlNext
-from examples.break_glass_access.security_audit import DEFINITIONS as AUDIT_DEFINITIONS
-from examples.break_glass_access.security_audit import SecurityAudit
 from examples.break_glass_access.access_control import (
     NEXT_DEFINITIONS as NEXT_ACCESS_CONTROL_DEFINITIONS,
 )
+from examples.break_glass_access.access_control import AccessControl, AccessControlNext
+from examples.break_glass_access.security_audit import DEFINITIONS as AUDIT_DEFINITIONS
+from examples.break_glass_access.security_audit import SecurityAudit
 
 ACCESS_GROUP = ModuleDeclarations(AccessControl, ACCESS_CONTROL_DEFINITIONS)
 AUDIT_GROUP = ModuleDeclarations(SecurityAudit, AUDIT_DEFINITIONS)
@@ -38,10 +38,11 @@ def load_model() -> LoadedDeclarations:
 def link_model() -> LinkedDeclarations:
     """Resolve references, export boundaries, and handler shapes."""
     return link(load_model())
+
+
 def link_next_model() -> LinkedDeclarations:
     """Link a later default with the same logical Action identity."""
     return link(load(NEXT_ACCESS_GROUP, AUDIT_GROUP))
-
 
 
 def build_snapshot() -> Snapshot:

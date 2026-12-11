@@ -462,6 +462,7 @@ def describe_authored_model(validation: AuthorValidation) -> AuthoredInspection:
         validation.diagnostics, _definitions(validation, open_context), interfaces, compositions
     )
 
+
 __all__ = [
     "AuthoredInspection",
     "BehaviorView",

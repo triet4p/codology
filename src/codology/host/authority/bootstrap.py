@@ -34,6 +34,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, final
 
+from codology.host.authority.login import (
+    DEFAULT_PASSWORD_PROFILE,
+    MAX_PASSWORD_LENGTH,
+    CredentialPolicyError,
+    LoginUnavailableError,
+)
 from codology.host.authority.records import now_iso, require_login, require_text
 from codology.host.authority.schema import (
     DDL,
@@ -41,12 +47,6 @@ from codology.host.authority.schema import (
     AuthorityStoreError,
     SchemaMismatch,
     validate_schema,
-)
-from codology.host.authority.login import (
-    DEFAULT_PASSWORD_PROFILE,
-    MAX_PASSWORD_LENGTH,
-    CredentialPolicyError,
-    LoginUnavailableError,
 )
 
 MIN_PASSPHRASE_LENGTH = 12

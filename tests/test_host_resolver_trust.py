@@ -66,7 +66,7 @@ def enroll(
 
 
 def test_authorized_issuer_delivers_locator_after_stable_enrollment_reopen(tmp_path: Path) -> None:
-    trust, _, boundary = enroll(tmp_path / "trust.sqlite3")
+    trust, _, _boundary = enroll(tmp_path / "trust.sqlite3")
     reopened = ResolverTrustStore(tmp_path / "trust.sqlite3")
     reopened_boundary = HostResolverBoundary(
         reopened,
@@ -102,7 +102,6 @@ def test_wrong_credential_is_refused_before_resolver_callback(tmp_path: Path) ->
     assert calls == []
 
 
-
 def test_resolver_enrollment_cannot_authenticate_as_issuer(tmp_path: Path) -> None:
     _, _, boundary = enroll(tmp_path / "trust.sqlite3")
     calls: list[str] = []
@@ -115,6 +114,7 @@ def test_resolver_enrollment_cannot_authenticate_as_issuer(tmp_path: Path) -> No
         )
 
     assert calls == []
+
 
 @pytest.mark.parametrize("revoked_host", [ISSUER, RESOLVER])
 def test_revoked_enrollment_is_refused_before_resolver_callback(

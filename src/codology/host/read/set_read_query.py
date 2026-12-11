@@ -29,6 +29,7 @@ from json import dumps, loads
 from typing import cast, final
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host.read.set_read_gate import SetReadHost, admit_set_read
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import (
     ReadClosureCatalog,
@@ -43,7 +44,6 @@ from codology.read.set_read_contract import (
     SetReadProvider,
     SetReadRequest,
 )
-from codology.host.read.set_read_gate import SetReadHost, admit_set_read
 
 _CURSOR_KEY = secrets.token_bytes(32)
 _CURSOR_VERSION = 1

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, cast
+from typing import cast
 
 from codology import EXECUTION_READ_PERMISSION, link, load, snapshot
 from codology.actions.binding import bind_action
@@ -28,9 +29,9 @@ from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResourc
 from codology.host.invoke import HostBusinessToolset, HostInvokeToolset, InvokeContract
 from codology.host.rpc import HostToolCall, ToolReply
 from codology.host.workflow import (
+    RESUME_TOOL_NAME,
     HostActionWorkflowToolset,
     HostResumeToolset,
-    RESUME_TOOL_NAME,
     ResumeContract,
 )
 from codology.model.linking import LinkedDeclarations
@@ -42,11 +43,11 @@ from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     READ_BUDGET,
-    READ_ORDER,
-    LIMIT_KEY,
     READ_LIMIT,
+    READ_ORDER,
     RESERVE_KEY,
     RESERVE_PERMISSION,
     SCOPE,

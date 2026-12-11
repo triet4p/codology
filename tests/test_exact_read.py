@@ -21,9 +21,7 @@ def _reader(table: str, columns: tuple[str, ...], *rows: tuple[object, ...], pat
             "id TEXT NOT NULL, tenant TEXT NOT NULL, scope TEXT NOT NULL, "
             "version INTEGER NOT NULL, label TEXT NOT NULL)"
         )
-        connection.executemany(
-            f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?)", rows
-        )
+        connection.executemany(f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?)", rows)
         connection.commit()
     binding = ResourceBinding(
         f"exact.{table}",

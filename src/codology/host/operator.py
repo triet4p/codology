@@ -43,11 +43,7 @@ from pathlib import Path
 from typing import Literal, Protocol, final
 from uuid import uuid4
 
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.records import ActiveAuthority
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.bootstrap import OperatorConsole, OperatorPrerequisiteError
-from codology.host.launcher import LaunchProfile, LaunchRefused, OmpChild, launch_child
 from codology.host.authority.login import (
     DEFAULT_PASSWORD_PROFILE,
     DEFAULT_THROTTLE_PROFILE,
@@ -60,6 +56,17 @@ from codology.host.authority.login import (
     ThrottleProfile,
 )
 from codology.host.authority.policy import HostPolicyAuthority
+from codology.host.authority.records import ActiveAuthority
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.session import (
+    HostSession,
+    SessionGrantSet,
+    SessionReason,
+    SessionRefused,
+    SessionRegistry,
+)
+from codology.host.authority.store import AuthorityStore
+from codology.host.launcher import LaunchProfile, LaunchRefused, OmpChild, launch_child
 from codology.host.rpc import (
     DEFAULT_CALL_TIMEOUT_SECONDS,
     DEFAULT_DISPATCH_TIMEOUT_SECONDS,
@@ -69,13 +76,6 @@ from codology.host.rpc import (
     RpcRefused,
     ServedCall,
     ToolReply,
-)
-from codology.host.authority.session import (
-    HostSession,
-    SessionGrantSet,
-    SessionReason,
-    SessionRefused,
-    SessionRegistry,
 )
 
 OPERATOR_TOOL_NAME = "host_operator_status"

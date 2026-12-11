@@ -89,6 +89,7 @@ class StorageMapping:
             if type(name) is not str or not _IDENTIFIER.fullmatch(name):
                 raise StorageIdentityError(f"a storage mapping needs a plain {label}.")
 
+
 @dataclass(frozen=True, slots=True)
 class StorageBinding:
     """The exact file and physical mapping a provider reads for a definition."""

@@ -207,6 +207,7 @@ def _supports_route(
         return False
     raise LinkRouteDiscoveryUnavailable(_UNAVAILABLE)
 
+
 @dataclass(slots=True)
 class _PlanningGate:
     """Apply discovery bounds while the shared explicit route planner validates a candidate."""
@@ -234,9 +235,7 @@ class _PlanningGate:
 
     def permits_link(self, source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
         try:
-            return _permits_link_parts(
-                self.authority, source, name, target, self.budget
-            )
+            return _permits_link_parts(self.authority, source, name, target, self.budget)
         except (
             LinkRouteDiscoveryUnavailable,
             LinkRouteDiscoveryLimitExceeded,
@@ -332,7 +331,7 @@ def discover_link_route(
                 )
             except LinkRouteRejected:
                 if gate.failure is not None:
-                    raise gate.failure
+                    raise gate.failure from None
                 candidate = None
             if candidate is not None:
                 if unique is not None:

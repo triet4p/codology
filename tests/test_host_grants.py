@@ -12,7 +12,6 @@ from uuid import uuid4
 import pytest
 
 import codology.host.console as host_console
-from codology.host.authority.store import AuthorityStore
 from codology.host.authority.bootstrap import OperatorConsole
 from codology.host.authority.grants import (
     GRANT_CONFIRMATION,
@@ -32,6 +31,7 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.session import SessionRegistry
+from codology.host.authority.store import AuthorityStore
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, authorize_read
 

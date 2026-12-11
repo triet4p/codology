@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlparse
 
 from codology.artifacts.build import (
@@ -76,7 +77,7 @@ def _copy_sources(
     fixture: str,
 ) -> list[dict[str, object]]:
     stage.mkdir(parents=True)
-    source_files = dict(_ROOT_SOURCES)
+    source_files: dict[str, tuple[str, ...]] = dict(_ROOT_SOURCES)
     source_files["evolution_candidate"] = (*source_files["evolution_candidate"], fixture + ".py")
     manifest: list[dict[str, object]] = []
     for package, filenames in source_files.items():
@@ -136,10 +137,14 @@ def _build_domain(
         closure=closure,
         package=root_pin,
     )
-    return artifact, provenance, [
-        {"candidate_version": version, "source_digest": source_digest, **item}
-        for item in snapshot["files"]
-    ]
+    return (
+        artifact,
+        provenance,
+        [
+            {"candidate_version": version, "source_digest": source_digest, **item}
+            for item in cast(list[dict[str, object]], snapshot["files"])
+        ],
+    )
 
 
 def _build_root(source_root: Path, output: Path, revision: str) -> tuple[Path, ArtifactProvenance]:
@@ -157,9 +162,7 @@ def _build_root(source_root: Path, output: Path, revision: str) -> tuple[Path, A
     if len(wheels) != 1:
         raise RuntimeError("offline root build did not produce exactly one wheel")
     wheel = wheels[0]
-    lock_closure = load_lock_closure(
-        source_root / "uv.lock", ["argon2-cffi"], extras=["host"]
-    )
+    lock_closure = load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"])
     provenance = ArtifactProvenance(
         format=PROVENANCE_FORMAT,
         kind=WHEEL,
@@ -180,16 +183,17 @@ def _copy_dependencies(
     output_wheelhouse: Path,
 ) -> tuple[WheelPin, ...]:
     lock_path = source_root / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
-    records = {item["name"]: item for item in lock["package"]}
+    lock: dict[str, object] = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    packages = cast(list[dict[str, object]], lock["package"])
+    records = {str(item["name"]): item for item in packages}
     closure = load_lock_closure(lock_path, ["argon2-cffi"], extras=["host"])
     pins: list[WheelPin] = []
     output_wheelhouse.mkdir(parents=True)
     for component in closure:
         record = records[component.name]
         compatible: list[tuple[Path, str]] = []
-        for wheel in record.get("wheels", []):
-            filename = Path(urlparse(wheel["url"]).path).name
+        for wheel in cast(list[dict[str, object]], record.get("wheels", [])):
+            filename = Path(urlparse(str(wheel["url"])).path).name
             source = source_wheelhouse / filename
             digest = str(wheel["hash"])
             if source.is_file() and wheel_matches_platform(filename) and _sha256(source) == digest:
@@ -214,11 +218,9 @@ def provision(source_root: Path, dependency_wheelhouse: Path, output_root: Path)
 
     roots: list[tuple[Path, ArtifactProvenance]] = []
     for label in ("a", "b"):
-        roots.append(
-            _build_root(source_root, output_root / f"root-{label}", BASELINE)
-        )
+        roots.append(_build_root(source_root, output_root / f"root-{label}", BASELINE))
     root_path_a, root_provenance_a = roots[0]
-    root_path_b, root_provenance_b = roots[1]
+    _root_path_b, root_provenance_b = roots[1]
     if root_provenance_a.digest != root_provenance_b.digest:
         raise RuntimeError("independent offline root builds produced different wheel bytes")
     if root_provenance_a.files != root_provenance_b.files:
@@ -234,7 +236,10 @@ def provision(source_root: Path, dependency_wheelhouse: Path, output_root: Path)
     )
     shutil.copy2(root_path_a, output_root / "wheelhouse" / root_path_a.name)
     shutil.copy2(root_path_a.with_name(root_path_a.name + ".provenance.json"), output_root)
-    closure = (root_pin, *load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"]))
+    closure = (
+        root_pin,
+        *load_lock_closure(source_root / "uv.lock", ["argon2-cffi"], extras=["host"]),
+    )
 
     sources: list[dict[str, object]] = []
     candidates: list[dict[str, object]] = []
@@ -253,7 +258,7 @@ def provision(source_root: Path, dependency_wheelhouse: Path, output_root: Path)
                 )
             )
         artifact_a, provenance_a, source_manifest = builds[0]
-        artifact_b, provenance_b, _ = builds[1]
+        _artifact_b, provenance_b, _ = builds[1]
         if provenance_a.digest != provenance_b.digest or provenance_a.files != provenance_b.files:
             raise RuntimeError(f"independent {version} domain builds produced different bytes")
         destination = output_root / artifact_a.name
@@ -325,8 +330,10 @@ def provision(source_root: Path, dependency_wheelhouse: Path, output_root: Path)
             "domain_builds": [
                 {
                     "domain_version": candidate["domain_version"],
-                    "digest": candidate["domain"]["digest"],
-                    "independent_digest": candidate["domain"]["independent_build_digest"],
+                    "digest": cast(dict[str, object], candidate["domain"])["digest"],
+                    "independent_digest": cast(dict[str, object], candidate["domain"])[
+                        "independent_build_digest"
+                    ],
                 }
                 for candidate in candidates
             ],

@@ -171,7 +171,6 @@ class NoWriteChild(Action):
         ctx.uow.register_mutation(budget, reserved=amount.minor, expectedVersion=expectedVersion)
 
 
-
 class ProcurementVariants(Module):
     identity = "procurement"
     version = "1.0.0"
@@ -302,6 +301,8 @@ def _provider(path: Path) -> SQLiteProvider:
             ),
         ),
     )
+
+
 def _linked(
     *,
     procurement_module: type[Module] = runtime.Procurement,

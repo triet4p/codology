@@ -79,8 +79,7 @@ class SQLiteExactReader:
             f"WHERE {tenant_column} = ? AND {scope_column} = ? AND {key_column} = ?"
         )
         duplicate = (
-            f"SELECT COUNT(*) FROM {binding.table} "
-            f"WHERE {tenant_column} = ? AND {key_column} = ?"
+            f"SELECT COUNT(*) FROM {binding.table} WHERE {tenant_column} = ? AND {key_column} = ?"
         )
         try:
             with closing(

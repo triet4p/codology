@@ -41,7 +41,7 @@ from examples.conditional_approval.durable_budget import (
     ActionBudgetLocatorIssuer,
     budget_read_authority,
 )
-from examples.conditional_approval.host_acceptance_observer import _observe
+from examples.conditional_approval.host_acceptance_observer import observe
 from examples.conditional_approval.host_acceptance_support import (
     CHANNEL,
     CHILD,
@@ -53,9 +53,9 @@ from examples.conditional_approval.host_acceptance_support import (
     TENANT,
     Fixture,
     RequesterHost,
-    _fixture,
-    _handles,
-    _requester,
+    handle_keys,
+    make_fixture,
+    make_requester,
 )
 
 _NAMESPACE = "budget-locator-lab"
@@ -101,10 +101,14 @@ def _trusted_pin(
     artifacts: list[tuple[str, str, bytes]] = []
     for dependency in dependencies:
         content = inspect.getsource(dependency).encode("utf-8")
-        expected_digest = _TRUSTED_ARTIFACTS[dependency.identity]
+        expected_digest = _TRUSTED_ARTIFACTS[cast(str, dependency.identity)]
         assert _digest(content) == expected_digest
-        pins.append(DependencyPin(dependency.identity, dependency.version, expected_digest))
-        artifacts.append((dependency.identity, dependency.version, content))
+        pins.append(
+            DependencyPin(
+                cast(str, dependency.identity), cast(str, dependency.version), expected_digest
+            )
+        )
+        artifacts.append((cast(str, dependency.identity), cast(str, dependency.version), content))
     if bad_closure:
         identity, dependency_version, content = artifacts[0]
         artifacts[0] = (identity, dependency_version, content + b" changed")
@@ -147,8 +151,8 @@ def _setup(
     pin: object = _DEFAULT_PIN,
     default_next: bool = False,
 ):
-    fixture = _fixture(tmp_path, "durable-budget", amount=99_999, layout="standard")
-    host = _requester(fixture, subject=subject, default_next=default_next)
+    fixture = make_fixture(tmp_path, "durable-budget", amount=99_999, layout="standard")
+    host = make_requester(fixture, subject=subject, default_next=default_next)
     business_provider = host.raw_provider
     keys = HostKeyRegistry(business_provider, (wiring.BUDGET_KEY,))
     entry = KeyEntry(wiring.BUDGET_KEY, TENANT, "B-1")
@@ -201,9 +205,9 @@ def test_issue_returns_locator_for_manifest_budget_and_preserves_business_state(
 ) -> None:
     fixture, host, _keys, _entry, store_path, _store, reader = _setup(tmp_path)
     try:
-        before = _observe(fixture.business, fixture.layout)
+        before = observe(fixture.business, fixture.layout)
         locator = reader.issue("workflow-budget-001")
-        after = _observe(fixture.business, fixture.layout)
+        after = observe(fixture.business, fixture.layout)
 
         assert locator and "B-1" not in locator and _PIN_REFERENCE not in locator
         assert after == before
@@ -249,10 +253,10 @@ def test_issue_refuses_without_locator_record_or_business_changes(
     try:
         if case == "retired":
             keys.retire(entry, expected_revision=1)
-        before = _observe(fixture.business, fixture.layout)
+        before = observe(fixture.business, fixture.layout)
         with pytest.raises(DurableLocatorIssueRefused):
             reader.issue("workflow-budget-denied")
-        after = _observe(fixture.business, fixture.layout)
+        after = observe(fixture.business, fixture.layout)
 
         assert after == before
         assert _record_count(store_path) == 0
@@ -277,17 +281,18 @@ def test_issue_unknown_commit_blocks_retry_until_reconciled(tmp_path: Path) -> N
             store.confirm_issuance(entries)  # type: ignore[arg-type]
 
     try:
-        before = _observe(fixture.business, fixture.layout)
-        reader._issuer._store = LostConfirmation()  # type: ignore[attr-defined]
+        before = observe(fixture.business, fixture.layout)
+        issuer = reader._issuer  # pyright: ignore[reportPrivateUsage]
+        issuer._store = LostConfirmation()  # type: ignore[attr-defined]
         with pytest.raises(DurableLocatorIssueUnknown):
             reader.issue("workflow-budget-unknown")
-        pending = reader._issuer.pending_operations()
+        pending = issuer.pending_operations()
         assert pending
         with pytest.raises(DurableLocatorIssueUnknown):
             reader.issue("workflow-budget-retry")
-        assert _observe(fixture.business, fixture.layout) == before
-        assert reader._issuer.reconcile(pending[0]) is not None
-        assert reader._issuer.pending_operations() == ()
+        assert observe(fixture.business, fixture.layout) == before
+        assert issuer.reconcile(pending[0]) is not None
+        assert issuer.pending_operations() == ()
         assert _record_count(store_path) == 1
     finally:
         host.close()
@@ -401,14 +406,14 @@ _EXPECTED_BUDGETS = (
 def test_invoke_durable_budget_commits_the_exact_pinned_action(tmp_path: Path) -> None:
     env = _invoke_setup(tmp_path)
     locator = env.issuer.issue("workflow-invoke-001")
-    order_handle, _budget_handle = _handles(env.host)
+    order_handle, _budget_handle = handle_keys(env.host)
     observed: list[object] = []
     env.host.raw_provider.write_observer = observed.append
-    before = _observe(env.fixture.business, env.fixture.layout)
+    before = observe(env.fixture.business, env.fixture.layout)
     try:
         reply = _invoke(env, locator, order_handle)
         body = _body(reply)
-        after = _observe(env.fixture.business, env.fixture.layout)
+        after = observe(env.fixture.business, env.fixture.layout)
 
         assert body["status"] == "COMMITTED"
         assert body["deduplicated"] is False
@@ -478,12 +483,12 @@ def test_invoke_durable_refuses_pin_or_binding_mismatch_before_business_lookup(
         operation=None if case == "no_pin_config" else _OPERATION,
     )
     locator = env.issuer.issue("workflow-invoke-denied")
-    order_handle, _budget_handle = _handles(env.host)
+    order_handle, _budget_handle = handle_keys(env.host)
     fetches = env.host.provider.fetch_calls
-    before = _observe(env.fixture.business, env.fixture.layout)
+    before = observe(env.fixture.business, env.fixture.layout)
     try:
         _refused(_invoke(env, locator, order_handle), locator, _PIN_REFERENCE)
-        after = _observe(env.fixture.business, env.fixture.layout)
+        after = observe(env.fixture.business, env.fixture.layout)
 
         assert after == before
         assert env.host.provider.fetch_calls == fetches
@@ -497,12 +502,12 @@ def test_invoke_durable_refuses_pin_or_binding_mismatch_before_business_lookup(
 def test_invoke_durable_requires_its_own_action_authority(tmp_path: Path, subject: str) -> None:
     env = _invoke_setup(tmp_path, subject=subject)
     locator = env.issuer.issue("workflow-invoke-authority")
-    order_handle, _budget_handle = _handles(env.host)
+    order_handle, _budget_handle = handle_keys(env.host)
     fetches = env.host.provider.fetch_calls
-    before = _observe(env.fixture.business, env.fixture.layout)
+    before = observe(env.fixture.business, env.fixture.layout)
     try:
         _refused(_invoke(env, locator, order_handle), locator, _PIN_REFERENCE)
-        after = _observe(env.fixture.business, env.fixture.layout)
+        after = observe(env.fixture.business, env.fixture.layout)
 
         assert after == before
         assert env.host.provider.fetch_calls == fetches
@@ -514,17 +519,17 @@ def test_invoke_durable_requires_its_own_action_authority(tmp_path: Path, subjec
 def test_invoke_durable_stale_budget_revision_is_refused_without_writes(tmp_path: Path) -> None:
     env = _invoke_setup(tmp_path)
     locator = env.issuer.issue("workflow-invoke-stale")
-    order_handle, _budget_handle = _handles(env.host)
+    order_handle, _budget_handle = handle_keys(env.host)
     fetches = env.host.provider.fetch_calls
     with sqlite3.connect(env.fixture.business) as connection:
         connection.execute(
             "UPDATE budgets SET version = version + 1 WHERE tenant = ? AND id = 'B-1'",
             (TENANT,),
         )
-    before = _observe(env.fixture.business, env.fixture.layout)
+    before = observe(env.fixture.business, env.fixture.layout)
     try:
         _refused(_invoke(env, locator, order_handle), locator, _PIN_REFERENCE)
-        after = _observe(env.fixture.business, env.fixture.layout)
+        after = observe(env.fixture.business, env.fixture.layout)
 
         assert after == before
         assert env.host.provider.fetch_calls == fetches
@@ -547,22 +552,22 @@ def test_invoke_durable_revocation_after_planning_rolls_back_the_full_unit(
 ) -> None:
     env = _invoke_setup(tmp_path)
     locator = env.issuer.issue("workflow-invoke-revocation")
-    order_handle, _budget_handle = _handles(env.host)
-    before = _observe(env.fixture.business, env.fixture.layout)
+    order_handle, _budget_handle = handle_keys(env.host)
+    before = observe(env.fixture.business, env.fixture.layout)
     observed: list[object] = []
 
-    def observe(statement: object) -> None:
+    def revoke_on_write(statement: object) -> None:
         observed.append(statement)
         if len(observed) == 2:
             env.host.authority.revoke_permission(
                 REQUESTER, TENANT, operation, definition, action, SCOPE, actor="operator"
             )
 
-    env.host.raw_provider.write_observer = observe
+    env.host.raw_provider.write_observer = revoke_on_write
     try:
         reply = _invoke(env, locator, order_handle)
         _refused(reply, locator, _PIN_REFERENCE, "PO-1", "approved_amount")
-        after = _observe(env.fixture.business, env.fixture.layout)
+        after = observe(env.fixture.business, env.fixture.layout)
 
         assert after == before
         assert after.ledger == after.outbox == ()
@@ -573,8 +578,8 @@ def test_invoke_durable_revocation_after_planning_rolls_back_the_full_unit(
 
 def test_invoke_durable_rejects_a_forged_or_retargeted_budget_ref(tmp_path: Path) -> None:
     env = _invoke_setup(tmp_path)
-    order_handle, _budget_handle = _handles(env.host)
-    before = _observe(env.fixture.business, env.fixture.layout)
+    order_handle, _budget_handle = handle_keys(env.host)
+    before = observe(env.fixture.business, env.fixture.layout)
     try:
         forged = VersionedRef.issue(wiring.ORDER_KEY, "PO-1", 1)
         reply = env.host.invoke.invoke_durable(
@@ -585,7 +590,7 @@ def test_invoke_durable_rejects_a_forged_or_retargeted_budget_ref(tmp_path: Path
             grants=env.host.grants(),
         )
         _refused(reply, "PO-1", _PIN_REFERENCE)
-        assert _observe(env.fixture.business, env.fixture.layout) == before
+        assert observe(env.fixture.business, env.fixture.layout) == before
 
         locator = env.issuer.issue("workflow-invoke-retarget")
         snapshot = env.resolver.authority.snapshot(
@@ -603,6 +608,6 @@ def test_invoke_durable_rejects_a_forged_or_retargeted_budget_ref(tmp_path: Path
                 expected_definition=wiring.ORDER_KEY,
                 revision="exact",
             )
-        assert _observe(env.fixture.business, env.fixture.layout) == before
+        assert observe(env.fixture.business, env.fixture.layout) == before
     finally:
         env.host.close()

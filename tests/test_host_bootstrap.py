@@ -15,8 +15,6 @@ import pytest
 
 import codology.host.authority.bootstrap as host_bootstrap
 import codology.host.console as host_console
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import SCHEMA_VERSION
 from codology.host.authority.bootstrap import (
     BOOTSTRAP_ACTION,
     BOOTSTRAP_CONFIRMATION,
@@ -36,6 +34,8 @@ from codology.host.authority.bootstrap import (
     StoreNotUsable,
 )
 from codology.host.authority.login import HostLogin
+from codology.host.authority.schema import SCHEMA_VERSION
+from codology.host.authority.store import AuthorityStore
 
 PASSWORD = "correct horse battery staple"
 SECOND_PASSWORD = "another entire operator passphrase"

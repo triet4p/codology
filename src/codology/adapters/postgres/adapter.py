@@ -21,8 +21,6 @@ from codology.actions.ports import (
     SessionMismatch,
     TransactionUnavailable,
 )
-from codology.adapters.value_codec import ValueCodec
-from codology.model.snapshot import DefinitionKey
 from codology.adapters.postgres.approval import PostgresApprovalProvider
 from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
@@ -41,6 +39,8 @@ from codology.adapters.postgres.binding import (
 )
 from codology.adapters.postgres.binding import preflight as preflight_binding
 from codology.adapters.postgres.unit import PostgresProvider, PostgresUnit
+from codology.adapters.value_codec import ValueCodec
+from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLinkGraph
 from codology.read.link_traversal import LinkTraversalAdapter
 from codology.read.query import (

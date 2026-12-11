@@ -16,9 +16,10 @@ from uuid import uuid4
 
 import pytest
 
+from codology.host.authority.login import HostLogin, PasswordProfile
+from codology.host.authority.session import SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.launcher import LaunchProfile, launch_child
-from codology.host.authority.login import HostLogin, PasswordProfile
 from codology.host.rpc import (
     HostRpcChannel,
     HostToolCall,
@@ -26,7 +27,6 @@ from codology.host.rpc import (
     SessionGrantSet,
     ToolReply,
 )
-from codology.host.authority.session import SessionRegistry
 
 PASSWORD = "correct horse battery staple"
 LOGIN_NAME = "rpc-live@example.test"

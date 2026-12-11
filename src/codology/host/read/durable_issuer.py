@@ -19,14 +19,14 @@ import time
 from collections.abc import Callable, Sequence
 from typing import cast, final
 
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.read.authority import HostReadSnapshot
 from codology.host.read.operation_pin import (
     OperationIdentity,
     OperationPinCatalog,
     OperationPinRefused,
     resolve_operation_pin,
 )
-from codology.host.read.authority import HostReadSnapshot
-from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.read.durable_locator import (
     DurableLocatorError,
     DurableLocatorRecord,
@@ -107,9 +107,7 @@ class HostDurableLocatorIssuer:
             raise ValueError("pin_reference must be trimmed.")
         if (operation is None) != (pins is None):
             raise ValueError("an exact operation pin needs both an operation and a catalog.")
-        if operation is not None and not isinstance(
-            cast(object, operation), OperationIdentity
-        ):
+        if operation is not None and not isinstance(cast(object, operation), OperationIdentity):
             raise TypeError("operation must be an OperationIdentity.")
         if pins is not None and not callable(getattr(pins, "find", None)):
             raise TypeError("pins must implement find().")
@@ -146,9 +144,7 @@ class HostDurableLocatorIssuer:
         operation_ref: str,
     ) -> str:
         """Persist and return a locator for a row emitted by its bound host read."""
-        return self.issue_page(
-            [row], snapshot, origin=origin, operation_ref=operation_ref
-        )[0]
+        return self.issue_page([row], snapshot, origin=origin, operation_ref=operation_ref)[0]
 
     def issue_page(
         self,
@@ -281,9 +277,7 @@ class HostDurableLocatorIssuer:
             pin_reference=self._pin_reference,
         )
 
-    def _remember_unresolved(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> None:
+    def _remember_unresolved(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None:
         """Defense-in-depth refusal when a store cannot confirm its marker."""
         for record, operation_id in entries:
             self._unresolved[operation_id] = locator_scope_key(record)

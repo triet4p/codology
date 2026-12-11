@@ -24,6 +24,7 @@
 
 ### Fixed
 - Field-mapped SQLite providers now record business audit facts on the supported path: the field-mapping unit delegates audit recording to its inner SQLite unit and `recorder_for_provider` derives the recorder from a wrapper's inner provider, so a FIELD-layout commit enlists its committed fact in the same transaction instead of committing without one. The Library `ReturnLoan` gate likewise records a denied attempt when its invoke or read registration decision refuses.
+- Fixed string-referenced effect payloads: an `Effect` declaring its payload by name now resolves the linked `Value` declaration instead of failing with `AttributeError` on the resolved reference. Class-typed payloads are unchanged.
 
 ### Added
 - Added a combined Library traversal-and-queue example (`examples/library_queue_traversal/`): `Member` declares a directed edge to each exact `LibraryLoanQueue@1.0.0` member, each queue-member table carries the edge as a composite `(tenant, member)` foreign key in the same SQLite file and tenant/scope, and one host serves governed `Member` traversal plus the queue authorized active set over the same rows on both the standard and FIELD-remapped layouts, verified against an independent carrier oracle and covered by `tests/test_library_queue_traversal.py`.

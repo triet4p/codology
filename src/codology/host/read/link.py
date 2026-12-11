@@ -183,9 +183,7 @@ class HostLinkReadToolset:
         self._max_handles = max_handles
         self._durable_issuer = durable_issuer
         self._durable_resolver = durable_resolver
-        self._durable_origin = (
-            None if durable_issuer is None else durable_issuer.bind_origin()
-        )
+        self._durable_origin = None if durable_issuer is None else durable_issuer.bind_origin()
         identities = tuple(resource.definition.identity for resource in contract.resources)
         query_definition = HostToolDefinition(
             name=LINK_QUERY_TOOL_NAME,
@@ -262,7 +260,6 @@ class HostLinkReadToolset:
         self._channel = ""
         self._handles: dict[str, _Handle] = {}
         self._cursors: dict[str, _Cursor] = {}
-
 
     def definitions(self) -> tuple[HostToolDefinition, ...]:
         """The exact Link read tool surface this host may register."""
@@ -370,12 +367,17 @@ class HostLinkReadToolset:
         except Exception:
             raise LinkReadRefused("lifecycle") from None
 
-
     def query(self, arguments: Mapping[str, object], grants: SessionGrantSet) -> ToolReply:
         """Read one governed page through the shared host query path."""
         keys = set(arguments)
         if not {"source", "limit", "count"} <= keys or keys - {
-            "source", "links", "target", "limit", "count", "cursor", "durable",
+            "source",
+            "links",
+            "target",
+            "limit",
+            "count",
+            "cursor",
+            "durable",
             "operation_ref",
         }:
             raise LinkReadRefused("arguments")
@@ -398,6 +400,7 @@ class HostLinkReadToolset:
             raise LinkReadRefused("arguments")
         cursor_token = _text(arguments["cursor"]) if "cursor" in arguments else None
         snapshot = self._snapshot(arguments, grants)
+        selected: list[BoundLink] = []
         if has_links:
             raw_links = arguments["links"]
             if isinstance(raw_links, str | bytes) or not isinstance(raw_links, Sequence):
@@ -405,7 +408,7 @@ class HostLinkReadToolset:
             links = tuple(_text(name) for name in cast(Sequence[object], raw_links))
             if not links or len(links) > MAX_LINKS:
                 raise LinkReadRefused("arguments")
-            selected: list[BoundLink] = []
+            selected = []
             current = source_resource.definition
             for name in links:
                 matches = tuple(
@@ -416,14 +419,21 @@ class HostLinkReadToolset:
                 selected.append(matches[0])
                 current = matches[0].target
             plan = plan_link_route(
-                self._contract.graph, source_resource.definition, tuple(selected),
-                authority=snapshot, capabilities=self._contract.adapter, max_hops=len(selected),
+                self._contract.graph,
+                source_resource.definition,
+                tuple(selected),
+                authority=snapshot,
+                capabilities=self._contract.adapter,
+                max_hops=len(selected),
             )
         else:
             target_resource = self._resource(arguments["target"])
             plan = discover_link_route(
-                self._contract.graph, source_resource.definition, target_resource.definition,
-                authority=snapshot, capabilities=self._contract.adapter,
+                self._contract.graph,
+                source_resource.definition,
+                target_resource.definition,
+                authority=snapshot,
+                capabilities=self._contract.adapter,
                 limits=self._contract.discovery_limits,
             )
         target_resource = self._contract.resource(plan.target)
@@ -441,8 +451,12 @@ class HostLinkReadToolset:
         lifecycle = self._lifecycle(definitions)
         if principal is None:
             raise LinkReadRefused("authority")
-        raw_cursor = None if cursor_token is None else self._cursor(
-            cursor_token, source_resource.definition, plan.target, limit, count, snapshot
+        raw_cursor = (
+            None
+            if cursor_token is None
+            else self._cursor(
+                cursor_token, source_resource.definition, plan.target, limit, count, snapshot
+            )
         )
 
         page: LinkRoutePage[object] = query_link_route(
@@ -504,17 +518,20 @@ class HostLinkReadToolset:
             rows = [{"locator": locator} for locator in locators]
         else:
             rows = [
-                self._rendered(row, target_resource, issue_snapshot, now, plan)
-                for row in page.rows
+                self._rendered(row, target_resource, issue_snapshot, now, plan) for row in page.rows
             ]
-        next_cursor = None if page.next_cursor is None else self._issue_cursor(
-            page.next_cursor,
-            source_resource.definition,
-            plan.target,
-            limit,
-            count,
-            issue_snapshot,
-            now,
+        next_cursor = (
+            None
+            if page.next_cursor is None
+            else self._issue_cursor(
+                page.next_cursor,
+                source_resource.definition,
+                plan.target,
+                limit,
+                count,
+                issue_snapshot,
+                now,
+            )
         )
         return _reply({"rows": rows, "count": page.count, "next_cursor": next_cursor})
 
@@ -529,8 +546,12 @@ class HostLinkReadToolset:
         if handle.plan.target != resource.definition:
             raise LinkReadRefused("route")
         plan = plan_link_route(
-            self._contract.graph, handle.plan.source, handle.plan.edges,
-            authority=snapshot, capabilities=self._contract.adapter, max_hops=handle.plan.max_hops,
+            self._contract.graph,
+            handle.plan.source,
+            handle.plan.edges,
+            authority=snapshot,
+            capabilities=self._contract.adapter,
+            max_hops=handle.plan.max_hops,
         )
         definitions = (plan.source, *(edge.target for edge in plan.edges))
         route_grants: dict[DefinitionKey, ReadGrant] = {}
@@ -546,15 +567,22 @@ class HostLinkReadToolset:
             raise LinkReadRefused("authority")
         try:
             route = execute_link_route(
-                adapter=self._contract.adapter, plan=plan, principal=principal,
-                grants=route_grants, policies=route_policies, target_type=resource.target,
-                authority=snapshot, limits=self._contract.limits,
-                observer=self._contract.observer, lifecycle=lifecycle,
+                adapter=self._contract.adapter,
+                plan=plan,
+                principal=principal,
+                grants=route_grants,
+                policies=route_policies,
+                target_type=resource.target,
+                authority=snapshot,
+                limits=self._contract.limits,
+                observer=self._contract.observer,
+                lifecycle=lifecycle,
             )
         except Exception:
             raise LinkReadRefused("route") from None
         if not any(
-            route_row.definition == resource.definition and route_row.key == handle.row.key
+            route_row.definition == resource.definition
+            and route_row.key == handle.row.key
             and route_row.instance_version == handle.row.instance_version
             for route_row in route.rows
         ):
@@ -564,20 +592,20 @@ class HostLinkReadToolset:
         if row is None:
             raise LinkReadRefused("grant")
         if (
-            row.definition != resource.definition or row.key != handle.row.key
+            row.definition != resource.definition
+            or row.key != handle.row.key
             or row.instance_version != handle.row.instance_version
         ):
             raise LinkReadRefused("revision")
         provenance = issued_provenance(row)
         if (
-            provenance is None or provenance.tenant != snapshot.live.tenant
+            provenance is None
+            or provenance.tenant != snapshot.live.tenant
             or not (set(provenance.scopes) & set(grant.scopes))
         ):
             raise LinkReadRefused("scope")
         try:
-            permitted = self._contract.keys.permits(
-                row.definition, provenance.tenant, row.key
-            )
+            permitted = self._contract.keys.permits(row.definition, provenance.tenant, row.key)
         except Exception:
             raise LinkReadRefused("scope") from None
         if permitted is not True:
@@ -592,13 +620,19 @@ class HostLinkReadToolset:
         except Exception:
             raise LinkReadRefused("projection") from None
         fields = {
-            name: logical[name] for name in resource.projection
+            name: logical[name]
+            for name in resource.projection
             if name in logical and name in visible
         }
-        return _reply({
-            "definition": row.definition.identity, "key": row.key,
-            "revision": row.instance_version, "fields": fields,
-        })
+        return _reply(
+            {
+                "definition": row.definition.identity,
+                "key": row.key,
+                "revision": row.instance_version,
+                "fields": fields,
+            }
+        )
+
     def resolve_durable(
         self, arguments: Mapping[str, object], grants: SessionGrantSet
     ) -> ToolReply:
@@ -609,13 +643,16 @@ class HostLinkReadToolset:
             return _STALE
         resource = self._resource(arguments["definition"])
         fields = {
-            name: resolved.values[name] for name in resource.projection
-            if name in resolved.values
+            name: resolved.values[name] for name in resource.projection if name in resolved.values
         }
-        return _reply({
-            "definition": resolved.definition.identity, "key": resolved.key,
-            "revision": resolved.revision, "fields": fields,
-        })
+        return _reply(
+            {
+                "definition": resolved.definition.identity,
+                "key": resolved.key,
+                "revision": resolved.revision,
+                "fields": fields,
+            }
+        )
 
     def resolve_durable_object(
         self, arguments: Mapping[str, object], grants: SessionGrantSet
@@ -623,7 +660,9 @@ class HostLinkReadToolset:
         """Resolve one locator to the fresh ref issued from its exact row."""
         keys = set(arguments)
         if not {"definition", "locator"} <= keys or keys - {
-            "definition", "locator", "current_state",
+            "definition",
+            "locator",
+            "current_state",
         }:
             raise LinkReadRefused("arguments")
         resolver = self._durable_resolver
@@ -655,89 +694,129 @@ class HostLinkReadToolset:
         grant = snapshot.read_grant(resource.definition)
         provenance = issued_provenance(row)
         if (
-            grant is None or provenance is None or provenance.tenant != snapshot.live.tenant
+            grant is None
+            or provenance is None
+            or provenance.tenant != snapshot.live.tenant
             or not (set(provenance.scopes) & set(grant.scopes))
         ):
             raise LinkReadRefused("scope")
         try:
-            permitted = self._contract.keys.permits(
-                row.definition, provenance.tenant, row.key
-            )
+            permitted = self._contract.keys.permits(row.definition, provenance.tenant, row.key)
         except Exception:
             raise LinkReadRefused("scope") from None
         if permitted is not True:
             raise LinkReadRefused("scope")
 
     def _rendered(
-        self, row: QueryRow[object], resource: LinkReadResource,
-        snapshot: HostReadSnapshot, now: float, plan: LinkRoutePlan,
+        self,
+        row: QueryRow[object],
+        resource: LinkReadResource,
+        snapshot: HostReadSnapshot,
+        now: float,
+        plan: LinkRoutePlan,
     ) -> dict[str, object]:
         fields = {name: row.values[name] for name in resource.projection if name in row.values}
         return {
-            "definition": row.definition.identity, "key": row.key,
-            "revision": row.instance_version, "fields": fields,
+            "definition": row.definition.identity,
+            "key": row.key,
+            "revision": row.instance_version,
+            "fields": fields,
             "handle": self._issue_handle(row, resource.definition, plan, snapshot, now),
         }
 
     def _issue_handle(
-        self, row: QueryRow[object], definition: DefinitionKey, plan: LinkRoutePlan,
-        snapshot: HostReadSnapshot, now: float,
+        self,
+        row: QueryRow[object],
+        definition: DefinitionKey,
+        plan: LinkRoutePlan,
+        snapshot: HostReadSnapshot,
+        now: float,
     ) -> str:
         token = "hlref_" + secrets.token_urlsafe(24)
         self._prune()
         while len(self._handles) >= self._max_handles:
             self._handles.pop(next(iter(self._handles)), None)
         self._handles[token] = _Handle(
-            row, plan, cast(HostSession, self._ticket), self._child, self._channel,
-            snapshot.live.subject, snapshot.live.tenant, definition.identity, now,
+            row,
+            plan,
+            cast(HostSession, self._ticket),
+            self._child,
+            self._channel,
+            snapshot.live.subject,
+            snapshot.live.tenant,
+            definition.identity,
+            now,
         )
         return token
 
     def _issue_cursor(
-        self, cursor: str, source: DefinitionKey, target: DefinitionKey, limit: int,
-        count: bool, snapshot: HostReadSnapshot, now: float,
+        self,
+        cursor: str,
+        source: DefinitionKey,
+        target: DefinitionKey,
+        limit: int,
+        count: bool,
+        snapshot: HostReadSnapshot,
+        now: float,
     ) -> str:
         token = "hlcur_" + secrets.token_urlsafe(24)
         self._prune()
         while len(self._cursors) >= self._max_handles:
             self._cursors.pop(next(iter(self._cursors)), None)
         self._cursors[token] = _Cursor(
-            cursor, cast(HostSession, self._ticket), self._child, self._channel,
-            snapshot.live.subject, snapshot.live.tenant, source.identity, target.identity,
-            limit, count, now,
+            cursor,
+            cast(HostSession, self._ticket),
+            self._child,
+            self._channel,
+            snapshot.live.subject,
+            snapshot.live.tenant,
+            source.identity,
+            target.identity,
+            limit,
+            count,
+            now,
         )
         return token
 
-    def _handle(
-        self, token: str, definition: DefinitionKey, snapshot: HostReadSnapshot
-    ) -> _Handle:
+    def _handle(self, token: str, definition: DefinitionKey, snapshot: HostReadSnapshot) -> _Handle:
         self._prune()
         handle = self._handles.get(token)
         if (
-            handle is None or not self._bound_common(handle, snapshot)
+            handle is None
+            or not self._bound_common(handle, snapshot)
             or handle.definition != definition.identity
         ):
             raise LinkReadRefused("handle")
         return handle
 
     def _cursor(
-        self, token: str, source: DefinitionKey, target: DefinitionKey,
-        limit: int, count: bool, snapshot: HostReadSnapshot,
+        self,
+        token: str,
+        source: DefinitionKey,
+        target: DefinitionKey,
+        limit: int,
+        count: bool,
+        snapshot: HostReadSnapshot,
     ) -> str:
         self._prune()
         cursor = self._cursors.get(token)
         if (
-            cursor is None or not self._bound_common(cursor, snapshot)
-            or cursor.source != source.identity or cursor.target != target.identity
-            or cursor.limit != limit or cursor.count is not count
+            cursor is None
+            or not self._bound_common(cursor, snapshot)
+            or cursor.source != source.identity
+            or cursor.target != target.identity
+            or cursor.limit != limit
+            or cursor.count is not count
         ):
             raise LinkReadRefused("cursor")
         return cursor.cursor
 
     def _bound_common(self, item: _Handle | _Cursor, snapshot: HostReadSnapshot) -> bool:
         return (
-            item.ticket is self._ticket and item.child == self._child
-            and item.channel == self._channel and item.subject == snapshot.live.subject
+            item.ticket is self._ticket
+            and item.child == self._child
+            and item.channel == self._channel
+            and item.subject == snapshot.live.subject
             and item.tenant == snapshot.live.tenant
         )
 
@@ -756,6 +835,8 @@ class HostLinkReadToolset:
         if now != now or now in (float("inf"), float("-inf")):
             raise LinkReadRefused("unavailable")
         return now
+
+
 def _reply(payload: Mapping[str, object]) -> ToolReply:
     try:
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

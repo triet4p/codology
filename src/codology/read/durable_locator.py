@@ -78,13 +78,9 @@ class DurableLocatorStore(Protocol):
         self, entries: Sequence[tuple[DurableLocatorRecord, str]]
     ) -> tuple[str, ...]: ...
 
-    def confirm_issuance(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> None: ...
+    def confirm_issuance(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None: ...
 
-    def mark_ambiguous(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> None: ...
+    def mark_ambiguous(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None: ...
 
     def pending_operations(self, *, namespace_id: str) -> tuple[str, ...]: ...
 
@@ -121,13 +117,23 @@ def locator_scope_key(record: DurableLocatorRecord) -> str:
 
 
 def new_locator_record(
-    *, namespace_id: str, issuer_id: str, lineage: str, audience: str,
-    target: LocatorTarget, pin_reference: str | None = None,
+    *,
+    namespace_id: str,
+    issuer_id: str,
+    lineage: str,
+    audience: str,
+    target: LocatorTarget,
+    pin_reference: str | None = None,
 ) -> DurableLocatorRecord:
     """Create a host-side record with a random, non-sequential opaque locator."""
     return DurableLocatorRecord(
-        record_id=secrets.token_urlsafe(32), namespace_id=namespace_id, issuer_id=issuer_id,
-        lineage=lineage, audience=audience, target=target, pin_reference=pin_reference,
+        record_id=secrets.token_urlsafe(32),
+        namespace_id=namespace_id,
+        issuer_id=issuer_id,
+        lineage=lineage,
+        audience=audience,
+        target=target,
+        pin_reference=pin_reference,
     )
 
 
@@ -197,9 +203,18 @@ def decode_locator_record(payload: str, locator: str) -> DurableLocatorRecord:
         format_version=cast(int, data["format_version"]),
     )
 
+
 __all__ = [
-    "DurableLocatorError", "DurableLocatorRecord", "DurableLocatorStore", "LOCATOR_FORMAT_VERSION",
-    "LocatorCommitUnknown", "LocatorScopeBlocked", "LocatorTarget", "decode_locator_record",
-    "encode_locator_record", "locator_scope_key", "new_locator_record",
+    "DurableLocatorError",
+    "DurableLocatorRecord",
+    "DurableLocatorStore",
+    "LOCATOR_FORMAT_VERSION",
+    "LocatorCommitUnknown",
+    "LocatorScopeBlocked",
+    "LocatorTarget",
+    "decode_locator_record",
+    "encode_locator_record",
+    "locator_scope_key",
+    "new_locator_record",
     "validate_locator_identifier",
 ]

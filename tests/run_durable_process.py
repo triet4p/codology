@@ -38,22 +38,26 @@ from host_s9_support import (
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.errors import CodologyError
-from codology.host.read.governed_read import GovernedReader
+from codology.host.authority.keys import HostKeyRegistry
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.read.authority import HostReadAuthority
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.durable_resolver import (
     DurableResolveContract,
     DurableResolveResource,
     HostDurableLocatorResolver,
 )
+from codology.host.read.governed_read import GovernedReader
 from codology.host.read.link import HostLinkReadToolset
+from codology.host.read.link_contract import LinkReadResource
 from codology.host.read.operation_pin import (
     DependencyPin,
     OperationIdentity,
     TrustedOperationPin,
     resolve_operation_pin,
 )
-from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.model.snapshot import DefinitionKey
 from codology.read.exact_read import ExactRowReader
 from codology.read.query import QueryRow
@@ -70,7 +74,9 @@ _DEFAULT_PIN = "durable-runner-default-pin"
 _NOW = 2_000_000_000.0
 _TRUST_ROOT = b"durable-runner-lab-trust-root-2026"
 C2 = "C-2"
-_TRUSTED_FUNCTION_ARTIFACT_DIGEST = "sha256:f305977f82cbe91248f639a21bef4396db24cdd0e31c0ce9a0abff427161301a"
+_TRUSTED_FUNCTION_ARTIFACT_DIGEST = (
+    "sha256:f305977f82cbe91248f639a21bef4396db24cdd0e31c0ce9a0abff427161301a"
+)
 
 
 class _PinCatalog:
@@ -114,9 +120,8 @@ class _ObservedExactReader:
         fields: tuple[str, ...],
     ) -> QueryRow[object] | None:
         self.provider_reads += 1
-        return self._reader.read_exact(
-            definition, key, tenant=tenant, scope=scope, fields=fields
-        )
+        return self._reader.read_exact(definition, key, tenant=tenant, scope=scope, fields=fields)
+
 
 def _digest(content: bytes) -> str:
     return "sha256:" + hashlib.sha256(content).hexdigest()
@@ -169,11 +174,21 @@ def _domain_operation_pin(
             domain_model.Book,
         )
         trusted = {
-            "guide.library_summary": "sha256:4488e9c6266a61ca13b79c1cbc0e359f8906f22d652301dc1975ff0d6aa3bcc4",
-            "guide.library_member": "sha256:add4ec324d32b5be4e45204d8d89184d259b3ecb7fb2976e014f78fafdfbade4",
-            "guide.library_loan": "sha256:993481f7f5a0f497da408e2d0b22b83f52b833160c9e59450bf60d9a22f16501",
-            "guide.library_reservation": "sha256:12cca3382ad2d925ecded213535ee1a0e44fb65dad92efd55668fbd61330f023",
-            "guide.library_book": "sha256:c666f233de7692f85cf261f5db31480ae898f07d98c934f7eea4de8efe51eefe",
+            "guide.library_summary": (
+                "sha256:4488e9c6266a61ca13b79c1cbc0e359f8906f22d652301dc1975ff0d6aa3bcc4"
+            ),
+            "guide.library_member": (
+                "sha256:add4ec324d32b5be4e45204d8d89184d259b3ecb7fb2976e014f78fafdfbade4"
+            ),
+            "guide.library_loan": (
+                "sha256:993481f7f5a0f497da408e2d0b22b83f52b833160c9e59450bf60d9a22f16501"
+            ),
+            "guide.library_reservation": (
+                "sha256:12cca3382ad2d925ecded213535ee1a0e44fb65dad92efd55668fbd61330f023"
+            ),
+            "guide.library_book": (
+                "sha256:c666f233de7692f85cf261f5db31480ae898f07d98c934f7eea4de8efe51eefe"
+            ),
         }
     elif spec.name == "procurement-finance":
         operation = OperationIdentity(
@@ -184,8 +199,12 @@ def _domain_operation_pin(
         artifact_type = domain_model.FinanceRouteSummary
         closure_types = (domain_model.FinanceBudgetPool,)
         trusted = {
-            "finance.budget_capacity_summary": "sha256:78aff7996a3161cf80fbc5385bcb4accbb1955b537683157ef32a4efdc09fde7",
-            "finance.budget_pool": "sha256:1f9bee9e9a6007d1b81762777831fffd947b2b7e7da267ecc8596225462d3cd2",
+            "finance.budget_capacity_summary": (
+                "sha256:78aff7996a3161cf80fbc5385bcb4accbb1955b537683157ef32a4efdc09fde7"
+            ),
+            "finance.budget_pool": (
+                "sha256:1f9bee9e9a6007d1b81762777831fffd947b2b7e7da267ecc8596225462d3cd2"
+            ),
         }
     else:
         return None
@@ -198,11 +217,15 @@ def _domain_operation_pin(
     for dependency_type in closure_types:
         content = inspect.getsource(dependency_type).encode("utf-8")
         digest = _digest(content)
-        if digest != trusted[dependency_type.identity]:
+        if digest != trusted[cast(str, dependency_type.identity)]:
             raise RuntimeError("trusted domain dependency artifact digest changed")
-        dependencies.append(DependencyPin(dependency_type.identity, dependency_type.version, digest))
+        dependencies.append(
+            DependencyPin(
+                cast(str, dependency_type.identity), cast(str, dependency_type.version), digest
+            )
+        )
         dependency_artifacts.append(
-            (dependency_type.identity, dependency_type.version, content)
+            (cast(str, dependency_type.identity), cast(str, dependency_type.version), content)
         )
     ordered_dependencies = tuple(sorted(dependencies))
     ordered_artifacts = tuple(sorted(dependency_artifacts))
@@ -238,12 +261,12 @@ def _domain_operation_pin(
         dependency_artifacts=ordered_artifacts,
     )
 
+
 def _observer(database: Path, locator_db: Path, locator: str) -> dict[str, object]:
     """Read fixture and lifecycle state through independent SQLite connections."""
     with closing(sqlite3.connect(database)) as connection:
         row = connection.execute(
-            "SELECT id, tenant, scope, version, label, rank "
-            "FROM route_targets WHERE id = ?",
+            "SELECT id, tenant, scope, version, label, rank FROM route_targets WHERE id = ?",
             (C2,),
         ).fetchone()
     with closing(sqlite3.connect(locator_db)) as connection:
@@ -271,9 +294,7 @@ def _worker(payload: Mapping[str, object]) -> dict[str, object]:
     trust_path = Path(cast(str, payload["trust_path"]))
     locator_path = Path(cast(str, payload["locator_path"]))
     trust = ResolverTrustStore(trust_path)
-    store = SQLiteDurableLocatorStore(
-        locator_path, namespace_id=_NAMESPACE, trust_root=_TRUST_ROOT
-    )
+    store = SQLiteDurableLocatorStore(locator_path, namespace_id=_NAMESPACE, trust_root=_TRUST_ROOT)
     host_root = root / ("host-a" if role in ("issuer", "issuer-restart") else "host-b")
     if role in ("issuer", "provision-resolver"):
         host_root.mkdir(parents=True)
@@ -405,7 +426,7 @@ def _worker(payload: Mapping[str, object]) -> dict[str, object]:
         "key": resolved.key,
         "revision": resolved.revision,
         "projection": dict(resolved.fields),
-        "fresh_ref": resolved.ref is not None,
+        "fresh_ref": cast(object, resolved.ref) is not None,
         "missing_exact_pin_refused": missing_pin_refused,
     }
 
@@ -420,15 +441,9 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     spec = domain_model.DOMAINS[cast(str, payload["domain"])]
     layout = cast(str, payload["layout"])
     host_label = cast(str, payload.get("host_label", ""))
-    side = (
-        "a"
-        if role in ("domain-issuer", "domain-issue-existing", "domain-restart")
-        else "b"
-    )
+    side = "a" if role in ("domain-issuer", "domain-issue-existing", "domain-restart") else "b"
     host_name = (
-        f"{spec.name}-{host_label}-host-{side}"
-        if host_label
-        else f"{spec.name}-host-{side}"
+        f"{spec.name}-{host_label}-host-{side}" if host_label else f"{spec.name}-host-{side}"
     )
     host_root = root / host_name
     create = role in ("domain-issuer", "domain-provision-resolver")
@@ -462,10 +477,10 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     observed_reader: _ObservedExactReader | None = None
 
     def resolver_factory(
-        authority: object,
-        provider: object,
-        resources: tuple[object, ...],
-        keys: object,
+        authority: HostReadAuthority,
+        provider: SQLiteProvider,
+        resources: tuple[LinkReadResource, ...],
+        keys: HostKeyRegistry,
     ) -> HostDurableLocatorResolver:
         nonlocal observed_reader
         target = next(resource for resource in resources if resource.definition == spec.target)
@@ -516,6 +531,7 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     )
     if role == "domain-provision-resolver":
         return {"host_provisioned": True}
+    result: dict[str, object] = {}
     if role == "domain-key-lifecycle":
         key = cast(str, payload["lifecycle_key"])
         entry = KeyEntry(spec.target, tenant, key)
@@ -543,8 +559,9 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
             host.key_registry.purge(entry)
         else:
             raise ValueError("unsupported key lifecycle scenario")
-        result: dict[str, object] = {"lifecycle": lifecycle}
+        result = {"lifecycle": lifecycle}
         if lifecycle == "retired":
+
             def _record_count() -> int:
                 with closing(sqlite3.connect(locator_path)) as connection:
                     return int(
@@ -565,9 +582,7 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
                 not read_page.rows and read_page.count == 0 and read_page.next_cursor is None
             )
             result["issue_empty"] = (
-                not issue_page.rows
-                and issue_page.count == 0
-                and issue_page.next_cursor is None
+                not issue_page.rows and issue_page.count == 0 and issue_page.next_cursor is None
             )
             result["records_unchanged"] = _record_count() == before
     if role == "domain-key-lifecycle":
@@ -631,9 +646,7 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     if cast(str, payload.get("pin_mode", "exact")) == "missing":
         if operation is None or pin is None:
             raise RuntimeError("missing-pin vector has no valid default operation artifact")
-        catalog = _PinCatalog(
-            _PIN, None, default_reference=_DEFAULT_PIN, default_pin=pin
-        )
+        catalog = _PinCatalog(_PIN, None, default_reference=_DEFAULT_PIN, default_pin=pin)
         default_pin_valid = (
             resolve_operation_pin(_DEFAULT_PIN, operation, catalog, required=True) is not None
         )
@@ -647,15 +660,11 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
             "refused": True,
             "code": refusal.code.value,
             "phase": refusal.phase.value,
-            "provider_reads": 0
-            if observed_reader is None
-            else observed_reader.provider_reads,
+            "provider_reads": 0 if observed_reader is None else observed_reader.provider_reads,
             "default_pin_valid": default_pin_valid,
             "operation_pin_status": "verified" if pin_bundle is not None else "not applicable",
             "key_active_after_reopen": (
-                host.key_registry.permits(
-                    spec.target, tenant, cast(str, payload["lifecycle_key"])
-                )
+                host.key_registry.permits(spec.target, tenant, cast(str, payload["lifecycle_key"]))
                 if payload.get("check_key_state") is True
                 else None
             ),
@@ -663,9 +672,7 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
     if expect_refusal:
         return {
             "refused": False,
-            "provider_reads": 0
-            if observed_reader is None
-            else observed_reader.provider_reads,
+            "provider_reads": 0 if observed_reader is None else observed_reader.provider_reads,
             "default_pin_valid": default_pin_valid,
         }
     return {
@@ -673,14 +680,10 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
         "key": resolved.key,
         "revision": resolved.revision,
         "projection": dict(resolved.fields),
-        "fresh_ref": resolved.ref is not None,
+        "fresh_ref": cast(object, resolved.ref) is not None,
         "operation_pin_status": "verified" if pin_bundle is not None else "not applicable",
-        "provider_reads": 0
-        if observed_reader is None
-        else observed_reader.provider_reads,
+        "provider_reads": 0 if observed_reader is None else observed_reader.provider_reads,
     }
-
-
 
 
 def _sqlite_snapshot_digest(path: Path) -> str:
@@ -699,17 +702,14 @@ def _sqlite_snapshot_digest(path: Path) -> str:
                 str(row[1])
                 for row in connection.execute(f'PRAGMA table_info("{quoted}")').fetchall()
             ]
-            order = ", ".join(
-                '"' + column.replace('"', '""') + '"' for column in columns
-            )
-            rows = connection.execute(
-                f'SELECT * FROM "{quoted}" ORDER BY {order}'
-            ).fetchall()
+            order = ", ".join('"' + column.replace('"', '""') + '"' for column in columns)
+            rows = connection.execute(f'SELECT * FROM "{quoted}" ORDER BY {order}').fetchall()
             snapshot.append((name, [tuple(row) for row in rows]))
-    content = json.dumps(
-        snapshot, sort_keys=True, separators=(",", ":"), default=str
-    ).encode("utf-8")
+    content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), default=str).encode(
+        "utf-8"
+    )
     return _digest(content)
+
 
 def _domain_observer(payload: Mapping[str, object]) -> dict[str, object]:
     spec = domain_model.DOMAINS[cast(str, payload["domain"])]
@@ -760,17 +760,15 @@ def _domain_observer(payload: Mapping[str, object]) -> dict[str, object]:
         "target_key": row[0] if row else None,
         "target_revision": row[1] if row else None,
         "target_projection": (
-            dict(zip(spec.projection[spec.target.identity], row[4:], strict=True))
-            if row
-            else None
+            dict(zip(spec.projection[spec.target.identity], row[4:], strict=True)) if row else None
         ),
         "shadow_target_present": shadow_target_present,
         "business_state_digest": _sqlite_snapshot_digest(database),
-        "locator_state_digest": _sqlite_snapshot_digest(
-            Path(cast(str, payload["locator_path"]))
-        ),
+        "locator_state_digest": _sqlite_snapshot_digest(Path(cast(str, payload["locator_path"]))),
         "locator_status": lifecycle[0] if lifecycle else None,
     }
+
+
 def _observer_worker(payload: Mapping[str, object]) -> dict[str, object]:
     root = Path(cast(str, payload["root"]))
     run_token = cast(str, payload["run_token"])
@@ -786,9 +784,7 @@ def _observer_worker(payload: Mapping[str, object]) -> dict[str, object]:
     )
 
 
-def _child(
-    payload: Mapping[str, object], *, mode: str = "--worker"
-) -> dict[str, object]:
+def _child(payload: Mapping[str, object], *, mode: str = "--worker") -> dict[str, object]:
     inherited = {
         name: os.environ[name]
         for name in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP")
@@ -811,6 +807,8 @@ def _child(
     if not isinstance(decoded, dict):
         raise RuntimeError("host worker returned an invalid result")
     return cast(dict[str, object], decoded)
+
+
 def _vector_suites() -> dict[str, dict[str, object]]:
     """Run the focused public API vectors that complement the process lane."""
     suites: dict[str, tuple[str, ...]] = {
@@ -870,6 +868,8 @@ def _vector_suites() -> dict[str, dict[str, object]]:
             "files": list(paths),
         }
     return results
+
+
 def _run_domain_lane(
     common: Mapping[str, object],
     domain: str,
@@ -912,12 +912,12 @@ def _run_domain_lane(
             "issuer_credential": issuer_credential,
         }
     )
-    provisioned = _child(
-        {**lane, "role": "domain-provision-resolver", "layout": resolver_layout}
-    )
+    provisioned = _child({**lane, "role": "domain-provision-resolver", "layout": resolver_layout})
     envelope = cast(dict[str, str], issued["envelope"])
     locator = envelope["locator"]
-    database = Path(cast(str, common["root"])) / f"{domain}-host-b" / f"{domain}-{resolver_layout}.sqlite3"
+    database = (
+        Path(cast(str, common["root"])) / f"{domain}-host-b" / f"{domain}-{resolver_layout}.sqlite3"
+    )
     observer_input = {
         **lane,
         "database": str(database),
@@ -979,8 +979,6 @@ def _run_domain_lane(
     }
 
 
-
-
 def _run_domain_refusal_matrix(
     common: Mapping[str, object],
     issuer_credential: str,
@@ -1030,11 +1028,7 @@ def _run_domain_refusal_matrix(
     ) -> dict[str, object]:
         envelope = cast(dict[str, str], issued["envelope"])
         locator = envelope["locator"]
-        host_name = (
-            f"{domain}-{resolver_label}-host-b"
-            if resolver_label
-            else f"{domain}-host-b"
-        )
+        host_name = f"{domain}-{resolver_label}-host-b" if resolver_label else f"{domain}-host-b"
         database = root / host_name / f"{domain}-primary.sqlite3"
         if resolver_label:
             provisioned = _child(
@@ -1085,9 +1079,7 @@ def _run_domain_refusal_matrix(
             observer_input["shadow_scope"] = shadow_scope
         before = _child(observer_input, mode="--observer")
         if revoke_before_resolve:
-            ResolverTrustStore(Path(cast(str, common["trust_path"]))).revoke(
-                resolver_host_id
-            )
+            ResolverTrustStore(Path(cast(str, common["trust_path"]))).revoke(resolver_host_id)
         resolver_payload: dict[str, object] = {
             **base,
             "role": "domain-resolver",
@@ -1113,10 +1105,7 @@ def _run_domain_refusal_matrix(
             outcome.get("refused") is True
             and outcome.get("code") == expected_code
             and outcome.get("phase") == "read"
-            and (
-                expected_provider_reads is None
-                or provider_reads == expected_provider_reads
-            )
+            and (expected_provider_reads is None or provider_reads == expected_provider_reads)
             and before.get("target_present") is expected_target_present
             and before.get("locator_status") == "active"
             and observer_unchanged
@@ -1151,13 +1140,9 @@ def _run_domain_refusal_matrix(
                 "phase": outcome.get("phase"),
                 "provider_reads": provider_reads,
                 "default_pin_valid": outcome.get("default_pin_valid"),
-                "handle_refused_in_fresh_process": outcome.get(
-                    "handle_refused_in_fresh_process"
-                ),
+                "handle_refused_in_fresh_process": outcome.get("handle_refused_in_fresh_process"),
                 "key_active_after_reopen": outcome.get("key_active_after_reopen"),
-                "lifecycle_read_empty": (
-                    None if prepared is None else prepared.get("read_empty")
-                ),
+                "lifecycle_read_empty": (None if prepared is None else prepared.get("read_empty")),
                 "lifecycle_issue_empty": (
                     None if prepared is None else prepared.get("issue_empty")
                 ),
@@ -1167,12 +1152,10 @@ def _run_domain_refusal_matrix(
                 "target_present": before.get("target_present"),
                 "shadow_target_present": before.get("shadow_target_present"),
                 "business_state_unchanged": (
-                    before.get("business_state_digest")
-                    == after.get("business_state_digest")
+                    before.get("business_state_digest") == after.get("business_state_digest")
                 ),
                 "locator_state_unchanged": (
-                    before.get("locator_state_digest")
-                    == after.get("locator_state_digest")
+                    before.get("locator_state_digest") == after.get("locator_state_digest")
                 ),
                 "observer_unchanged": observer_unchanged,
             },
@@ -1191,7 +1174,9 @@ def _run_domain_refusal_matrix(
     results = [
         execute(
             "wrong-tenant-canary",
-            issue(lineage="wrong-tenant-canary", host_label="wrong-tenant-a", tenant="tenant-canary"),
+            issue(
+                lineage="wrong-tenant-canary", host_label="wrong-tenant-a", tenant="tenant-canary"
+            ),
         ),
         execute(
             "wrong-scope-canary",
@@ -1251,6 +1236,8 @@ def _run_domain_refusal_matrix(
         )
     )
     return results
+
+
 def run() -> dict[str, object]:
     """Provision two hosts, transfer an authenticated locator, and observe state."""
     scratch = Path.cwd() / ".tmp"
@@ -1311,7 +1298,9 @@ def run() -> dict[str, object]:
             "locator": locator,
         }
         observer_before = _child(observer_input, mode="--observer")
-        broker_mac = hmac.new(transfer_key, envelope["locator"].encode(), hashlib.sha256).hexdigest()
+        broker_mac = hmac.new(
+            transfer_key, envelope["locator"].encode(), hashlib.sha256
+        ).hexdigest()
         if not hmac.compare_digest(envelope["mac"], broker_mac):
             raise PermissionError("provisioner rejected locator envelope")
         resolved = _child(
@@ -1349,18 +1338,12 @@ def run() -> dict[str, object]:
                 "primary",
             ),
         )
-        domain_transfers_passed = all(
-            lane["status"] == "passed" for lane in domain_transfers
-        )
+        domain_transfers_passed = all(lane["status"] == "passed" for lane in domain_transfers)
         refusal_matrix = _run_domain_refusal_matrix(
             common, issuer_credential, resolver_credential, transfer_key
         )
-        refusal_statuses = {
-            cast(str, vector["status"]) for vector in refusal_matrix
-        }
-        refusal_matrix_passed = (
-            bool(refusal_matrix) and refusal_statuses == {"passed"}
-        )
+        refusal_statuses = {cast(str, vector["status"]) for vector in refusal_matrix}
+        refusal_matrix_passed = bool(refusal_matrix) and refusal_statuses == {"passed"}
         observer = observer_after
         vectors = _vector_suites()
         vector_statuses = {cast(str, result["status"]) for result in vectors.values()}
@@ -1383,7 +1366,8 @@ def run() -> dict[str, object]:
             and restarted.get("count") == 2
             and restarted.get("keys") == ["C-2", "C-1"]
             and issued.get("count") == 2
-            and issued.get("explicit") == {
+            and issued.get("explicit")
+            == {
                 "keys": ["C-2"],
                 "next_keys": ["C-1"],
                 "count": 2,
@@ -1466,9 +1450,15 @@ def run() -> dict[str, object]:
             "refusal_matrix": refusal_matrix,
             "vector_suites": vectors,
             "limitations": [
-                "cross-process lanes cover real Library (standard to remapped), Clinic and versioned Procurement/Finance PurchaseOrder→Budget→BudgetPool routes; refusal suites run the named A1-A4 vectors",
-                "operation pins are checked from exact Library and Finance fixture source/artifact closures; Clinic has no operation pin requirement",
-                "direct wrong-tenant, stale, lifecycle, revoked and prior-session vectors run in distinct child processes with independent before/after observer digests; field/hop negatives stay in focused public-boundary suites",
+                "cross-process lanes cover real Library (standard to remapped), Clinic and "
+                "versioned Procurement/Finance PurchaseOrder→Budget→BudgetPool routes; "
+                "refusal suites "
+                "run the named A1-A4 vectors",
+                "operation pins are checked from exact Library and Finance fixture source/artifact "
+                "closures; Clinic has no operation pin requirement",
+                "direct wrong-tenant, stale, lifecycle, revoked and prior-session vectors run in "
+                "distinct child processes with independent before/after observer digests; field/"
+                "hop negatives stay in focused public-boundary suites",
                 "the process boundary is not OS isolation",
                 "M3 installed-wheel and production claims are not made",
             ],

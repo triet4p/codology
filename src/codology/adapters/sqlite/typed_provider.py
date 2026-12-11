@@ -694,7 +694,7 @@ class TypedProvider:
                     raise CodecBindingError("a codec does not match the provider's pinned version.")
                 columns = getattr(binding, "columns", ())
                 if isinstance(columns, Sequence):
-                    available = set(columns)
+                    available = set(cast(Sequence[object], columns))
                     logical = set(codec.fields)
                     physical = set(codec.columns.values())
                     if not logical <= available and physical <= available and physical != logical:
@@ -738,7 +738,9 @@ class TypedProvider:
             else [
                 getattr(resource, "version", None),
                 getattr(resource, "table", None),
-                list(resource_columns) if isinstance(resource_columns, Sequence) else [],
+                list(cast(Sequence[object], resource_columns))
+                if isinstance(resource_columns, Sequence)
+                else [],
                 getattr(resource, "key_column", None),
                 getattr(resource, "version_column", None),
                 getattr(resource, "tenant_column", None),

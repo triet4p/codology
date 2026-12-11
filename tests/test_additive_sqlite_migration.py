@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -73,7 +74,7 @@ class Candidate:
     record: RevisionRecord
 
 
-def _b2_validation() -> AuthorValidation:
+def b2_validation() -> AuthorValidation:
     return validate_modules(
         ModuleDeclarations(ProcurementB2, (candidate_b2.PurchaseOrder,)),
         ModuleDeclarations(
@@ -83,27 +84,27 @@ def _b2_validation() -> AuthorValidation:
     )
 
 
-def _before() -> tuple[ResourceBinding, ...]:
+def before_bindings() -> tuple[ResourceBinding, ...]:
     return lab.resources()
 
 
 def _expanded_b1() -> tuple[ResourceBinding, ...]:
-    before = _before()
+    before = before_bindings()
     order = replace(before[0], columns=(*before[0].columns, "source_reference"))
     return (order, *before[1:])
 
 
-def _b2_bindings() -> tuple[ResourceBinding, ...]:
+def b2_bindings() -> tuple[ResourceBinding, ...]:
     expanded = _expanded_b1()
     return (replace(expanded[0], version=candidate_b2.PurchaseOrder.version), *expanded[1:])
 
 
-def _plan() -> SchemaMigration:
+def migration_plan() -> SchemaMigration:
     return SchemaMigration(
         name="procurement.additive-source-reference",
         from_version="data-v1",
         to_version="data-v2",
-        before=_before(),
+        before=before_bindings(),
         after=_expanded_b1(),
         additions=(AddColumn(lab.ORDER_KEY.identity, "source_reference", "TEXT"),),
     )
@@ -116,7 +117,9 @@ def _candidate(
     compatibility_bindings: Sequence[ResourceBinding],
     schema_digest: str,
 ) -> Candidate:
-    module_digest = "sha256:" + hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
+    module_digest = (
+        "sha256:" + hashlib.sha256(Path(cast(str, module.__file__)).read_bytes()).hexdigest()
+    )
     mapping = tuple(
         (
             item.identity,
@@ -167,7 +170,7 @@ def _b1_consumer(candidate: Candidate, database: Path) -> list[tuple[str, object
     return [(row.key, row.values["status"]) for row in page.rows]
 
 
-def _add_audit_outbox(path: Path) -> None:
+def add_audit_outbox(path: Path) -> None:
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(
@@ -194,7 +197,16 @@ def _add_audit_outbox(path: Path) -> None:
         )
 
 
-def _observe(path: Path) -> tuple[object, ...]:
+type _Observed = tuple[
+    tuple[tuple[object, ...], ...],
+    tuple[tuple[str, tuple[tuple[object, ...], ...]], ...],
+    tuple[tuple[object, ...], ...],
+    str,
+    tuple[tuple[object, ...], ...],
+]
+
+
+def _observe(path: Path) -> _Observed:
     """Observe schema, marker, rows and FK state through a separate read-only connection."""
     with open_readonly(path) as connection:
         schema = tuple(
@@ -226,7 +238,7 @@ def _observe(path: Path) -> tuple[object, ...]:
         return schema, tables, marker, observed_ddl_digest, foreign_keys
 
 
-def _host(root: Path, database: Path) -> MigrationHost:
+def migration_host(root: Path, database: Path) -> MigrationHost:
     return MigrationHost(
         database=database,
         rollback_point=root / "backup.sqlite3",
@@ -247,20 +259,24 @@ def test_unchanged_consumer_routes_through_b2_default_and_exact_b1_pin(
     tmp_path: Path,
 ) -> None:
     source = lab.build_database(tmp_path / "source.sqlite3")
-    _add_audit_outbox(source)
+    add_audit_outbox(source)
     staging = tmp_path / "staging.sqlite3"
     shutil.copyfile(source, staging)
     before = _observe(staging)
-    plan = _plan()
-    host = _host(tmp_path, staging)
+    plan = migration_plan()
+    host = migration_host(tmp_path, staging)
 
     migration = preflight_migration(plan, host)
     assert migration.ok, migration.diagnostics
     assert migration.shadow is not None
     with closing(open_readonly(migration.shadow)) as shadow_connection:
         target_ddl = ddl_digest(shadow_connection)
-    b1_candidate = _candidate(candidate_b1, lab.validation(), _before(), _before(), target_ddl)
-    b2_candidate = _candidate(candidate_b2, _b2_validation(), _b2_bindings(), _before(), target_ddl)
+    b1_candidate = _candidate(
+        candidate_b1, lab.validation(), before_bindings(), before_bindings(), target_ddl
+    )
+    b2_candidate = _candidate(
+        candidate_b2, b2_validation(), b2_bindings(), before_bindings(), target_ddl
+    )
     candidates = (b1_candidate, b2_candidate)
     initial_catalog = RevisionCatalog(
         tuple(candidate.record for candidate in candidates),
@@ -385,11 +401,11 @@ def test_unchanged_consumer_routes_through_b2_default_and_exact_b1_pin(
 
 def test_drift_after_readiness_blocks_cutover_without_touching_staging(tmp_path: Path) -> None:
     source = lab.build_database(tmp_path / "source.sqlite3")
-    _add_audit_outbox(source)
+    add_audit_outbox(source)
     staging = tmp_path / "staging.sqlite3"
     shutil.copyfile(source, staging)
-    plan = _plan()
-    host = _host(tmp_path, staging)
+    plan = migration_plan()
+    host = migration_host(tmp_path, staging)
     ready = preflight_migration(plan, host)
     assert ready.ok, ready.diagnostics
     assert ready.shadow is not None

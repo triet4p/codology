@@ -23,6 +23,9 @@ from codology.host.approval import (
     ApprovalContract,
     HostApprovalToolset,
 )
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.break_glass import (
     INVOKE_TOOL_NAME,
@@ -34,10 +37,7 @@ from codology.host.break_glass import (
     HostBreakGlassToolset,
 )
 from codology.host.business import HostReadToolset, ReadResource
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.rpc import HostToolCall, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy, Principal, ReadGrant, query
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest
@@ -98,9 +98,7 @@ def grant_permission(
     )
 
 
-def provision(
-    root: Path, *, approver_rows: str = "full", duration_minutes: int = 90
-) -> Fixture:
+def provision(root: Path, *, approver_rows: str = "full", duration_minutes: int = 90) -> Fixture:
     authority = AuthorityStore(root / "authority.sqlite3")
     authority.initialize()
     authority.create_tenant(TENANT, "Tenant A", actor="operator")

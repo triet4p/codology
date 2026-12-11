@@ -33,8 +33,8 @@ from argon2 import Parameters, PasswordHasher, Type, extract_parameters
 from argon2.exceptions import Argon2Error, VerificationError, VerifyMismatchError
 from argon2.profiles import RFC_9106_LOW_MEMORY
 
-from codology.host.authority.store import Account, AuthorityStore, CredentialConflict
 from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import Account, AuthorityStore, CredentialConflict
 
 ARGON2_VERSION = 19
 

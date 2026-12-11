@@ -19,6 +19,9 @@ from codology.actions.engine import HandlerCtx
 from codology.actions.ports import CommitOutcomeUnknown
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork, WriteStatement
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
 from codology.host.invoke import (
@@ -27,10 +30,7 @@ from codology.host.invoke import (
     HostInvokeToolset,
     InvokeContract,
 )
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.rpc import HostToolCall, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
@@ -39,11 +39,11 @@ from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     READ_BUDGET,
-    READ_ORDER,
-    LIMIT_KEY,
     READ_LIMIT,
+    READ_ORDER,
     RESERVE_KEY,
     RESERVE_PERMISSION,
     SCOPE,
@@ -395,6 +395,7 @@ def ledger_rows(business: Path) -> list[tuple[object, ...]]:
             "SELECT tenant, principal, action, request_key, status FROM request_ledger"
         ).fetchall()
 
+
 def _outbox_rows(business: Path) -> list[tuple[object, ...]]:
     with sqlite3.connect(business) as connection:
         table = connection.execute(
@@ -580,6 +581,7 @@ def test_missing_live_field_write_grant_refuses_without_mutation(root: Path) -> 
     assert session.observed == []
     assert ledger_rows(session.business) == []
 
+
 @pytest.mark.parametrize(
     ("operation", "definition", "action"),
     (
@@ -623,8 +625,7 @@ def test_revocation_after_planning_rolls_back_the_full_unit(
     assert _outbox_rows(session.business) == before[3] == []
     assert len(session.observed) == 2
     assert all(
-        secret not in " ".join(reply.texts)
-        for secret in ("PO-1", TENANT_A, "approved_amount")
+        secret not in " ".join(reply.texts) for secret in ("PO-1", TENANT_A, "approved_amount")
     )
 
 
@@ -658,9 +659,9 @@ def test_unavailable_authority_after_planning_rolls_back_the_full_unit(
     assert _outbox_rows(session.business) == before[3] == []
     assert len(session.observed) == 2
     assert all(
-        secret not in " ".join(reply.texts)
-        for secret in ("PO-1", TENANT_A, "approved_amount")
+        secret not in " ".join(reply.texts) for secret in ("PO-1", TENANT_A, "approved_amount")
     )
+
 
 def test_closed_session_cannot_invoke(root: Path) -> None:
     session = bind_session(root)
@@ -677,6 +678,7 @@ def test_tool_surface_is_exactly_the_declared_allowlist(root: Path) -> None:
     assert names == (QUERY_TOOL_NAME, "host_read_resolve", INVOKE_TOOL_NAME)
     invoke_definition = session.toolset.definitions()[-1]
     assert invoke_definition.parameters["additionalProperties"] is False
+
 
 def test_lost_commit_ack_returns_unknown_then_replays_exact_intent(
     root: Path, monkeypatch: pytest.MonkeyPatch

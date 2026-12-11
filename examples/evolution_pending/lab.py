@@ -99,7 +99,7 @@ class WaitingApprove(Action):
     def handler(
         self,
         ctx: HandlerCtx,
-        order: _order_type,
+        order: runtime.PurchaseOrder,
         budget: runtime.Budget,
         reason: str,
         amount: MinorMoney,
@@ -112,7 +112,7 @@ class WaitingApprove(Action):
                 stream.write("called\n")
         order_obj = cast(ResolvedObject[Any], order)
         ctx.require(
-            cast(runtime.PurchaseOrder, order).status == "PENDING_APPROVAL",
+            order.status == "PENDING_APPROVAL",
             reason="order_not_pending",
         )
         ctx.require(bool(reason.strip()), reason="reason_required")

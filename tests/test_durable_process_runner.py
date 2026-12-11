@@ -66,12 +66,10 @@ def test_process_runner_resolves_exact_locator_after_issuer_exit() -> None:
         "procurement-finance",
     }
     assert all(transfer["status"] == "passed" for transfer in domain_transfers)
-    by_domain = {
-        cast(str, transfer["domain"]): transfer for transfer in domain_transfers
-    }
+    by_domain = {cast(str, transfer["domain"]): transfer for transfer in domain_transfers}
     assert by_domain["library"]["resolver_layout"] == "remapped"
     assert by_domain["library"]["operation_pin_status"] == "verified"
-    finance = cast(dict[str, object], by_domain["procurement-finance"])
+    finance = by_domain["procurement-finance"]
     assert finance["operation_pin_status"] == "verified"
     assert finance["expected"] == {
         "keys": ["POOL-1"],
@@ -108,8 +106,7 @@ def test_process_runner_resolves_exact_locator_after_issuer_exit() -> None:
         for name in expected_codes
     } == expected_codes
     observed_vectors = {
-        name: cast(dict[str, object], by_vector[name]["observed"])
-        for name in expected_codes
+        name: cast(dict[str, object], by_vector[name]["observed"]) for name in expected_codes
     }
     assert observed_vectors["stale-exact-revision"]["provider_reads"] == 1
     assert all(
@@ -117,9 +114,7 @@ def test_process_runner_resolves_exact_locator_after_issuer_exit() -> None:
         for name in expected_codes
         if name != "stale-exact-revision" and name != "prior-session-handle"
     )
-    assert (
-        observed_vectors["prior-session-handle"]["handle_refused_in_fresh_process"] is True
-    )
+    assert observed_vectors["prior-session-handle"]["handle_refused_in_fresh_process"] is True
     assert observed_vectors["missing-exact-pin-valid-default"]["default_pin_valid"] is True
     assert all(
         observed_vectors[name]["key_active_after_reopen"] is False

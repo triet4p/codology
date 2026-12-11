@@ -702,7 +702,7 @@ def test_return_commit_records_one_atomic_fact_and_replay_adds_none(tmp_path: Pa
     facts = _audit_rows(world.host.database)
     committed = [row for row in facts if row[7] == "COMMITTED"]
     assert len(committed) == 1
-    actor, tenant, scopes, kind, identity, version, decision, outcome, correlation, changes, _ = (
+    actor, tenant, scopes, kind, identity, version, decision, _outcome, correlation, changes, _ = (
         committed[0]
     )
     assert (actor, tenant, kind, identity, version, decision) == (

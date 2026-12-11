@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
 import pytest
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.authority.session import SessionGrantSet
+from codology.host.read.authority import HostReadSnapshot
 from codology.host.read.durable_issuer import DurableLocatorIssueRefused, HostDurableLocatorIssuer
 from codology.host.read.link import LINK_QUERY_TOOL_NAME
 from codology.host.read.operation_pin import OperationIdentity
-from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.rpc import HostToolCall
 from codology.read.durable_locator import (
     DurableLocatorError,
@@ -44,9 +46,7 @@ def _issuer_setup(
 ):
     root.mkdir(parents=True, exist_ok=True)
     store_path = root / "locators.sqlite3"
-    store = SQLiteDurableLocatorStore(
-        store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT
-    )
+    store = SQLiteDurableLocatorStore(store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT)
     store.initialize()
     trust = ResolverTrustStore(root / "resolver-trust.sqlite3")
     trust.initialize()
@@ -62,9 +62,7 @@ def _issuer_setup(
         issuer_store = cast(DurableLocatorStore, wrapper_factory(store))
     else:
         issuer_store = (
-            store
-            if store_override is None
-            else cast(DurableLocatorStore, store_override)
+            store if store_override is None else cast(DurableLocatorStore, store_override)
         )
     issuer = HostDurableLocatorIssuer(
         issuer_store,
@@ -114,9 +112,7 @@ def test_governed_read_returns_locator_after_observer_confirms_exact_record_and_
     locator = first["locator"]
     assert isinstance(locator, str) and locator and not locator.startswith("hlref_")
 
-    observer = SQLiteDurableLocatorStore(
-        store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT
-    )
+    observer = SQLiteDurableLocatorStore(store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT)
     record = observer.get(locator, namespace_id=NAMESPACE, audience=AUDIENCE)
     assert record.issuer_id == ISSUER
     assert record.lineage == "workflow-a"
@@ -132,15 +128,13 @@ def test_governed_read_returns_locator_after_observer_confirms_exact_record_and_
     assert record.target.observed_revision == 1
 
     second_locator = second["locator"]
-    second_record = observer.get(
-        second_locator, namespace_id=NAMESPACE, audience=AUDIENCE
-    )
+    second_record = observer.get(second_locator, namespace_id=NAMESPACE, audience=AUDIENCE)
     assert second_record.pin_reference == PIN
     assert second_record.target.canonical_key == "B-1"
 
 
 def test_raw_claims_and_session_handle_cannot_request_durable_issuance(tmp_path: Path) -> None:
-    _, store, _, _, host = _issuer_setup(tmp_path)
+    store_path, _, _, _, host = _issuer_setup(tmp_path)
 
     for claims in (
         {"tenant": TENANT},
@@ -153,7 +147,7 @@ def test_raw_claims_and_session_handle_cannot_request_durable_issuance(tmp_path:
         reply = _issue(host, **claims)
         assert reply.is_error
 
-    with sqlite3.connect(store._path) as connection:
+    with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
 
 
@@ -166,7 +160,8 @@ def test_wrong_tenant_or_unproven_row_origin_is_refused(tmp_path: Path) -> None:
         "count": False,
         "durable": True,
     }
-    snapshot = host.link_tools._snapshot(arguments, host.grants)
+    snapshot_method = host.link_tools._snapshot  # pyright: ignore[reportPrivateUsage]
+    snapshot = snapshot_method(arguments, host.grants)
     foreign_row = QueryRow.issue(
         model.BOOK,
         "B-2",
@@ -175,11 +170,12 @@ def test_wrong_tenant_or_unproven_row_origin_is_refused(tmp_path: Path) -> None:
         provenance=Issuance("another-tenant", (SCOPE,)),
     )
 
+    durable_origin = host.link_tools._durable_origin  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(DurableLocatorIssueRefused):
         issuer.issue(
             foreign_row,
             snapshot,
-            origin=host.link_tools._durable_origin,
+            origin=durable_origin,
             operation_ref="op-1",
         )
     with pytest.raises(DurableLocatorIssueRefused):
@@ -203,14 +199,17 @@ def test_revoked_read_grant_refuses_before_persistence(tmp_path: Path) -> None:
     with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
 
+
 def test_read_grant_revoked_after_query_prevents_durable_persistence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, store, _, _, host = _issuer_setup(tmp_path)
-    snapshot = host.link_tools._snapshot
+    store_path, _, _, _, host = _issuer_setup(tmp_path)
+    snapshot = host.link_tools._snapshot  # pyright: ignore[reportPrivateUsage]
     revoked = False
 
-    def snapshot_then_revoke(arguments: object, grants: object) -> object:
+    def snapshot_then_revoke(
+        arguments: Mapping[str, object], grants: SessionGrantSet
+    ) -> HostReadSnapshot:
         nonlocal revoked
         result = snapshot(arguments, grants)
         if not revoked:
@@ -224,19 +223,20 @@ def test_read_grant_revoked_after_query_prevents_durable_persistence(
     reply = _issue(host)
 
     assert reply.is_error
-    with sqlite3.connect(store._path) as connection:
+    with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
 
 
 def test_revoked_issuer_enrollment_refuses_before_persistence(tmp_path: Path) -> None:
-    _, store, trust, _, host = _issuer_setup(tmp_path)
+    store_path, _, trust, _, host = _issuer_setup(tmp_path)
     trust.revoke(ISSUER)
 
     reply = _issue(host)
 
     assert reply.is_error
-    with sqlite3.connect(store._path) as connection:
+    with sqlite3.connect(store_path) as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 0
+
 
 def test_unknown_commit_neither_returns_nor_reissues_locator(tmp_path: Path) -> None:
     class CommitThenUnknown:
@@ -247,9 +247,7 @@ def test_unknown_commit_neither_returns_nor_reissues_locator(tmp_path: Path) -> 
         def __getattr__(self, name: str) -> object:
             return getattr(self.delegate, name)
 
-        def persist_batch(
-            self, entries: list[tuple[DurableLocatorRecord, str]]
-        ) -> tuple[str, ...]:
+        def persist_batch(self, entries: list[tuple[DurableLocatorRecord, str]]) -> tuple[str, ...]:
             locators = self.delegate.persist_batch(entries)
             if self.first:
                 self.first = False
@@ -257,9 +255,7 @@ def test_unknown_commit_neither_returns_nor_reissues_locator(tmp_path: Path) -> 
             return locators
 
     store_path = tmp_path / "locators.sqlite3"
-    delegate = SQLiteDurableLocatorStore(
-        store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT
-    )
+    delegate = SQLiteDurableLocatorStore(store_path, namespace_id=NAMESPACE, trust_root=TRUST_ROOT)
     delegate.initialize()
     wrapper = CommitThenUnknown(delegate)
     _, _, _, _, host = _issuer_setup(tmp_path, wrapper)
@@ -346,7 +342,8 @@ def test_lost_ambiguity_marker_still_blocks_reissue_until_reconcile(
             locators = self.delegate.persist_batch(entries)
             if self.first:
                 self.first = False
-                with sqlite3.connect(self.delegate._path) as connection:
+                delegate_path = self.delegate._path  # pyright: ignore[reportPrivateUsage]
+                with sqlite3.connect(delegate_path) as connection:
                     connection.execute("DELETE FROM durable_locator_pending")
                     connection.commit()
                 raise LocatorCommitUnknown("acknowledgement and marker lost")
@@ -365,9 +362,7 @@ def test_lost_ambiguity_marker_still_blocks_reissue_until_reconcile(
     blocked = _issue(host, operation_ref="issue-operation-2")
     assert blocked.is_error
     with sqlite3.connect(store_path) as connection:
-        assert (
-            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
-        )
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 2
 
     recovered = [issuer.reconcile(operation_id) for operation_id in pending]
     assert all(locator is not None for locator in recovered)
@@ -377,6 +372,4 @@ def test_lost_ambiguity_marker_still_blocks_reissue_until_reconcile(
     assert not minted.is_error
     assert len(json.loads(minted.texts[0])["rows"]) == 2
     with sqlite3.connect(store_path) as connection:
-        assert (
-            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4
-        )
+        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 4

@@ -20,9 +20,9 @@ from typing import cast
 
 from codology.author.inspection import (
     ModelInspection,
-    _Context,
-    _definitions,
-    _structural,
+    _Context,  # pyright: ignore[reportPrivateUsage]
+    _definitions,  # pyright: ignore[reportPrivateUsage]
+    _structural,  # pyright: ignore[reportPrivateUsage]
 )
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host.authority.policy import HostPolicyAuthority, PolicyRefused

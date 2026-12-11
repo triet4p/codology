@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
@@ -25,6 +26,14 @@ from host_s9_support import (
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
 from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.host.authority.principal import PrincipalBoundary
+from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.read.authority import (
+    HostFunctionGrant,
+    HostLinkGrant,
+    HostReadAuthority,
+    HostReadResource,
+)
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.durable_resolver import (
     DurableResolveContract,
@@ -32,6 +41,7 @@ from codology.host.read.durable_resolver import (
     DurableResolveResource,
     DurableTargetStale,
     HostDurableLocatorResolver,
+    ProjectedCodec,
 )
 from codology.host.read.link import (
     LINK_DURABLE_RESOLVE_TOOL_NAME,
@@ -41,22 +51,16 @@ from codology.host.read.link import (
 from codology.host.read.operation_pin import (
     DependencyPin,
     OperationIdentity,
+    OperationPinCatalog,
     TrustedOperationPin,
 )
-from codology.host.authority.principal import PrincipalBoundary
-from codology.host.read.authority import (
-    HostFunctionGrant,
-    HostLinkGrant,
-    HostReadAuthority,
-    HostReadResource,
-)
-from codology.host.authority.resolver_trust import ResolverTrustStore
 from codology.host.rpc import HostToolCall, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.durable_locator import (
     LocatorTarget,
     new_locator_record,
 )
+from codology.read.exact_read import ExactRowReader
 from codology.read.query import is_issued_ref, issued_provenance
 from conformance.link_routes import (
     ROUTE_BINDINGS,
@@ -213,9 +217,7 @@ class CountingReader:
         fields: tuple[str, ...],
     ):
         self.calls.append((definition, key, tenant, scope, fields))
-        return self.inner.read_exact(
-            definition, key, tenant=tenant, scope=scope, fields=fields
-        )
+        return self.inner.read_exact(definition, key, tenant=tenant, scope=scope, fields=fields)
 
 
 def _resolver(
@@ -235,7 +237,9 @@ def _resolver(
 ) -> HostDurableLocatorResolver:
     configured = env.fixture.read_authority if authority is None else authority
     configured_reader = (
-        cast(object, reader) if reader is not None else SQLiteExactReader(env.fixture.provider)
+        cast(ExactRowReader, reader)
+        if reader is not None
+        else SQLiteExactReader(env.fixture.provider)
     )
     contract = DurableResolveContract(
         keys=env.fixture.key_registry,
@@ -246,9 +250,9 @@ def _resolver(
                 ROUTE_TARGET_KEY, RouteTarget, ("label", "rank"), allow_current_state
             ),
         ),
-        codec=codec,
-        operation=operation,
-        pins=pins,
+        codec=cast(ProjectedCodec | None, codec),
+        operation=cast(OperationIdentity | None, operation),
+        pins=cast(OperationPinCatalog | None, pins),
     )
     return HostDurableLocatorResolver(
         contract,
@@ -259,7 +263,7 @@ def _resolver(
         resolver_credential=credential,
         host_namespace=HOST_NAMESPACE,
         pin_reference=pin_reference,
-        clock=cast(object, clock) if clock is not None else lambda: NOW,
+        clock=cast(Callable[[], float], clock) if clock is not None else lambda: NOW,
     )
 
 
@@ -296,8 +300,7 @@ def _scoped_authority(authority: HostReadAuthority, scope: str) -> HostReadAutho
             for resource in authority.resources
         ),
         tuple(
-            HostLinkGrant(link.source, link.name, link.target, (scope,))
-            for link in authority.links
+            HostLinkGrant(link.source, link.name, link.target, (scope,)) for link in authority.links
         ),
         tuple(
             HostFunctionGrant(function.function, function.permission, (scope,))
@@ -333,9 +336,7 @@ def test_resolve_issues_a_fresh_ref_from_the_exact_authorized_row(tmp_path: Path
         "C-1",
         1,
     )
-    assert reader.calls == [
-        (ROUTE_TARGET_KEY, "C-1", ROUTE_TENANT, ROUTE_SCOPE, ("label", "rank"))
-    ]
+    assert reader.calls == [(ROUTE_TARGET_KEY, "C-1", ROUTE_TENANT, ROUTE_SCOPE, ("label", "rank"))]
 
     with pytest.raises(DurableResolveRefused):
         resolver.resolve(
@@ -407,7 +408,12 @@ def test_wrong_type_or_target_and_revoked_grant_refuse_before_the_provider(
 
     other_scope = "scope-other"
     env.fixture.authority.grant_permission(
-        SUBJECT, ROUTE_TENANT, "query", ROUTE_TARGET_KEY.identity, "read", other_scope,
+        SUBJECT,
+        ROUTE_TENANT,
+        "query",
+        ROUTE_TARGET_KEY.identity,
+        "read",
+        other_scope,
         actor="operator",
     )
     scoped = _scoped_authority(env.fixture.read_authority, other_scope)
@@ -424,11 +430,21 @@ def _tenant(env: Env, tenant: str) -> str:
     env.fixture.authority.add_membership(SUBJECT, tenant, actor="operator")
     for definition in (ROUTE_SOURCE_KEY, ROUTE_MIDDLE_KEY, ROUTE_TARGET_KEY):
         env.fixture.authority.grant_permission(
-            SUBJECT, tenant, "query", definition.identity, "read", ROUTE_SCOPE,
+            SUBJECT,
+            tenant,
+            "query",
+            definition.identity,
+            "read",
+            ROUTE_SCOPE,
             actor="operator",
         )
     env.fixture.authority.grant_permission(
-        SUBJECT, tenant, "projection", ROUTE_TARGET_KEY.identity, "projection", ROUTE_SCOPE,
+        SUBJECT,
+        tenant,
+        "projection",
+        ROUTE_TARGET_KEY.identity,
+        "projection",
+        ROUTE_SCOPE,
         actor="operator",
     )
     return tenant
@@ -611,9 +627,7 @@ def test_exact_operation_pin_is_verified_before_the_provider(tmp_path: Path) -> 
     locators = _locators(env)
     reader = CountingReader(SQLiteExactReader(env.fixture.provider))
     pin, operation = _operation_pin()
-    accepted = _resolver(
-        env, reader=reader, operation=operation, pins=PinCatalog({PIN: pin})
-    )
+    accepted = _resolver(env, reader=reader, operation=operation, pins=PinCatalog({PIN: pin}))
 
     resolved = accepted.resolve(
         locators["C-1"], snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY
@@ -622,9 +636,7 @@ def test_exact_operation_pin_is_verified_before_the_provider(tmp_path: Path) -> 
     calls = len(reader.calls)
 
     wrong_pin, _ = _operation_pin("Action")
-    wrong = _resolver(
-        env, reader=reader, operation=operation, pins=PinCatalog({PIN: wrong_pin})
-    )
+    wrong = _resolver(env, reader=reader, operation=operation, pins=PinCatalog({PIN: wrong_pin}))
     with pytest.raises(DurableResolveRefused):
         wrong.resolve(
             locators["C-1"], snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY
@@ -702,8 +714,7 @@ def test_missing_target_and_mapping_drift_refuse_without_retarget(tmp_path: Path
         )
 
     target_binding = next(
-        binding for binding in ROUTE_BINDINGS
-        if binding.identity == ROUTE_TARGET_KEY.identity
+        binding for binding in ROUTE_BINDINGS if binding.identity == ROUTE_TARGET_KEY.identity
     )
     drifted = replace(target_binding, columns=("label",))
     drifed_provider = SQLiteProvider(
@@ -761,7 +772,5 @@ def test_duplicate_exact_rows_and_replayed_handles_refuse(tmp_path: Path) -> Non
     )
     handle = cast(list[dict[str, str]], _body(page)["rows"])[0]["handle"]
     with pytest.raises(DurableResolveRefused):
-        resolver.resolve(
-            handle, snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY
-        )
+        resolver.resolve(handle, snapshot=_snapshot(env), expected_definition=ROUTE_TARGET_KEY)
     assert reader.calls == []

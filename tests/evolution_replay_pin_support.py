@@ -5,7 +5,6 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from typing import cast
 
 from examples.evolution_pending import replay_pin
 
@@ -22,7 +21,8 @@ def migrate_replay_pin(database: Path, run_root: Path) -> dict[str, object]:
     replay_pin.migrate(database, backup)
     with closing(sqlite3.connect(database)) as connection:
         column = next(
-            row for row in connection.execute("PRAGMA table_info(request_ledger)")
+            row
+            for row in connection.execute("PRAGMA table_info(request_ledger)")
             if row[1] == "candidate_pin"
         )
         pending_pin = connection.execute(
@@ -59,14 +59,22 @@ def verify_replay_pin_refusals(
         exact_b1_pin = connection.execute(
             "SELECT candidate_pin FROM request_ledger "
             "WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
-            ("tenant-a", "procurement-requester", "procurement.approve_purchase_order",
-             "evolution-b1-pending"),
+            (
+                "tenant-a",
+                "procurement-requester",
+                "procurement.approve_purchase_order",
+                "evolution-b1-pending",
+            ),
         ).fetchone()[0]
         exact_b2_pin = connection.execute(
             "SELECT candidate_pin FROM request_ledger "
             "WHERE tenant = ? AND principal = ? AND action = ? AND request_key = ?",
-            ("tenant-a", "procurement-requester", "procurement.approve_purchase_order",
-             "evolution-b2-pending"),
+            (
+                "tenant-a",
+                "procurement-requester",
+                "procurement.approve_purchase_order",
+                "evolution-b2-pending",
+            ),
         ).fetchone()[0]
     assert isinstance(exact_b1_pin, str) and isinstance(exact_b2_pin, str)
     try:
@@ -75,8 +83,13 @@ def verify_replay_pin_refusals(
                 connection.execute(
                     "UPDATE request_ledger SET candidate_pin = ? WHERE tenant = ? "
                     "AND principal = ? AND action = ? AND request_key = ?",
-                    (stored_pin, "tenant-a", "procurement-requester",
-                     "procurement.approve_purchase_order", "evolution-b1-pending"),
+                    (
+                        stored_pin,
+                        "tenant-a",
+                        "procurement-requester",
+                        "procurement.approve_purchase_order",
+                        "evolution-b1-pending",
+                    ),
                 )
                 connection.commit()
             phase = f"replay refuses {label} exact pin"
@@ -87,7 +100,12 @@ def verify_replay_pin_refusals(
             connection.execute(
                 "UPDATE request_ledger SET candidate_pin = ? WHERE tenant = ? "
                 "AND principal = ? AND action = ? AND request_key = ?",
-                (cast(str, exact_b1_pin), "tenant-a", "procurement-requester",
-                 "procurement.approve_purchase_order", "evolution-b1-pending"),
+                (
+                    exact_b1_pin,
+                    "tenant-a",
+                    "procurement-requester",
+                    "procurement.approve_purchase_order",
+                    "evolution-b1-pending",
+                ),
             )
             connection.commit()

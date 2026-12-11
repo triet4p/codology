@@ -56,8 +56,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO, final
 
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.bootstrap import (
     BOOTSTRAP_CONFIRMATION,
     PROVISION_CONFIRMATION,
@@ -68,7 +66,6 @@ from codology.host.authority.bootstrap import (
     OperatorPrerequisiteError,
     ProvisionAccountRequest,
 )
-from codology.host.fixture import FixturePrepError, FixtureRequest, prepare_fixture
 from codology.host.authority.grants import (
     GrantError,
     HostGrantAdmin,
@@ -76,14 +73,6 @@ from codology.host.authority.grants import (
     RoleGrantRequest,
 )
 from codology.host.authority.login import LoginError
-from codology.host.operator import (
-    OperatorDiagnosticError,
-    OperatorDiagnosticLog,
-    OperatorSession,
-    OperatorSessionError,
-    OperatorSessionRefused,
-    OperatorSessionRequest,
-)
 from codology.host.authority.recovery import (
     ArmRecoveryRequest,
     DisableCredentialRequest,
@@ -93,6 +82,17 @@ from codology.host.authority.recovery import (
     ResetCredentialRequest,
     RestoreCheckRequest,
     VerifyRestoreRequest,
+)
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import AuthorityStore
+from codology.host.fixture import FixturePrepError, FixtureRequest, prepare_fixture
+from codology.host.operator import (
+    OperatorDiagnosticError,
+    OperatorDiagnosticLog,
+    OperatorSession,
+    OperatorSessionError,
+    OperatorSessionRefused,
+    OperatorSessionRequest,
 )
 
 

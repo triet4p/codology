@@ -43,8 +43,8 @@ SUMMARY_PERMISSION = "guide.library_summary.invoke"
 SAMPLE = DefinitionKey("guide.clinic_sample", "1.0.0")
 ALIQUOT = DefinitionKey("guide.clinic_aliquot", "1.0.0")
 FINDING = DefinitionKey("guide.clinic_finding", "1.0.0")
-PURCHASE_ORDER = DefinitionKey(procurement_finance.PurchaseOrder.identity, "2.0.0")
-FINANCE_BUDGET = DefinitionKey(procurement_finance.Budget.identity, "2.0.0")
+PURCHASE_ORDER = DefinitionKey(cast(str, procurement_finance.PurchaseOrder.identity), "2.0.0")
+FINANCE_BUDGET = DefinitionKey(cast(str, procurement_finance.Budget.identity), "2.0.0")
 FINANCE_POOL = DefinitionKey("finance.budget_pool", "1.0.0")
 FINANCE_ROUTE_SUMMARY = DefinitionKey("finance.budget_capacity_summary", "1.0.0")
 

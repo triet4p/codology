@@ -393,6 +393,7 @@ def build(
     policy = HostPolicyAuthority(registry)
     contract = LinkReadContract(
         keys=key_registry,
+        authority=read_authority,
         provider=provider,
         graph=proof.graph,
         adapter=adapter,

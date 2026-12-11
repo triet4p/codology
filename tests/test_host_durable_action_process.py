@@ -57,7 +57,7 @@ from codology.read.typed_object import KeyEntry
 from examples.conditional_approval import database, wiring
 from examples.conditional_approval import declarations as d
 from examples.conditional_approval.host_acceptance_observer import (
-    _observe,  # pyright: ignore[reportPrivateUsage]
+    observe,  # pyright: ignore[reportPrivateUsage]
 )
 from examples.conditional_approval.host_acceptance_support import (
     REQUESTER,
@@ -65,8 +65,8 @@ from examples.conditional_approval.host_acceptance_support import (
     TENANT,
     WRONG_SCOPE,
     ObservedState,
-    _fixture,  # pyright: ignore[reportPrivateUsage]
-    _raw_provider,  # pyright: ignore[reportPrivateUsage]
+    make_fixture,  # pyright: ignore[reportPrivateUsage]
+    make_raw_provider,  # pyright: ignore[reportPrivateUsage]
 )
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -74,7 +74,7 @@ _RUNNER = Path(__file__).with_name("run_durable_action_process.py")
 _LANE = _REPO / ".tmp" / "host-durable-action-process"
 _TAG = "fixture"
 
-_EXPECTED_ORDERS = (
+EXPECTED_ORDERS = (
     ("PO-1", TENANT, SCOPE, "APPROVED", 99_999, 2),
     ("PO-9", database.FOREIGN_TENANT, SCOPE, "PENDING", 150_000, 1),
     ("PO-SCOPE-CANARY", TENANT, "scope-canary", "CANARY_SCOPE_SENTINEL", 11, 1),
@@ -110,7 +110,7 @@ class _Issued:
     pid: int
 
 
-def _prepare_case(
+def prepare_case(
     root: Path,
     *,
     issuer_id: str = ISSUER,
@@ -121,8 +121,8 @@ def _prepare_case(
     enroll_resolver: bool = True,
 ) -> Case:
     audience = resolver_id if resolver_audience is None else resolver_audience
-    fixture = _fixture(root, _TAG, amount=99_999, layout="standard")
-    HostKeyRegistry(_raw_provider(fixture), (wiring.BUDGET_KEY,)).issue(
+    fixture = make_fixture(root, _TAG, amount=99_999, layout="standard")
+    HostKeyRegistry(make_raw_provider(fixture), (wiring.BUDGET_KEY,)).issue(
         KeyEntry(wiring.BUDGET_KEY, TENANT, "B-1")
     )
 
@@ -216,7 +216,7 @@ def _child(mode: str, payload: dict[str, object]) -> dict[str, object]:
     return result
 
 
-def _issue(case: Case, operation_ref: str) -> _Issued:
+def issue_locator(case: Case, operation_ref: str) -> _Issued:
     result = _child(
         "issue",
         {
@@ -261,7 +261,7 @@ def _probe(
     return cast(dict[str, object], probe)
 
 
-def _invoke(
+def invoke_worker(
     case: Case,
     *,
     locator: str | None,
@@ -292,7 +292,7 @@ def _invoke(
     return {"probe": probe_result, "reply": reply, "pid": result.get("pid")}
 
 
-def _rows(state: ObservedState) -> dict[str, list[list[object]]]:
+def state_rows(state: ObservedState) -> dict[str, list[list[object]]]:
     return {
         "orders": [list(row) for row in state.orders],
         "budgets": [list(row) for row in state.budgets],
@@ -359,15 +359,15 @@ def _record_facts(case: Case, locator: str) -> dict[str, object]:
 
 def _snapshot(case: Case, locator: str | None) -> dict[str, object]:
     return {
-        "observe": _rows(_observe(case.fixture.business, case.fixture.layout)),
+        "observe": state_rows(observe(case.fixture.business, case.fixture.layout)),
         "business_digest": _sqlite_snapshot_digest(case.fixture.business),
         "locator_digest": _sqlite_snapshot_digest(case.store_path),
         "record": None if locator is None else _record_facts(case, locator),
     }
 
 
-def _manifest(
-    case: Case, *, orders: tuple[tuple[object, ...], ...] = _EXPECTED_ORDERS
+def manifest_for(
+    case: Case, *, orders: tuple[tuple[object, ...], ...] = EXPECTED_ORDERS
 ) -> dict[str, object]:
     return {
         "namespace_id": NAMESPACE,
@@ -426,7 +426,7 @@ def _assert_record_matches(record: object, manifest: dict[str, object]) -> None:
     assert record["state"] == manifest["record_state"]
 
 
-def _assert_positive_observation(
+def assert_positive_observation(
     observed: dict[str, list[list[object]]], manifest: dict[str, object]
 ) -> None:
     assert observed["orders"] == manifest["orders"]
@@ -451,7 +451,7 @@ def _assert_positive_observation(
     assert observed["outbox"][0][2] == manifest["outbox_status"]
 
 
-def _canary(state: dict[str, list[list[object]]]) -> list[object]:
+def canary_orders(state: dict[str, list[list[object]]]) -> list[object]:
     rows = [row for row in state["orders"] if row[0] == "PO-SCOPE-CANARY"]
     assert len(rows) == 1
     return rows[0]
@@ -503,17 +503,17 @@ def _mint_order_canary(case: Case) -> str:
 
 
 def _positive(
-    case: Case, *, orders: tuple[tuple[object, ...], ...] = _EXPECTED_ORDERS
+    case: Case, *, orders: tuple[tuple[object, ...], ...] = EXPECTED_ORDERS
 ) -> tuple[_Issued, dict[str, object]]:
-    manifest_path = _write_manifest(case, _manifest(case, orders=orders))
+    manifest_path = _write_manifest(case, manifest_for(case, orders=orders))
     initial = _snapshot(case, None)
-    issued = _issue(case, "workflow-budget-process")
+    issued = issue_locator(case, "workflow-budget-process")
     after_issue = _snapshot(case, issued.locator)
     assert after_issue["business_digest"] == initial["business_digest"]
     assert after_issue["observe"] == initial["observe"]
     _assert_record_matches(after_issue["record"], _read_manifest(manifest_path))
 
-    invoked = _invoke(
+    invoked = invoke_worker(
         case,
         locator=issued.locator,
         old_locator=None,
@@ -549,9 +549,9 @@ def _positive(
 
     final = _snapshot(case, issued.locator)
     observed = cast(dict[str, list[list[object]]], final["observe"])
-    _assert_positive_observation(observed, manifest)
+    assert_positive_observation(observed, manifest)
     _assert_record_matches(final["record"], manifest)
-    assert _canary(observed) == [
+    assert canary_orders(observed) == [
         "PO-SCOPE-CANARY",
         TENANT,
         "scope-canary",
@@ -578,7 +578,7 @@ def lane() -> Iterator[Path]:
 
 
 def test_configured_host_in_a_new_process_commits_the_pinned_action(lane: Path) -> None:
-    case = _prepare_case(lane / "same-host")
+    case = prepare_case(lane / "same-host")
     issued, invoked = _positive(case)
 
     encoded = json.dumps(invoked)
@@ -590,14 +590,14 @@ def test_configured_host_in_a_new_process_commits_the_pinned_action(lane: Path) 
 def test_separately_enrolled_host_in_a_new_process_commits_the_pinned_action(
     lane: Path,
 ) -> None:
-    case = _prepare_case(
+    case = prepare_case(
         lane / "other-host",
         issuer_id=ISSUER_B,
         issuer_credential=ISSUER_B_CREDENTIAL,
         resolver_id=RESOLVER_B,
         resolver_credential=RESOLVER_B_CREDENTIAL,
     )
-    manifest = _manifest(case)
+    manifest = manifest_for(case)
     assert manifest["issuer_id"] == ISSUER_B
     assert manifest["audience"] == RESOLVER_B
 
@@ -615,9 +615,9 @@ def test_separately_enrolled_host_in_a_new_process_commits_the_pinned_action(
 
 
 def test_same_key_canary_in_another_type_is_not_retargeted(lane: Path) -> None:
-    case = _prepare_case(lane / "same-key-canary")
+    case = prepare_case(lane / "same-key-canary")
     _insert_same_key_canary(case)
-    orders = tuple(sorted((*_EXPECTED_ORDERS, _SAME_KEY_CANARY)))
+    orders = tuple(sorted((*EXPECTED_ORDERS, _SAME_KEY_CANARY)))
 
     issued, _invoked = _positive(case, orders=orders)
     after_positive = _snapshot(case, issued.locator)
@@ -643,7 +643,7 @@ def _mutate(case: Case, vector: str, issued: _Issued) -> None:
             )
         return
     if vector == "retired_key":
-        HostKeyRegistry(_raw_provider(case.fixture), (wiring.BUDGET_KEY,)).retire(
+        HostKeyRegistry(make_raw_provider(case.fixture), (wiring.BUDGET_KEY,)).retire(
             KeyEntry(wiring.BUDGET_KEY, TENANT, "B-1"), expected_revision=1
         )
         return
@@ -665,7 +665,7 @@ def _mutate(case: Case, vector: str, issued: _Issued) -> None:
 
 
 def _negative(case: Case, vector: str) -> None:
-    issued = _issue(case, f"workflow-{vector}")
+    issued = issue_locator(case, f"workflow-{vector}")
     _mutate(case, vector, issued)
     before = _snapshot(case, issued.locator)
 
@@ -684,7 +684,7 @@ def _negative(case: Case, vector: str) -> None:
         attempt = _probe(case, issued.locator, subject=WRONG_SCOPE)
         expected = {"outcome": "refused", "reason": "authority"}
     elif vector == "stale_revision":
-        invoked = _invoke(
+        invoked = invoke_worker(
             case,
             locator=issued.locator,
             old_locator=None,
@@ -695,7 +695,7 @@ def _negative(case: Case, vector: str) -> None:
         assert cast(dict[str, object], invoked["probe"])["outcome"] == "stale"
         expected = {"outcome": "refused"}
     elif vector == "retired_key":
-        invoked = _invoke(
+        invoked = invoke_worker(
             case,
             locator=issued.locator,
             old_locator=None,
@@ -715,7 +715,7 @@ def _negative(case: Case, vector: str) -> None:
         attempt = _probe(case, issued.locator, expected_definition="order")
         expected = {"outcome": "refused", "reason": "definition"}
     elif vector == "old_order_handle":
-        invoked = _invoke(
+        invoked = invoke_worker(
             case,
             locator=issued.locator,
             old_locator=None,
@@ -725,7 +725,7 @@ def _negative(case: Case, vector: str) -> None:
         attempt = cast(dict[str, object], invoked["reply"])
         expected = {"outcome": "refused"}
     elif vector == "handle_as_locator":
-        invoked = _invoke(
+        invoked = invoke_worker(
             case,
             locator=None,
             old_locator=issued.budget_handle,
@@ -750,7 +750,7 @@ def _negative(case: Case, vector: str) -> None:
     observed = cast(dict[str, list[list[object]]], after["observe"])
     assert observed["ledger"] == []
     assert observed["outbox"] == []
-    assert _canary(observed) == [
+    assert canary_orders(observed) == [
         "PO-SCOPE-CANARY",
         TENANT,
         "scope-canary",
@@ -778,13 +778,13 @@ def _negative(case: Case, vector: str) -> None:
 def test_refusal_across_process_boundary_writes_nothing(lane: Path, vector: str) -> None:
     root = lane / vector
     if vector == "host_not_enrolled":
-        case = _prepare_case(
+        case = prepare_case(
             root,
             enroll_resolver=False,
             resolver_credential=UNENROLLED_CREDENTIAL,
         )
     elif vector == "wrong_audience":
-        case = _prepare_case(root, resolver_audience="other-audience")
+        case = prepare_case(root, resolver_audience="other-audience")
     else:
-        case = _prepare_case(root)
+        case = prepare_case(root)
     _negative(case, vector)

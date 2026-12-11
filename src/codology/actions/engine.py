@@ -108,7 +108,13 @@ from codology.actions.results import (
 from codology.actions.results import transaction_failure as _transaction_failure
 from codology.actions.resume_replay import RecomputedPlan
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
-from codology.actions.uow_context import _SEAL, ResolvedObject, ScopedUoW, _Registration, _Stale
+from codology.actions.uow_context import (
+    _SEAL,  # pyright: ignore[reportPrivateUsage]
+    ResolvedObject,
+    ScopedUoW,
+    _Registration,  # pyright: ignore[reportPrivateUsage]
+    _Stale,  # pyright: ignore[reportPrivateUsage]
+)
 from codology.actions.waiting import (
     AwaitingExecution,
     ObjectVersion,

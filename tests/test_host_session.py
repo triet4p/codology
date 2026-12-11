@@ -12,8 +12,6 @@ from uuid import uuid4
 
 import pytest
 
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.login import HostLogin, LoginIdentity, PasswordProfile
 from codology.host.authority.recovery import (
     RESET_CONFIRMATION,
@@ -21,6 +19,7 @@ from codology.host.authority.recovery import (
     ResetCredentialRequest,
 )
 from codology.host.authority.recovery_anchor import RestoreAnchor
+from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.session import (
     ABSOLUTE_TIMEOUT_SECONDS,
     IDLE_TIMEOUT_SECONDS,
@@ -28,6 +27,7 @@ from codology.host.authority.session import (
     SessionRefused,
     SessionRegistry,
 )
+from codology.host.authority.store import AuthorityStore
 
 PASSWORD = "correct horse battery staple"
 SECOND_PASSWORD = "another long passphrase for this test"

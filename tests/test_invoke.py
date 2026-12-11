@@ -435,11 +435,12 @@ def test_ref_with_wrong_definition_version_is_denied(tmp_path: Path) -> None:
     path = _database(tmp_path)
     provider = _provider(path)
     original = _ref(provider, _principal(_APPROVE), _grant(_ORDER_KEY), _ORDER_KEY)
+    seal = original._seal  # pyright: ignore[reportPrivateUsage]
     wrong_version = VersionedRef.issue(
         DefinitionKey(_ORDER, "9.9.9"),
         original.key,
         original.instance_version,
-        provenance=original._seal,
+        provenance=seal,
     )
     before = _orders(path)
 
@@ -448,6 +449,7 @@ def test_ref_with_wrong_definition_version_is_denied(tmp_path: Path) -> None:
     assert result.attempt.code == "DENIED"
     assert result.execution is None and result.writes == ()
     assert _orders(path) == before
+
 
 def test_stale_ref_is_rejected_without_write(tmp_path: Path) -> None:
     path = _database(tmp_path)
@@ -480,13 +482,12 @@ def test_business_requirement_returns_rejected_without_write(tmp_path: Path) -> 
     assert result.writes == ()
     assert _orders(path) == before
 
+
 def test_invalid_business_transition_is_rejected_without_write(tmp_path: Path) -> None:
     path = _database(tmp_path)
     ref = _ref(_provider(path), _principal(_APPROVE), _grant(_ORDER_KEY), _ORDER_KEY)
     with sqlite3.connect(path) as connection:
-        connection.execute(
-            "UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = 'PO-1'"
-        )
+        connection.execute("UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = 'PO-1'")
     before = _orders(path)
 
     result = _call(path, _APPROVE_KEY, {"order": ref, "reason": "approved"})
@@ -543,6 +544,7 @@ def test_write_on_undeclared_resource_is_denied(tmp_path: Path) -> None:
     assert result.attempt.code == "DENIED"
     assert result.execution is None
     assert _orders(path) == before and _budget(path) == (100_000, 1)
+
 
 def test_field_write_authority_denies_unapproved_mutation_fields(tmp_path: Path) -> None:
     path = _database(tmp_path)

@@ -22,6 +22,7 @@ from types import MappingProxyType
 from typing import cast, final
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host.authority.session import SessionGrantSet
 from codology.host.read.durable_issuer import DurableLocatorIssueUnknown
 from codology.host.read.durable_resolver import DurableTargetStale
 from codology.host.read.link import (
@@ -32,7 +33,6 @@ from codology.host.read.link import (
     HostLinkReadToolset,
 )
 from codology.host.rpc import ToolReply
-from codology.host.authority.session import SessionGrantSet
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import VersionedRef
 
@@ -169,9 +169,7 @@ def _row(value: object) -> ReadRow:
     )
 
 
-def _page(
-    reply: ToolReply, *, durable: bool, count_requested: bool
-) -> ReadPage | DurablePage:
+def _page(reply: ToolReply, *, durable: bool, count_requested: bool) -> ReadPage | DurablePage:
     payload = _payload(reply)
     raw_rows = payload.get("rows")
     if isinstance(raw_rows, str | bytes) or not isinstance(raw_rows, Sequence):

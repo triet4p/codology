@@ -8,7 +8,7 @@ definition version, revision and physical mapping are not identity axes.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -402,7 +402,7 @@ class HostKeyRegistry:
             raise HostKeyRegistryError("the host key store schema is incompatible.")
 
     @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
+    def _transaction(self) -> Generator[sqlite3.Connection]:
         connection = self._connect()
         try:
             self._validate_schema(connection)

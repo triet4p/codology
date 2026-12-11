@@ -35,16 +35,7 @@ from host_operator_support import (
 
 import codology.host.console as host_console
 import codology.host.operator as host_operator
-from codology.host.authority.store import AuthorityStore
-from codology.host.launcher import PINNED_VERSION, LaunchProfile, LaunchRefused
 from codology.host.authority.login import ThrottleProfile
-from codology.host.operator import (
-    OPERATOR_TOOL_NAME,
-    OperatorDiagnostic,
-    OperatorDiagnosticLog,
-    OperatorSession,
-    OperatorSessionRefused,
-)
 from codology.host.authority.recovery import (
     ARM_CONFIRMATION,
     RESET_CONFIRMATION,
@@ -52,7 +43,20 @@ from codology.host.authority.recovery import (
     HostRecovery,
     ResetCredentialRequest,
 )
-from codology.host.authority.session import ABSOLUTE_TIMEOUT_SECONDS, IDLE_TIMEOUT_SECONDS, SessionRefused
+from codology.host.authority.session import (
+    ABSOLUTE_TIMEOUT_SECONDS,
+    IDLE_TIMEOUT_SECONDS,
+    SessionRefused,
+)
+from codology.host.authority.store import AuthorityStore
+from codology.host.launcher import PINNED_VERSION, LaunchProfile, LaunchRefused
+from codology.host.operator import (
+    OPERATOR_TOOL_NAME,
+    OperatorDiagnostic,
+    OperatorDiagnosticLog,
+    OperatorSession,
+    OperatorSessionRefused,
+)
 
 
 @pytest.fixture

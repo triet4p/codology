@@ -123,6 +123,7 @@ class GrantAccessNext(GrantAccess):
     commitRequirement = CommitRequirement.ATOMIC
     effects = (NotifyLocalSink,)
     approval = GrantAccess.approval
+
     def handler(
         self,
         ctx: HandlerCtx,
@@ -143,6 +144,7 @@ class GrantAccessNext(GrantAccess):
                 duration_minutes=request.duration_minutes,
             ),
         )
+
 
 class AccessControl(Module):
     """Ownership boundary for the access-control definitions above."""
@@ -185,4 +187,3 @@ __all__ = [
     "NotificationPayload",
     "NotifyLocalSink",
 ]
-

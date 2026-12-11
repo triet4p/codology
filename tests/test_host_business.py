@@ -23,6 +23,9 @@ from host_operator_support import (
     install_fakes,
 )
 
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import (
     QUERY_TOOL_NAME,
@@ -30,15 +33,12 @@ from codology.host.business import (
     HostReadToolset,
     ReadResource,
 )
-from codology.host.authority.login import LoginIdentity
 from codology.host.operator import (
     OperatorSession,
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.rpc import HostToolCall, HostToolDefinition, ServedCall, ToolReply
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     BUDGET_KEY,

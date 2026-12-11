@@ -44,6 +44,8 @@ def test_pin_migration_preserves_legacy_rows_and_keeps_backup_unmodified(tmp_pat
     assert "candidate_pin" not in columns
     assert row == ("COMMITTED", "{}")
     migrate(database, backup)
+
+
 def test_committed_pin_lookup_uses_full_ledger_identity(tmp_path: Path) -> None:
     database = tmp_path / "scoped-pin.sqlite3"
     with closing(sqlite3.connect(database)) as connection:
@@ -57,16 +59,35 @@ def test_committed_pin_lookup_uses_full_ledger_identity(tmp_path: Path) -> None:
         connection.executemany(
             "INSERT INTO request_ledger VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                ("00-other", "other-user", "other.action", "shared-key", "f2", "e2",
-                 "v1", "COMMITTED", "{}", '{"revision":"B2"}'),
-                ("tenant-a", "procurement-requester", "procurement.approve_purchase_order",
-                 "shared-key", "f1", "e1", "v1", "COMMITTED", "{}", '{"revision":"B1"}'),
+                (
+                    "00-other",
+                    "other-user",
+                    "other.action",
+                    "shared-key",
+                    "f2",
+                    "e2",
+                    "v1",
+                    "COMMITTED",
+                    "{}",
+                    '{"revision":"B2"}',
+                ),
+                (
+                    "tenant-a",
+                    "procurement-requester",
+                    "procurement.approve_purchase_order",
+                    "shared-key",
+                    "f1",
+                    "e1",
+                    "v1",
+                    "COMMITTED",
+                    "{}",
+                    '{"revision":"B1"}',
+                ),
             ),
         )
         connection.commit()
         first_unscoped_pin = connection.execute(
-            "SELECT candidate_pin FROM request_ledger NOT INDEXED "
-            "WHERE request_key = ?",
+            "SELECT candidate_pin FROM request_ledger NOT INDEXED WHERE request_key = ?",
             ("shared-key",),
         ).fetchone()[0]
 
@@ -80,7 +101,6 @@ def test_committed_pin_lookup_uses_full_ledger_identity(tmp_path: Path) -> None:
     ) == ("COMMITTED", '{"revision":"B1"}')
 
 
-
 def test_committed_pin_and_ledger_transition_rollback_together(tmp_path: Path) -> None:
     database = tmp_path / "resume.sqlite3"
     with closing(sqlite3.connect(database)) as connection:
@@ -89,7 +109,8 @@ def test_committed_pin_and_ledger_transition_rollback_together(tmp_path: Path) -
             "intent_fingerprint TEXT, action_version TEXT, payload TEXT, candidate_pin TEXT)"
         )
         connection.execute(
-            "INSERT INTO request_ledger VALUES ('e1', 'AWAITING_APPROVAL', 'f', 'v1', 'waiting', NULL)"
+            "INSERT INTO request_ledger VALUES ('e1', 'AWAITING_APPROVAL', 'f', 'v1', "
+            "'waiting', NULL)"
         )
         connection.commit()
 

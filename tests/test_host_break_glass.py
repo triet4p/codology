@@ -6,7 +6,7 @@ import json
 import shutil
 import sqlite3
 import sys
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -15,24 +15,6 @@ from typing import cast
 from uuid import uuid4
 
 import pytest
-from codology.actions.binding import SessionPlan
-from codology.actions.ledger import EXECUTION_READ_PERMISSION
-from codology.actions.ports import (
-    ApplyResult,
-    CommitOutcomeUnknown,
-    GuardedWrite,
-    TransactionUnavailable,
-    UnitOfWork,
-)
-from codology.adapters.sqlite.provider import SQLiteUnitOfWork
-from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
-from codology.host.authority.session import SessionRegistry
-from codology.host.authority.store import AuthorityStore
-from codology.host.records import HostRecordToolset, RECORD_TOOL_NAME, RecordContract
-from codology.host.rpc import HostToolCall
-from codology.read.mapping import ResourceBinding
 from host_approval_support import (
     ACTION,
     APPROVER,
@@ -50,24 +32,45 @@ from host_approval_support import (
     grant_permission,
     open_session,
     provision,
+    query_handles,
     read_awaiting_state,
     read_pending,
     read_state,
     reply_body,
     request_resume,
     requester_toolset,
-    query_handles,
     tool_call,
 )
+
+from codology.actions.binding import SessionPlan
+from codology.actions.ledger import EXECUTION_READ_PERMISSION
+from codology.actions.ports import (
+    ApplyResult,
+    CommitOutcomeUnknown,
+    GuardedWrite,
+    TransactionUnavailable,
+    UnitOfWork,
+)
 from codology.actions.waiting import decode_awaiting, encode_awaiting
+from codology.adapters.sqlite.provider import SQLiteUnitOfWork
+from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
+from codology.host.approval import PENDING_TOOL_NAME
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import SessionRegistry
+from codology.host.authority.store import AuthorityStore
+from codology.host.break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
+from codology.host.rpc import HostToolCall
 from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantAccess
 from examples.break_glass_access.security_audit import RecordSession
 
 
 @contextmanager
-def observed_handler_counts() -> Iterator[dict[str, int]]:
+def observed_handler_counts() -> Generator[dict[str, int]]:
     counts = {"root": 0, "child": 0}
     tracked: dict[CodeType, str] = {
         GrantAccess.handler.__code__: "root",
@@ -118,7 +121,13 @@ class FailingResumeUnit(ResumeSQLiteUnit):
         effect_dedup: str | None,
     ) -> None:
         super().__init__(
-            connection, resources, ledger_table, decision_table, resume_table, outbox_table, effect_dedup
+            connection,
+            resources,
+            ledger_table,
+            decision_table,
+            resume_table,
+            outbox_table,
+            effect_dedup,
         )
         self.applies = 0
 
@@ -144,12 +153,6 @@ class FailingResumeProvider(ResumeSQLiteProvider):
             self._provider.outbox_table,
             self._provider.effect_dedup,
         )
-
-
-
-from codology.host.approval import PENDING_TOOL_NAME
-from codology.host.break_glass import INVOKE_TOOL_NAME, RESUME_TOOL_NAME
-from examples.break_glass_access import database, wiring
 
 
 @pytest.fixture
@@ -241,13 +244,15 @@ def test_allow_records_callback_separately_and_resume_commits_one_unit(root: Pat
         0,
     )
 
+
 def test_approved_action_resumes_after_host_restart_with_new_default(root: Path) -> None:
     fixture = provision(root)
     requester = open_session(fixture, REQUESTER)
     approver = open_session(fixture, APPROVER, suffix="two")
     approval_tools = approver_toolset(fixture, approver)
     execution_id = cast(
-        str, enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"]
+        str,
+        enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"],
     )
     fingerprint = cast(
         str, read_pending(approval_tools, approver, execution_id)["intent_fingerprint"]
@@ -273,7 +278,9 @@ def test_approved_action_resumes_after_host_restart_with_new_default(root: Path)
     )
     reopened = open_session(fixture, REQUESTER, suffix="reopened")
     resumed = reply_body(
-        request_resume(requester_toolset(fixture, reopened, suffix="reopened"), reopened, execution_id)
+        request_resume(
+            requester_toolset(fixture, reopened, suffix="reopened"), reopened, execution_id
+        )
     )
     assert resumed["status"] == "COMMITTED"
     assert resumed["execution_id"] == execution_id
@@ -336,7 +343,8 @@ def test_write_revoke_after_recompute_blocks_resume_commit(root: Path) -> None:
     approver = open_session(fixture, APPROVER, suffix="two")
     approval_tools = approver_toolset(fixture, approver)
     execution_id = cast(
-        str, enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"]
+        str,
+        enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"],
     )
     fingerprint = cast(
         str, read_pending(approval_tools, approver, execution_id)["intent_fingerprint"]
@@ -370,13 +378,15 @@ def test_write_revoke_after_recompute_blocks_resume_commit(root: Path) -> None:
     )
     assert database.count_rows(fixture.business, "approval_resume_outcomes") == 0
 
+
 def test_resume_failure_after_first_write_rolls_back_the_unit(root: Path) -> None:
     fixture = provision(root)
     requester = open_session(fixture, REQUESTER)
     approver = open_session(fixture, APPROVER, suffix="two")
     approval_tools = approver_toolset(fixture, approver)
     execution_id = cast(
-        str, enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"]
+        str,
+        enter_pending(fixture, requester, requester_toolset(fixture, requester))["execution_id"],
     )
     fingerprint = cast(
         str, read_pending(approval_tools, approver, execution_id)["intent_fingerprint"]
@@ -396,6 +406,7 @@ def test_resume_failure_after_first_write_rolls_back_the_unit(root: Path) -> Non
         0,
     )
     assert database.count_rows(fixture.business, "approval_resume_outcomes") == 0
+
 
 def test_resume_before_any_decision_is_refused(root: Path) -> None:
     fixture = provision(root)
@@ -738,6 +749,8 @@ def test_lost_resume_commit_ack_replays_after_host_reopen(
         assert replay["deduplicated"] is True
         assert read_state(fixture.business)[:7] == committed[:7]
         assert handler_counts == {"root": 2, "child": 2}
+
+
 def test_resume_cannot_use_another_execution_approval(root: Path) -> None:
     fixture = provision(root)
     requester = open_session(fixture, REQUESTER)
@@ -747,22 +760,20 @@ def test_resume_cannot_use_another_execution_approval(root: Path) -> None:
     approved_id = cast(str, enter_pending(fixture, requester, request_tools)["execution_id"])
     other_id = cast(
         str,
-        enter_pending(
-            fixture, requester, request_tools, request_key=REQUEST_KEY + "-other"
-        )["execution_id"],
+        enter_pending(fixture, requester, request_tools, request_key=REQUEST_KEY + "-other")[
+            "execution_id"
+        ],
     )
     fingerprint = cast(
         str, read_pending(approval_tools, approver, approved_id)["intent_fingerprint"]
     )
     reply_body(decide(approval_tools, approver, approved_id, fingerprint))
 
-    expect_refused(
-        request_resume(request_tools, requester, other_id), "break-glass refused"
-    )
+    expect_refused(request_resume(request_tools, requester, other_id), "break-glass refused")
     after_mismatch = read_state(fixture.business)
     assert after_mismatch[0] == ("PENDING", 90, "ROUTINE", 1)
     assert after_mismatch[1] == ("NEW", 1)
-    assert set(after_mismatch[2]) == {
+    assert set(cast(tuple[tuple[object, ...], ...], after_mismatch[2])) == {
         ("1.0.0", "AWAITING_APPROVAL", approved_id),
         ("1.0.0", "AWAITING_APPROVAL", other_id),
     }
@@ -810,9 +821,10 @@ def test_lost_fast_commit_ack_is_unknown_then_record_reconciles_one_outbox_inten
         committed = read_state(fixture.business)
         assert committed[0] == ("GRANTED", 30, "ROUTINE", 2)
         assert committed[1] == ("OPEN", 2)
-        assert len(committed[2]) == 1
-        assert committed[2][0][1] == "COMMITTED"
-        execution_id = committed[2][0][2]
+        ledger_rows = cast(tuple[tuple[object, ...], ...], committed[2])
+        assert len(ledger_rows) == 1
+        assert ledger_rows[0][1] == "COMMITTED"
+        execution_id = ledger_rows[0][2]
         assert isinstance(execution_id, str)
         assert committed[3] == 1
         assert len(database.outbox_state(fixture.business)) == 1
@@ -834,9 +846,7 @@ def test_lost_fast_commit_ack_is_unknown_then_record_reconciles_one_outbox_inten
             RecordContract(
                 action=ACTION,
                 provider=fixture.provider,
-                claim=PermissionClaim(
-                    ACTION.identity, "approve", EXECUTION_READ_PERMISSION
-                ),
+                claim=PermissionClaim(ACTION.identity, "approve", EXECUTION_READ_PERMISSION),
                 scopes=(SCOPE,),
             )
         )
@@ -884,9 +894,7 @@ def test_resume_refuses_execution_with_unpinned_action_revision(root: Path) -> N
             (encode_awaiting(tampered), execution_id),
         )
 
-    expect_refused(
-        request_resume(request_tools, requester, execution_id), "break-glass refused"
-    )
+    expect_refused(request_resume(request_tools, requester, execution_id), "break-glass refused")
     unchanged = read_state(fixture.business)
     assert unchanged[0] == ("PENDING", 90, "ROUTINE", 1)
     assert unchanged[1] == ("NEW", 1)

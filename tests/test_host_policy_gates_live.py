@@ -88,6 +88,8 @@ from codology.host.approval import (
     ApprovalContract,
     HostApprovalToolset,
 )
+from codology.host.authority.policy import PermissionClaim
+from codology.host.authority.session import SessionGrantSet
 from codology.host.authority.store import AuthorityStore
 from codology.host.break_glass import (
     INVOKE_TOOL_NAME as BG_INVOKE_TOOL_NAME,
@@ -99,10 +101,8 @@ from codology.host.break_glass import (
 from codology.host.business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME, HostReadToolset
 from codology.host.invoke import INVOKE_TOOL_NAME, HostInvokeToolset
 from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host.authority.policy import PermissionClaim
 from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host.rpc import HostToolDefinition, ServedCall, ToolReply
-from codology.host.authority.session import SessionGrantSet
 from examples.atomic_approval.wiring import APPROVE_KEY, ORDER_KEY, sqlite_provider
 from examples.break_glass_access import wiring
 

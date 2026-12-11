@@ -35,10 +35,18 @@ def pin_fixture(kind: str = "Function") -> tuple[TrustedOperationPin, OperationI
     manifest = json.dumps(
         {
             "format": "codology.operation-pin/1",
-            "operation": {"identity": operation.identity, "version": operation.version, "kind": kind},
+            "operation": {
+                "identity": operation.identity,
+                "version": operation.version,
+                "kind": kind,
+            },
             "artifact_digest": digest(artifact),
             "dependencies": [
-                {"identity": dependency.identity, "version": dependency.version, "digest": dependency.digest}
+                {
+                    "identity": dependency.identity,
+                    "version": dependency.version,
+                    "digest": dependency.digest,
+                }
             ],
         },
         sort_keys=True,
@@ -124,7 +132,9 @@ def test_manifest_must_bind_the_exact_operation_and_dependency_closure() -> None
     manifest = json.loads(pin.manifest_bytes)
     manifest["operation"]["version"] = "4"
     changed_manifest = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    changed = replace(pin, manifest_bytes=changed_manifest, manifest_digest=digest(changed_manifest))
+    changed = replace(
+        pin, manifest_bytes=changed_manifest, manifest_digest=digest(changed_manifest)
+    )
 
     with pytest.raises(OperationPinRefused) as caught:
         resolve_operation_pin("stored-pin", operation, Catalog({"stored-pin": changed}))
@@ -155,7 +165,9 @@ def test_newer_default_does_not_replace_stored_exact_operation_pin() -> None:
         operation=OperationIdentity(operation.identity, "4", "Function"),
     )
 
-    resolved = resolve_operation_pin("old-pin", operation, Catalog({"old-pin": old_pin, "default": newer}))
+    resolved = resolve_operation_pin(
+        "old-pin", operation, Catalog({"old-pin": old_pin, "default": newer})
+    )
 
     assert resolved is not None
     assert resolved.operation.version == "3"

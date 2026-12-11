@@ -39,6 +39,7 @@ from codology.host.approval import (
     ApprovalContract,
     HostApprovalToolset,
 )
+from codology.host.authority.policy import PermissionClaim
 from codology.host.authority.store import AuthorityStore
 from codology.host.break_glass import (
     INVOKE_TOOL_NAME,
@@ -62,7 +63,6 @@ from codology.host.operator import (
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host.authority.policy import PermissionClaim
 from codology.host.rpc import ServedCall
 from codology.read.query import OrderBy
 from examples.break_glass_access import database, wiring
@@ -173,12 +173,8 @@ def provision(
         provider=provider,
         claims=(ROOT_CLAIM, CHILD_CLAIM),
         write_claims={
-            GRANT_REQUEST: (
-                PermissionClaim(GRANT_REQUEST.identity, "status", "field.write"),
-            ),
-            AUDIT_SESSION: (
-                PermissionClaim(AUDIT_SESSION.identity, "status", "field.write"),
-            ),
+            GRANT_REQUEST: (PermissionClaim(GRANT_REQUEST.identity, "status", "field.write"),),
+            AUDIT_SESSION: (PermissionClaim(AUDIT_SESSION.identity, "status", "field.write"),),
         },
         read_claims={GRANT_REQUEST: GRANT_CLAIM, AUDIT_SESSION: AUDIT_CLAIM},
         record_claim=RECORD_CLAIM,

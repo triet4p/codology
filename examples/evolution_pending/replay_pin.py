@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
-import sqlite3
 
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
@@ -48,9 +48,9 @@ class PinnedResumeSQLiteUnit(ResumeSQLiteUnit):
         )
         if cursor.rowcount != 1:
             return False
-        return super().transition_committed(
-            execution_id, fingerprint, action_version, payload
-        )
+        return super().transition_committed(execution_id, fingerprint, action_version, payload)
+
+
 class PinnedResumeSQLiteProvider(ResumeSQLiteProvider):
     def __init__(
         self,
@@ -83,14 +83,16 @@ def migrate(database: Path, backup: Path) -> None:
     database = database.resolve()
     backup = backup.resolve()
     with closing(sqlite3.connect(database)) as connection:
-        columns = {
-            str(row[1]) for row in connection.execute("PRAGMA table_info(request_ledger)")
-        }
+        columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(request_ledger)")}
         if not columns:
             raise RuntimeError("request_ledger is missing")
-        marker_exists = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evolution_host_migrations'"
-        ).fetchone() is not None
+        marker_exists = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'evolution_host_migrations'"
+            ).fetchone()
+            is not None
+        )
         if "candidate_pin" in columns:
             if not marker_exists:
                 raise RuntimeError("candidate_pin exists without its migration marker")

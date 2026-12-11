@@ -74,9 +74,9 @@ from examples.conditional_approval.host_acceptance_support import (
     TENANT as CONDITIONAL_TENANT,
 )
 from examples.conditional_approval.host_acceptance_support import (
-    _fixture,
-    _handles,
-    _requester,
+    handle_keys,
+    make_fixture,
+    make_requester,
 )
 from examples.governed_read import model as governed_model
 from examples.governed_read import wiring as governed_wiring
@@ -536,8 +536,8 @@ def test_audit_fact_allowlist_is_closed_and_changes_only_on_commits() -> None:
 
 
 def test_record_refusal_before_reconcile_records_denied_fact(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, "record-denied", amount=99_999, layout="standard")
-    host = _requester(fixture)
+    fixture = make_fixture(tmp_path, "record-denied", amount=99_999, layout="standard")
+    host = make_requester(fixture)
     try:
         host.authority.revoke_permission(
             CONDITIONAL_REQUESTER,
@@ -582,8 +582,8 @@ def test_record_refusal_before_reconcile_records_denied_fact(tmp_path: Path) -> 
 
 
 def test_record_unknown_key_records_unknown_fact(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, "record-unknown", amount=99_999, layout="standard")
-    host = _requester(fixture)
+    fixture = make_fixture(tmp_path, "record-unknown", amount=99_999, layout="standard")
+    host = make_requester(fixture)
     try:
         reply = host.record.dispatch(
             HostToolCall(
@@ -611,10 +611,10 @@ def test_record_unknown_key_records_unknown_fact(tmp_path: Path) -> None:
 
 
 def test_invoke_read_denial_before_engine_records_denied_fact(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, "invoke-pre-engine", amount=99_999, layout="standard")
-    host = _requester(fixture)
+    fixture = make_fixture(tmp_path, "invoke-pre-engine", amount=99_999, layout="standard")
+    host = make_requester(fixture)
     try:
-        order, budget = _handles(host)
+        order, budget = handle_keys(host)
         host.authority.revoke_permission(
             CONDITIONAL_REQUESTER,
             CONDITIONAL_TENANT,
@@ -661,10 +661,10 @@ def test_invoke_read_denial_before_engine_records_denied_fact(tmp_path: Path) ->
 
 
 def test_invoke_display_refusal_after_commit_adds_no_denied_fact(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, "invoke-display", amount=99_999, layout="standard")
-    host = _requester(fixture)
+    fixture = make_fixture(tmp_path, "invoke-display", amount=99_999, layout="standard")
+    host = make_requester(fixture)
     try:
-        order, budget = _handles(host)
+        order, budget = handle_keys(host)
         host.authority.revoke_permission(
             CONDITIONAL_REQUESTER,
             CONDITIONAL_TENANT,

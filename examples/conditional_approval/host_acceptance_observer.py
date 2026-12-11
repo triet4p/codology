@@ -7,7 +7,9 @@ from contextlib import closing
 from pathlib import Path
 
 from examples.conditional_approval.host_acceptance_support import ObservedState
-def _observe(path: Path, layout: str) -> ObservedState:
+
+
+def observe(path: Path, layout: str) -> ObservedState:
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA query_only = ON")
         if layout == "standard":
@@ -23,7 +25,8 @@ def _observe(path: Path, layout: str) -> ObservedState:
                 "FROM procurement_orders ORDER BY order_key"
             ).fetchall()
             budgets = connection.execute(
-                "SELECT budget_key, tenant_code, scope_code, cap_value, reserved_value, revision_no "
+                "SELECT budget_key, tenant_code, scope_code, cap_value, "
+                "reserved_value, revision_no "
                 "FROM finance_budgets ORDER BY budget_key"
             ).fetchall()
         ledger = connection.execute(
@@ -54,4 +57,3 @@ def _observe(path: Path, layout: str) -> ObservedState:
         tuple(tuple(row) for row in outcomes),
         tuple(tuple(row) for row in outbox),
     )
-

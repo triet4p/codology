@@ -333,9 +333,7 @@ class _RetainedSource:
 
     def pull(self, ref: ArtifactRef) -> PulledArtifact:
         root = self._record.trust_document()["record"]
-        root_ref = ArtifactRef(
-            **cast(Mapping[str, str], cast(dict[str, object], root)["wheel"])
-        )
+        root_ref = ArtifactRef(**cast(Mapping[str, str], cast(dict[str, object], root)["wheel"]))
         ontology_ref = ArtifactRef(
             **cast(Mapping[str, str], cast(dict[str, object], root)["ontology"])
         )
@@ -424,9 +422,7 @@ class PendingClosureStore:
             raise PendingClosureError("the installed inventory is not the trusted runtime.")
         root_name = _canonical_name(trust.record.wheel.name)
         admitted = {_canonical_name(item.name): item for item in installed.admission.inventory}
-        expected = {
-            _canonical_name(name): version for name, version in trust.runtime.inventory
-        }
+        expected = {_canonical_name(name): version for name, version in trust.runtime.inventory}
         if set(admitted) != set(expected):
             raise PendingClosureError("the admitted inventory does not cover the trusted runtime.")
         root_wheel = admitted[root_name]
@@ -525,9 +521,7 @@ class PendingClosureStore:
                 raise PendingClosureError("a retained closure artifact is missing or changed.")
         return record
 
-    def _verify_wheels(
-        self, record: PendingClosureRecord, trust: ExecutionBindingTrust
-    ) -> None:
+    def _verify_wheels(self, record: PendingClosureRecord, trust: ExecutionBindingTrust) -> None:
         root_name = _canonical_name(trust.record.wheel.name)
         expected = {
             _canonical_name(name): version
@@ -543,14 +537,10 @@ class PendingClosureStore:
         for name, version in expected.items():
             wheel = retained[name]
             if wheel.version != version:
-                raise PendingClosureError(
-                    "a retained dependency differs from the trusted runtime."
-                )
+                raise PendingClosureError("a retained dependency differs from the trusted runtime.")
             pinned = logic.get(name)
             if pinned is not None and pinned.digest != wheel.digest:
-                raise PendingClosureError(
-                    "a retained dependency differs from the trusted closure."
-                )
+                raise PendingClosureError("a retained dependency differs from the trusted closure.")
             path = self.blob_path(wheel.digest)
             if not path.is_file() or digest_path(path) != wheel.digest:
                 raise PendingClosureError("a retained dependency is missing or changed.")
@@ -733,9 +723,7 @@ class PendingClosureGate:
         if pin is None:
             raise PendingClosureError("the retained closure has no exact pin.")
         catalog = RevisionCatalog((trust.record,), trust.revision)
-        resolved = resolve(
-            ResolutionPolicy(catalog, self.active, self.store.source(record)), pin
-        )
+        resolved = resolve(ResolutionPolicy(catalog, self.active, self.store.source(record)), pin)
         rows = () if self.row_revisions is None else tuple(self.row_revisions(provider))
         verify_execution_binding(
             trust,

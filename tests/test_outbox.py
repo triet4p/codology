@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import replace
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal, cast
 
@@ -50,6 +50,7 @@ from codology import (
 )
 from codology.actions.decision import approve, reject
 from codology.actions.engine import HandlerCtx, invoke
+from codology.actions.outbox import declared_effects
 from codology.actions.ports import GuardedWrite, SessionPlan, TransactionUnavailable
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value
@@ -92,6 +93,7 @@ class NotDeclared(Effect):
     payload = Notice
     dedupKey = ("order",)
 
+
 class NoKeyNotice(Effect):
     identity = "procurement.gate_notice_per_execution"
     version = "1.0.0"
@@ -120,9 +122,7 @@ class EffectGate(Action):
         ctx.require(order.status == "PENDING", reason="order_not_pending")
         ctx.uow.register_mutation(order, status="APPROVED", expectedVersion=order.version)
         if _mode == "no_key":
-            ctx.uow.enqueue_effect(
-                NoKeyNotice, payload=payload_of(Notice, order="PO-1")
-            )
+            ctx.uow.enqueue_effect(NoKeyNotice, payload=payload_of(Notice, order="PO-1"))
         elif _mode == "undeclared":
             ctx.uow.enqueue_effect(NotDeclared, payload=payload_of(Notice, order="PO-1"))
         elif _mode == "wrong_type":
@@ -136,6 +136,35 @@ class EffectGate(Action):
             ctx.uow.enqueue_effect(NotifyWarehouse, payload=payload_of(Notice, order="PO-1"))
 
 
+class StringPayloadNotice(Effect):
+    identity = "procurement.string_payload_notice"
+    version = "1.0.0"
+    payload = "procurement.notice"
+    dedupKey = ("order",)
+
+
+class StringPayloadGate(Action):
+    identity = "procurement.string_payload_gate"
+    version = "1.0.0"
+
+    order: ObjectRef[PurchaseOrder]
+    reason: str
+
+    reads = (PurchaseOrder,)
+    writes = (PurchaseOrder,)
+    permission = APPROVE_PERMISSION
+    effects = (StringPayloadNotice,)
+
+    def handler(self, ctx: HandlerCtx, order: PurchaseOrder, reason: str) -> None:
+        raise AssertionError("string-payload resolution must not run a handler")
+
+
+class StringPayloadModule(Module):
+    identity = "procurement"
+    version = "1.0.0"
+    exports = (PurchaseOrder, Notice, StringPayloadNotice, StringPayloadGate)
+
+
 class GateModule(Module):
     identity = "procurement"
     version = "1.0.0"
@@ -143,6 +172,12 @@ class GateModule(Module):
 
 
 GATE_GRAPH = link(load(ModuleDeclarations(GateModule, GateModule.exports)))
+
+
+def test_string_payload_effect_resolves_the_linked_value_type() -> None:
+    linked = link(load(ModuleDeclarations(StringPayloadModule, StringPayloadModule.exports)))
+    specs = declared_effects(StringPayloadGate, linked)
+    assert [spec.payload_type for spec in specs] == [Notice]
 
 
 def _rows(path: Path, statement: str, params: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
@@ -376,6 +411,7 @@ def test_dedup_id_is_stable_for_a_declared_key_across_executions(tmp_path: Path)
     assert first_row[1] == second_row[1]
     assert first_row[0] != second_row[0]
 
+
 def test_no_key_effect_dedup_ids_include_each_execution_id(tmp_path: Path) -> None:
     first_dir = tmp_path / "first"
     second_dir = tmp_path / "second"
@@ -472,6 +508,7 @@ def test_outbox_failure_before_commit_rolls_back_every_write(tmp_path: Path) -> 
         ("PENDING", 1)
     ]
     assert _rows(path, "SELECT * FROM request_ledger") == []
+
 
 def test_commit_gate_denial_rolls_back_business_ledger_and_outbox(
     tmp_path: Path,

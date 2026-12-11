@@ -6,7 +6,6 @@ import contextlib
 import io
 import json
 import runpy
-import sys
 from pathlib import Path
 
 import codology

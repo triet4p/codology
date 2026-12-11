@@ -39,9 +39,9 @@ from codology import (
     query,
 )
 from codology.actions.audit import AuditFact
-from codology.actions.engine import ActionResult, ResourceSpec, ScopedEngineProvider, reconcile
+from codology.actions.engine import ActionResult, ScopedEngineProvider, reconcile
 from codology.actions.ledger import LedgerUnitOfWork
-from codology.actions.ports import FreshnessGuard, GuardCheckingUnitOfWork
+from codology.actions.ports import FreshnessGuard, GuardCheckingUnitOfWork, ResourceSpec
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.money import MinorMoney
 from examples.atomic_approval import consumer

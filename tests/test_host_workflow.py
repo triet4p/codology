@@ -10,11 +10,6 @@ from typing import cast
 from uuid import uuid4
 
 import pytest
-
-from codology.host.invoke import INVOKE_TOOL_NAME
-from codology.host.rpc import HostToolCall, ToolReply
-from codology.host.workflow import HostResumeToolset, ResumeContract
-from examples.atomic_approval.wiring import ORDER_KEY
 from host_workflow_support import (
     AMOUNT,
     APPROVE_KEY,
@@ -35,6 +30,11 @@ from host_workflow_support import (
     outbox_state,
     reset_handler_counts,
 )
+
+from codology.host.invoke import INVOKE_TOOL_NAME
+from codology.host.rpc import HostToolCall, ToolReply
+from codology.host.workflow import HostResumeToolset, ResumeContract
+from examples.atomic_approval.wiring import ORDER_KEY
 
 
 @pytest.fixture
@@ -75,9 +75,7 @@ def _prepare_approved_wait(root: Path) -> tuple[Requester, str]:
     assert budget_state(requester.business) == (0, 1)
     assert outbox_state(requester.business) == []
 
-    approver, approver_grants = open_approver(
-        requester.authority, requester.resume_provider
-    )
+    approver, approver_grants = open_approver(requester.authority, requester.resume_provider)
     pending = _body(
         approver.dispatch(
             HostToolCall(
@@ -114,9 +112,7 @@ def _prepare_approved_wait(root: Path) -> tuple[Requester, str]:
 
 
 def _resume(requester: Requester, execution_id: str) -> dict[str, object]:
-    reply = requester.dispatch(
-        RESUME_TOOL_NAME, {"execution_id": execution_id}
-    )
+    reply = requester.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id})
     return _body(reply)
 
 

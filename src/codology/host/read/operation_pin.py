@@ -63,16 +63,22 @@ class TrustedOperationPin:
     dependency_artifacts: tuple[tuple[str, str, bytes], ...]
 
     def __post_init__(self) -> None:
-        if not isinstance(self.manifest_bytes, bytes) or not isinstance(self.artifact_bytes, bytes):
+        if not isinstance(cast(object, self.manifest_bytes), bytes) or not isinstance(
+            cast(object, self.artifact_bytes), bytes
+        ):
             raise TypeError("manifest and operation artifact must be bytes")
         for digest in (self.manifest_digest, self.artifact_digest):
             if _DIGEST.fullmatch(digest) is None:
                 raise ValueError("trusted artifact pins need SHA-256 digests")
         if not isinstance(cast(object, self.operation), OperationIdentity):
             raise TypeError("operation must be an OperationIdentity")
-        if len({(item.identity, item.version) for item in self.dependencies}) != len(self.dependencies):
+        if len({(item.identity, item.version) for item in self.dependencies}) != len(
+            self.dependencies
+        ):
             raise ValueError("dependency closure contains duplicate identities")
-        if len({(name, version) for name, version, _ in self.dependency_artifacts}) != len(self.dependency_artifacts):
+        if len({(name, version) for name, version, _ in self.dependency_artifacts}) != len(
+            self.dependency_artifacts
+        ):
             raise ValueError("dependency artifacts contain duplicate identities")
 
 
@@ -108,7 +114,11 @@ def resolve_operation_pin(
         if required:
             raise OperationPinRefused("missing_pin")
         return None
-    if not isinstance(pin_reference, str) or not pin_reference or len(pin_reference) > 1024:
+    if (
+        not isinstance(cast(object, pin_reference), str)
+        or not pin_reference
+        or len(pin_reference) > 1024
+    ):
         raise OperationPinRefused("invalid_pin")
     trusted = catalog.find(pin_reference)
     if trusted is None:
@@ -126,7 +136,7 @@ def resolve_operation_pin(
 
     actual: dict[tuple[str, str], str] = {}
     for identity, version, content in trusted.dependency_artifacts:
-        if not isinstance(content, bytes):
+        if not isinstance(cast(object, content), bytes):
             raise OperationPinRefused("invalid_dependency_artifact")
         actual[(identity, version)] = _digest(content)
     expected = {(item.identity, item.version): item.digest for item in trusted.dependencies}

@@ -30,6 +30,7 @@ from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
 from codology.adapters.sqlite.provider import WriteStatement
+from codology.host.authority.policy import PermissionClaim
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
 from codology.host.invoke import (
@@ -39,7 +40,6 @@ from codology.host.invoke import (
     InvokeContract,
 )
 from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest
-from codology.host.authority.policy import PermissionClaim
 from codology.host.rpc import ServedCall
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
@@ -137,9 +137,7 @@ def contract(provider: object) -> InvokeContract:
                 PermissionClaim(ORDER_KEY.identity, "status", "field.write"),
                 PermissionClaim(ORDER_KEY.identity, "approved_amount", "field.write"),
             ),
-            BUDGET_KEY: (
-                PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),
-            ),
+            BUDGET_KEY: (PermissionClaim(BUDGET_KEY.identity, "reserved", "field.write"),),
         },
         record_claim=PermissionClaim(APPROVE_KEY.identity, "approve", EXECUTION_READ_PERMISSION),
         scopes=(SCOPE,),

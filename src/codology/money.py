@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import cast
 
 __all__ = ["MinorMoney"]
 
@@ -16,9 +17,9 @@ class MinorMoney:
     minor: int
 
     def __post_init__(self) -> None:
-        if not isinstance(self.currency, str) or not self.currency.strip():
+        if not isinstance(cast(object, self.currency), str) or not self.currency.strip():
             raise ValueError("MinorMoney.currency must be a non-empty string.")
-        if isinstance(self.minor, bool) or not isinstance(self.minor, int):
+        if isinstance(self.minor, bool) or not isinstance(cast(object, self.minor), int):
             raise TypeError("MinorMoney.minor must be an integer count of minor units.")
         object.__setattr__(self, "currency", self.currency.strip())
 
@@ -28,11 +29,15 @@ class MinorMoney:
     @classmethod
     def from_decimal(cls, value: Decimal, currency: str, *, exponent: int = 0) -> MinorMoney:
         """Convert an exact decimal amount; reject lossy scaling and float input."""
-        if not isinstance(value, Decimal):
+        if not isinstance(cast(object, value), Decimal):
             raise TypeError("MinorMoney.from_decimal() expects Decimal, never float.")
         if not value.is_finite():
             raise ValueError("MinorMoney.from_decimal() needs a finite amount.")
-        if isinstance(exponent, bool) or not isinstance(exponent, int) or exponent < 0:
+        if (
+            isinstance(exponent, bool)
+            or not isinstance(cast(object, exponent), int)
+            or exponent < 0
+        ):
             raise ValueError("exponent must be a non-negative integer.")
         sign, digits, decimal_exponent = value.as_tuple()
         scale = int(decimal_exponent) + exponent

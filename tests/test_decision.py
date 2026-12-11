@@ -668,7 +668,7 @@ def test_stored_decision_accepts_an_empty_approve_reason() -> None:
         "execution-1:AP-1",
         "purchase_order.approve",
     )
-    document = {
+    document: dict[str, object] = {
         "callback_key": "execution-1:AP-1",
         "execution_id": "execution-1",
         "approval_id": "AP-1",

@@ -74,10 +74,11 @@ CHILD_KEY = DefinitionKey(cast(str, RecordSession.identity), cast(str, RecordSes
 def current_graph() -> LinkedDeclarations:
     """The revision set every scenario binds and invokes."""
     return model.link_model()
+
+
 def next_graph() -> LinkedDeclarations:
     """Return the later default revision after a host restart."""
     return model.link_next_model()
-
 
 
 def published_snapshot(graph: LinkedDeclarations | None = None) -> Snapshot:
@@ -143,10 +144,11 @@ def split_deployment() -> Deployment:
 def bound_root(graph: LinkedDeclarations | None = None) -> BoundAction:
     """Bind the root action against the shared-session plan."""
     return bind_action(published_snapshot(graph), deployment(), ROOT_KEY)
+
+
 def bound_next(graph: LinkedDeclarations | None = None) -> BoundAction:
     """Bind the later default action against the shared-session plan."""
     return bind_action(snapshot(graph or next_graph()), deployment(), ROOT_NEXT_KEY)
-
 
 
 def sqlite_provider(path: Path) -> SQLiteProvider:

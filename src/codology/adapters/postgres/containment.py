@@ -22,15 +22,15 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Literal, cast
 
 from codology.adapters.postgres.relay import (
     APPLICATION_PREFIX,
-    _connect,
-    _Connection,
-    _identifier,
-    _qualified,
-    _rollback,
+    _connect,  # pyright: ignore[reportPrivateUsage]
+    _Connection,  # pyright: ignore[reportPrivateUsage]
+    _identifier,  # pyright: ignore[reportPrivateUsage]
+    _qualified,  # pyright: ignore[reportPrivateUsage]
+    _rollback,  # pyright: ignore[reportPrivateUsage]
 )
 
 ContainmentState = Literal["QUARANTINED", "RECONCILED"]
@@ -118,9 +118,7 @@ def intent_digest(payload: str | Mapping[str, object]) -> str:
         raise ValueError("a relay intent must be readable JSON.") from exc
     if not isinstance(document, Mapping):
         raise ValueError("a relay intent must be a JSON object.")
-    canonical = json.dumps(
-        document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
+    canonical = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -197,7 +195,7 @@ class PostgresRewindContainment:
         tenant = _text(tenant, "tenant", 200)
         dedup_id = _text(dedup_id, "dedup_id", 200)
         if receipt is not None:
-            if not isinstance(receipt, ReceiptEvidence):
+            if not isinstance(cast(object, receipt), ReceiptEvidence):
                 raise TypeError("receipt must be ReceiptEvidence or None.")
             _text(receipt.dedup_id, "receipt dedup_id", 200)
             _text(receipt.intent_digest, "receipt intent_digest", 128)
@@ -233,8 +231,10 @@ class PostgresRewindContainment:
                 reason = f"receiver_retention_{restore_point.receiver_retention.lower()}"
                 duplicate_risk = True
                 escalation = _ESCALATION
-                notification_id = None if receipt is None else _text(
-                    receipt.notification_id, "notification_id", 300
+                notification_id = (
+                    None
+                    if receipt is None
+                    else _text(receipt.notification_id, "notification_id", 300)
                 )
             elif receipt is None:
                 reason = "receipt_missing"
@@ -284,7 +284,7 @@ class PostgresRewindContainment:
         receiver_receipts: Mapping[str, ReceiptEvidence] | None = None,
     ) -> RetentionDryRun:
         """Return the conservative hold set without changing durable state."""
-        if not isinstance(now, datetime) or now.tzinfo is None:
+        if not isinstance(cast(object, now), datetime) or now.tzinfo is None:
             raise ValueError("now must be a timezone-aware datetime.")
         if type(redrive_window_seconds) is not int or redrive_window_seconds < 1:
             raise ValueError("redrive_window_seconds must be a positive integer.")
@@ -328,9 +328,7 @@ class PostgresRewindContainment:
             for backup in checked_backups:
                 if backup.receiver_dedup_retention_seconds is None:
                     for dedup_id in backup.dedup_ids:
-                        reasons.setdefault(dedup_id, set()).add(
-                            "receiver_dedup_retention_unknown"
-                        )
+                        reasons.setdefault(dedup_id, set()).add("receiver_dedup_retention_unknown")
                     continue
                 if now - backup.created_at > timedelta(
                     seconds=backup.receiver_dedup_retention_seconds
@@ -339,13 +337,9 @@ class PostgresRewindContainment:
                 for dedup_id in backup.dedup_ids:
                     receiver_held.add(dedup_id)
                     if dedup_id in receipts:
-                        reasons.setdefault(dedup_id, set()).add(
-                            "receiver_dedup_needed_by_backup"
-                        )
+                        reasons.setdefault(dedup_id, set()).add("receiver_dedup_needed_by_backup")
                     else:
-                        reasons.setdefault(dedup_id, set()).add(
-                            "receiver_dedup_missing_for_backup"
-                        )
+                        reasons.setdefault(dedup_id, set()).add("receiver_dedup_missing_for_backup")
             decisions = tuple(
                 RetentionDecision(
                     dedup_id,
@@ -354,9 +348,7 @@ class PostgresRewindContainment:
                 )
                 for dedup_id, values in sorted(reasons.items())
             )
-            relay_holds = tuple(
-                item.dedup_id for item in decisions if "relay_hold" in item.reasons
-            )
+            relay_holds = tuple(item.dedup_id for item in decisions if "relay_hold" in item.reasons)
             return RetentionDryRun(decisions, relay_holds, tuple(sorted(receiver_held)))
         finally:
             _rollback(connection)
@@ -440,11 +432,11 @@ def _text(value: object, name: str, limit: int) -> str:
 
 
 def _restore_point(value: RestorePoint) -> RestorePoint:
-    if not isinstance(value, RestorePoint):
+    if not isinstance(cast(object, value), RestorePoint):
         raise TypeError("restore_point must be a RestorePoint.")
     _text(value.restore_point_id, "restore_point_id", 200)
     _text(value.backup_id, "backup_id", 200)
-    if not isinstance(value.created_at, datetime) or value.created_at.tzinfo is None:
+    if not isinstance(cast(object, value.created_at), datetime) or value.created_at.tzinfo is None:
         raise ValueError("restore_point.created_at must be timezone-aware.")
     if value.receiver_retention not in ("VERIFIED", "MISMATCH", "UNKNOWN"):
         raise ValueError("receiver_retention must be VERIFIED, MISMATCH or UNKNOWN.")
@@ -452,13 +444,13 @@ def _restore_point(value: RestorePoint) -> RestorePoint:
 
 
 def _backup(value: BackupReference) -> BackupReference:
-    if not isinstance(value, BackupReference):
+    if not isinstance(cast(object, value), BackupReference):
         raise TypeError("backups must contain BackupReference values.")
     _text(value.backup_id, "backup_id", 200)
     _text(value.restore_point_id, "restore_point_id", 200)
-    if not isinstance(value.created_at, datetime) or value.created_at.tzinfo is None:
+    if not isinstance(cast(object, value.created_at), datetime) or value.created_at.tzinfo is None:
         raise ValueError("backup.created_at must be timezone-aware.")
-    if not isinstance(value.dedup_ids, tuple):
+    if not isinstance(cast(object, value.dedup_ids), tuple):
         raise TypeError("backup.dedup_ids must be a tuple.")
     for dedup_id in value.dedup_ids:
         _text(dedup_id, "backup dedup_id", 200)

@@ -15,7 +15,6 @@ from contextlib import suppress
 from time import monotonic
 from typing import Literal, Protocol, cast
 
-from codology.model.snapshot import DefinitionKey
 from codology.adapters.postgres.binding import (
     ConnectionLike,
     CursorLike,
@@ -29,6 +28,7 @@ from codology.adapters.postgres.binding import (
     recheck,
     session_facts,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.read.link_graph import BoundLink, BoundLinkGraph, BoundResource
 from codology.read.link_plan import LinkRoutePlan
 from codology.read.link_traversal import (

@@ -61,6 +61,13 @@ from codology.adapters.sqlite.typed_provider import inspect_unique_key
 from codology.adapters.value_codec import ValueCodec
 from codology.declarations import Action, Module, ObjectRef, ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
+from codology.host.read.set_read_gate import admit_set_read
+from codology.host.read.set_read_handoff import (
+    HandoffBinding,
+    HandoffResource,
+    ResolvedHandoff,
+    SetReadHandoff,
+)
 from codology.model.value_types import LogicalType
 from codology.read.exact_read import ExactRowReader
 from codology.read.mapping import ResourceBinding
@@ -77,13 +84,6 @@ from codology.read.typed_object import (
     KeyEntry,
     KeyLedger,
     LogicalKey,
-)
-from codology.host.read.set_read_gate import admit_set_read
-from codology.host.read.set_read_handoff import (
-    HandoffBinding,
-    HandoffResource,
-    ResolvedHandoff,
-    SetReadHandoff,
 )
 
 Row = tuple[str, str, str, str, str, str]
