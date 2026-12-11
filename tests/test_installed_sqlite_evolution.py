@@ -22,16 +22,16 @@ from pathlib import Path, PurePosixPath
 from typing import cast
 from uuid import uuid4
 
-import pytest
-
-import test_additive_sqlite_migration as migration
 import evolution_replay_pin_support as replay_pin_support
+import pytest
+import test_additive_sqlite_migration as migration
+from installed_sqlite_evolution_support import _assert_outbox_intent, _observe
+
 from codology.artifacts.build import ArtifactProvenance, verify_artifact
 from codology.artifacts.candidate import CandidatePins, WheelPin, admit_candidate
 from codology.artifacts.candidate_install import InstalledCandidate, install_candidate
 from codology.artifacts.channel import ArtifactRef
 from codology.host.pending_closure import PendingClosureStore
-from installed_sqlite_evolution_support import _assert_outbox_intent, _observe
 
 _REPO = Path(__file__).resolve().parents[1]
 _WORKER = Path(__file__).with_name("run_pending_closure_worker.py")
@@ -174,7 +174,7 @@ def _install_pair(
     root_record = cast(dict[str, object], document["root"])
     root_pins = _pins(root_record)
     records = {
-        str(item["candidate_version"]): cast(dict[str, object], item)
+        str(item["candidate_version"]): item
         for item in cast(list[dict[str, object]], document["records"])
     }
     consumer_digest = str(document["consumer_sha256"])
@@ -290,7 +290,7 @@ def _run_process(
     handler_calls = (
         handler_trace.read_text(encoding="utf-8").splitlines() if handler_trace.exists() else []
     )
-    process_state = {
+    process_state: dict[str, object] = {
         "pid": process.pid,
         "returncode": process.returncode,
         "handler_calls": len(handler_calls),
@@ -358,7 +358,8 @@ def _closure_evidence(
 def _set_canary(database: Path) -> None:
     with sqlite3.connect(database) as connection:
         connection.execute(
-            "UPDATE purchase_orders SET source_reference = ? WHERE tenant = 'tenant-a' AND id = 'PO-2'",
+            "UPDATE purchase_orders SET source_reference = ? "
+            "WHERE tenant = 'tenant-a' AND id = 'PO-2'",
             (_CANARY,),
         )
 
@@ -386,8 +387,8 @@ def _migrate(database: Path, run_root: Path) -> dict[str, object]:
     original_cwd = Path.cwd()
     os.chdir(run_root)
     try:
-        plan = migration._plan()
-        host = migration._host(run_root, database)
+        plan = migration.migration_plan()
+        host = migration.migration_host(run_root, database)
         before = _observe(database)
         ready = migration.preflight_migration(plan, host)
         assert ready.ok, ready.diagnostics
@@ -395,10 +396,12 @@ def _migrate(database: Path, run_root: Path) -> dict[str, object]:
         assert report.rollback_point.is_file()
         assert _observe(report.rollback_point) == before
         pin_migration = replay_pin_support.migrate_replay_pin(database, run_root)
-        b1_ready = migration.require_binding_version(host, migration._before(), plan.to_version)
-        b2_host = replace(host, validation=migration._b2_validation())
+        b1_ready = migration.require_binding_version(
+            host, migration.before_bindings(), plan.to_version
+        )
+        b2_host = replace(host, validation=migration.b2_validation())
         b2_ready = migration.require_binding_version(
-            b2_host, migration._b2_bindings(), plan.to_version
+            b2_host, migration.b2_bindings(), plan.to_version
         )
         assert b1_ready.ok, b1_ready.diagnostics
         assert b2_ready.ok, b2_ready.diagnostics
@@ -502,13 +505,17 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             version: {
                 "label": _VERSIONS[version],
                 "domain_digest": item.record["domain_digest"],
-                "trusted_revision": item.record["trust"]["revision"],
-                "compatibility": item.record["trust"]["record"]["compatibility"],
-                "operation": item.record["trust"]["operation"],
-                "graph": item.record["trust"]["graph"],
-                "binding": item.record["trust"]["binding"],
-                "provider": item.record["trust"]["provider"],
-                "root_wheel_digest": trust["root"]["provenance"]["digest"],
+                "trusted_revision": cast(dict[str, object], item.record["trust"])["revision"],
+                "compatibility": cast(
+                    dict[str, object], cast(dict[str, object], item.record["trust"])["record"]
+                )["compatibility"],
+                "operation": cast(dict[str, object], item.record["trust"])["operation"],
+                "graph": cast(dict[str, object], item.record["trust"])["graph"],
+                "binding": cast(dict[str, object], item.record["trust"])["binding"],
+                "provider": cast(dict[str, object], item.record["trust"])["provider"],
+                "root_wheel_digest": cast(
+                    dict[str, object], cast(dict[str, object], trust["root"])["provenance"]
+                )["digest"],
                 "inventory": [list(part) for part in item.installed.inventory],
                 "python_prefix": str(item.installed.environment),
                 "consumer_sha256": trust["consumer_sha256"],
@@ -519,7 +526,11 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
         }
 
         def run_phase(name: str, candidate: _Candidate, **payload: object) -> dict[str, object]:
-            trace = run_root / "handler-traces" / f"phase-{len(report['phases'])}.log"
+            trace = (
+                run_root
+                / "handler-traces"
+                / f"phase-{len(cast(list[object], report['phases']))}.log"
+            )
             default_version = str(payload.pop("default_version"))
             result, process = _run_process(
                 candidate,
@@ -547,11 +558,11 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
 
         def handler_calls(phase_name: str) -> int:
             phase = next(
-                cast(dict[str, object], item)
-                for item in cast(list[object], report["phases"])
-                if isinstance(item, dict) and item.get("name") == phase_name
+                item
+                for item in cast(list[dict[str, object]], report["phases"])
+                if item.get("name") == phase_name
             )
-            return int(cast(dict[str, object], phase["process"])["handler_calls"])
+            return int(cast(int, cast(dict[str, object], phase["process"])["handler_calls"]))
 
         b1 = candidates["1.0.0"]
         b2_candidate = candidates["2.0.0"]
@@ -565,16 +576,16 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             create_database=True,
         )
         assert first["status"] == "waiting"
-        assert first["pin_revision"] == b1.record["trust"]["revision"]
+        assert first["pin_revision"] == cast(dict[str, object], b1.record["trust"])["revision"]
         assert handler_calls("new B1 request waits") == 1
         b1_execution = str(first["execution_id"])
-        migration._add_audit_outbox(database)
+        migration.add_audit_outbox(database)
         snapshot_wait_b1 = _observe(database)
         cast(list[object], report["phases"]).append(
             {"name": "snapshot after B1 pending", "observed": snapshot_wait_b1}
         )
         b1_closure = _closure_evidence(snapshot_wait_b1, store, "evolution-b1-pending")
-        assert b1_closure["revision"] == b1.record["trust"]["revision"]
+        assert b1_closure["revision"] == cast(dict[str, object], b1.record["trust"])["revision"]
         report["closures"] = {"B1": b1_closure}
 
         migration_result = _migrate(database, run_root)
@@ -647,7 +658,10 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             request_key="evolution-b2-pending",
         )
         assert second["status"] == "waiting"
-        assert second["pin_revision"] == b2_candidate.record["trust"]["revision"]
+        assert (
+            second["pin_revision"]
+            == cast(dict[str, object], b2_candidate.record["trust"])["revision"]
+        )
         assert handler_calls("new B2 request waits after default change") == 1
         b2_execution = str(second["execution_id"])
         snapshot_wait_b2 = _observe(database)
@@ -659,7 +673,10 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             }
         )
         b2_closure = _closure_evidence(snapshot_wait_b2, store, "evolution-b2-pending")
-        assert b2_closure["revision"] == b2_candidate.record["trust"]["revision"]
+        assert (
+            b2_closure["revision"]
+            == cast(dict[str, object], b2_candidate.record["trust"])["revision"]
+        )
         cast(dict[str, object], report["closures"])["B2"] = b2_closure
         assert _pending_row(snapshot_wait_b2, "evolution-b1-pending") == _pending_row(
             snapshot_wait_b1, "evolution-b1-pending"
@@ -712,7 +729,7 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
             request_key="evolution-b1-new-default",
         )
         assert new_b1["status"] == "waiting"
-        assert new_b1["pin_revision"] == b1.record["trust"]["revision"]
+        assert new_b1["pin_revision"] == cast(dict[str, object], b1.record["trust"])["revision"]
         assert handler_calls("new B1 request after default returns") == 1
         snapshot_new_b1 = _observe(database)
         assert snapshot_new_b1["orders"] == before_new_b1["orders"]
@@ -720,7 +737,7 @@ def test_installed_sqlite_evolution_runs_pinned_lifecycle_and_isolated_refusal(
         assert _ledger_status(snapshot_new_b1, "evolution-b1-new-default") == "AWAITING_APPROVAL"
         assert _ledger_status(snapshot_new_b1, "evolution-b2-pending") == "AWAITING_APPROVAL"
         new_b1_closure = _closure_evidence(snapshot_new_b1, store, "evolution-b1-new-default")
-        assert new_b1_closure["revision"] == b1.record["trust"]["revision"]
+        assert new_b1_closure["revision"] == cast(dict[str, object], b1.record["trust"])["revision"]
         cast(list[object], report["phases"]).append(
             {
                 "name": "snapshot after new B1 default request",

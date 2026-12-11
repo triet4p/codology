@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, cast
 
 from codology.actions.binding import BoundAction, BoundEffect, Capability
 from codology.actions.ledger import UnsupportedIntent, canonicalize, serialize
@@ -119,16 +119,16 @@ def effect_key(effect: object) -> DefinitionKey:
 
 
 def _payload_type(effect: type[Effect], linked: LinkedDeclarations) -> type[Value]:
-    raw: object = effect.payload
+    raw: object = cast(object, effect.payload)
     if isinstance(raw, type) and issubclass(raw, Value):
         return raw
     if isinstance(raw, str):
         for reference in linked.references:
             if reference.identity != effect.identity or reference.field != "payload":
                 continue
-            target = reference.target.definition.declaration
-            if isinstance(target, type) and issubclass(target, Value):
-                return target
+            declared: object = cast(object, reference.target.declaration)
+            if isinstance(declared, type) and issubclass(declared, Value):
+                return declared
     raise InvalidEffectDeclaration(f"effect {effect.identity!r} has no linked Value payload type.")
 
 
@@ -186,7 +186,8 @@ def require_outbox_binding(bound: BoundAction, specs: Sequence[DeclaredEffect]) 
 
 def payload_of(payload_type: type[Value], **fields: object) -> Value:
     """Create a typed payload value from its declared fields, without live handles."""
-    if not isinstance(payload_type, type) or not issubclass(payload_type, Value):
+    candidate: object = cast(object, payload_type)
+    if not isinstance(candidate, type) or not issubclass(candidate, Value):
         raise InvalidEffectPayload("a payload type must be a declared Value.")
     if set(fields) != set(payload_type.properties):
         raise InvalidEffectPayload("payload fields must match the declared Value properties.")
@@ -237,7 +238,9 @@ def enqueue(
 ) -> EffectIntent:
     """Validate and snapshot one declared effect; nothing is sent or written here."""
     key = effect_key(effect)
-    spec = next((item for item in specs if item.key == key and item.effect is effect), None)
+    spec = next(
+        (item for item in specs if item.key == key and cast(object, item.effect) is effect), None
+    )
     if spec is None:
         raise UndeclaredEffect(f"effect {key.identity!r}@{key.version!r} is not declared.")
     snapshot = _snapshot(spec, payload)

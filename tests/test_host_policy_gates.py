@@ -43,13 +43,21 @@ from host_approval_support import (
 )
 from host_s9_support import (
     CHANNEL as ROUTE_CHANNEL,
+)
+from host_s9_support import (
     CHILD as ROUTE_CHILD,
+)
+from host_s9_support import (
     FUNCTION_KEY,
     ROUTE_MIDDLE_KEY,
     ROUTE_SOURCE_KEY,
     ROUTE_TARGET_KEY,
     ROUTE_TENANT,
+)
+from host_s9_support import (
     SCOPE as ROUTE_SCOPE,
+)
+from host_s9_support import (
     build as build_route_fixture,
 )
 
@@ -58,6 +66,14 @@ from codology.actions.binding import bind_action
 from codology.actions.engine import HandlerCtx
 from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
+from codology.host.authority.login import LoginIdentity
+from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
+from codology.host.authority.session import (
+    IDLE_TIMEOUT_SECONDS,
+    HostSession,
+    SessionGrantSet,
+    SessionRegistry,
+)
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import (
     QUERY_TOOL_NAME,
@@ -66,17 +82,9 @@ from codology.host.business import (
     ReadResource,
 )
 from codology.host.invoke import INVOKE_TOOL_NAME, HostInvokeToolset, InvokeContract
-from codology.host.authority.login import LoginIdentity
-from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
-from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host.read.function import FUNCTION_TOOL_NAME, HostFunctionToolset
+from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host.rpc import HostToolCall, ToolReply
-from codology.host.authority.session import (
-    IDLE_TIMEOUT_SECONDS,
-    HostSession,
-    SessionGrantSet,
-    SessionRegistry,
-)
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
@@ -85,11 +93,11 @@ from examples.atomic_approval.wiring import (
     APPROVE_KEY,
     APPROVE_PERMISSION,
     BUDGET_KEY,
+    LIMIT_KEY,
     ORDER_KEY,
     READ_BUDGET,
-    READ_ORDER,
-    LIMIT_KEY,
     READ_LIMIT,
+    READ_ORDER,
     RESERVE_KEY,
     RESERVE_PERMISSION,
     deployment,
@@ -383,7 +391,9 @@ def bind_gates(
 
     authority = authority if authority is not None else provision(root)
     business = business if business is not None else build_database(root / "business.sqlite3")
-    registry = SessionRegistry(authority, clock=clock) if clock is not None else SessionRegistry(authority)
+    registry = (
+        SessionRegistry(authority, clock=clock) if clock is not None else SessionRegistry(authority)
+    )
     ticket = registry.open(LoginIdentity(subject, 1), tenant=tenant, child=CHILD, channel=CHANNEL)
     grants = registry.authorize(ticket, child=CHILD, channel=CHANNEL)
     policy = HostPolicyAuthority(registry)
@@ -662,7 +672,10 @@ def test_approver_loss_after_decision_blocks_resume(root: Path) -> None:
 
 def test_function_and_action_share_live_authority_source(root: Path) -> None:
     now = [10.0]
-    clock = lambda: now[0]
+
+    def clock() -> float:
+        return now[0]
+
     gates = bind_gates(root, clock=clock)
     function_root = root / "function"
     function_root.mkdir()
@@ -727,12 +740,24 @@ def test_function_and_action_share_live_authority_source(root: Path) -> None:
     root_handlers = HANDLER_COUNTS["root"]
 
     gates.authority.revoke_permission(
-        SUBJECT, ROUTE_TENANT, "function", FUNCTION_KEY.identity, "invoke", ROUTE_SCOPE, actor="operator"
+        SUBJECT,
+        ROUTE_TENANT,
+        "function",
+        FUNCTION_KEY.identity,
+        "invoke",
+        ROUTE_SCOPE,
+        actor="operator",
     )
     refused(call_function(), "function call refused")
     assert function_fixture.observer.snapshot() == function_observed
     gates.authority.grant_permission(
-        SUBJECT, ROUTE_TENANT, "function", FUNCTION_KEY.identity, "invoke", ROUTE_SCOPE, actor="operator"
+        SUBJECT,
+        ROUTE_TENANT,
+        "function",
+        FUNCTION_KEY.identity,
+        "invoke",
+        ROUTE_SCOPE,
+        actor="operator",
     )
 
     gates.authority.revoke_permission(

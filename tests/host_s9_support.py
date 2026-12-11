@@ -213,9 +213,7 @@ def build(root: Path, *, create: bool = True) -> Fixture:
             raise FileNotFoundError("the host route database has not been provisioned")
     proof = prove_link_mapping(route_declarations(), ROUTE_BINDINGS, database)
     provider = SQLiteProvider(database, ROUTE_SESSION, ROUTE_BINDINGS)
-    key_registry = HostKeyRegistry(
-        provider, (ROUTE_SOURCE_KEY, ROUTE_MIDDLE_KEY, ROUTE_TARGET_KEY)
-    )
+    key_registry = HostKeyRegistry(provider, (ROUTE_SOURCE_KEY, ROUTE_MIDDLE_KEY, ROUTE_TARGET_KEY))
     if create:
         _seed_keys(key_registry, database)
     adapter = SQLiteLinkRouteAdapter(provider, proof)

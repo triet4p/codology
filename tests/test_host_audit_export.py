@@ -42,16 +42,16 @@ from examples.conditional_approval.host_acceptance_support import (
     TENANT as CONDITIONAL_TENANT,
 )
 from examples.conditional_approval.host_acceptance_support import (
-    _fixture as conditional_fixture,
+    handle_keys as conditional_handles,
 )
 from examples.conditional_approval.host_acceptance_support import (
-    _handles as conditional_handles,
+    invoke_host as conditional_invoke,
 )
 from examples.conditional_approval.host_acceptance_support import (
-    _invoke as conditional_invoke,
+    make_fixture as conditional_fixture,
 )
 from examples.conditional_approval.host_acceptance_support import (
-    _requester as conditional_requester,
+    make_requester as conditional_requester,
 )
 
 CHILD = "child-audit-export-1"

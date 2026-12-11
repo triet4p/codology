@@ -61,6 +61,8 @@ from codology.declarations import (
 )
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host.read.authority import HostReadAuthority, HostReadResource
+from codology.host.read.set_read_gate import SetReadHost
+from codology.host.read.set_read_query import PinnedSetReadQuery
 from codology.model.linking import LinkedDeclarations, link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.read_manifest import (
@@ -83,8 +85,6 @@ from codology.read.set_read_contract import (
     SetReadProvider,
     SetReadRequest,
 )
-from codology.host.read.set_read_gate import SetReadHost
-from codology.host.read.set_read_query import PinnedSetReadQuery
 
 PENDING = "PENDING_REVIEW"
 ROW = tuple[str, str, str, str, str, str]

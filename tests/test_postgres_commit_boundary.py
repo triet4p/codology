@@ -106,7 +106,9 @@ class CountingApprove(Action):
     ) -> None:
         _HANDLER_CALLS["root"] += 1
         shipped = cast(runtime.ApprovePurchaseOrder, self)
-        runtime.ApprovePurchaseOrder.handler(shipped, ctx, order, budget, reason, amount)
+        runtime.ApprovePurchaseOrder.handler(  # pyright: ignore[reportCallIssue]
+            shipped, ctx, order, budget, reason, amount
+        )
 
 
 @pytest.fixture

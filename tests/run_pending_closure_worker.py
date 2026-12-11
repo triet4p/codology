@@ -5,16 +5,18 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
 from typing import cast
-from codology import OrderBy, ReadGrant, __file__ as codology_file, query
+
+from codology import OrderBy, ReadGrant, query
+from codology import __file__ as codology_file
+from codology.actions.results import reconcile
 from codology.actions.waiting import AwaitingExecution, decode_awaiting
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
-from codology.actions.results import reconcile
 from codology.artifacts.build import ArtifactProvenance, verify_artifact
-from codology.read.query import Principal
 from codology.artifacts.candidate import AdmittedWheel, CandidateAdmission
 from codology.artifacts.candidate_install import InstalledCandidate
 from codology.artifacts.channel import ArtifactRef, PulledArtifact
@@ -56,9 +58,11 @@ from codology.host.workflow import (
     ResumeContract,
 )
 from codology.model.snapshot import DefinitionKey
+from codology.read.mapping import ResourceBinding
+from codology.read.query import Principal
 from examples.atomic_approval import consumer, wiring
-from examples.evolution_pending import lab
 from examples.evolution_binding import lab as evolution_lab
+from examples.evolution_pending import lab
 from examples.procurement_finance import runtime
 
 SUBJECT = "procurement-requester"
@@ -166,10 +170,10 @@ def _admission(document: dict[str, object], admitted: Path) -> CandidateAdmissio
 
 
 def _order_key(provider: object) -> DefinitionKey:
-    binding_provider = getattr(provider, "binding_provider", provider)
-    resources = cast(dict[str, object], getattr(binding_provider, "resources"))
-    binding = cast(object, resources[wiring.ORDER_KEY.identity])
-    return DefinitionKey(wiring.ORDER_KEY.identity, cast(str, getattr(binding, "version")))
+    binding_provider = cast(SQLiteProvider, getattr(provider, "binding_provider", provider))
+    resources = cast(Mapping[str, ResourceBinding], binding_provider.resources)
+    binding = resources[wiring.ORDER_KEY.identity]
+    return DefinitionKey(wiring.ORDER_KEY.identity, binding.version)
 
 
 def _order_type(provider: object) -> type[runtime.PurchaseOrder]:

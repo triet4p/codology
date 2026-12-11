@@ -12,7 +12,6 @@ from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 from codology import (
     DefinitionKey,
@@ -53,6 +52,7 @@ from codology.host.read.link import (
     LinkReadContract,
     LinkReadResource,
 )
+from codology.read.mapping import ResourceBinding
 from codology.read.typed_object import KeyEntry
 from conformance.links import prove_link_mapping
 from examples.governed_read import model
@@ -140,6 +140,7 @@ def _grant(
         SUBJECT, tenant, operation, definition, action, scope, actor="operator"
     )
 
+
 def provision(
     authority: AuthorityStore,
     spec: DomainSpec,
@@ -215,7 +216,7 @@ def revoke_alternate(host: ExampleHost) -> None:
 
 
 def _seed_key_registry(
-    keys: HostKeyRegistry, database: Path, bindings: tuple[object, ...]
+    keys: HostKeyRegistry, database: Path, bindings: tuple[ResourceBinding, ...]
 ) -> None:
     """Register the real mapped tenant/type/key values before host readers open."""
     with closing(sqlite3.connect(database)) as connection:
@@ -224,8 +225,8 @@ def _seed_key_registry(
             tenant_column = str(binding.tenant_column).replace('"', '""')
             key_column = str(binding.key_column).replace('"', '""')
             definition = DefinitionKey(
-                cast(str, binding.identity),
-                cast(str, binding.version),
+                binding.identity,
+                binding.version,
             )
             rows = connection.execute(
                 f'SELECT DISTINCT "{tenant_column}", "{key_column}" '
@@ -306,9 +307,7 @@ def build(
         raise ValueError("a governed route must declare one or two Links")
     links = tuple(
         HostLinkGrant(source, name, target, (scope,))
-        for source, name, target in zip(
-            route_nodes[:-1], spec.links, route_nodes[1:], strict=True
-        )
+        for source, name, target in zip(route_nodes[:-1], spec.links, route_nodes[1:], strict=True)
     )
     if spec.alternate is not None and spec.alternate_middle is not None:
         links += (
@@ -348,9 +347,7 @@ def build(
         mapping_fingerprint=proof.ddl_digest,
     )
     durable_resolver = (
-        durable_resolver_factory(
-            read_authority, provider, link_resources, key_registry
-        )
+        durable_resolver_factory(read_authority, provider, link_resources, key_registry)
         if durable_resolver_factory is not None
         else None
     )

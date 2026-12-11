@@ -10,18 +10,20 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
-from codology.host.authority.store import AuthorityStore
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
 from codology.host.approval import DECIDE_TOOL_NAME, PENDING_TOOL_NAME
+from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME
 from codology.host.invoke import INVOKE_TOOL_NAME
 from codology.host.read.function import FUNCTION_TOOL_NAME
 from codology.host.records import RECORD_TOOL_NAME
 from codology.host.rpc import HostToolCall
 from codology.host.workflow import RESUME_TOOL_NAME
-from examples.conditional_approval import database, declarations as d
-from examples.conditional_approval.host_acceptance_observer import _observe
+from examples.conditional_approval import database
+from examples.conditional_approval import declarations as d
+from examples.conditional_approval.host_acceptance_observer import observe
 from examples.conditional_approval.host_acceptance_support import (
     APPROVAL_ACTION,
     APPROVER,
@@ -35,21 +37,21 @@ from examples.conditional_approval.host_acceptance_support import (
     WRONG_SCOPE,
     LostResumeAckProvider,
     RequesterHost,
-    _approve,
-    _approver,
-    _body,
-    _check,
-    _fixture,
-    _handles,
-    _invoke,
-    _raw_provider,
-    _record,
-    _refused,
-    _requester,
+    approve_execution,
+    check,
+    expect_refusal,
+    handle_keys,
+    invoke_host,
+    make_approver,
+    make_fixture,
+    make_raw_provider,
+    make_requester,
+    record_reply,
+    reply_body,
 )
-def _record_denied(
-    host: RequesterHost, request_key: str, case: str, execution_id: str
-) -> None:
+
+
+def _record_denied(host: RequesterHost, request_key: str, case: str, execution_id: str) -> None:
     """Prove a record lookup outside live record authority returns no stored result."""
     reply = host.record.dispatch(
         HostToolCall(
@@ -61,20 +63,20 @@ def _record_denied(
         host.grants(),
     )
     if reply.is_error:
-        _refused(reply, case, execution_id, "COMMITTED")
+        expect_refusal(reply, case, execution_id, "COMMITTED")
         return
-    body = _body(reply, case)
-    _check(body.get("status") != "COMMITTED", case)
-    _check(execution_id not in json.dumps(body), case)
+    body = reply_body(reply, case)
+    check(body.get("status") != "COMMITTED", case)
+    check(execution_id not in json.dumps(body), case)
 
 
-def _lost_ack_vectors(root: Path) -> None:
-    fast_fixture = _fixture(root, "lost-fast-ack", amount=99_999, layout="standard")
-    raw = _raw_provider(fast_fixture, lost_fast_ack=True)
-    host = _requester(fast_fixture, provider_override=raw)
+def lost_ack_vectors(root: Path) -> None:
+    fast_fixture = make_fixture(root, "lost-fast-ack", amount=99_999, layout="standard")
+    raw = make_raw_provider(fast_fixture, lost_fast_ack=True)
+    host = make_requester(fast_fixture, provider_override=raw)
     try:
-        order, budget = _handles(host)
-        uncertain = _body(
+        order, budget = handle_keys(host)
+        uncertain = reply_body(
             host.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -86,43 +88,58 @@ def _lost_ack_vectors(root: Path) -> None:
             ),
             "lost_fast_ack",
         )
-        _check(uncertain.get("status") == "UNKNOWN", "fast_lost_ack_unknown")
-        committed = _observe(fast_fixture.business, fast_fixture.layout)
-        _check(committed.orders[0][3:6] == ("APPROVED", 99_999, 2), "fast_lost_ack_committed")
-        _check(len(committed.ledger) == 1 and committed.ledger[0][-1] == "COMMITTED", "fast_lost_ack_ledger_once")
-        _check(len(committed.outbox) == 1 and committed.outbox[0][-1] == "PENDING", "fast_lost_ack_intent_once")
+        check(uncertain.get("status") == "UNKNOWN", "fast_lost_ack_unknown")
+        committed = observe(fast_fixture.business, fast_fixture.layout)
+        check(committed.orders[0][3:6] == ("APPROVED", 99_999, 2), "fast_lost_ack_committed")
+        check(
+            len(committed.ledger) == 1 and committed.ledger[0][-1] == "COMMITTED",
+            "fast_lost_ack_ledger_once",
+        )
+        check(
+            len(committed.outbox) == 1 and committed.outbox[0][-1] == "PENDING",
+            "fast_lost_ack_intent_once",
+        )
         # Same host and the same issued refs still describe the committed intent,
         # so the exact-key replay must return the stored outcome without handlers.
         handler_reads = host.provider.fetch_calls
         writes: list[int] = []
-        host.raw_provider.write_observer = lambda _write: writes.append(1)
-        replay = _invoke(host, order, budget, "acceptance-lost-fast-ack")
-        _check(replay.get("deduplicated") is True, "fast_lost_ack_replay")
-        _check(replay.get("execution_id") == committed.ledger[0][4], "fast_lost_ack_replay_exact")
-        _check(host.provider.fetch_calls == handler_reads, "fast_lost_ack_no_handler_read")
-        _check(not writes, "fast_lost_ack_no_handler_write")
-        _check(_observe(fast_fixture.business, fast_fixture.layout) == committed, "fast_lost_ack_replay_observer")
+
+        def record_write(_write: WriteStatement) -> None:
+            writes.append(1)
+
+        host.raw_provider.write_observer = record_write
+        replay = invoke_host(host, order, budget, "acceptance-lost-fast-ack")
+        check(replay.get("deduplicated") is True, "fast_lost_ack_replay")
+        check(replay.get("execution_id") == committed.ledger[0][4], "fast_lost_ack_replay_exact")
+        check(host.provider.fetch_calls == handler_reads, "fast_lost_ack_no_handler_read")
+        check(not writes, "fast_lost_ack_no_handler_write")
+        check(
+            observe(fast_fixture.business, fast_fixture.layout) == committed,
+            "fast_lost_ack_replay_observer",
+        )
     finally:
         host.close()
 
-    reopened = _requester(fast_fixture)
+    reopened = make_requester(fast_fixture)
     try:
-        reconcile = _record(reopened, "acceptance-lost-fast-ack")
-        _check(reconcile.get("status") == "COMMITTED", "fast_ack_reconcile")
-        _check(_observe(fast_fixture.business, fast_fixture.layout) == committed, "fast_ack_one_commit")
+        reconcile = record_reply(reopened, "acceptance-lost-fast-ack")
+        check(reconcile.get("status") == "COMMITTED", "fast_ack_reconcile")
+        check(
+            observe(fast_fixture.business, fast_fixture.layout) == committed, "fast_ack_one_commit"
+        )
         execution_id = cast(str, reconcile["execution_id"])
-        order, budget = _handles(reopened)
+        order, budget = handle_keys(reopened)
         for subject, tenant, case in (
             (NO_FIELD_WRITE, TENANT, "fast_ack_other_requester_denied"),
             ("tenant-b-requester", database.FOREIGN_TENANT, "fast_ack_wrong_tenant_denied"),
         ):
-            denied = _requester(fast_fixture, subject=subject, tenant=tenant)
+            denied = make_requester(fast_fixture, subject=subject, tenant=tenant)
             try:
                 _record_denied(denied, "acceptance-lost-fast-ack", case, execution_id)
             finally:
                 denied.close()
-        _check(
-            _observe(fast_fixture.business, fast_fixture.layout) == committed,
+        check(
+            observe(fast_fixture.business, fast_fixture.layout) == committed,
             "fast_ack_denied_record_no_change",
         )
         # Re-reading after commit yields newer instance revisions: the same key
@@ -136,83 +153,97 @@ def _lost_ack_vectors(root: Path) -> None:
                 "request_key": "acceptance-lost-fast-ack",
             },
         )
-        _refused(misuse, "fast_ack_key_misuse", execution_id, "COMMITTED")
-        _check(_observe(fast_fixture.business, fast_fixture.layout) == committed, "fast_ack_misuse_no_write")
+        expect_refusal(misuse, "fast_ack_key_misuse", execution_id, "COMMITTED")
+        check(
+            observe(fast_fixture.business, fast_fixture.layout) == committed,
+            "fast_ack_misuse_no_write",
+        )
         AuthorityStore(fast_fixture.authority_path).revoke_permission(
             REQUESTER, TENANT, "record", d.ROOT, APPROVAL_ACTION, SCOPE, actor="acceptance-operator"
         )
-        revoked = _requester(fast_fixture)
+        revoked = make_requester(fast_fixture)
         try:
-            _record_denied(revoked, "acceptance-lost-fast-ack", "fast_ack_revoked_record_denied", execution_id)
+            _record_denied(
+                revoked, "acceptance-lost-fast-ack", "fast_ack_revoked_record_denied", execution_id
+            )
         finally:
             revoked.close()
-        _check(
-            _observe(fast_fixture.business, fast_fixture.layout) == committed,
+        check(
+            observe(fast_fixture.business, fast_fixture.layout) == committed,
             "fast_ack_revoked_record_no_change",
         )
     finally:
         reopened.close()
 
-    resume_fixture = _fixture(root, "lost-resume-ack", amount=120_000, layout="standard")
-    initial = _requester(resume_fixture)
+    resume_fixture = make_fixture(root, "lost-resume-ack", amount=120_000, layout="standard")
+    initial = make_requester(resume_fixture)
     try:
-        order, budget = _handles(initial)
-        pending = _invoke(initial, order, budget, "acceptance-lost-resume-ack")
+        order, budget = handle_keys(initial)
+        pending = invoke_host(initial, order, budget, "acceptance-lost-resume-ack")
         execution_id = cast(str, pending["execution_id"])
-        _approve(resume_fixture, initial.resume_provider, execution_id)
+        approve_execution(resume_fixture, initial.resume_provider, execution_id)
     finally:
         initial.close()
 
-    raw = _raw_provider(resume_fixture)
+    raw = make_raw_provider(resume_fixture)
     hooked_resume = LostResumeAckProvider(raw)
-    lost = _requester(
+    lost = make_requester(
         resume_fixture,
         default_next=True,
         provider_override=raw,
         resume_override=hooked_resume,
     )
     try:
-        unknown = _body(
+        unknown = reply_body(
             lost.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
             "lost_resume_ack",
         )
-        _check(unknown.get("status") == "UNKNOWN", "resume_lost_ack_unknown")
-        committed = _observe(resume_fixture.business, resume_fixture.layout)
-        _check(committed.orders[0][3:6] == ("APPROVED", 120_000, 2), "resume_lost_ack_committed")
-        _check(len(committed.outbox) == 1 and len(committed.resume_outcomes) == 1, "resume_lost_ack_once")
+        check(unknown.get("status") == "UNKNOWN", "resume_lost_ack_unknown")
+        committed = observe(resume_fixture.business, resume_fixture.layout)
+        check(committed.orders[0][3:6] == ("APPROVED", 120_000, 2), "resume_lost_ack_committed")
+        check(
+            len(committed.outbox) == 1 and len(committed.resume_outcomes) == 1,
+            "resume_lost_ack_once",
+        )
     finally:
         lost.close()
 
-    reopened = _requester(resume_fixture, default_next=True)
+    reopened = make_requester(resume_fixture, default_next=True)
     try:
-        replay = _body(
+        replay = reply_body(
             reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
             "resume_ack_reconcile",
         )
-        _check(replay.get("status") == "COMMITTED", "resume_ack_reconciled")
-        _check(_record(reopened, "acceptance-lost-resume-ack").get("status") == "COMMITTED", "resume_ack_record")
-        _check(_observe(resume_fixture.business, resume_fixture.layout) == committed, "resume_ack_one_commit")
+        check(replay.get("status") == "COMMITTED", "resume_ack_reconciled")
+        check(
+            record_reply(reopened, "acceptance-lost-resume-ack").get("status") == "COMMITTED",
+            "resume_ack_record",
+        )
+        check(
+            observe(resume_fixture.business, resume_fixture.layout) == committed,
+            "resume_ack_one_commit",
+        )
     finally:
         reopened.close()
 
 
-def _pin_vectors(root: Path) -> None:
-    fixture = _fixture(root, "pin-vectors", amount=120_000, layout="standard")
-    host = _requester(fixture)
+def pin_vectors(root: Path) -> None:
+    fixture = make_fixture(root, "pin-vectors", amount=120_000, layout="standard")
+    host = make_requester(fixture)
     try:
-        order, budget = _handles(host)
-        pending_result = _invoke(host, order, budget, "acceptance-pin-001")
+        order, budget = handle_keys(host)
+        pending_result = invoke_host(host, order, budget, "acceptance-pin-001")
         execution_id = cast(str, pending_result["execution_id"])
 
         # A tenant-B actor and the requester cannot inspect/decide this approval.
-        outsider = _approver(
+        outsider = make_approver(
             fixture,
             host.resume_provider,
             subject="tenant-b-requester",
             tenant=database.FOREIGN_TENANT,
         )
         try:
-            _refused(
+            expect_refusal(
                 outsider.dispatch(PENDING_TOOL_NAME, {"execution_id": execution_id}),
                 "approval_wrong_tenant",
                 "CANARY",
@@ -226,11 +257,11 @@ def _pin_vectors(root: Path) -> None:
         host.authority.grant_role(
             REQUESTER, TENANT, d.APPROVAL_ROLE, SCOPE, actor="acceptance-operator"
         )
-        self_approver = _approver(
+        self_approver = make_approver(
             fixture, host.resume_provider, subject=REQUESTER, tenant=TENANT
         )
         try:
-            _refused(
+            expect_refusal(
                 self_approver.dispatch(PENDING_TOOL_NAME, {"execution_id": execution_id}),
                 "approval_self_approval",
                 "CANARY",
@@ -238,13 +269,13 @@ def _pin_vectors(root: Path) -> None:
         finally:
             self_approver.close()
 
-        approver = _approver(fixture, host.resume_provider)
+        approver = make_approver(fixture, host.resume_provider)
         try:
-            pending = _body(
+            pending = reply_body(
                 approver.dispatch(PENDING_TOOL_NAME, {"execution_id": execution_id}),
                 "approval_pending",
             )
-            _refused(
+            expect_refusal(
                 approver.dispatch(
                     DECIDE_TOOL_NAME,
                     {
@@ -257,14 +288,17 @@ def _pin_vectors(root: Path) -> None:
                 "approval_wrong_fingerprint",
                 "CANARY",
             )
-            _check(not _observe(fixture.business, fixture.layout).decisions, "wrong_fingerprint_no_decision")
-            _check(bool(pending.get("intent_fingerprint")), "approval_fingerprint_issued")
+            check(
+                not observe(fixture.business, fixture.layout).decisions,
+                "wrong_fingerprint_no_decision",
+            )
+            check(bool(pending.get("intent_fingerprint")), "approval_fingerprint_issued")
         finally:
             approver.close()
-        _approve(fixture, host.resume_provider, execution_id)
-        approved = _observe(fixture.business, fixture.layout)
-        _check(len(approved.decisions) == 1, "valid_approver_only")
-        _check(not approved.outbox, "decision_did_not_write_outbox")
+        approve_execution(fixture, host.resume_provider, execution_id)
+        approved = observe(fixture.business, fixture.layout)
+        check(len(approved.decisions) == 1, "valid_approver_only")
+        check(not approved.outbox, "decision_did_not_write_outbox")
         host.close()
         host = None  # type: ignore[assignment]
 
@@ -275,7 +309,7 @@ def _pin_vectors(root: Path) -> None:
                         "SELECT payload FROM request_ledger WHERE request_key = ?",
                         ("acceptance-pin-001",),
                     ).fetchone()
-                    _check(stored is not None, "wrong_pin_payload_present")
+                    check(stored is not None, "wrong_pin_payload_present")
                     payload = json.loads(cast(str, stored[0]))
                     payload["material_intent"]["manifest_digest"] = "0" * 64
                     connection.execute(
@@ -287,20 +321,25 @@ def _pin_vectors(root: Path) -> None:
                     )
                     connection.commit()
             pin_mode = "missing" if mode == "missing" else "complete"
-            reopened = _requester(fixture, default_next=True, pin_mode=pin_mode)
+            reopened = make_requester(fixture, default_next=True, pin_mode=pin_mode)
             try:
                 writes: list[int] = []
-                reopened.raw_provider.write_observer = lambda _write: writes.append(1)
-                reply = reopened.dispatch(
-                    RESUME_TOOL_NAME, {"execution_id": execution_id}
-                )
+
+                def record_write(_write: WriteStatement, seen: list[int] = writes) -> None:
+                    seen.append(1)
+
+                reopened.raw_provider.write_observer = record_write
+                reply = reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id})
                 if reply.is_error:
-                    _refused(reply, "pin_" + mode, "CANARY")
+                    expect_refusal(reply, "pin_" + mode, "CANARY")
                 else:
-                    body = _body(reply, "pin_" + mode)
-                    _check(body.get("status") == "DENIED", "pin_" + mode + "_denied")
-                _check(not writes, "pin_" + mode + "_before_handler_write")
-                _check(_observe(fixture.business, fixture.layout) == approved, "pin_" + mode + "_no_change")
+                    body = reply_body(reply, "pin_" + mode)
+                    check(body.get("status") == "DENIED", "pin_" + mode + "_denied")
+                check(not writes, "pin_" + mode + "_before_handler_write")
+                check(
+                    observe(fixture.business, fixture.layout) == approved,
+                    "pin_" + mode + "_no_change",
+                )
             finally:
                 reopened.close()
     finally:
@@ -308,18 +347,20 @@ def _pin_vectors(root: Path) -> None:
             host.close()
 
 
-def _resume_gate_vectors(root: Path) -> None:
-    requester_fixture = _fixture(root, "resume-requester-revoked", amount=120_000, layout="standard")
-    initial = _requester(requester_fixture)
+def resume_gate_vectors(root: Path) -> None:
+    requester_fixture = make_fixture(
+        root, "resume-requester-revoked", amount=120_000, layout="standard"
+    )
+    initial = make_requester(requester_fixture)
     try:
-        order, budget = _handles(initial)
-        pending = _invoke(initial, order, budget, "acceptance-resume-revoke-requester")
+        order, budget = handle_keys(initial)
+        pending = invoke_host(initial, order, budget, "acceptance-resume-revoke-requester")
         execution_id = cast(str, pending["execution_id"])
-        _approve(requester_fixture, initial.resume_provider, execution_id)
+        approve_execution(requester_fixture, initial.resume_provider, execution_id)
     finally:
         initial.close()
 
-    raw = _raw_provider(requester_fixture)
+    raw = make_raw_provider(requester_fixture)
 
     def revoke_requester() -> None:
         AuthorityStore(requester_fixture.authority_path).revoke_permission(
@@ -327,34 +368,39 @@ def _resume_gate_vectors(root: Path) -> None:
         )
 
     revoked_provider = RevokeBeforeResumeProvider(raw, revoke_requester)
-    reopened = _requester(
+    reopened = make_requester(
         requester_fixture,
         default_next=True,
         provider_override=raw,
         resume_override=revoked_provider,
     )
     try:
-        before = _observe(requester_fixture.business, requester_fixture.layout)
-        result = _body(
+        before = observe(requester_fixture.business, requester_fixture.layout)
+        result = reply_body(
             reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
             "resume_requester_revoked",
         )
-        _check(result.get("status") == "DENIED", "resume_requester_denied")
-        _check(_observe(requester_fixture.business, requester_fixture.layout) == before, "resume_requester_rollback")
+        check(result.get("status") == "DENIED", "resume_requester_denied")
+        check(
+            observe(requester_fixture.business, requester_fixture.layout) == before,
+            "resume_requester_rollback",
+        )
     finally:
         reopened.close()
 
-    approver_fixture = _fixture(root, "resume-approver-revoked", amount=120_000, layout="standard")
-    initial = _requester(approver_fixture)
+    approver_fixture = make_fixture(
+        root, "resume-approver-revoked", amount=120_000, layout="standard"
+    )
+    initial = make_requester(approver_fixture)
     try:
-        order, budget = _handles(initial)
-        pending = _invoke(initial, order, budget, "acceptance-resume-revoke-approver")
+        order, budget = handle_keys(initial)
+        pending = invoke_host(initial, order, budget, "acceptance-resume-revoke-approver")
         execution_id = cast(str, pending["execution_id"])
-        _approve(approver_fixture, initial.resume_provider, execution_id)
+        approve_execution(approver_fixture, initial.resume_provider, execution_id)
     finally:
         initial.close()
 
-    raw = _raw_provider(approver_fixture)
+    raw = make_raw_provider(approver_fixture)
 
     def revoke_approver() -> None:
         AuthorityStore(approver_fixture.authority_path).revoke_permission(
@@ -362,70 +408,79 @@ def _resume_gate_vectors(root: Path) -> None:
         )
 
     reapproval_provider = RevokeBeforeResumeProvider(raw, revoke_approver)
-    reopened = _requester(
+    reopened = make_requester(
         approver_fixture,
         default_next=True,
         provider_override=raw,
         resume_override=reapproval_provider,
     )
     try:
-        before = _observe(approver_fixture.business, approver_fixture.layout)
-        result = _body(
+        before = observe(approver_fixture.business, approver_fixture.layout)
+        result = reply_body(
             reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
             "resume_approver_revoked",
         )
-        _check(result.get("status") == "AWAITING_APPROVAL", "approver_reapproval_required")
-        after = _observe(approver_fixture.business, approver_fixture.layout)
-        _check(after.orders == before.orders and after.budgets == before.budgets, "approver_revoke_no_business")
-        _check(not after.outbox, "approver_revoke_no_effect")
-        _check(after.resume_outcomes[-1][-1] == "REAPPROVAL", "approver_revoke_reapproval_outcome")
+        check(result.get("status") == "AWAITING_APPROVAL", "approver_reapproval_required")
+        after = observe(approver_fixture.business, approver_fixture.layout)
+        check(
+            after.orders == before.orders and after.budgets == before.budgets,
+            "approver_revoke_no_business",
+        )
+        check(not after.outbox, "approver_revoke_no_effect")
+        check(after.resume_outcomes[-1][-1] == "REAPPROVAL", "approver_revoke_reapproval_outcome")
     finally:
         reopened.close()
 
 
-def _material_reapproval(root: Path) -> None:
-    fixture = _fixture(root, "material-reapproval", amount=120_000, layout="standard")
-    host = _requester(fixture)
+def material_reapproval(root: Path) -> None:
+    fixture = make_fixture(root, "material-reapproval", amount=120_000, layout="standard")
+    host = make_requester(fixture)
     try:
-        order, budget = _handles(host)
-        pending = _invoke(host, order, budget, "acceptance-material-reapproval")
+        order, budget = handle_keys(host)
+        pending = invoke_host(host, order, budget, "acceptance-material-reapproval")
         execution_id = cast(str, pending["execution_id"])
-        _approve(fixture, host.resume_provider, execution_id)
+        approve_execution(fixture, host.resume_provider, execution_id)
         with closing(sqlite3.connect(fixture.business)) as connection:
             connection.execute(
                 "UPDATE purchase_orders SET amount = ? WHERE id = 'PO-1'", (130_000,)
             )
             connection.commit()
-        changed = _observe(fixture.business, fixture.layout)
+        changed = observe(fixture.business, fixture.layout)
         host.close()
         host = None  # type: ignore[assignment]
 
-        reopened = _requester(fixture, default_next=True)
+        reopened = make_requester(fixture, default_next=True)
         try:
-            reapproval = _body(
+            reapproval = reply_body(
                 reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
                 "material_change_reapproval",
             )
-            _check(reapproval.get("status") == "AWAITING_APPROVAL", "new_approval_required")
-            awaiting = _observe(fixture.business, fixture.layout)
-            _check(awaiting.orders == changed.orders and awaiting.budgets == changed.budgets, "material_reapproval_no_write")
-            _check(awaiting.resume_outcomes[-1][-1] == "REAPPROVAL", "material_reapproval_outcome")
-            _check(not awaiting.outbox, "material_reapproval_no_outbox")
-            _refused(
+            check(reapproval.get("status") == "AWAITING_APPROVAL", "new_approval_required")
+            awaiting = observe(fixture.business, fixture.layout)
+            check(
+                awaiting.orders == changed.orders and awaiting.budgets == changed.budgets,
+                "material_reapproval_no_write",
+            )
+            check(awaiting.resume_outcomes[-1][-1] == "REAPPROVAL", "material_reapproval_outcome")
+            check(not awaiting.outbox, "material_reapproval_no_outbox")
+            expect_refusal(
                 reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
                 "old_decision_cannot_reuse",
                 "CANARY",
             )
-            _approve(fixture, reopened.resume_provider, execution_id)
-            committed = _body(
+            approve_execution(fixture, reopened.resume_provider, execution_id)
+            committed = reply_body(
                 reopened.dispatch(RESUME_TOOL_NAME, {"execution_id": execution_id}),
                 "new_approval_resume",
             )
-            _check(committed.get("status") == "COMMITTED", "new_approval_commits")
-            after = _observe(fixture.business, fixture.layout)
-            _check(after.orders[0][3:6] == ("APPROVED", 130_000, 2), "material_order")
-            _check(after.budgets[0][4:6] == (130_000, 2), "material_budget")
-            _check(len(after.outbox) == 1 and len(after.decisions) == 2, "material_one_effect_two_decisions")
+            check(committed.get("status") == "COMMITTED", "new_approval_commits")
+            after = observe(fixture.business, fixture.layout)
+            check(after.orders[0][3:6] == ("APPROVED", 130_000, 2), "material_order")
+            check(after.budgets[0][4:6] == (130_000, 2), "material_budget")
+            check(
+                len(after.outbox) == 1 and len(after.decisions) == 2,
+                "material_one_effect_two_decisions",
+            )
         finally:
             reopened.close()
     finally:
@@ -433,19 +488,23 @@ def _material_reapproval(root: Path) -> None:
             host.close()
 
 
-def _guard_vectors(root: Path) -> None:
-    stale_fixture = _fixture(root, "stale-ref", amount=99_999, layout="standard")
-    stale_host = _requester(stale_fixture)
+def guard_vectors(root: Path) -> None:
+    stale_fixture = make_fixture(root, "stale-ref", amount=99_999, layout="standard")
+    stale_host = make_requester(stale_fixture)
     try:
-        order, budget = _handles(stale_host)
+        order, budget = handle_keys(stale_host)
         with closing(sqlite3.connect(stale_fixture.business)) as connection:
             connection.execute("UPDATE purchase_orders SET version = version + 1 WHERE id = 'PO-1'")
             connection.commit()
-        before = _observe(stale_fixture.business, stale_fixture.layout)
+        before = observe(stale_fixture.business, stale_fixture.layout)
         handler_reads = stale_host.provider.fetch_calls
         writes: list[int] = []
-        stale_host.raw_provider.write_observer = lambda _write: writes.append(1)
-        _refused(
+
+        def record_write(_write: WriteStatement) -> None:
+            writes.append(1)
+
+        stale_host.raw_provider.write_observer = record_write
+        expect_refusal(
             stale_host.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -458,18 +517,21 @@ def _guard_vectors(root: Path) -> None:
             "stale_refusal",
             "CANARY",
         )
-        _check(stale_host.provider.fetch_calls == handler_reads, "stale_ref_before_handler")
-        _check(not writes, "stale_ref_no_handler_write")
-        _check(_observe(stale_fixture.business, stale_fixture.layout) == before, "stale_ref_no_mutation")
+        check(stale_host.provider.fetch_calls == handler_reads, "stale_ref_before_handler")
+        check(not writes, "stale_ref_no_handler_write")
+        check(
+            observe(stale_fixture.business, stale_fixture.layout) == before,
+            "stale_ref_no_mutation",
+        )
     finally:
         stale_host.close()
 
-    remap_fixture = _fixture(root, "remap-field-denial", amount=99_999, layout="field_remap")
-    no_write = _requester(remap_fixture, subject=NO_FIELD_WRITE)
+    remap_fixture = make_fixture(root, "remap-field-denial", amount=99_999, layout="field_remap")
+    no_write = make_requester(remap_fixture, subject=NO_FIELD_WRITE)
     try:
-        before = _observe(remap_fixture.business, remap_fixture.layout)
-        order, budget = _handles(no_write)
-        _refused(
+        before = observe(remap_fixture.business, remap_fixture.layout)
+        order, budget = handle_keys(no_write)
+        expect_refusal(
             no_write.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -482,15 +544,17 @@ def _guard_vectors(root: Path) -> None:
             "remap_field_write_denied",
             "CANARY",
         )
-        _check(_observe(remap_fixture.business, remap_fixture.layout) == before, "remap_denial_atomic")
+        check(
+            observe(remap_fixture.business, remap_fixture.layout) == before, "remap_denial_atomic"
+        )
     finally:
         no_write.close()
 
-    revoke_fixture = _fixture(root, "revoke-after-plan", amount=99_999, layout="standard")
-    revoked = _requester(revoke_fixture)
+    revoke_fixture = make_fixture(root, "revoke-after-plan", amount=99_999, layout="standard")
+    revoked = make_requester(revoke_fixture)
     try:
-        before = _observe(revoke_fixture.business, revoke_fixture.layout)
-        order, budget = _handles(revoked)
+        before = observe(revoke_fixture.business, revoke_fixture.layout)
+        order, budget = handle_keys(revoked)
         stages: list[int] = []
 
         def revoke_after_first_stage(_statement: object) -> None:
@@ -507,7 +571,7 @@ def _guard_vectors(root: Path) -> None:
                 )
 
         revoked.raw_provider.write_observer = revoke_after_first_stage
-        _refused(
+        expect_refusal(
             revoked.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -520,19 +584,21 @@ def _guard_vectors(root: Path) -> None:
             "revoke_after_plan",
             "CANARY",
         )
-        _check(bool(stages), "revoke_hook_after_stage")
-        _check(
-            _observe(revoke_fixture.business, revoke_fixture.layout) == before,
+        check(bool(stages), "revoke_hook_after_stage")
+        check(
+            observe(revoke_fixture.business, revoke_fixture.layout) == before,
             "revoke_after_plan_rollback",
         )
     finally:
         revoked.close()
 
-    unavailable_fixture = _fixture(root, "authority-lost-after-plan", amount=99_999, layout="standard")
-    unavailable = _requester(unavailable_fixture)
+    unavailable_fixture = make_fixture(
+        root, "authority-lost-after-plan", amount=99_999, layout="standard"
+    )
+    unavailable = make_requester(unavailable_fixture)
     try:
-        before = _observe(unavailable_fixture.business, unavailable_fixture.layout)
-        order, budget = _handles(unavailable)
+        before = observe(unavailable_fixture.business, unavailable_fixture.layout)
+        order, budget = handle_keys(unavailable)
         stages: list[int] = []
 
         def remove_authority_after_stage(_statement: object) -> None:
@@ -543,7 +609,7 @@ def _guard_vectors(root: Path) -> None:
                 )
 
         unavailable.raw_provider.write_observer = remove_authority_after_stage
-        _refused(
+        expect_refusal(
             unavailable.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -556,21 +622,22 @@ def _guard_vectors(root: Path) -> None:
             "authority_lost_after_plan",
             "CANARY",
         )
-        _check(bool(stages), "authority_loss_hook_after_stage")
-        _check(
-            _observe(unavailable_fixture.business, unavailable_fixture.layout) == before,
+        check(bool(stages), "authority_loss_hook_after_stage")
+        check(
+            observe(unavailable_fixture.business, unavailable_fixture.layout) == before,
             "authority_loss_rollback",
         )
     finally:
         unavailable.close()
 
-def _authority_vectors(root: Path) -> None:
-    fixture = _fixture(root, "authority-vectors", amount=99_999, layout="standard")
 
-    function_only = _requester(fixture, subject=FUNCTION_ONLY)
+def authority_vectors(root: Path) -> None:
+    fixture = make_fixture(root, "authority-vectors", amount=99_999, layout="standard")
+
+    function_only = make_requester(fixture, subject=FUNCTION_ONLY)
     try:
-        before = _observe(fixture.business, fixture.layout)
-        projection = _body(
+        before = observe(fixture.business, fixture.layout)
+        reply_body(
             function_only.function.dispatch(
                 HostToolCall(
                     "acceptance-function-only",
@@ -582,10 +649,10 @@ def _authority_vectors(root: Path) -> None:
             ),
             "function_only_projection",
         )
-        _check(function_only.provider.fetch_calls > 0, "function_handler_ran")
-        order, budget = _handles(function_only)
+        check(function_only.provider.fetch_calls > 0, "function_handler_ran")
+        order, budget = handle_keys(function_only)
         begin_calls = function_only.provider.begin_calls
-        _refused(
+        expect_refusal(
             function_only.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -598,8 +665,8 @@ def _authority_vectors(root: Path) -> None:
             "function_read_does_not_authorize_action",
             "CANARY",
         )
-        _check(function_only.provider.begin_calls == begin_calls, "action_denied_before_provider")
-        _refused(
+        check(function_only.provider.begin_calls == begin_calls, "action_denied_before_provider")
+        expect_refusal(
             function_only.record.dispatch(
                 HostToolCall(
                     "acceptance-no-record",
@@ -612,11 +679,11 @@ def _authority_vectors(root: Path) -> None:
             "record_permission_separate",
             "CANARY",
         )
-        _check(_observe(fixture.business, fixture.layout) == before, "function_only_no_mutation")
+        check(observe(fixture.business, fixture.layout) == before, "function_only_no_mutation")
     finally:
         function_only.close()
 
-    no_budget_read = _requester(fixture, subject=NO_BUDGET_READ)
+    no_budget_read = make_requester(fixture, subject=NO_BUDGET_READ)
     try:
         no_budget_read.provider.fetch_calls = 0
         reply = no_budget_read.function.dispatch(
@@ -628,15 +695,15 @@ def _authority_vectors(root: Path) -> None:
             ),
             no_budget_read.grants(),
         )
-        _refused(reply, "function_dependency_read_missing", "CANARY")
-        _check(no_budget_read.provider.fetch_calls == 0, "function_denied_before_provider")
+        expect_refusal(reply, "function_dependency_read_missing", "CANARY")
+        check(no_budget_read.provider.fetch_calls == 0, "function_denied_before_provider")
     finally:
         no_budget_read.close()
 
-    no_delegation = _requester(fixture, subject=NO_DELEGATION)
+    no_delegation = make_requester(fixture, subject=NO_DELEGATION)
     try:
         no_delegation.provider.begin_calls = 0
-        _refused(
+        expect_refusal(
             no_delegation.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -649,22 +716,22 @@ def _authority_vectors(root: Path) -> None:
             "child_delegation_missing",
             "CANARY",
         )
-        _check(no_delegation.provider.begin_calls == 0, "delegation_denied_preflight")
+        check(no_delegation.provider.begin_calls == 0, "delegation_denied_preflight")
     finally:
         no_delegation.close()
 
-    wrong_scope = _requester(fixture, subject=WRONG_SCOPE)
+    wrong_scope = make_requester(fixture, subject=WRONG_SCOPE)
     try:
         reply = wrong_scope.dispatch(
             QUERY_TOOL_NAME, {"definition": d.ORDER, "limit": 10, "count": True}
         )
-        _refused(reply, "scope_mismatch", "CANARY_SCOPE_SENTINEL")
+        expect_refusal(reply, "scope_mismatch", "CANARY_SCOPE_SENTINEL")
     finally:
         wrong_scope.close()
 
-    expired_fixture = _fixture(root, "expired-session", amount=99_999, layout="standard")
+    expired_fixture = make_fixture(root, "expired-session", amount=99_999, layout="standard")
     clock = [time.monotonic()]
-    expired = _requester(expired_fixture, clock=lambda: clock[0])
+    expired = make_requester(expired_fixture, clock=lambda: clock[0])
     try:
         grants = expired.grants()
         clock[0] += 28_801
@@ -678,13 +745,15 @@ def _authority_vectors(root: Path) -> None:
             ),
             grants,
         )
-        _refused(reply, "expired_session", "CANARY")
-        _check(expired.provider.fetch_calls == 0, "expired_before_provider")
+        expect_refusal(reply, "expired_session", "CANARY")
+        check(expired.provider.fetch_calls == 0, "expired_before_provider")
     finally:
         expired.close()
 
-    unavailable_fixture = _fixture(root, "authority-unavailable", amount=99_999, layout="standard")
-    unavailable = _requester(unavailable_fixture)
+    unavailable_fixture = make_fixture(
+        root, "authority-unavailable", amount=99_999, layout="standard"
+    )
+    unavailable = make_requester(unavailable_fixture)
     try:
         grants = unavailable.grants()
         offline = unavailable_fixture.authority_path.with_suffix(".offline")
@@ -699,44 +768,42 @@ def _authority_vectors(root: Path) -> None:
             ),
             grants,
         )
-        _refused(reply, "authority_unavailable", "CANARY")
-        _check(unavailable.provider.fetch_calls == 0, "unavailable_before_provider")
+        expect_refusal(reply, "authority_unavailable", "CANARY")
+        check(unavailable.provider.fetch_calls == 0, "unavailable_before_provider")
     finally:
         unavailable.close()
 
-    tenant_fixture = _fixture(root, "tenant-canary", amount=99_999, layout="standard")
-    requester = _requester(tenant_fixture)
-    foreign = _requester(
+    tenant_fixture = make_fixture(root, "tenant-canary", amount=99_999, layout="standard")
+    requester = make_requester(tenant_fixture)
+    foreign = make_requester(
         tenant_fixture, subject="tenant-b-requester", tenant=database.FOREIGN_TENANT
     )
     try:
-        order_reply = _body(
+        order_reply = reply_body(
             requester.dispatch(
                 QUERY_TOOL_NAME, {"definition": d.ORDER, "limit": 10, "count": True}
             ),
             "tenant_a_query",
         )
-        _check(
+        check(
             [cast(dict[str, object], row)["key"] for row in cast(list[object], order_reply["rows"])]
             == ["PO-1"],
             "scope_canary_hidden",
         )
-        _check("CANARY_SCOPE_SENTINEL" not in json.dumps(order_reply), "scope_canary_redacted")
-        foreign_order = _body(
-            foreign.dispatch(
-                QUERY_TOOL_NAME, {"definition": d.ORDER, "limit": 10, "count": True}
-            ),
+        check("CANARY_SCOPE_SENTINEL" not in json.dumps(order_reply), "scope_canary_redacted")
+        foreign_order = reply_body(
+            foreign.dispatch(QUERY_TOOL_NAME, {"definition": d.ORDER, "limit": 10, "count": True}),
             "tenant_b_query",
         )
         foreign_rows = cast(list[object], foreign_order["rows"])
-        _check(
+        check(
             [cast(dict[str, object], row)["key"] for row in foreign_rows] == ["PO-9"],
             "tenant_canary_hidden",
         )
-        _check("PO-1" not in json.dumps(foreign_order), "foreign_tenant_redacted")
-        a_order, a_budget = _handles(requester)
+        check("PO-1" not in json.dumps(foreign_order), "foreign_tenant_redacted")
+        a_order, a_budget = handle_keys(requester)
         begin_calls = foreign.provider.begin_calls
-        _refused(
+        expect_refusal(
             foreign.dispatch(
                 INVOKE_TOOL_NAME,
                 {
@@ -750,11 +817,10 @@ def _authority_vectors(root: Path) -> None:
             "PO-1",
             "CANARY",
         )
-        _check(foreign.provider.begin_calls == begin_calls, "cross_tenant_denied_preflight")
+        check(foreign.provider.begin_calls == begin_calls, "cross_tenant_denied_preflight")
     finally:
         requester.close()
         foreign.close()
-
 
 
 class RevokeBeforeResumeProvider(ResumeSQLiteProvider):
@@ -770,4 +836,3 @@ class RevokeBeforeResumeProvider(ResumeSQLiteProvider):
             self._armed = False
             self._revoke()
         return super().resume_unit()
-

@@ -10,6 +10,7 @@ from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider
+from codology.host.authority.policy import PermissionClaim
 from codology.host.authority.store import AuthorityStore
 from codology.host.break_glass import (
     BreakGlassResumeContract,
@@ -20,7 +21,6 @@ from codology.host.break_glass import (
 )
 from codology.host.business import HostReadToolset, ReadResource
 from codology.host.operator import OperatorSession, OperatorSessionRequest
-from codology.host.authority.policy import PermissionClaim
 from codology.read.query import OrderBy
 from examples.break_glass_access import database, wiring
 from examples.break_glass_access.access_control import GrantRequest

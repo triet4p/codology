@@ -12,8 +12,8 @@ from __future__ import annotations
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
-from uuid import uuid4
 from typing import cast
+from uuid import uuid4
 
 import pytest
 
@@ -114,8 +114,6 @@ def _same(*values: object) -> None:
     first = values[0]
     for other in values[1:]:
         assert other == first, (other, first)
-
-
 
 
 def test_unchanged_consumer_matches_across_baseline_and_remapped_combinations(

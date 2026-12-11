@@ -33,11 +33,16 @@ from queue import Empty, Queue
 from typing import Literal, TextIO, cast, final
 from uuid import uuid4
 
+from codology.host.authority.session import (
+    HostSession,
+    SessionGrantSet,
+    SessionRefused,
+    SessionRegistry,
+)
 from codology.host.launcher import (
     PROBE_TOOL_NAME,
     OmpChild,
 )
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused, SessionRegistry
 
 DEFAULT_CALL_TIMEOUT_SECONDS = 30.0
 DEFAULT_DISPATCH_TIMEOUT_SECONDS = 30.0

@@ -44,6 +44,7 @@ from codology.adapters.sqlite.set_read import (
 from codology.declarations import Composition, Module, ObjectType
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host.read.authority import HostReadAuthority, HostReadResource
+from codology.host.read.set_read_gate import SetReadHost, admit_set_read, read_set
 from codology.model.linking import link
 from codology.model.loading import DuplicateIdentity, ModuleDeclarations, load
 from codology.model.read_manifest import pin_read_manifest, resolve_read_manifest
@@ -56,7 +57,6 @@ from codology.read.set_read_contract import (
     SetReadDeployment,
     SetReadRequest,
 )
-from codology.host.read.set_read_gate import SetReadHost, admit_set_read, read_set
 
 Row = tuple[str, str, str, str, str, str]
 PENDING = "PENDING_REVIEW"

@@ -20,7 +20,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-`uv run pyright` toàn repo hiện báo **22 lỗi có từ trước** trong `src/codology/` và các test cũ, nên không dùng làm gate cho gói bàn giao; dùng lệnh Pyright giới hạn phía dưới cho ví dụ và test mới. Hai lệnh Ruff toàn repo ở trên hiện chưa đạt trên cây sạch vì còn nhiều lỗi có sẵn ngoài scope cổng, nên không dùng làm gate; cổng Ruff/Pyright của workflow dùng scope tường minh trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
+`uv run pyright`, `uv run ruff check .` và `uv run ruff format --check .` toàn repo hiện đều đạt 0 lỗi: toàn bộ tồn đọng có sẵn (265 lỗi Ruff, 68 file chưa định dạng, 413 lỗi Pyright toàn repo) đã được sửa và ba lệnh toàn repo ở khối trên là cổng phải xanh cho mọi thay đổi. Các lệnh Pyright giới hạn phía dưới vẫn giữ làm kiểm tra tập trung cho từng gói; cổng Ruff/Pyright của workflow dùng scope tường minh trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 
@@ -70,7 +70,7 @@ Workflow không dùng secret hay dịch vụ ngoài, quyền chỉ có `contents
 
 Lane proof (`proof-*`: cài candidate, cross-process, cutover, ma trận runner) không nằm trong workflow mặc định và không chạy trên pull request. Chúng chỉ chạy qua `.github/workflows/proof.yml` khi gọi thủ công (`workflow_dispatch`) với đúng một lane được chọn theo claim; workflow proof không gắn với trigger pull request/push nên không chặn cổng mặc định. Ở local, gọi đích danh từng lane bằng `uv run python tests/run_tiers.py --lane <proof-lane>` như các lệnh ở trên.
 
-Trạng thái hiện tại của scope cổng (đo trên cây sạch): bốn lane kiểm tra đạt, nhưng các bước Ruff/Pyright của workflow đỏ vì lỗi có sẵn trong scope — Ruff check có 8 lỗi trong `src/codology/adapters/sqlite/durable_store.py` (I001, SIM105, E501), Ruff format có 3 file chưa đúng định dạng (`durable_store.py`, `exact_read.py`, `storage.py` trong cùng thư mục), và Pyright strict có 3 lỗi `reportPrivateUsage` tại `src/codology/actions/engine.py:111` (import `_SEAL`/`_Registration`/`_Stale` từ `uow_context`). Workflow giữ nguyên các lỗi này làm cổng fail thật chứ không tự cắt file khỏi scope hay hạ mức lỗi; việc xử lý (sửa các lỗi cơ học trong scope, thu hẹp scope tường minh kèm lý do, hoặc baseline có thời hạn) chờ quyết định của chủ dự án, cùng với việc duyệt hệ điều hành runner (đề xuất `ubuntu-latest`), duyệt SHA các action đã pin (`actions/checkout`, `astral-sh/setup-uv`) trước khi merge, và bật required check trên nhánh bảo vệ nếu có quyền.
+Trạng thái hiện tại của scope cổng (đo trên cây sạch): cả bốn lane kiểm tra và các bước Ruff/Pyright của workflow đều đạt — các lỗi có sẵn trong scope (Ruff trong `durable_store.py`, định dạng trong thư mục SQLite adapter, và `reportPrivateUsage` tại `engine.py` khi import `_SEAL`/`_Registration`/`_Stale` từ `uow_context`) đã được sửa, và ba cổng toàn repo cũng đạt 0 như ghi ở trên. Workflow giữ nguyên scope tường minh và tính fail-closed; các quyết định còn mở thuộc quyền chủ dự án nằm ngoài repo: duyệt hệ điều hành runner (đề xuất `ubuntu-latest`), duyệt SHA các action đã pin (`actions/checkout`, `astral-sh/setup-uv`) trước khi merge, và bật required check trên nhánh bảo vệ nếu có quyền.
 
 ### Hai fixture miền độc lập
 

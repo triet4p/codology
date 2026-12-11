@@ -30,10 +30,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, NoReturn, final
 
-from codology.host.authority.store import AuthorityStore
+from codology.host.authority.login import LoginIdentity, RestoreGuard
 from codology.host.authority.records import PermissionGrant, RoleGrant
 from codology.host.authority.schema import AuthorityStoreError
-from codology.host.authority.login import LoginIdentity, RestoreGuard
+from codology.host.authority.store import AuthorityStore
 
 IDLE_TIMEOUT_SECONDS = 900.0
 ABSOLUTE_TIMEOUT_SECONDS = 28_800.0

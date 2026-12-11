@@ -29,7 +29,7 @@ from codology.artifacts.candidate_install import InstalledCandidate, install_can
 from codology.artifacts.channel import ArtifactRef
 
 _REPO = Path(__file__).resolve().parents[1]
-_WORKER = r'''
+_WORKER = r"""
 import json
 import platform
 import sqlite3
@@ -87,7 +87,7 @@ if kind == "2.0.0":
     report["field_nullable"] = field[3] == 0
     report["canary"] = domain.read_canary(database)
 print(json.dumps(report, sort_keys=True))
-'''
+"""
 
 
 class _Lab:
@@ -139,7 +139,9 @@ def _read_input() -> tuple[Path, dict[str, object]]:
     if profile["python"] != platform.python_version():
         pytest.fail("candidate Python version differs from the independently locked toolchain")
     if profile["platform"] != actual_platform or profile["uv"] != uv_version:
-        pytest.fail("candidate platform or uv version differs from the independently locked toolchain")
+        pytest.fail(
+            "candidate platform or uv version differs from the independently locked toolchain"
+        )
     return input_root, trust
 
 
@@ -148,14 +150,16 @@ def _pins(record: Mapping[str, object]) -> CandidatePins:
         ref=ArtifactRef(**cast(dict[str, str], record["ref"])),
         revision=str(record["revision"]),
         provenance=ArtifactProvenance.from_dict(cast(dict[str, object], record["provenance"])),
-        wheels=tuple(WheelPin(**cast(dict[str, str], item)) for item in cast(list[object], record["wheels"])),
+        wheels=tuple(
+            WheelPin(**cast(dict[str, str], item)) for item in cast(list[object], record["wheels"])
+        ),
     )
 
 
-def _extract_verified_domain(archive: Path, destination: Path, domain: Mapping[str, object]) -> None:
-    provenance = ArtifactProvenance.from_dict(
-        cast(dict[str, object], domain["provenance"])
-    )
+def _extract_verified_domain(
+    archive: Path, destination: Path, domain: Mapping[str, object]
+) -> None:
+    provenance = ArtifactProvenance.from_dict(cast(dict[str, object], domain["provenance"]))
     verify_artifact(archive, provenance, trusted_digest=str(domain["digest"]))
     with tarfile.open(archive, "r:gz") as bundle:
         for member in bundle.getmembers():
@@ -194,7 +198,9 @@ def _candidate_lab(
             (app / "examples" / "atomic_approval" / "consumer.py").read_bytes()
         ).hexdigest()
         if consumer_digest != str(trust["consumer_sha256"]):
-            raise AssertionError("candidate domain bundle does not contain the trusted fixed B1 consumer")
+            raise AssertionError(
+                "candidate domain bundle does not contain the trusted fixed B1 consumer"
+            )
         probe = app / "probe.py"
         probe.write_text(_WORKER, encoding="utf-8")
         admitted = admit_candidate(

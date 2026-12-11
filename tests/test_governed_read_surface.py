@@ -231,9 +231,7 @@ def test_unconfigured_durable_modes_are_unsupported_before_any_record(
 
     assert reader.read(ROUTE_SOURCE_KEY, links=("children", "target")).count == 2
     with pytest.raises(CodologyError) as issue:
-        reader.issue(
-            ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target")
-        )
+        reader.issue(ROUTE_SOURCE_KEY, operation_ref="surface-issue", links=("children", "target"))
     with pytest.raises(CodologyError) as resolve:
         reader.resolve_durable(ROUTE_TARGET_KEY, "not-a-locator")
 
@@ -360,6 +358,7 @@ def test_retirement_blocks_governed_read_resolve_and_issue(tmp_path: Path) -> No
     with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
         assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == 1
 
+
 def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
     tmp_path: Path,
 ) -> None:
@@ -425,9 +424,7 @@ def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
     env.fixture.key_registry.retire(
         KeyEntry(ROUTE_TARGET_KEY, ROUTE_TENANT, "C-3"), expected_revision=1
     )
-    empty_read = reader.read(
-        ROUTE_SOURCE_KEY, links=("children", "target"), limit=1, count=True
-    )
+    empty_read = reader.read(ROUTE_SOURCE_KEY, links=("children", "target"), limit=1, count=True)
     empty_issue = reader.issue(
         ROUTE_SOURCE_KEY,
         operation_ref="no-active-targets",
@@ -439,7 +436,10 @@ def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
     assert empty_read.count == empty_issue.count == 0
     assert empty_read.next_cursor is empty_issue.next_cursor is None
     with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
-        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == before
+        assert (
+            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0]
+            == before
+        )
     with sqlite3.connect(env.fixture.database) as connection:
         assert connection.execute(
             "SELECT state FROM codology_host_key_registry "
@@ -477,7 +477,10 @@ def test_retired_target_is_excluded_before_count_cursor_and_issue_pages(
         ErrorPhase.READ,
     )
     with sqlite3.connect(tmp_path / "locators.sqlite3") as connection:
-        assert connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0] == before
+        assert (
+            connection.execute("SELECT count(*) FROM durable_locator_record").fetchone()[0]
+            == before
+        )
 
 
 def test_same_operation_retry_reuses_locators_and_a_new_operation_mints_more(
@@ -526,9 +529,7 @@ def test_ambiguous_issuance_requires_reconciliation_before_any_reissue(
     reader, _ = _reader(env, resolve=True)
 
     with pytest.raises(CodologyError) as first:
-        reader.issue(
-            ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target")
-        )
+        reader.issue(ROUTE_SOURCE_KEY, operation_ref="workflow-issue", links=("children", "target"))
     assert (first.value.code, first.value.phase) == (
         ErrorCode.OUTCOME_UNKNOWN,
         ErrorPhase.READ,
@@ -631,6 +632,7 @@ def test_dangling_reference_still_refuses_after_retirement_filter(tmp_path: Path
     assert [row.key for row in recovered.rows] == ["C-2"]
     assert recovered.count == 1
 
+
 def test_confirmation_and_marker_write_failure_stays_blocked_after_restart(
     tmp_path: Path,
 ) -> None:
@@ -674,9 +676,7 @@ def test_confirmation_and_marker_write_failure_stays_blocked_after_restart(
         pin_reference=PIN,
         clock=lambda: NOW,
     )
-    restarted_reader = GovernedReader(
-        env.tools(issuer=restarted_issuer), env.session.grants
-    )
+    restarted_reader = GovernedReader(env.tools(issuer=restarted_issuer), env.session.grants)
 
     pending = restarted_store.pending_operations(namespace_id=NAMESPACE)
     assert len(pending) == 2

@@ -26,6 +26,8 @@ from uuid import uuid4
 import pytest
 from host_operator_support import FAST, ScriptedConsole
 
+from codology.host.authority.policy import PermissionClaim
+from codology.host.authority.session import SessionGrantSet
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import (
     QUERY_TOOL_NAME,
@@ -38,9 +40,7 @@ from codology.host.operator import (
     OperatorSessionRefused,
     OperatorSessionRequest,
 )
-from codology.host.authority.policy import PermissionClaim
 from codology.host.rpc import HostToolCall, ServedCall
-from codology.host.authority.session import SessionGrantSet
 from codology.read.query import OrderBy
 from examples.atomic_approval.wiring import (
     ORDER_KEY,

@@ -19,9 +19,9 @@ from pathlib import Path
 from typing import cast, final
 
 from codology.read.durable_locator import (
+    LOCATOR_FORMAT_VERSION,
     DurableLocatorError,
     DurableLocatorRecord,
-    LOCATOR_FORMAT_VERSION,
     LocatorCommitUnknown,
     LocatorScopeBlocked,
     decode_locator_record,
@@ -72,7 +72,8 @@ class SQLiteDurableLocatorStore:
             )
             columns = connection.execute("PRAGMA table_info(durable_locator_pin)").fetchall()
             primary_key = tuple(
-                name for name, _position in sorted(
+                name
+                for name, _position in sorted(
                     ((str(row[1]), int(row[5])) for row in columns if int(row[5])),
                     key=lambda column: column[1],
                 )
@@ -95,10 +96,8 @@ class SQLiteDurableLocatorStore:
             connection.commit()
         except sqlite3.Error:
             if connection is not None:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     connection.rollback()
-                except sqlite3.Error:
-                    pass
             raise DurableLocatorError("durable locator store unavailable") from None
         finally:
             if connection is not None:
@@ -115,7 +114,8 @@ class SQLiteDurableLocatorStore:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
                     "INSERT INTO durable_locator_record "
-                    "(record_id, namespace_id, payload, integrity, operation_id) VALUES (?, ?, ?, ?, ?)",
+                    "(record_id, namespace_id, payload, integrity, operation_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
                     (record.record_id, record.namespace_id, payload, signature, operation_id),
                 )
                 if record.pin_reference is not None:
@@ -134,10 +134,8 @@ class SQLiteDurableLocatorStore:
                 connection.rollback()
                 raise DurableLocatorError("durable locator already exists") from None
             except sqlite3.Error:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     connection.rollback()
-                except sqlite3.Error:
-                    pass
                 raise LocatorCommitUnknown(
                     "locator persistence outcome unknown; reconcile before retry"
                 ) from None
@@ -149,9 +147,7 @@ class SQLiteDurableLocatorStore:
             raise DurableLocatorError("durable locator store unavailable") from None
         return record.record_id
 
-    def persist_batch(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> tuple[str, ...]:
+    def persist_batch(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> tuple[str, ...]:
         """Persist one issuance attempt atomically and return its locators.
 
         A page either commits every new record or none. An operation that
@@ -234,13 +230,10 @@ class SQLiteDurableLocatorStore:
         except sqlite3.Error:
             raise DurableLocatorError("durable locator store unavailable") from None
         return tuple(
-            existing.get(operation_id, record.record_id)
-            for record, operation_id, _ in prepared
+            existing.get(operation_id, record.record_id) for record, operation_id, _ in prepared
         )
 
-    def _commit_fresh(
-        self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
-    ) -> None:
+    def _commit_fresh(self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]) -> None:
         connection: sqlite3.Connection | None = None
         try:
             connection = sqlite3.connect(self._path)
@@ -253,9 +246,7 @@ class SQLiteDurableLocatorStore:
                         (scope_key, self._namespace_id),
                     ).fetchone()
                     if pending is None or pending[0] != operation_id:
-                        raise LocatorCommitUnknown(
-                            "locator ambiguity marker is not durable"
-                        )
+                        raise LocatorCommitUnknown("locator ambiguity marker is not durable")
                 for record, operation_id, _ in fresh:
                     payload = encode_locator_record(record)
                     connection.execute(
@@ -303,9 +294,7 @@ class SQLiteDurableLocatorStore:
                 "locator persistence outcome unknown; reconcile before retry"
             ) from None
 
-    def confirm_issuance(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> None:
+    def confirm_issuance(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None:
         """Clear ambiguity markers only after the locators are handed over.
 
         The marker is committed before the records and survives a crash at
@@ -325,9 +314,7 @@ class SQLiteDurableLocatorStore:
         except sqlite3.Error:
             raise DurableLocatorError("durable locator store unavailable") from None
 
-    def mark_ambiguous(
-        self, entries: Sequence[tuple[DurableLocatorRecord, str]]
-    ) -> None:
+    def mark_ambiguous(self, entries: Sequence[tuple[DurableLocatorRecord, str]]) -> None:
         """Durably block reissuance after the writer lost its commit answer."""
         prepared = self._prepared(entries)
         if not prepared:
@@ -370,9 +357,7 @@ class SQLiteDurableLocatorStore:
         except sqlite3.Error:
             raise DurableLocatorError("durable locator store unavailable") from None
 
-    def _clear_pending(
-        self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]
-    ) -> None:
+    def _clear_pending(self, fresh: Sequence[tuple[DurableLocatorRecord, str, str]]) -> None:
         try:
             with sqlite3.connect(self._path) as connection:
                 connection.executemany(
@@ -434,7 +419,8 @@ class SQLiteDurableLocatorStore:
             if record.pin_reference is not None:
                 with sqlite3.connect(self._path) as connection:
                     pin = connection.execute(
-                        "SELECT 1 FROM durable_locator_pin WHERE pin_reference = ? AND record_id = ?",
+                        "SELECT 1 FROM durable_locator_pin WHERE pin_reference = ? "
+                        "AND record_id = ?",
                         (record.pin_reference, locator),
                     ).fetchone()
                 if pin is None:
@@ -493,7 +479,8 @@ class SQLiteDurableLocatorStore:
         try:
             with sqlite3.connect(self._path) as connection:
                 cursor = connection.execute(
-                    "UPDATE durable_locator_lifecycle SET state = ?, integrity = ? WHERE record_id = "
+                    "UPDATE durable_locator_lifecycle SET state = ?, integrity = ? "
+                    "WHERE record_id = "
                     "? AND (state != 'tombstoned' OR ? = 'tombstoned') AND record_id IN "
                     "(SELECT record_id FROM durable_locator_record WHERE namespace_id = ?)",
                     (
@@ -522,11 +509,17 @@ class SQLiteDurableLocatorStore:
             raise DurableLocatorError("durable locator refused")
         target = record.target
         for name, value in (
-            ("record_id", record.record_id), ("issuer_id", record.issuer_id),
-            ("lineage", record.lineage), ("audience", record.audience),
-            ("kind", target.kind), ("definition_identity", target.definition_identity),
-            ("definition_version", target.definition_version), ("host_namespace", target.host_namespace),
-            ("tenant", target.tenant), ("canonical_key", target.canonical_key), ("scope", target.scope),
+            ("record_id", record.record_id),
+            ("issuer_id", record.issuer_id),
+            ("lineage", record.lineage),
+            ("audience", record.audience),
+            ("kind", target.kind),
+            ("definition_identity", target.definition_identity),
+            ("definition_version", target.definition_version),
+            ("host_namespace", target.host_namespace),
+            ("tenant", target.tenant),
+            ("canonical_key", target.canonical_key),
+            ("scope", target.scope),
         ):
             validate_locator_identifier(value, name)
         if type(target.observed_revision) is not int or target.observed_revision < 0:

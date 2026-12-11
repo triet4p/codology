@@ -26,10 +26,11 @@ from codology.declarations import (
     Value,
 )
 from codology.errors import ErrorCode, ErrorPhase
-from codology.host.authority.store import AuthorityStore
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.principal import PrincipalBoundary
+from codology.host.authority.session import HostSession, SessionRegistry
+from codology.host.authority.store import AuthorityStore
 from codology.host.read.authority import (
     METADATA_OPERATION,
     HostFunctionGrant,
@@ -39,7 +40,6 @@ from codology.host.read.authority import (
     HostReadResource,
 )
 from codology.host.read.inspection import InspectionRefused, inspect_model
-from codology.host.authority.session import HostSession, SessionRegistry
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey, composition_fingerprint
 from codology.model.validation import AuthorValidation, validate_modules

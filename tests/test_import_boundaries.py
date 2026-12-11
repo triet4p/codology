@@ -39,10 +39,7 @@ def _provider(target: str) -> bool:
 
 def _host_or_fixture(target: str) -> bool:
     module = target.removeprefix(f"{_PACKAGE}.").split(".", maxsplit=1)[0]
-    return (
-        module == "host"
-        or target.split(".", maxsplit=1)[0] in {"examples", "conformance"}
-    )
+    return module == "host" or target.split(".", maxsplit=1)[0] in {"examples", "conformance"}
 
 
 def _forbidden_rule(source: str, target: str) -> str | None:
@@ -87,7 +84,10 @@ def _forbidden_rule(source: str, target: str) -> str | None:
             return "runtime coordinators must not depend on host/example/conformance wiring"
     elif source_module in {"postgres_relay", "postgres_redrive", "postgres_containment"}:
         if module in {"outbox", "engine", "resume", "decision", "relay_adapter"}:
-            return "PostgreSQL effect providers must not depend on intent producers, runtime coordinators, or SQLite relay storage"
+            return (
+                "PostgreSQL effect providers must not depend on intent producers, "
+                "runtime coordinators, or SQLite relay storage"
+            )
         if _host_or_fixture(target):
             return "PostgreSQL effect providers must not depend on host/example/conformance wiring"
         if _provider(target):
@@ -112,10 +112,7 @@ def _relative_base(source: str, level: int, module: str | None) -> str:
 def _import_targets(source: str, node: ast.Import | ast.ImportFrom) -> list[str]:
     if isinstance(node, ast.Import):
         return [alias.name for alias in node.names]
-    if node.level:
-        base = _relative_base(source, node.level, node.module)
-    else:
-        base = node.module or ""
+    base = _relative_base(source, node.level, node.module) if node.level else node.module or ""
     if not node.module:
         return [f"{base}.{alias.name}".strip(".") for alias in node.names]
     if base == _PACKAGE:
@@ -136,20 +133,22 @@ def _dynamic_imports(tree: ast.Module) -> list[ast.Call]:
                 if alias.name == "import_module":
                     import_module_names.add(alias.asname or alias.name)
 
-    calls = []
+    calls: list[ast.Call] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         function = node.func
-        if isinstance(function, ast.Name) and function.id == "__import__":
-            calls.append(node)
-        elif isinstance(function, ast.Name) and function.id in import_module_names:
-            calls.append(node)
-        elif (
-            isinstance(function, ast.Attribute)
-            and function.attr == "import_module"
-            and isinstance(function.value, ast.Name)
-            and function.value.id in importlib_names
+        if (
+            isinstance(function, ast.Name)
+            and function.id == "__import__"
+            or isinstance(function, ast.Name)
+            and function.id in import_module_names
+            or (
+                isinstance(function, ast.Attribute)
+                and function.attr == "import_module"
+                and isinstance(function.value, ast.Name)
+                and function.value.id in importlib_names
+            )
         ):
             calls.append(node)
     return calls
@@ -160,7 +159,7 @@ def _violations(sources: Mapping[str, str]) -> list[str]:
     for source, text in sorted(sources.items()):
         tree = ast.parse(text, filename=f"{_PACKAGE}/{source.replace('.', '/')}.py")
         dynamic_calls = _dynamic_imports(tree)
-        for node in dynamic_calls:
+        for _node in dynamic_calls:
             violations.append(
                 f"{_PACKAGE}.{source} -> <dynamic import> [dynamic imports are forbidden]"
             )
@@ -191,7 +190,8 @@ def test_allowed_nested_dependency_edge_passes() -> None:
     assert (
         _violations(
             {
-                "actions.engine": "def invoke():\n    from codology.actions.outbox import EffectIntent\n"
+                "actions.engine": "def invoke():\n"
+                "    from codology.actions.outbox import EffectIntent\n"
             }
         )
         == []

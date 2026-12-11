@@ -13,7 +13,8 @@ import pytest
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
-from codology.host.authority.resolver_trust import ResolverTrustStore
+from codology.host.authority.keys import HostKeyRegistry
+from codology.host.authority.resolver_trust import EnrollmentRole, ResolverTrustStore
 from codology.host.read.durable_issuer import HostDurableLocatorIssuer
 from codology.host.read.governed_read import GovernedReader, ReadPage
 from codology.host.read.link import HostLinkReadToolset
@@ -22,6 +23,8 @@ from codology.model.snapshot import DefinitionKey
 from codology.read.link_plan import plan_link_route
 from codology.read.link_query import link_route_aggregate
 from codology.read.link_traversal import issue_link_node_lifecycle
+from codology.read.query import Principal, ReadGrant
+from codology.read.query_policy import QueryPolicy
 from codology.read.typed_object import KeyEntry, KeyLedger
 from examples.governed_read import mapping, model, wiring
 from examples.governed_read.wiring import ExampleHost
@@ -213,12 +216,13 @@ def _aggregate(host: ExampleHost) -> int:
         max_hops=2,
     )
     definitions = (plan.source, *(edge.target for edge in plan.edges))
-    principal = cast(object, snapshot.principal(definitions))
+    principal = cast(Principal, snapshot.principal(definitions))
     grants = {
-        definition: cast(object, snapshot.read_grant(definition)) for definition in definitions
+        definition: cast(ReadGrant, snapshot.read_grant(definition)) for definition in definitions
     }
     policies = {
-        definition: cast(object, snapshot.query_policy(definition)) for definition in definitions
+        definition: cast(QueryPolicy, snapshot.query_policy(definition))
+        for definition in definitions
     }
     return link_route_aggregate(
         operation="count",
@@ -232,7 +236,10 @@ def _aggregate(host: ExampleHost) -> int:
         limits=contract.limits,
         mapping_fingerprint=contract.mapping_fingerprint,
         lifecycle=issue_link_node_lifecycle(
-            {definition: contract.keys.active_set(definition) for definition in definitions}
+            {
+                definition: cast(HostKeyRegistry, contract.keys).active_set(definition)
+                for definition in definitions
+            }
         ),
     )
 
@@ -424,7 +431,7 @@ def _issuer(root: Path) -> tuple[SQLiteDurableLocatorStore, HostDurableLocatorIs
     ):
         trust.enroll(
             host_id=host_id,
-            role=role,
+            role=cast(EnrollmentRole, role),
             namespace=_NAMESPACE,
             audience=_RESOLVER,
             credential=credential,
@@ -469,7 +476,7 @@ def _expected_records(targets: tuple[_Target, ...]) -> list[tuple[str, str, str,
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_issue_uses_active_paths_before_pagination(tmp_path: Path, layout: str) -> None:
     root = tmp_path / f"issue-{layout}"
-    store, issuer = _issuer(root)
+    _store, issuer = _issuer(root)
     host = wiring.build(root, model.LIBRARY, layout=layout, durable_issuer=issuer)
     _seed_rows(host, layout)
     _retire(host, model.MEMBER, "M-A")

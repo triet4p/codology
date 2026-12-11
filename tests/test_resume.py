@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-
 from resume_support import (
     APPROVE_PERMISSION,
     APPROVER,
@@ -117,7 +116,10 @@ def test_commit_gate_approver_grant_loss_requires_reapproval(
     assert rows(target.path, "purchase_orders") == orders_before
     assert rows(target.path, "budgets") == budgets_before
     assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
-    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert (
+        rows(target.path, "approval_decisions")
+        and len(rows(target.path, "approval_decisions")) == 1
+    )
     assert rows(target.path, "outbox") == []
     assert rows(target.path, "approval_resume_outcomes")[0][2] == "REAPPROVAL"
 
@@ -138,7 +140,10 @@ def test_commit_gate_scope_loss_remains_denied(tmp_path: Path) -> None:
     assert rows(target.path, "purchase_orders") == orders_before
     assert rows(target.path, "budgets") == budgets_before
     assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
-    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert (
+        rows(target.path, "approval_decisions")
+        and len(rows(target.path, "approval_decisions")) == 1
+    )
     assert rows(target.path, "outbox") == []
     assert rows(target.path, "approval_resume_outcomes") == []
 
@@ -163,7 +168,10 @@ def test_commit_gate_expiry_mints_new_approval_with_no_business_effect(tmp_path:
     assert rows(target.path, "purchase_orders") == orders_before
     assert rows(target.path, "budgets") == budgets_before
     assert rows(target.path, "request_ledger")[0][7] == "AWAITING_APPROVAL"
-    assert rows(target.path, "approval_decisions") and len(rows(target.path, "approval_decisions")) == 1
+    assert (
+        rows(target.path, "approval_decisions")
+        and len(rows(target.path, "approval_decisions")) == 1
+    )
     assert rows(target.path, "outbox") == []
     assert rows(target.path, "approval_resume_outcomes")[0][2] == "REAPPROVAL"
 

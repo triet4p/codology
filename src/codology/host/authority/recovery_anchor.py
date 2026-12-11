@@ -24,9 +24,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import final
 
-from codology.host.authority.store import AuthorityStore
 from codology.host.authority.records import now_iso, require_epoch, require_text
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.recovery_records import (
     CheckOutcome,
     CredentialFloor,
@@ -44,6 +42,8 @@ from codology.host.authority.recovery_records import (
     credential_floor_from_row,
     recovery_event_from_row,
 )
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import AuthorityStore
 
 ANCHOR_SCHEMA_VERSION = 1
 MAX_DETAIL_LENGTH = 512

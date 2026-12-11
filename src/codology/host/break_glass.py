@@ -31,12 +31,10 @@ from codology.actions.decision import DecisionRecord, ExecutionSnapshot
 from codology.actions.engine import invoke
 from codology.actions.ledger import EXECUTION_READ_PERMISSION, decode_result
 from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
+from codology.actions.resume import ResumeProvider
 from codology.actions.resume import resume as resume_execution
 from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
 from codology.host.approval import RecordedApprovalAuthority
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
-from codology.host.business import HostReadToolset, ReadRefused
 from codology.host.authority.policy import (
     HostAuthorityDecision,
     HostPolicyAuthority,
@@ -45,10 +43,13 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused
+from codology.host.authority.store import AuthorityStore
+from codology.host.business import HostReadToolset, ReadRefused
+from codology.host.pin_gate import pin_catalog
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host.write_gate import authorize_approval_wait, authorize_resume_plan
-from codology.host.pin_gate import pin_catalog
-from codology.host.authority.session import HostSession, SessionGrantSet, SessionRefused
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, ReadDenied, ReadGrant
@@ -99,7 +100,9 @@ class BreakGlassSurface:
     scopes: tuple[str, ...]
     action_name: str = "approve"
     pinned_revisions: tuple[LinkedDeclarations, ...] = ()
-    pinned_bindings: Mapping[DefinitionKey, BoundAction] = field(default_factory=dict)
+    pinned_bindings: Mapping[DefinitionKey, BoundAction] = field(
+        default_factory=dict[DefinitionKey, BoundAction]
+    )
 
     def __post_init__(self) -> None:
         for key in (self.action, self.request, self.session):
@@ -134,7 +137,8 @@ class BreakGlassSurface:
             if claim.definition != key.identity or claim.action != "read":
                 raise ValueError("a read claim must name its own definition and read action.")
         writes = {key: tuple(items) for key, items in self.write_claims.items()}
-        if set(writes) != set(self.bound.session.writes):
+        session = self.bound.session
+        if session is None or set(writes) != set(session.writes):
             raise ValueError("field-write claims must cover exactly the enlisted write set.")
         for key, claims_for_resource in writes.items():
             resource = self.provider.resources.get(key.identity)
@@ -439,6 +443,7 @@ class HostBreakGlassInvokeToolset(_RequesterGate):
         principal, read_grants = self.requester_authority(grants)
         request_ref = self._read.ref_for(request_handle, surface.request, grants)
         session_ref = self._read.ref_for(session_handle, surface.session, grants)
+
         def authorize_pending(waiting: AwaitingExecution) -> None:
             authorize_approval_wait(
                 waiting=waiting,
@@ -602,6 +607,7 @@ class HostBreakGlassResumeToolset(_RequesterGate):
         recorded = RecordedApprovalAuthority(
             self._contract.authority, waiting.action, surface.action_name
         )
+
         def authorize_commit(writes: tuple[GuardedWrite, ...]) -> None:
             if self._boundary is None or self._ticket is None:
                 raise PermissionError("resume authority denied.")

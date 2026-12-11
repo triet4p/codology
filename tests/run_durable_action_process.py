@@ -47,8 +47,8 @@ from examples.conditional_approval.host_acceptance_support import (
     CHILD,
     Fixture,
     RequesterHost,
-    _handles,  # pyright: ignore[reportPrivateUsage]
-    _requester,  # pyright: ignore[reportPrivateUsage]
+    handle_keys,  # pyright: ignore[reportPrivateUsage]
+    make_requester,  # pyright: ignore[reportPrivateUsage]
 )
 
 NAMESPACE = "durable-action-process"
@@ -236,7 +236,7 @@ def probe_worker(
 
 def issue_worker(payload: dict[str, object]) -> dict[str, object]:
     case = case_from(payload)
-    host = _requester(
+    host = make_requester(
         case.fixture,
         subject=cast(str, payload["subject"]),
         tenant=cast(str, payload["tenant"]),
@@ -265,7 +265,7 @@ def issue_worker(payload: dict[str, object]) -> dict[str, object]:
             child=CHILD,
             channel=CHANNEL,
         )
-        order_handle, budget_handle = _handles(host)
+        order_handle, budget_handle = handle_keys(host)
         locator = budget_issuer.issue(cast(str, payload["operation_ref"]))
         return {
             "locator": locator,
@@ -278,7 +278,7 @@ def issue_worker(payload: dict[str, object]) -> dict[str, object]:
 
 def probe_handler(payload: dict[str, object]) -> dict[str, object]:
     case = case_from(payload)
-    host = _requester(
+    host = make_requester(
         case.fixture,
         subject=cast(str, payload["subject"]),
         tenant=cast(str, payload["tenant"]),
@@ -291,7 +291,7 @@ def probe_handler(payload: dict[str, object]) -> dict[str, object]:
 
 def invoke_handler(payload: dict[str, object]) -> dict[str, object]:
     case = case_from(payload)
-    host = _requester(
+    host = make_requester(
         case.fixture,
         subject=cast(str, payload["subject"]),
         tenant=cast(str, payload["tenant"]),
@@ -310,7 +310,7 @@ def invoke_handler(payload: dict[str, object]) -> dict[str, object]:
         if payload.get("order_mode") == "old":
             order_handle = payload_text(payload, "old_order_handle")
         else:
-            order_handle, _unused = _handles(host)
+            order_handle, _unused = handle_keys(host)
         locator = (
             payload_text(payload, "old_budget_handle")
             if payload.get("locator_mode") == "old_budget_handle"

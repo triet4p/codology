@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 from codology import (
     OUTBOX_RESOURCE,
@@ -31,7 +32,7 @@ from codology import (
     snapshot,
 )
 from codology.actions.decision import ApprovalAuthority, DecisionResult, approve
-from codology.actions.engine import ActionResult, HandlerCtx, invoke
+from codology.actions.engine import ActionResult, HandlerCtx, ResolvedObject, invoke
 from codology.actions.ports import CommitOutcomeUnknown
 from codology.actions.resume import resume
 from codology.actions.waiting import RequiredApproval
@@ -41,6 +42,7 @@ from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType,
 from codology.declarations.behavior import Approval, Param
 from codology.model.linking import LinkedDeclarations
 from codology.read.mapping import ResourceBinding
+from codology.read.query import SecureQueryProvider
 
 ORDER = "procurement.purchase_order"
 BUDGET = "finance.budget"
@@ -197,7 +199,11 @@ class ApproveOrder(Action):
         ctx.uow.register_mutation(order, status="APPROVED", expectedVersion=order.version)
         ctx.uow.enqueue_effect(
             NotifyWarehouse,
-            payload=payload_of(OrderApprovedPayload, order=order.ref, approved_amount=order.amount),
+            payload=payload_of(
+                OrderApprovedPayload,
+                order=cast(ResolvedObject[PurchaseOrder], order).ref,
+                approved_amount=order.amount,
+            ),
         )
 
 
@@ -481,7 +487,7 @@ def grants() -> dict[DefinitionKey, ReadGrant]:
     return {ORDER_KEY: grant(ORDER_KEY), BUDGET_KEY: grant(BUDGET_KEY)}
 
 
-def parameters(pro: ResumeSQLiteProvider) -> dict[str, object]:
+def parameters(pro: SecureQueryProvider) -> dict[str, object]:
     caller = principal(APPROVE_PERMISSION, RESERVE_PERMISSION)
 
     def ref(definition: DefinitionKey, target: type[object]) -> VersionedRef[object]:

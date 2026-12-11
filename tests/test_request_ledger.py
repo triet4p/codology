@@ -258,11 +258,12 @@ class _FailingProvider:
         return _FailingUnit(self._inner.begin(plan))
 
 
-
 class _PreCommitUnavailableUnit(_FailingUnit):
     """Apply all writes, then fail definitively before commit."""
+
     def apply(self, write: Any) -> Any:
         return self._inner.apply(write)
+
     def commit(self) -> None:
         raise TransactionUnavailable("the transaction could not reach commit.")
 
@@ -784,8 +785,11 @@ def test_reconcile_corrupt_and_unavailable_providers_stay_unknown(
     assert unavailable.attempt.code == "UNKNOWN"
     assert unavailable.execution is None and unavailable.writes == ()
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute(
-            "SELECT payload FROM request_ledger WHERE request_key = ?", (request_key,)
-        ).fetchone()[0] == corrupt_payload
+        assert (
+            connection.execute(
+                "SELECT payload FROM request_ledger WHERE request_key = ?", (request_key,)
+            ).fetchone()[0]
+            == corrupt_payload
+        )
     assert _state(path) == before_state
     assert counts.root == 1 and counts.child == 1

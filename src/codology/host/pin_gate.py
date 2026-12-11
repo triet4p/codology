@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import cast
 
 from codology.actions.binding import BoundAction
 from codology.model.linking import LinkedDeclarations
@@ -24,7 +25,7 @@ def pin_catalog(
     exact = dict(bindings) or {action: bound}
     if action not in exact or any(
         type(key) is not DefinitionKey
-        or not isinstance(value, BoundAction)
+        or not isinstance(cast(object, value), BoundAction)
         or value.action != key
         or key.identity != action.identity
         for key, value in exact.items()

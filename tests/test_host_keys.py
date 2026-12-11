@@ -111,8 +111,7 @@ def test_registry_separates_type_and_tenant_but_not_version_scope_or_revision(
 
     with closing(sqlite3.connect(database)) as connection:
         connection.execute(
-            "UPDATE purchase_orders SET scope = ?, version = 2 "
-            "WHERE tenant = ? AND id = ?",
+            "UPDATE purchase_orders SET scope = ?, version = 2 WHERE tenant = ? AND id = ?",
             ("team-3", TENANT_A, "shared"),
         )
         connection.commit()
@@ -170,11 +169,14 @@ def test_retirement_guards_revision_tenant_and_mapped_target(tmp_path: Path) -> 
             "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
             (ORDER_KEY.identity, TENANT_A, "shared"),
         ).fetchone() == ("active",)
-        assert connection.execute(
-            "SELECT state FROM codology_host_key_registry "
-            "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
-            (ORDER_KEY.identity, TENANT_B, "shared"),
-        ).fetchone() is None
+        assert (
+            connection.execute(
+                "SELECT state FROM codology_host_key_registry "
+                "WHERE definition_identity = ? AND tenant = ? AND canonical_key = ?",
+                (ORDER_KEY.identity, TENANT_B, "shared"),
+            ).fetchone()
+            is None
+        )
 
     with pytest.raises(HostKeyRegistryError):
         registry.retire(missing_target, expected_revision=1)

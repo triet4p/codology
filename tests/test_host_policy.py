@@ -13,8 +13,6 @@ import pytest
 
 from codology.actions.decision import authority_verdict, live_authority
 from codology.actions.waiting import RequiredApproval
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import (
     HostPolicyAuthority,
@@ -22,7 +20,9 @@ from codology.host.authority.policy import (
     PermissionClaim,
     PolicyRefused,
 )
+from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.session import SessionRegistry
+from codology.host.authority.store import AuthorityStore
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal, authorize_read
 
@@ -34,7 +34,8 @@ APPROVAL_CLAIM = PermissionClaim("purchase_order", "approve", "purchase_order.ap
 
 
 class RecordingGuard:
-    """Operator restore guard stand-in; the real anchor lives in codology.host.authority.recovery_anchor."""
+    """Operator restore guard stand-in; the real anchor lives in
+    codology.host.authority.recovery_anchor."""
 
     def __init__(self) -> None:
         self.blocked = False

@@ -15,9 +15,10 @@ from uuid import uuid4
 
 import pytest
 
+from codology.host.authority.login import HostLogin, PasswordProfile
+from codology.host.authority.session import HostSession, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.launcher import PROBE_TOOL_NAME, LaunchObservation, OmpChild
-from codology.host.authority.login import HostLogin, PasswordProfile
 from codology.host.rpc import (
     MAX_ARGUMENT_BYTES,
     HostRpcChannel,
@@ -27,7 +28,6 @@ from codology.host.rpc import (
     SessionGrantSet,
     ToolReply,
 )
-from codology.host.authority.session import HostSession, SessionRegistry
 
 PASSWORD = "correct horse battery staple"
 LOGIN_NAME = "alice@example.test"

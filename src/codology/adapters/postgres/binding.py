@@ -18,9 +18,6 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal, Protocol, cast
 
-from codology.adapters.value_codec import StorageProfile, ValueCodec
-from codology.model.snapshot import DefinitionKey
-from codology.model.value_types import LogicalType
 from codology.adapters.postgres.declaration import (
     CapabilityUnavailable,
     CodecDrift,
@@ -36,6 +33,9 @@ from codology.adapters.postgres.declaration import (
 from codology.adapters.postgres.declaration import identifier as _identifier
 from codology.adapters.postgres.declaration import identifier_tuple as _tuple
 from codology.adapters.postgres.declaration import nonempty_text as _text
+from codology.adapters.value_codec import StorageProfile, ValueCodec
+from codology.model.snapshot import DefinitionKey
+from codology.model.value_types import LogicalType
 
 
 class CursorLike(Protocol):

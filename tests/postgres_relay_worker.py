@@ -38,6 +38,7 @@ Role = Literal[
     "deliver_http",
 ]
 
+
 class WorkerFailure(RuntimeError):
     """The worker did not reach the state its scenario requires."""
 
@@ -163,7 +164,9 @@ class BlockingReceiver:
         return Receipt(message.dedup_id, f"notice:{message.dedup_id}", False)
 
 
-def _run_deliver_http(write: Callable[..., None], store: PostgresRelayStore, args: list[str]) -> None:
+def _run_deliver_http(
+    write: Callable[..., None], store: PostgresRelayStore, args: list[str]
+) -> None:
     owner, port, limit = args[0], int(args[1]), int(args[2])
     if len(args) > 3:
         barrier = Path(args[3])

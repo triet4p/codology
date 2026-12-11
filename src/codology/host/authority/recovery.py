@@ -34,9 +34,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast, final
 
-from codology.host.authority.store import Account, AuthorityStore
-from codology.host.authority.records import require_text
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.bootstrap import (
     BOOTSTRAP_ACTION,
     DEFAULT_PASSPHRASE_POLICY,
@@ -48,8 +45,11 @@ from codology.host.authority.login import (
     CredentialPolicyError,
     LoginUnavailableError,
 )
+from codology.host.authority.records import require_text
 from codology.host.authority.recovery_anchor import RestoreAnchor
 from codology.host.authority.recovery_records import RecoveryNotArmed, RestoreIssue, RestoreReport
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import Account, AuthorityStore
 
 MAX_OPERATOR_LABEL_LENGTH = 128
 

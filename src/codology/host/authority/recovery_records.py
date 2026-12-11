@@ -12,8 +12,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Literal
 
-from codology.host.authority.store import Account
 from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import Account
 
 RecoveryEventState = Literal["planned", "applied", "abandoned", "reconciled"]
 RestoreIssueKind = Literal[

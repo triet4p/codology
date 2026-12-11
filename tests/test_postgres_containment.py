@@ -20,7 +20,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, LiteralString, cast
 from urllib.parse import quote
 
 import psycopg
@@ -88,13 +88,6 @@ def _required(name: str) -> str:
     return value
 
 
-def _required_int(name: str) -> int:
-    value = os.environ.get(name)
-    if not value:
-        raise RuntimeError(f"{name} must supply an isolated PostgreSQL port")
-    return int(value)
-
-
 def _identifier(value: str, label: str) -> str:
     if len(value) > 40 or not value.replace("_", "a").isalnum() or not value[0].isalpha():
         raise RuntimeError(f"{label} must be a short plain identifier")
@@ -127,15 +120,23 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
     observer = conninfo_to_dict(observer_dsn)
     with psycopg.connect(dsn) as connection:
         connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-        connection.execute(_schema_ddl(schema))
+        connection.execute(cast(LiteralString, _schema_ddl(schema)))
         connection.commit()
     create_relay_schema(dsn, schema=schema)
     create_redrive_schema(dsn, schema=schema)
     _grant_observer(dsn, schema, observer_role)
     observed = Rig(
-        dsn, observer_dsn, admin_dsn, schema, observer_role, work,
-        str(writer["host"]), int(str(writer["port"])), str(writer["user"]),
-        str(writer.get("password", "")), str(observer["user"]),
+        dsn,
+        observer_dsn,
+        admin_dsn,
+        schema,
+        observer_role,
+        work,
+        str(writer["host"]),
+        int(str(writer["port"])),
+        str(writer["user"]),
+        str(writer.get("password", "")),
+        str(observer["user"]),
         str(observer.get("password", "")),
     )
     _EVIDENCE["environment"] = _environment(observed)
@@ -198,7 +199,10 @@ def _record(case: str, **observed: object) -> None:
 
 def _observe(dsn: str, statement: str, params: Sequence[object] = ()) -> list[tuple[object, ...]]:
     with psycopg.connect(dsn) as connection:
-        return [tuple(row) for row in connection.execute(statement, params).fetchall()]
+        return [
+            tuple(row)
+            for row in connection.execute(cast(LiteralString, statement), params).fetchall()
+        ]
 
 
 def _pairs(rows: list[tuple[object, ...]]) -> dict[str, object]:
@@ -225,17 +229,27 @@ def _seed(
     envelope = _envelope(execution_id, dedup_id)
     with psycopg.connect(rig.dsn) as connection:
         connection.execute(
-            f'INSERT INTO "{rig.schema}".request_ledger '
-            "(request_key, tenant, execution_id, action_version, status, payload) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
+            cast(
+                LiteralString,
+                f'INSERT INTO "{rig.schema}".request_ledger '
+                "(request_key, tenant, execution_id, action_version, status, payload) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+            ),
             (
-                f"key:{execution_id}", _TENANT, execution_id,
-                "purchase_order.approve@1", ledger_status, "{}",
+                f"key:{execution_id}",
+                _TENANT,
+                execution_id,
+                "purchase_order.approve@1",
+                ledger_status,
+                "{}",
             ),
         )
         connection.execute(
-            f'INSERT INTO "{rig.schema}".outbox '
-            "(id, tenant, dedup_id, payload, status) VALUES (%s, %s, %s, %s, %s)",
+            cast(
+                LiteralString,
+                f'INSERT INTO "{rig.schema}".outbox '
+                "(id, tenant, dedup_id, payload, status) VALUES (%s, %s, %s, %s, %s)",
+            ),
             (envelope.id, _TENANT, dedup_id, serialize(envelope.document()), status),
         )
         connection.commit()
@@ -255,8 +269,11 @@ def _spawn(rig: Rig, dsn: str, role: str, name: str, *args: object) -> Worker:
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     process = subprocess.Popen(
         [sys.executable, str(_WORKER), role, str(events), *map(str, args)],
-        cwd=rig.work, env=environment, stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL, stderr=error,
+        cwd=rig.work,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=error,
     )
     return Worker(process, events, error_path, error)
 
@@ -323,12 +340,24 @@ def _start_receiver(
     stderr = (root / "stderr.log").open("wb")
     process = subprocess.Popen(
         [
-            sys.executable, str(_RECEIVER), "--database", str(database),
-            "--ready", str(ready), "--events", str(events),
-            "--release", str(release), "--mode", mode,
+            sys.executable,
+            str(_RECEIVER),
+            "--database",
+            str(database),
+            "--ready",
+            str(ready),
+            "--events",
+            str(events),
+            "--release",
+            str(release),
+            "--mode",
+            mode,
         ],
-        cwd=rig.work, env=dict(os.environ), stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL, stderr=stderr,
+        cwd=rig.work,
+        env=dict(os.environ),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=stderr,
     )
     stderr.close()
     deadline = time.monotonic() + 20
@@ -394,8 +423,11 @@ def _pg_bin(name: str) -> Path:
 
 def _run_pg(name: str, arguments: list[str]) -> None:
     result = subprocess.run(
-        [str(_pg_bin(name)), *arguments], text=True, capture_output=True,
-        timeout=240, check=False,
+        [str(_pg_bin(name)), *arguments],
+        text=True,
+        capture_output=True,
+        timeout=240,
+        check=False,
     )
     assert result.returncode == 0, f"{name} failed: {(result.stdout + result.stderr)[-1800:]}"
 
@@ -404,37 +436,23 @@ def _backup(rig: Rig, path: Path) -> None:
     _run_pg(
         "pg_dump",
         [
-            "--format=custom", "--no-owner", "--no-acl", "--schema", rig.schema,
-            "--file", str(path), "--dbname", rig.dsn,
+            "--format=custom",
+            "--no-owner",
+            "--no-acl",
+            "--schema",
+            rig.schema,
+            "--file",
+            str(path),
+            "--dbname",
+            rig.dsn,
         ],
     )
-
-
-def _scratch(rig: Rig, tag: str) -> tuple[str, str, str]:
-    database = "scratch_" + tag + "_" + secrets.token_hex(3)
-    with psycopg.connect(rig.admin_dsn, autocommit=True) as admin:
-        admin.execute(
-            sql.SQL("CREATE DATABASE {} OWNER {}").format(
-                sql.Identifier(database), sql.Identifier(rig.writer_user)
-            )
-        )
-    writer_dsn = make_conninfo(
-        host=rig.host, port=rig.port, dbname=database,
-        user=rig.writer_user, password=rig.writer_password,
-    )
-    observer_dsn = make_conninfo(
-        host=rig.host, port=rig.port, dbname=database,
-        user=rig.observer_user, password=rig.observer_password,
-    )
-    return database, writer_dsn, observer_dsn
 
 
 def _drop_scratch(rig: Rig, database: str) -> None:
     with psycopg.connect(rig.admin_dsn, autocommit=True) as admin:
         admin.execute(
-            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
-                sql.Identifier(database)
-            )
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(database))
         )
 
 
@@ -450,28 +468,27 @@ def _fingerprint(rig: Rig, dsn: str) -> str:
     import hashlib
 
     rows: dict[str, list[dict[str, object]]] = {}
-    names = ("outbox", "request_ledger", "relay_claim", "relay_attempt",
-             "relay_containment", "relay_containment_event")
+    names = (
+        "outbox",
+        "request_ledger",
+        "relay_claim",
+        "relay_attempt",
+        "relay_containment",
+        "relay_containment_event",
+    )
     for table in names:
         with psycopg.connect(dsn) as connection:
-            cursor = connection.execute(sql.SQL("SELECT * FROM {}.{}").format(
-                sql.Identifier(rig.schema), sql.Identifier(table)
-            ))
+            cursor = connection.execute(
+                sql.SQL("SELECT * FROM {}.{}").format(
+                    sql.Identifier(rig.schema), sql.Identifier(table)
+                )
+            )
             columns = [str(item[0]) for item in cursor.description or ()]
             rows[table] = sorted(
                 (dict(zip(columns, row, strict=True)) for row in cursor.fetchall()),
                 key=lambda row: json.dumps(row, sort_keys=True, default=str),
             )
-    return hashlib.sha256(
-        json.dumps(rows, sort_keys=True, default=str).encode("utf-8")
-    ).hexdigest()
-
-
-def _deliver_before_backup(rig: Rig, tag: str, mode: str, limit: int) -> tuple[
-    subprocess.Popen[bytes], Path, Path, Path, int
-]:
-    process, database, events, release, port = _start_receiver(rig, tag, mode)
-    return process, database, events, release, port
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 def test_rewind_with_surviving_receipt_reconciles_and_dedups(rig: Rig) -> None:
@@ -501,11 +518,13 @@ def test_rewind_with_surviving_receipt_reconciles_and_dedups(rig: Rig) -> None:
         assert _receiver_counts(receiver_db, dedup_id) == (1, 1)
         assert _kill(sender) != 0
         release.write_text("release\n", encoding="utf-8")
-        source = _pairs(_observe(
-            rig.observer_dsn,
-            f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
-            (dedup_id,),
-        ))
+        source = _pairs(
+            _observe(
+                rig.observer_dsn,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        )
         assert source == {dedup_id: "PENDING"}
         with psycopg.connect(rig.admin_dsn, autocommit=True) as admin:
             admin.execute(
@@ -514,24 +533,30 @@ def test_rewind_with_surviving_receipt_reconciles_and_dedups(rig: Rig) -> None:
                 )
             )
         writer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.writer_user, password=rig.writer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.writer_user,
+            password=rig.writer_password,
         )
         observer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.observer_user, password=rig.observer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.observer_user,
+            password=rig.observer_password,
         )
         _restore(rig, backup, writer_dsn)
-        restored = _pairs(_observe(
-            observer_dsn,
-            f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
-            (dedup_id,),
-        ))
+        restored = _pairs(
+            _observe(
+                observer_dsn,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        )
         assert restored == {dedup_id: "PENDING"}
         containment = PostgresRewindContainment(writer_dsn, schema=rig.schema)
-        point = RestorePoint(
-            f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED"
-        )
+        point = RestorePoint(f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED")
         records = containment.begin_rewind(point)
         assert len(records) == 1
         assert records[0].state == "QUARANTINED"
@@ -556,11 +581,13 @@ def test_rewind_with_surviving_receipt_reconciles_and_dedups(rig: Rig) -> None:
         assert delivery["status"] == "DELIVERED" and delivery["replayed"] is True
         assert retry_event["action_handler_calls"] == 0
         assert _receiver_counts(receiver_db, dedup_id) == (1, 1)
-        outbox_after = _pairs(_observe(
-            observer_dsn,
-            f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
-            (dedup_id,),
-        ))
+        outbox_after = _pairs(
+            _observe(
+                observer_dsn,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = %s',
+                (dedup_id,),
+            )
+        )
         assert outbox_after == {dedup_id: "DELIVERED"}
         ledger_after = _observe(
             observer_dsn,
@@ -615,18 +642,22 @@ def test_missing_receipt_and_retention_mismatch_stay_quarantined(rig: Rig) -> No
                 )
             )
         writer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.writer_user, password=rig.writer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.writer_user,
+            password=rig.writer_password,
         )
         observer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.observer_user, password=rig.observer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.observer_user,
+            password=rig.observer_password,
         )
         _restore(rig, backup, writer_dsn)
         containment = PostgresRewindContainment(writer_dsn, schema=rig.schema)
-        point = RestorePoint(
-            f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED"
-        )
+        point = RestorePoint(f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED")
         records = containment.begin_rewind(point)
         assert {item.dedup_id for item in records} == {missing, mismatched}
         assert all(item.duplicate_risk for item in records)
@@ -657,16 +688,18 @@ def test_missing_receipt_and_retention_mismatch_stay_quarantined(rig: Rig) -> No
         assert cast(list[dict[str, Any]], blocked_event["deliveries"]) == []
         assert _receiver_counts(receiver_db, missing) == (1, 0)
         assert _receiver_counts(receiver_db, mismatched) == (1, 1)
-        outbox_after = _pairs(_observe(
-            observer_dsn,
-            f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = ANY(%s)',
-            ([missing, mismatched],),
-        ))
+        outbox_after = _pairs(
+            _observe(
+                observer_dsn,
+                f'SELECT dedup_id, status FROM "{rig.schema}".outbox WHERE dedup_id = ANY(%s)',
+                ([missing, mismatched],),
+            )
+        )
         assert outbox_after == {missing: "PENDING", mismatched: "PENDING"}
         assert _observe(observer_dsn, f'SELECT count(*) FROM "{rig.schema}".outbox') == [(2,)]
         states = _observe(
             observer_dsn,
-            f'SELECT dedup_id, state, reason, duplicate_risk, escalation '
+            f"SELECT dedup_id, state, reason, duplicate_risk, escalation "
             f'FROM "{rig.schema}".relay_containment WHERE dedup_id = ANY(%s) ORDER BY dedup_id',
             ([missing, mismatched],),
         )
@@ -722,18 +755,30 @@ def test_retention_dry_run_holds_backup_and_redrive_state(rig: Rig) -> None:
         failed_outbox, failed = _seed(rig, failed_execution, status="FAILED")
         with psycopg.connect(rig.dsn) as connection:
             connection.execute(
-                f'INSERT INTO "{rig.schema}".relay_claim '
-                "(dedup_id, id, owner, attempt, expires_at) "
-                "VALUES (%s, %s, %s, %s, now() + interval '1 hour')",
+                cast(
+                    LiteralString,
+                    f'INSERT INTO "{rig.schema}".relay_claim '
+                    "(dedup_id, id, owner, attempt, expires_at) "
+                    "VALUES (%s, %s, %s, %s, now() + interval '1 hour')",
+                ),
                 (held, _envelope(hold_execution, held).id, "retention-holder", 1),
             )
             connection.execute(
-                f'INSERT INTO "{rig.schema}".relay_redrive_audit '
-                "(audit_id, request_id, actor, tenant, reason, outbox_id, dedup_id, attempts) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                cast(
+                    LiteralString,
+                    f'INSERT INTO "{rig.schema}".relay_redrive_audit '
+                    "(audit_id, request_id, actor, tenant, reason, outbox_id, dedup_id, attempts) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                ),
                 (
-                    f"audit-{tag}", f"request-{tag}", "ops-a", _TENANT,
-                    "observed redrive window", failed_outbox, failed, 1,
+                    f"audit-{tag}",
+                    f"request-{tag}",
+                    "ops-a",
+                    _TENANT,
+                    "observed redrive window",
+                    failed_outbox,
+                    failed,
+                    1,
                 ),
             )
             connection.commit()
@@ -746,18 +791,22 @@ def test_retention_dry_run_holds_backup_and_redrive_state(rig: Rig) -> None:
                 )
             )
         writer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.writer_user, password=rig.writer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.writer_user,
+            password=rig.writer_password,
         )
         observer_dsn = make_conninfo(
-            host=rig.host, port=rig.port, dbname=database,
-            user=rig.observer_user, password=rig.observer_password,
+            host=rig.host,
+            port=rig.port,
+            dbname=database,
+            user=rig.observer_user,
+            password=rig.observer_password,
         )
         _restore(rig, backup, writer_dsn)
         containment = PostgresRewindContainment(writer_dsn, schema=rig.schema)
-        point = RestorePoint(
-            f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED"
-        )
+        point = RestorePoint(f"restore-{tag}", backup.name, datetime.now(UTC), "VERIFIED")
         containment.begin_rewind(point)
         before = _fingerprint(rig, observer_dsn)
         eligible_evidence = HttpEvidence(port).evidence(eligible)
@@ -768,8 +817,11 @@ def test_retention_dry_run_holds_backup_and_redrive_state(rig: Rig) -> None:
             redrive_window_seconds=3600,
             backups=(
                 BackupReference(
-                    backup.name, point.restore_point_id, point.created_at,
-                    (pending, needed), 3600,
+                    backup.name,
+                    point.restore_point_id,
+                    point.created_at,
+                    (pending, needed),
+                    3600,
                 ),
             ),
             receiver_receipts={eligible: eligible_evidence, needed: needed_evidence},

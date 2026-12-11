@@ -15,11 +15,11 @@ from typing import Literal, Protocol, cast
 from codology.actions.ledger import deserialize
 from codology.adapters.postgres.relay import (
     APPLICATION_PREFIX,
-    _connect,
-    _Connection,
-    _identifier,
-    _qualified,
-    _rollback,
+    _connect,  # pyright: ignore[reportPrivateUsage]
+    _Connection,  # pyright: ignore[reportPrivateUsage]
+    _identifier,  # pyright: ignore[reportPrivateUsage]
+    _qualified,  # pyright: ignore[reportPrivateUsage]
+    _rollback,  # pyright: ignore[reportPrivateUsage]
 )
 
 ReceiptDecision = Literal["SAFE_TO_RETRY", "DELIVERED", "UNRESOLVED", "UNTRUSTED"]
@@ -97,6 +97,7 @@ class PostgresRedrive:
         self._audit = _qualified(self.schema, _identifier(audit_table, "audit_table"))
         self._authorizer = authorizer
         self._receipt_verifier = receipt_verifier
+
     def preview(self, actor: str, tenant: str, dedup_id: str) -> RedrivePreview:
         """Authorize and inspect a failed effect without changing durable state."""
         self._authorize(actor, tenant)
@@ -124,9 +125,7 @@ class PostgresRedrive:
         self._authorize(actor, tenant)
         connection = _connect(self._dsn, f"{APPLICATION_PREFIX}redrive-authorize")
         try:
-            preview = self._preview(
-                connection, tenant, dedup_id, lock=True, verify_receipt=False
-            )
+            preview = self._preview(connection, tenant, dedup_id, lock=True, verify_receipt=False)
             if (
                 preview.outbox_id != preflight.outbox_id
                 or preview.tenant != preflight.tenant
@@ -210,7 +209,11 @@ class PostgresRedrive:
         if status != "FAILED":
             raise RedriveDenied("effect is not a failed effect.")
         document = deserialize(serialized) if isinstance(serialized, str) else None
-        if document is None or document.get("id") != outbox_id or document.get("dedup_id") != dedup_id:
+        if (
+            document is None
+            or document.get("id") != outbox_id
+            or document.get("dedup_id") != dedup_id
+        ):
             raise RedriveDenied("effect payload is not a trusted relay intent.")
         execution_id = document.get("execution_id")
         if not isinstance(execution_id, str) or not execution_id.strip():
@@ -249,7 +252,9 @@ class PostgresRedrive:
             (dedup_id,),
         ).fetchone()
         attempts = 0 if attempt is None else int(cast(int, attempt[0]))
-        return RedrivePreview(outbox_id, row_tenant, dedup_id, payload, "FAILED", attempts)
+        return RedrivePreview(
+            outbox_id, row_tenant, dedup_id, cast(Mapping[str, object], payload), "FAILED", attempts
+        )
 
     @staticmethod
     def _text(value: object, name: str, limit: int) -> str:

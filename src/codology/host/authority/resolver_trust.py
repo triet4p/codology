@@ -14,12 +14,18 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, final
+from typing import Literal, cast, final
 
 EnrollmentRole = Literal["issuer", "resolver"]
 TrustReason = Literal[
-    "credential", "enrollment", "expired", "revoked", "issuer", "audience",
-    "namespace", "unavailable",
+    "credential",
+    "enrollment",
+    "expired",
+    "revoked",
+    "issuer",
+    "audience",
+    "namespace",
+    "unavailable",
 ]
 
 
@@ -41,7 +47,7 @@ def _identifier(value: object) -> str:
 
 def _credential_digest(credential: object) -> bytes:
     try:
-        return hashlib.sha256(credential.encode("utf-8", errors="strict")).digest()
+        return hashlib.sha256(cast(str, credential).encode("utf-8", errors="strict")).digest()
     except UnicodeEncodeError:
         raise ValueError("invalid host credential") from None
 
@@ -159,6 +165,10 @@ class ResolverTrustStore:
             bool(revoked),
         )
 
+    def enrollment(self, credential: str) -> _Enrollment:
+        """Resolve one enrollment by credential for the paired resolver endpoint."""
+        return self._enrollment(credential)
+
     def issuer_configuration(
         self, credential: str, *, namespace: str, now: float
     ) -> tuple[str, str]:
@@ -193,9 +203,7 @@ class ResolverTrustStore:
             raise ResolverTrustRefused("audience")
         return enrollment.audience
 
-    def issuer_enrolled(
-        self, issuer_id: str, *, namespace: str, audience: str, now: float
-    ) -> None:
+    def issuer_enrolled(self, issuer_id: str, *, namespace: str, audience: str, now: float) -> None:
         """Verify a stored issuer identity is still a live configured issuer."""
         issuer_id = _identifier(issuer_id)
         namespace = _identifier(namespace)
@@ -250,15 +258,15 @@ class HostResolverBoundary:
         resolve: Callable[[str], object],
     ) -> object:
         """Authenticate the configured endpoint and issuer before resolver work."""
-        if not isinstance(locator, str) or not locator or len(locator) > 512:
+        if not isinstance(cast(object, locator), str) or not locator or len(locator) > 512:
             raise ResolverTrustRefused("enrollment")
         if not callable(resolve):
             raise TypeError("resolve must be callable")
         now = self._clock()
-        if not isinstance(now, (int, float)) or not math.isfinite(now):
+        if not isinstance(cast(object, now), int | float) or not math.isfinite(now):
             raise ResolverTrustRefused("unavailable")
-        local = self._trust._enrollment(self._credential)
-        issuer = self._trust._enrollment(issuer_credential)
+        local = self._trust.enrollment(self._credential)
+        issuer = self._trust.enrollment(issuer_credential)
         for enrollment in (local, issuer):
             if enrollment.revoked:
                 raise ResolverTrustRefused("revoked")

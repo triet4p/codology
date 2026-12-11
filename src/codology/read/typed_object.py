@@ -145,9 +145,7 @@ def issue_typed_object(
     codec_revision: int,
 ) -> TypedObject[object]:
     """Apply the issuance seal to one authorized materialized row."""
-    return TypedObject(
-        definition, key, tenant, revision, values, _SEAL, provenance, codec_revision
-    )
+    return TypedObject(definition, key, tenant, revision, values, _SEAL, provenance, codec_revision)
 
 
 class KeyAuthority(Protocol):
@@ -173,9 +171,7 @@ class KeyLedger:
     """Immutable in-memory allowlist; durable lifecycle belongs to the host registry."""
 
     entries: tuple[KeyEntry, ...]
-    _issued: frozenset[tuple[str, str, str]] = field(
-        init=False, repr=False, compare=False
-    )
+    _issued: frozenset[tuple[str, str, str]] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         entries = tuple(self.entries)

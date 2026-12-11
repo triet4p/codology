@@ -44,6 +44,12 @@ from set_read_support import (
 
 from codology.errors import CodologyError, ErrorCode, ErrorPhase
 from codology.host.read.authority import HostReadAuthority
+from codology.host.read.set_read_gate import (
+    SetReadHost,
+    admit_pinned_set_read,
+    admit_set_read,
+    read_set,
+)
 from codology.model.read_manifest import read_manifest_digest
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import AllOf, Comparison, QueryPage
@@ -55,7 +61,6 @@ from codology.read.set_read_contract import (
     SetReadDeployment,
     SetReadRequest,
 )
-from codology.host.read.set_read_gate import SetReadHost, admit_pinned_set_read, admit_set_read, read_set
 
 
 def _members() -> tuple[DefinitionKey, ...]:

@@ -42,8 +42,8 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
-from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.host.authority.session import HostSession, SessionGrantSet
+from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
     InvalidCursor,

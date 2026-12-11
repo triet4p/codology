@@ -631,10 +631,14 @@ def _stop_receiver(process: subprocess.Popen[bytes]) -> None:
 def _receiver_counts(database: Path, dedup_id: str) -> tuple[int, int]:
     with sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True) as connection:
         effects = int(
-            connection.execute("SELECT count(*) FROM effects WHERE dedup_id = ?", (dedup_id,)).fetchone()[0]
+            connection.execute(
+                "SELECT count(*) FROM effects WHERE dedup_id = ?", (dedup_id,)
+            ).fetchone()[0]
         )
         receipts = int(
-            connection.execute("SELECT count(*) FROM receipts WHERE dedup_id = ?", (dedup_id,)).fetchone()[0]
+            connection.execute(
+                "SELECT count(*) FROM receipts WHERE dedup_id = ?", (dedup_id,)
+            ).fetchone()[0]
         )
     return effects, receipts
 
@@ -813,13 +817,17 @@ def test_external_receiver_wrong_ack_is_unresolved_then_mismatch_is_refused(rig:
             document["payload"]["message"] = "different intent"
             _execute(
                 connection,
-                f"UPDATE \"{rig.schema}\".outbox SET payload = %s, status = 'PENDING' WHERE dedup_id = %s",
+                f'UPDATE "{rig.schema}".outbox SET payload = %s, '
+                "status = 'PENDING' WHERE dedup_id = %s",
                 (serialize(document), dedup_id),
             )
             connection.commit()
         with psycopg.connect(rig.dsn) as connection:
             connection.execute(
-                f'UPDATE "{rig.schema}".relay_claim SET expires_at = now() WHERE dedup_id = %s',
+                cast(
+                    LiteralString,
+                    f'UPDATE "{rig.schema}".relay_claim SET expires_at = now() WHERE dedup_id = %s',
+                ),
                 (dedup_id,),
             )
             connection.commit()

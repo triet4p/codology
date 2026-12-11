@@ -12,11 +12,6 @@ from uuid import uuid4
 import pytest
 
 import codology.host.console as host_console
-from codology.host.authority.store import (
-    AuthorityStore,
-    CredentialConflict,
-    CredentialStateConflict,
-)
 from codology.host.authority.bootstrap import (
     BOOTSTRAP_CONFIRMATION,
     BootstrapRequest,
@@ -46,6 +41,11 @@ from codology.host.authority.recovery_records import (
     RecoveryStateConflict,
     RecoveryStateMismatch,
     RecoveryStateUnavailable,
+)
+from codology.host.authority.store import (
+    AuthorityStore,
+    CredentialConflict,
+    CredentialStateConflict,
 )
 
 PASSWORD = "correct horse battery staple"

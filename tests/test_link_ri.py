@@ -243,9 +243,7 @@ def test_link_preflight_rejects_ambiguous_endpoint_columns(
 ) -> None:
     database = build_link_database(tmp_path / "ambiguous.sqlite3")
     with pytest.raises(LinkMappingDrift, match="ambiguously"):
-        validate_link_bindings(
-            procurement_links(), (binding, LINK_BUDGET_BINDING), database
-        )
+        validate_link_bindings(procurement_links(), (binding, LINK_BUDGET_BINDING), database)
 
 
 def test_declared_internal_link_cannot_be_mapped_navigable(tmp_path: Path) -> None:

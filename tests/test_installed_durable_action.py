@@ -11,9 +11,11 @@ import uuid
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-import pytest
+from typing import cast
 
+import pytest
 import test_host_durable_action_process as s18
+
 from codology.artifacts.build import ArtifactFile, ArtifactProvenance, PinnedComponent
 from codology.artifacts.candidate import (
     CandidatePins,
@@ -91,6 +93,7 @@ def installed_lab() -> Iterator[tuple[Path, Path]]:
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
+
 def _candidate_child(
     installed_lab: tuple[Path, Path], mode: str, payload: dict[str, object]
 ) -> dict[str, object]:
@@ -112,14 +115,21 @@ def _candidate_child(
         timeout=180,
     )
     if result.returncode != 0:
-        raise s18.WorkerBlocked(f"candidate {mode} worker failed: {(result.stderr or result.stdout)[-1500:]}")
-    decoded = json.loads(result.stdout)
-    if not isinstance(decoded, dict) or decoded.get("status") != "ok":
+        raise s18.WorkerBlocked(
+            f"candidate {mode} worker failed: {(result.stderr or result.stdout)[-1500:]}"
+        )
+    raw_decoded: object = json.loads(result.stdout)
+    if not isinstance(raw_decoded, dict):
+        raise s18.WorkerBlocked(f"candidate {mode} worker returned invalid output")
+    decoded = cast(dict[str, object], raw_decoded)
+    if decoded.get("status") != "ok":
         raise s18.WorkerBlocked(f"candidate {mode} worker returned invalid output")
     origin = Path(str(decoded.get("codology_origin"))).resolve()
     site_packages = python.parents[1] / "Lib" / "site-packages"
     if not origin.is_relative_to(site_packages.resolve()):
-        raise s18.WorkerBlocked("candidate worker imported codology outside its installed environment")
+        raise s18.WorkerBlocked(
+            "candidate worker imported codology outside its installed environment"
+        )
     return decoded
 
 
@@ -127,11 +137,10 @@ def _bind_candidate_child(
     monkeypatch: pytest.MonkeyPatch,
     installed_lab: tuple[Path, Path],
 ) -> None:
-    monkeypatch.setattr(
-        s18,
-        "_child",
-        lambda mode, payload: _candidate_child(installed_lab, mode, payload),
-    )
+    def child(mode: str, payload: dict[str, object]) -> dict[str, object]:
+        return _candidate_child(installed_lab, mode, payload)
+
+    monkeypatch.setattr(s18, "_child", child)
 
 
 def _readonly_record(path: Path, locator: str) -> dict[str, object]:
@@ -165,7 +174,8 @@ def _observe_readonly(path: Path, layout: str) -> ObservedState:
                 "FROM procurement_orders ORDER BY order_key"
             ).fetchall()
             budgets = connection.execute(
-                "SELECT budget_key, tenant_code, scope_code, cap_value, reserved_value, revision_no "
+                "SELECT budget_key, tenant_code, scope_code, cap_value, "
+                "reserved_value, revision_no "
                 "FROM finance_budgets ORDER BY budget_key"
             ).fetchall()
         ledger = connection.execute(
@@ -202,17 +212,17 @@ def test_installed_candidate_commits_exact_action_after_restart(
     installed_lab: tuple[Path, Path], lane: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _bind_candidate_child(monkeypatch, installed_lab)
-    case = s18._prepare_case(lane / "positive")
-    manifest = s18._manifest(case)
+    case = s18.prepare_case(lane / "positive")
+    manifest = s18.manifest_for(case)
     initial = _observe_readonly(case.fixture.business, case.fixture.layout)
-    issued = s18._issue(case, "workflow-budget-process")
+    issued = s18.issue_locator(case, "workflow-budget-process")
     after_issue = _observe_readonly(case.fixture.business, case.fixture.layout)
     assert after_issue == initial
     record = _readonly_record(case.store_path, issued.locator)
     assert record["pin_reference"] == manifest["pin_reference"]
     assert record["target"] == manifest["target"]
 
-    invoked = s18._invoke(
+    invoked = s18.invoke_worker(
         case,
         locator=issued.locator,
         old_locator=None,
@@ -221,17 +231,18 @@ def test_installed_candidate_commits_exact_action_after_restart(
     )
     assert issued.pid != invoked["pid"]
     assert issued.locator not in json.dumps(invoked)
-    reply = invoked["reply"]
+    reply = cast(dict[str, object], invoked["reply"])
     assert reply["outcome"] == "committed"
-    body = reply["body"]
+    body = cast(dict[str, object], reply["body"])
     assert body["status"] == "COMMITTED"
     assert body["request_key"] == s18.wiring.REQUEST_KEY
-    assert invoked["probe"]["outcome"] == "resolved"
-    assert invoked["probe"]["revision"] == 1
+    probe = cast(dict[str, object], invoked["probe"])
+    assert probe["outcome"] == "resolved"
+    assert probe["revision"] == 1
 
     observed = _observe_readonly(case.fixture.business, case.fixture.layout)
-    s18._assert_positive_observation(s18._rows(observed), manifest)
-    assert s18._canary(s18._rows(observed)) == list(s18._EXPECTED_ORDERS[2])
+    s18.assert_positive_observation(s18.state_rows(observed), manifest)
+    assert s18.canary_orders(s18.state_rows(observed)) == list(s18.EXPECTED_ORDERS[2])
     assert _readonly_record(case.store_path, issued.locator) == record
 
 
@@ -239,8 +250,8 @@ def test_installed_candidate_refuses_after_live_authority_revocation(
     installed_lab: tuple[Path, Path], lane: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _bind_candidate_child(monkeypatch, installed_lab)
-    case = s18._prepare_case(lane / "revoked")
-    issued = s18._issue(case, "workflow-revoked-candidate")
+    case = s18.prepare_case(lane / "revoked")
+    issued = s18.issue_locator(case, "workflow-revoked-candidate")
     before = _observe_readonly(case.fixture.business, case.fixture.layout)
     record_before = _readonly_record(case.store_path, issued.locator)
     from codology.host.authority.resolver_trust import ResolverTrustStore
@@ -250,7 +261,7 @@ def test_installed_candidate_refuses_after_live_authority_revocation(
     record_after_revoke = _readonly_record(case.store_path, issued.locator)
     assert after_revoke == before
     assert record_after_revoke == record_before
-    refused = s18._invoke(
+    refused = s18.invoke_worker(
         case,
         locator=issued.locator,
         old_locator=None,
@@ -261,7 +272,7 @@ def test_installed_candidate_refuses_after_live_authority_revocation(
     record_after = _readonly_record(case.store_path, issued.locator)
     assert after == after_revoke
     assert record_after == record_before
-    assert refused["reply"]["outcome"] == "refused"
+    assert cast(dict[str, object], refused["reply"])["outcome"] == "refused"
     assert issued.pid != refused["pid"]
     refused_text = json.dumps(refused)
     for protected in (

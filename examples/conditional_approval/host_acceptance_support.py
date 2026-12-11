@@ -1,7 +1,8 @@
 # Shared fixture and real-host tooling for the assembled acceptance entrypoint.
 """Noninteractive host acceptance over the real Procurement–Finance Action.
 
-Run from the repository root with ``uv run python -m examples.conditional_approval.host_acceptance``.
+Run from the repository root with
+``uv run python -m examples.conditional_approval.host_acceptance``.
 This runner uses disposable file-backed SQLite and the actual host toolsets; it
 never relays an outbox intent or claims external delivery.
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import cast
 
 from codology.actions.ledger import EXECUTION_READ_PERMISSION
-from codology.actions.ports import CommitOutcomeUnknown
+from codology.actions.ports import CommitOutcomeUnknown, SessionPlan, UnitOfWork
 from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
@@ -34,7 +35,12 @@ from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
-from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource
+from codology.host.business import (
+    QUERY_TOOL_NAME,
+    HostReadToolset,
+    ReadResource,
+    ResolvableProvider,
+)
 from codology.host.invoke import (
     INVOKE_TOOL_NAME,
     HostBusinessToolset,
@@ -59,6 +65,7 @@ from codology.model.linking import link
 from codology.model.loading import ModuleDeclarations, load
 from codology.model.snapshot import DefinitionKey, snapshot
 from codology.model.value_types import LogicalType
+from codology.read.function_read import FunctionReadProvider
 from codology.read.mapping import ResourceBinding
 from codology.read.query import OrderBy
 from codology.read.schema import FieldSpec, LogicalSchema
@@ -177,8 +184,8 @@ class LostFastAckProvider(SQLiteProvider):
         self.armed = True
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
 
-    def begin(self, plan: object) -> object:
-        return LostFastAckUnit(super().begin(plan), self)  # type: ignore[arg-type]
+    def begin(self, plan: SessionPlan) -> UnitOfWork:
+        return cast(UnitOfWork, LostFastAckUnit(super().begin(plan), self))
 
 
 class LostResumeAckUnit(ResumeSQLiteUnit):
@@ -238,7 +245,8 @@ class RequesterHost:
 
     def dispatch(self, tool: str, arguments: Mapping[str, object]) -> ToolReply:
         return self.workflow.dispatch(
-            HostToolCall("acceptance-" + tool, "acceptance-use-" + tool, tool, dict(arguments)), self.grants()
+            HostToolCall("acceptance-" + tool, "acceptance-use-" + tool, tool, dict(arguments)),
+            self.grants(),
         )
 
     def close(self) -> None:
@@ -254,38 +262,41 @@ class ApproverHost:
     toolset: HostApprovalToolset
 
     def grants(self) -> SessionGrantSet:
-        return self.registry.authorize(self.ticket, child="acceptance-approver-child", channel="acceptance-approver-channel")
+        return self.registry.authorize(
+            self.ticket, child="acceptance-approver-child", channel="acceptance-approver-channel"
+        )
 
     def dispatch(self, tool: str, arguments: Mapping[str, object]) -> ToolReply:
         return self.toolset.dispatch(
-            HostToolCall("acceptance-" + tool, "acceptance-use-" + tool, tool, dict(arguments)), self.grants()
+            HostToolCall("acceptance-" + tool, "acceptance-use-" + tool, tool, dict(arguments)),
+            self.grants(),
         )
 
     def close(self) -> None:
         self.toolset.close()
 
 
-def _check(ok: bool, case: str) -> None:
+def check(ok: bool, case: str) -> None:
     if not ok:
         raise AcceptanceFailure(case)
 
 
-def _body(reply: ToolReply, case: str) -> dict[str, object]:
-    _check(not reply.is_error, case)
+def reply_body(reply: ToolReply, case: str) -> dict[str, object]:
+    check(not reply.is_error, case)
     try:
         value = json.loads(reply.texts[0])
     except (IndexError, json.JSONDecodeError) as exc:
         raise AcceptanceFailure(case) from exc
-    _check(isinstance(value, dict), case)
+    check(isinstance(value, dict), case)
     return cast(dict[str, object], value)
 
 
-def _refused(reply: ToolReply, case: str, *canaries: str) -> None:
-    _check(reply.is_error, case)
+def expect_refusal(reply: ToolReply, case: str, *canaries: str) -> None:
+    check(reply.is_error, case)
     text = " ".join(reply.texts)
-    _check(bool(text), case)
+    check(bool(text), case)
     for canary in canaries:
-        _check(canary not in text, case)
+        check(canary not in text, case)
 
 
 def _grant(
@@ -304,8 +315,13 @@ def _grant(
 
 
 def _grant_function_read(
-    authority: AuthorityStore, subject: str, definition: str, order_field: str,
-    fields: tuple[str, ...], *, scope: str = SCOPE,
+    authority: AuthorityStore,
+    subject: str,
+    definition: str,
+    order_field: str,
+    fields: tuple[str, ...],
+    *,
+    scope: str = SCOPE,
 ) -> None:
     identity = definition
     _grant(authority, subject, "projection", identity, "projection", scope=scope)
@@ -315,6 +331,8 @@ def _grant_function_read(
     _grant(authority, subject, "order", identity, order_field, scope=scope)
     _grant(authority, subject, "cursor", identity, "cursor", scope=scope)
     _grant(authority, subject, "predicate", identity, "predicate", scope=scope)
+
+
 def _provision_authority(path: Path) -> None:
     authority = AuthorityStore(path)
     authority.initialize()
@@ -332,7 +350,10 @@ def _provision_authority(path: Path) -> None:
     )
     for subject in subjects:
         authority.create_account(
-            subject, subject + "@example.test", actor="acceptance-operator", credential_hash="fixture"
+            subject,
+            subject + "@example.test",
+            actor="acceptance-operator",
+            credential_hash="fixture",
         )
         tenant = database.FOREIGN_TENANT if subject == "tenant-b-requester" else TENANT
         authority.add_membership(subject, tenant, actor="acceptance-operator")
@@ -359,9 +380,7 @@ def _provision_authority(path: Path) -> None:
             (d.ORDER, "status", ("status", "amount")),
             (d.BUDGET, "ceiling", ("ceiling", "reserved")),
         ):
-            _grant_function_read(
-                authority, subject, definition, order_field, fields, scope=scope
-            )
+            _grant_function_read(authority, subject, definition, order_field, fields, scope=scope)
 
     for definition, action in ((d.ORDER, "read"), (d.BUDGET, "read")):
         _grant(authority, FUNCTION_ONLY, "query", definition, action)
@@ -372,13 +391,9 @@ def _provision_authority(path: Path) -> None:
     ):
         _grant_function_read(authority, FUNCTION_ONLY, definition, order_field, fields)
 
-    for operation, definition, action in (
-        ("approval", d.ROOT, APPROVAL_ACTION),
-    ):
+    for operation, definition, action in (("approval", d.ROOT, APPROVAL_ACTION),):
         _grant(authority, APPROVER, operation, definition, action)
-    authority.grant_role(
-        APPROVER, TENANT, d.APPROVAL_ROLE, SCOPE, actor="acceptance-operator"
-    )
+    authority.grant_role(APPROVER, TENANT, d.APPROVAL_ROLE, SCOPE, actor="acceptance-operator")
 
     foreign = "tenant-b-requester"
     for operation, definition, action in (
@@ -412,7 +427,7 @@ def _add_canaries(path: Path, layout: str) -> None:
         connection.commit()
 
 
-def _fixture(root: Path, name: str, *, amount: int, layout: str) -> Fixture:
+def make_fixture(root: Path, name: str, *, amount: int, layout: str) -> Fixture:
     case_root = root / name
     case_root.mkdir(parents=True, exist_ok=True)
     path = database.build_database(case_root / "business.sqlite3", amount=amount)
@@ -478,7 +493,7 @@ def _field_codecs(path: Path) -> tuple[ValueCodec, ...]:
     return order, budget
 
 
-def _raw_provider(fixture: Fixture, *, lost_fast_ack: bool = False) -> SQLiteProvider:
+def make_raw_provider(fixture: Fixture, *, lost_fast_ack: bool = False) -> SQLiteProvider:
     if fixture.layout == "standard":
         if lost_fast_ack:
             return LostFastAckProvider(
@@ -486,12 +501,20 @@ def _raw_provider(fixture: Fixture, *, lost_fast_ack: bool = False) -> SQLitePro
                 wiring.SESSION,
                 (
                     ResourceBinding(
-                        d.ORDER, "1.0.0", "purchase_orders", ("status", "amount"),
-                        tenant_column="tenant", scope_column="scope",
+                        d.ORDER,
+                        "1.0.0",
+                        "purchase_orders",
+                        ("status", "amount"),
+                        tenant_column="tenant",
+                        scope_column="scope",
                     ),
                     ResourceBinding(
-                        d.BUDGET, "1.0.0", "budgets", ("ceiling", "reserved"),
-                        tenant_column="tenant", scope_column="scope",
+                        d.BUDGET,
+                        "1.0.0",
+                        "budgets",
+                        ("ceiling", "reserved"),
+                        tenant_column="tenant",
+                        scope_column="scope",
                     ),
                 ),
                 effect_dedup=wiring.SESSION,
@@ -502,14 +525,24 @@ def _raw_provider(fixture: Fixture, *, lost_fast_ack: bool = False) -> SQLitePro
         wiring.SESSION,
         (
             ResourceBinding(
-                d.ORDER, "1.0.0", "procurement_orders", ("state", "face_value"),
-                key_column="order_key", version_column="revision_no",
-                tenant_column="tenant_code", scope_column="scope_code",
+                d.ORDER,
+                "1.0.0",
+                "procurement_orders",
+                ("state", "face_value"),
+                key_column="order_key",
+                version_column="revision_no",
+                tenant_column="tenant_code",
+                scope_column="scope_code",
             ),
             ResourceBinding(
-                d.BUDGET, "1.0.0", "finance_budgets", ("cap_value", "reserved_value"),
-                key_column="budget_key", version_column="revision_no",
-                tenant_column="tenant_code", scope_column="scope_code",
+                d.BUDGET,
+                "1.0.0",
+                "finance_budgets",
+                ("cap_value", "reserved_value"),
+                key_column="budget_key",
+                version_column="revision_no",
+                tenant_column="tenant_code",
+                scope_column="scope_code",
             ),
         ),
         effect_dedup=wiring.SESSION,
@@ -548,7 +581,12 @@ def _function_graph():
         load(
             ModuleDeclarations(
                 d.Procurement,
-                (d.PurchaseOrder, d.ApprovePurchaseOrder, d.OrderApprovedPayload, d.NotifyWarehouse),
+                (
+                    d.PurchaseOrder,
+                    d.ApprovePurchaseOrder,
+                    d.OrderApprovedPayload,
+                    d.NotifyWarehouse,
+                ),
             ),
             ModuleDeclarations(d.Finance, (d.Budget, d.ReserveBudget)),
             ModuleDeclarations(ProjectionModule, (ProcurementFinanceProjection,)),
@@ -563,9 +601,7 @@ def _function_contract(provider: object) -> HostFunctionReadContract:
     result_codec = FieldCodec(
         "result", LogicalType.INTEGER, lambda value: type(value) is int, True, False
     )
-    contract = bind_function_contract(
-        graph, bound, {}, result_codec, storage=StorageProfile.SQLITE
-    )
+    contract = bind_function_contract(graph, bound, {}, result_codec, storage=StorageProfile.SQLITE)
     authority = HostReadAuthority(
         (
             HostReadResource(
@@ -587,7 +623,12 @@ def _function_contract(provider: object) -> HostFunctionReadContract:
         (HostFunctionGrant(FUNCTION_KEY, FUNCTION_PERMISSION, (SCOPE,)),),
     )
     return HostFunctionReadContract(
-        published, graph, bound, contract, authority, provider,
+        published,
+        graph,
+        bound,
+        contract,
+        authority,
+        cast(FunctionReadProvider, provider),
         audit_recorder=recorder_for_provider(provider),
     )
 
@@ -622,7 +663,7 @@ def _invoke_contract(
     )
 
 
-def _requester(
+def make_requester(
     fixture: Fixture,
     *,
     subject: str = REQUESTER,
@@ -634,20 +675,18 @@ def _requester(
     clock: Callable[[], float] | None = None,
 ) -> RequesterHost:
     authority = AuthorityStore(fixture.authority_path)
-    registry = SessionRegistry(authority) if clock is None else SessionRegistry(authority, clock=clock)
-    ticket = registry.open(
-        LoginIdentity(subject, 1), tenant=tenant, child=CHILD, channel=CHANNEL
+    registry = (
+        SessionRegistry(authority) if clock is None else SessionRegistry(authority, clock=clock)
     )
+    ticket = registry.open(LoginIdentity(subject, 1), tenant=tenant, child=CHILD, channel=CHANNEL)
     policy = HostPolicyAuthority(registry)
-    raw = provider_override if provider_override is not None else _raw_provider(fixture)
+    raw = provider_override if provider_override is not None else make_raw_provider(fixture)
     engine_provider = ProviderProbe(_provider(fixture, raw))
-    read = HostReadToolset(engine_provider, _read_resources())
+    read = HostReadToolset(cast(ResolvableProvider, engine_provider), _read_resources())
 
     current = wiring.newer_default_graph() if default_next else wiring.current_graph()
     action_key = wiring.ROOT_NEXT_KEY if default_next else wiring.ROOT_KEY
-    bound_current = (
-        wiring.bound_next(current) if default_next else wiring.bound_root(current)
-    )
+    bound_current = wiring.bound_next(current) if default_next else wiring.bound_root(current)
     invoke = HostInvokeToolset(
         read, _invoke_contract(engine_provider, action_key, current, bound_current)
     )
@@ -693,12 +732,21 @@ def _requester(
     )
     record.bind(ticket, child=CHILD, channel=CHANNEL, policy=policy)
     return RequesterHost(
-        authority, registry, ticket, policy, workflow, function, record, invoke,
-        engine_provider, raw, resume_provider,
+        authority,
+        registry,
+        ticket,
+        policy,
+        workflow,
+        function,
+        record,
+        invoke,
+        engine_provider,
+        raw,
+        resume_provider,
     )
 
 
-def _approver(
+def make_approver(
     fixture: Fixture,
     provider: ResumeSQLiteProvider,
     *,
@@ -709,9 +757,7 @@ def _approver(
     registry = SessionRegistry(authority)
     child = "acceptance-approver-child"
     channel = "acceptance-approver-channel"
-    ticket = registry.open(
-        LoginIdentity(subject, 1), tenant=tenant, child=child, channel=channel
-    )
+    ticket = registry.open(LoginIdentity(subject, 1), tenant=tenant, child=child, channel=channel)
     toolset = HostApprovalToolset(
         ApprovalContract(
             action=wiring.ROOT_KEY,
@@ -725,40 +771,49 @@ def _approver(
     return ApproverHost(registry, ticket, toolset)
 
 
-def _call_function(host: RequesterHost) -> dict[str, object]:
-    return _body(
+def call_function(host: RequesterHost) -> dict[str, object]:
+    return reply_body(
         host.function.dispatch(
-            HostToolCall("acceptance-function", "acceptance-function-use", FUNCTION_TOOL_NAME, {"arguments": {}}),
+            HostToolCall(
+                "acceptance-function",
+                "acceptance-function-use",
+                FUNCTION_TOOL_NAME,
+                {"arguments": {}},
+            ),
             host.grants(),
         ),
         "function_call",
     )
 
 
-def _handles(host: RequesterHost) -> tuple[str, str]:
-    order = _body(
+def handle_keys(host: RequesterHost) -> tuple[str, str]:
+    order = reply_body(
         host.dispatch(QUERY_TOOL_NAME, {"definition": d.ORDER, "limit": 10, "count": True}),
         "read_order",
     )
-    budget = _body(
+    budget = reply_body(
         host.dispatch(QUERY_TOOL_NAME, {"definition": d.BUDGET, "limit": 10, "count": True}),
         "read_budget",
     )
     order_rows = cast(list[object], order["rows"])
     budget_rows = cast(list[object], budget["rows"])
     visible_order = next(
-        cast(dict[str, object], row) for row in order_rows
+        cast(dict[str, object], row)
+        for row in order_rows
         if cast(dict[str, object], row)["key"] == "PO-1"
     )
     visible_budget = next(
-        cast(dict[str, object], row) for row in budget_rows
+        cast(dict[str, object], row)
+        for row in budget_rows
         if cast(dict[str, object], row)["key"] == "B-1"
     )
     return cast(str, visible_order["handle"]), cast(str, visible_budget["handle"])
 
 
-def _invoke(host: RequesterHost, order: str, budget: str, request_key: str) -> dict[str, object]:
-    return _body(
+def invoke_host(
+    host: RequesterHost, order: str, budget: str, request_key: str
+) -> dict[str, object]:
+    return reply_body(
         host.dispatch(
             INVOKE_TOOL_NAME,
             {
@@ -772,14 +827,14 @@ def _invoke(host: RequesterHost, order: str, budget: str, request_key: str) -> d
     )
 
 
-def _approve(fixture: Fixture, provider: ResumeSQLiteProvider, execution_id: str) -> None:
-    approver = _approver(fixture, provider)
+def approve_execution(fixture: Fixture, provider: ResumeSQLiteProvider, execution_id: str) -> None:
+    approver = make_approver(fixture, provider)
     try:
-        pending = _body(
+        pending = reply_body(
             approver.dispatch(PENDING_TOOL_NAME, {"execution_id": execution_id}),
             "approval_pending",
         )
-        decision = _body(
+        decision = reply_body(
             approver.dispatch(
                 DECIDE_TOOL_NAME,
                 {
@@ -791,18 +846,21 @@ def _approve(fixture: Fixture, provider: ResumeSQLiteProvider, execution_id: str
             ),
             "approval_decision",
         )
-        _check(decision.get("decision") == "APPROVE", "approval_decision")
+        check(decision.get("decision") == "APPROVE", "approval_decision")
     finally:
         approver.close()
 
 
-def _record(host: RequesterHost, request_key: str) -> dict[str, object]:
-    return _body(
+def record_reply(host: RequesterHost, request_key: str) -> dict[str, object]:
+    return reply_body(
         host.record.dispatch(
-            HostToolCall("acceptance-record", "acceptance-record-use", RECORD_TOOL_NAME, {"request_key": request_key}),
+            HostToolCall(
+                "acceptance-record",
+                "acceptance-record-use",
+                RECORD_TOOL_NAME,
+                {"request_key": request_key},
+            ),
             host.grants(),
         ),
         "record_reconcile",
     )
-
-

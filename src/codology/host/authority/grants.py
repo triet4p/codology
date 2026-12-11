@@ -19,9 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import final
 
-from codology.host.authority.store import AuthorityStore
-from codology.host.authority.schema import AuthorityStoreError
 from codology.host.authority.bootstrap import OperatorConsole
+from codology.host.authority.schema import AuthorityStoreError
+from codology.host.authority.store import AuthorityStore
 
 MAX_OPERATOR_LABEL_LENGTH = 128
 

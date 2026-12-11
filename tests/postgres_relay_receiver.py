@@ -15,8 +15,10 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
     database.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(database) as connection:
         connection.executescript(
-            "CREATE TABLE receipts (dedup_id TEXT PRIMARY KEY, intent TEXT NOT NULL, notification_id TEXT NOT NULL);"
-            "CREATE TABLE effects (effect_id INTEGER PRIMARY KEY, dedup_id TEXT NOT NULL, intent TEXT NOT NULL);"
+            "CREATE TABLE receipts (dedup_id TEXT PRIMARY KEY, intent TEXT NOT NULL, "
+            "notification_id TEXT NOT NULL);"
+            "CREATE TABLE effects (effect_id INTEGER PRIMARY KEY, dedup_id TEXT NOT NULL, "
+            "intent TEXT NOT NULL);"
         )
         connection.commit()
 
@@ -103,7 +105,8 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
                 with sqlite3.connect(database, timeout=5) as connection:
                     connection.execute("BEGIN IMMEDIATE")
                     prior = connection.execute(
-                        "SELECT intent, notification_id FROM receipts WHERE dedup_id = ?", (dedup_id,)
+                        "SELECT intent, notification_id FROM receipts WHERE dedup_id = ?",
+                        (dedup_id,),
                     ).fetchone()
                     if prior is not None:
                         if prior[0] != intent:
@@ -114,9 +117,13 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
                         replayed = True
                     else:
                         notification_id = f"notice:{dedup_id}"
-                        connection.execute("INSERT INTO effects (dedup_id, intent) VALUES (?, ?)", (dedup_id, intent))
                         connection.execute(
-                            "INSERT INTO receipts (dedup_id, intent, notification_id) VALUES (?, ?, ?)",
+                            "INSERT INTO effects (dedup_id, intent) VALUES (?, ?)",
+                            (dedup_id, intent),
+                        )
+                        connection.execute(
+                            "INSERT INTO receipts (dedup_id, intent, notification_id) "
+                            "VALUES (?, ?, ?)",
                             (dedup_id, intent, notification_id),
                         )
                         connection.commit()
@@ -131,7 +138,14 @@ def serve(database: Path, ready: Path, events: Path, release: Path, mode: str) -
                         return
                 if mode == "wrong_ack_after_commit" and not replayed:
                     dedup_id = f"wrong:{dedup_id}"
-                self._reply(200, {"dedup_id": dedup_id, "notification_id": notification_id, "replayed": replayed})
+                self._reply(
+                    200,
+                    {
+                        "dedup_id": dedup_id,
+                        "notification_id": notification_id,
+                        "replayed": replayed,
+                    },
+                )
             except (KeyError, TypeError, ValueError, json.JSONDecodeError):
                 self._reply(400, {"error": "invalid receiver request"})
             except (BrokenPipeError, ConnectionResetError):
@@ -164,7 +178,18 @@ def main() -> int:
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--events", type=Path, required=True)
     parser.add_argument("--release", type=Path, required=True)
-    parser.add_argument("--mode", choices=("normal", "transient_before_commit", "permanent_reject", "commit_then_hold", "wrong_ack_after_commit", "unresolved"), required=True)
+    parser.add_argument(
+        "--mode",
+        choices=(
+            "normal",
+            "transient_before_commit",
+            "permanent_reject",
+            "commit_then_hold",
+            "wrong_ack_after_commit",
+            "unresolved",
+        ),
+        required=True,
+    )
     args = parser.parse_args()
     serve(args.database, args.ready, args.events, args.release, args.mode)
     return 0

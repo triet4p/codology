@@ -25,6 +25,7 @@ from codology.actions.outbox import EffectEnvelope, EffectIntent
 from codology.actions.relay import OutboxMessage, PermanentDelivery, Receipt, TransientDelivery
 from codology.adapters.postgres.redrive import (
     PostgresRedrive,
+    ReceiptDecision,
     RedriveDenied,
     create_redrive_schema,
 )
@@ -49,7 +50,9 @@ def _required(name: str) -> str:
     return value
 
 
-def _execute(connection: psycopg.Connection[Any], statement: str, params: Sequence[object] = ()) -> psycopg.Cursor[Any]:
+def _execute(
+    connection: psycopg.Connection[Any], statement: str, params: Sequence[object] = ()
+) -> psycopg.Cursor[Any]:
     if params:
         return connection.execute(cast(LiteralString, statement), params)
     return connection.execute(cast(LiteralString, statement))
@@ -64,13 +67,13 @@ class HttpReceiptVerifier:
     def __init__(self, port: int) -> None:
         self._port = port
 
-    def verify(self, dedup_id: str, document: Mapping[str, object]) -> str:
+    def verify(self, dedup_id: str, document: Mapping[str, object]) -> ReceiptDecision:
         intent = json.dumps(
             {"dedup_id": dedup_id, "intent": dict(document)}, sort_keys=True, separators=(",", ":")
         )
         query = urlencode({"dedup_id": dedup_id, "intent": intent})
         with urlopen(f"http://127.0.0.1:{self._port}/receipt?{query}", timeout=5) as response:
-            return str(json.loads(response.read())["decision"])
+            return cast(ReceiptDecision, str(json.loads(response.read())["decision"]))
 
 
 class BarrierReceiptVerifier:
@@ -78,7 +81,7 @@ class BarrierReceiptVerifier:
         self._delegate = delegate
         self._barrier = Barrier(2)
 
-    def verify(self, dedup_id: str, document: Mapping[str, object]) -> str:
+    def verify(self, dedup_id: str, document: Mapping[str, object]) -> ReceiptDecision:
         self._barrier.wait(timeout=10)
         return self._delegate.verify(dedup_id, document)
 
@@ -90,6 +93,7 @@ class BarrierAuthorizer:
     def authorize(self, actor: str, tenant: str, permission: str) -> bool:
         self._barrier.wait(timeout=10)
         return GrantSource().authorize(actor, tenant, permission)
+
 
 class HttpReceiver:
     def __init__(self, port: int) -> None:
@@ -114,7 +118,9 @@ class HttpReceiver:
                 raise PermanentDelivery(str(value.get("error", "receiver rejected intent")))
             if response.status != 200:
                 raise TransientDelivery(f"receiver returned HTTP {response.status}")
-            return Receipt(str(value["dedup_id"]), str(value["notification_id"]), bool(value["replayed"]))
+            return Receipt(
+                str(value["dedup_id"]), str(value["notification_id"]), bool(value["replayed"])
+            )
         finally:
             connection.close()
 
@@ -138,19 +144,32 @@ def redrive_rig() -> Iterator[tuple[str, str, str, Path]]:
         _execute(
             connection,
             f'CREATE TABLE "{schema}".request_ledger ('
-            "request_key TEXT PRIMARY KEY, tenant TEXT NOT NULL, execution_id TEXT NOT NULL UNIQUE, "
+            "request_key TEXT PRIMARY KEY, tenant TEXT NOT NULL, "
+            "execution_id TEXT NOT NULL UNIQUE, "
             "action_version TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)",
         )
-        _execute(connection, f'CREATE TABLE "{schema}".business_state (tenant TEXT, object_key TEXT, revision INTEGER, value TEXT)')
-        _execute(connection, f'CREATE TABLE "{schema}".approval_state (tenant TEXT, execution_id TEXT, status TEXT, actor TEXT)')
+        _execute(
+            connection,
+            f'CREATE TABLE "{schema}".business_state (tenant TEXT, '
+            "object_key TEXT, revision INTEGER, value TEXT)",
+        )
+        _execute(
+            connection,
+            f'CREATE TABLE "{schema}".approval_state (tenant TEXT, '
+            "execution_id TEXT, status TEXT, actor TEXT)",
+        )
         _execute(connection, f'GRANT USAGE ON SCHEMA "{schema}" TO "{observer_role}"')
-        _execute(connection, f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{observer_role}"')
+        _execute(
+            connection, f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{observer_role}"'
+        )
         connection.commit()
     create_relay_schema(dsn, schema=schema)
     create_redrive_schema(dsn, schema=schema)
 
     with psycopg.connect(dsn) as connection:
-        _execute(connection, f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{observer_role}"')
+        _execute(
+            connection, f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{observer_role}"'
+        )
         connection.commit()
     yield dsn, observer_dsn, schema, work
     with psycopg.connect(dsn) as connection:
@@ -174,7 +193,9 @@ def _document(execution_id: str, dedup_id: str, outbox_id: str) -> dict[str, obj
     return document
 
 
-def _seed(dsn: str, schema: str, suffix: str, tenant: str = "tenant-a") -> tuple[str, str, dict[str, object]]:
+def _seed(
+    dsn: str, schema: str, suffix: str, tenant: str = "tenant-a"
+) -> tuple[str, str, dict[str, object]]:
     execution_id = f"execution-{suffix}"
     outbox_id = f"outbox-{suffix}"
     dedup_id = f"dedup-{suffix}"
@@ -199,8 +220,16 @@ def _seed(dsn: str, schema: str, suffix: str, tenant: str = "tenant-a") -> tuple
             "VALUES (%s, %s, 'FAILED', 1, 'permanent rejection')",
             (dedup_id, outbox_id),
         )
-        _execute(connection, f'INSERT INTO "{schema}".business_state VALUES (%s, %s, 4, %s)', (tenant, "po-1", "approved"))
-        _execute(connection, f'INSERT INTO "{schema}".approval_state VALUES (%s, %s, %s, %s)', (tenant, execution_id, "APPROVED", "manager"))
+        _execute(
+            connection,
+            f'INSERT INTO "{schema}".business_state VALUES (%s, %s, 4, %s)',
+            (tenant, "po-1", "approved"),
+        )
+        _execute(
+            connection,
+            f'INSERT INTO "{schema}".approval_state VALUES (%s, %s, %s, %s)',
+            (tenant, execution_id, "APPROVED", "manager"),
+        )
         connection.commit()
     return outbox_id, dedup_id, document
 
@@ -211,8 +240,20 @@ def _start_receiver(work: Path, mode: str) -> tuple[subprocess.Popen[bytes], int
     events = work / f"receiver-{mode}.events"
     release = work / f"receiver-{mode}.release"
     process = subprocess.Popen(
-        [sys.executable, str(_RECEIVER), "--database", str(database), "--ready", str(ready),
-         "--events", str(events), "--release", str(release), "--mode", mode],
+        [
+            sys.executable,
+            str(_RECEIVER),
+            "--database",
+            str(database),
+            "--ready",
+            str(ready),
+            "--events",
+            str(events),
+            "--release",
+            str(release),
+            "--mode",
+            mode,
+        ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -234,20 +275,31 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
         process.stderr.close()
 
 
-def _observer(observer_dsn: str, statement: str, params: Sequence[object] = ()) -> list[tuple[object, ...]]:
+def _observer(
+    observer_dsn: str, statement: str, params: Sequence[object] = ()
+) -> list[tuple[object, ...]]:
     with psycopg.connect(observer_dsn) as connection:
         return [tuple(row) for row in _execute(connection, statement, params).fetchall()]
 
 
 def _snapshot(observer_dsn: str, schema: str, tenant: str, execution_id: str) -> tuple[object, ...]:
-    business = _observer(observer_dsn, f'SELECT * FROM "{schema}".business_state WHERE tenant = %s', (tenant,))
-    approval = _observer(observer_dsn, f'SELECT * FROM "{schema}".approval_state WHERE execution_id = %s', (execution_id,))
+    business = _observer(
+        observer_dsn, f'SELECT * FROM "{schema}".business_state WHERE tenant = %s', (tenant,)
+    )
+    approval = _observer(
+        observer_dsn,
+        f'SELECT * FROM "{schema}".approval_state WHERE execution_id = %s',
+        (execution_id,),
+    )
     ledger = _observer(
         observer_dsn,
-        f'SELECT tenant, execution_id, status, payload FROM "{schema}".request_ledger WHERE execution_id = %s',
+        f'SELECT tenant, execution_id, status, payload FROM "{schema}".request_ledger '
+        "WHERE execution_id = %s",
         (execution_id,),
     )
     return tuple(business), tuple(approval), tuple(ledger)
+
+
 def _all_snapshot(observer_dsn: str, schema: str) -> tuple[object, ...]:
     queries = (
         ("business_state", "tenant, object_key, revision"),
@@ -264,7 +316,9 @@ def _all_snapshot(observer_dsn: str, schema: str) -> tuple[object, ...]:
     )
 
 
-def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive_rig: tuple[str, str, str, Path]) -> None:
+def test_redrive_authorizes_exact_effect_without_repeating_business_work(
+    redrive_rig: tuple[str, str, str, Path],
+) -> None:
     dsn, observer_dsn, schema, work = redrive_rig
     normal_proc, normal_port, normal_db = _start_receiver(work, "normal")
     reject_proc, reject_port, _ = _start_receiver(work, "permanent_reject")
@@ -273,7 +327,11 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
 
     def count_invocations(frame: Any, event: str, arg: object) -> None:
         nonlocal handler_calls
-        if event == "call" and frame.f_globals.get("__name__") == "codology.actions.engine" and frame.f_code.co_name == "invoke":
+        if (
+            event == "call"
+            and frame.f_globals.get("__name__") == "codology.actions.engine"
+            and frame.f_code.co_name == "invoke"
+        ):
             handler_calls += 1
 
     sys.setprofile(count_invocations)
@@ -287,10 +345,16 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
 
         # Receiver-side durable state distinguishes a trusted no-receipt retry,
         # a delivered effect and a same-ID/different-intent receipt.
-        HttpReceiver(normal_port).receive(OutboxMessage("outbox-delivered", delivered_dedup, delivered_document, "PENDING_RETRY", 1))
+        HttpReceiver(normal_port).receive(
+            OutboxMessage(
+                "outbox-delivered", delivered_dedup, delivered_document, "PENDING_RETRY", 1
+            )
+        )
         alternate = dict(untrusted_document)
         alternate["payload"] = {"message": "different committed bytes"}
-        HttpReceiver(normal_port).receive(OutboxMessage("outbox-untrusted", untrusted_dedup, alternate, "PENDING_RETRY", 1))
+        HttpReceiver(normal_port).receive(
+            OutboxMessage("outbox-untrusted", untrusted_dedup, alternate, "PENDING_RETRY", 1)
+        )
 
         with psycopg.connect(dsn) as connection:
             _execute(
@@ -303,10 +367,15 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
 
         before = _snapshot(observer_dsn, schema, "tenant-a", "execution-retry")
         verifier = HttpReceiptVerifier(normal_port)
-        operations = PostgresRedrive(dsn, schema=schema, authorizer=GrantSource(), receipt_verifier=verifier)
+        operations = PostgresRedrive(
+            dsn, schema=schema, authorizer=GrantSource(), receipt_verifier=verifier
+        )
         preview = operations.preview("ops-a", "tenant-a", dedup_id)
         assert (preview.outbox_id, preview.dedup_id, dict(preview.payload), preview.attempts) == (
-            outbox_id, dedup_id, document["payload"], 1
+            outbox_id,
+            dedup_id,
+            document["payload"],
+            1,
         )
         assert _snapshot(observer_dsn, schema, "tenant-a", "execution-retry") == before
 
@@ -335,7 +404,11 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
             assert handler_calls == 0
 
         receipt = operations.authorize(
-            "ops-a", "tenant-a", dedup_id, reason="verified receiver has no receipt", request_id="request-redrive-retry"
+            "ops-a",
+            "tenant-a",
+            dedup_id,
+            reason="verified receiver has no receipt",
+            request_id="request-redrive-retry",
         )
         assert receipt.actor == "ops-a" and receipt.reason == "verified receiver has no receipt"
         with pytest.raises(RedriveDenied):
@@ -344,9 +417,12 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
             )
         durable = _observer(
             observer_dsn,
-            f'SELECT actor, tenant, reason, outbox_id, dedup_id, attempts FROM "{schema}".relay_redrive_audit',
+            f"SELECT actor, tenant, reason, outbox_id, dedup_id, attempts "
+            f'FROM "{schema}".relay_redrive_audit',
         )
-        assert durable == [("ops-a", "tenant-a", "verified receiver has no receipt", outbox_id, dedup_id, 1)]
+        assert durable == [
+            ("ops-a", "tenant-a", "verified receiver has no receipt", outbox_id, dedup_id, 1)
+        ]
         unchanged = _observer(
             observer_dsn,
             f'SELECT id, dedup_id, payload, status FROM "{schema}".outbox WHERE dedup_id = %s',
@@ -416,9 +492,16 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
         assert len(observed_sends) == 1
         assert observed_sends[0]["dedup_id"] == dedup_id
         assert observed_sends[0]["status"] == "DELIVERED"
-        assert sum(int(event.get("action_handler_calls", 0)) for event in sender_events) == 0
+        assert (
+            sum(int(cast(int, event.get("action_handler_calls", 0))) for event in sender_events)
+            == 0
+        )
         assert _snapshot(observer_dsn, schema, "tenant-a", "execution-retry") == before
-        attempts = _observer(observer_dsn, f'SELECT attempts, status FROM "{schema}".relay_attempt WHERE dedup_id = %s', (dedup_id,))
+        attempts = _observer(
+            observer_dsn,
+            f'SELECT attempts, status FROM "{schema}".relay_attempt WHERE dedup_id = %s',
+            (dedup_id,),
+        )
         assert attempts == [(2, "DELIVERED")]
         assert HttpReceiptVerifier(normal_port).verify(dedup_id, document) == "DELIVERED"
         import sqlite3
@@ -430,27 +513,47 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
 
         # A later external permanent failure remains an effect failure only.
         fail_receipt = operations.authorize(
-            "ops-a", "tenant-a", failed_dedup, reason="receiver confirms no effect receipt", request_id="request-redrive-fail"
+            "ops-a",
+            "tenant-a",
+            failed_dedup,
+            reason="receiver confirms no effect receipt",
+            request_id="request-redrive-fail",
         )
         assert fail_receipt.dedup_id == failed_dedup
         failed_before = _snapshot(observer_dsn, schema, "tenant-a", "execution-fail-again")
         second = deliver_claimed(
-            PostgresRelayStore(dsn, schema=schema), HttpReceiver(reject_port), owner="redrive-fails-again"
+            PostgresRelayStore(dsn, schema=schema),
+            HttpReceiver(reject_port),
+            owner="redrive-fails-again",
         )
-        assert [(item.dedup_id, item.status, item.recorded) for item in second] == [(failed_dedup, "FAILED", True)]
+        assert [(item.dedup_id, item.status, item.recorded) for item in second] == [
+            (failed_dedup, "FAILED", True)
+        ]
         assert _snapshot(observer_dsn, schema, "tenant-a", "execution-fail-again") == failed_before
-        assert _observer(observer_dsn, f'SELECT attempts, status FROM "{schema}".relay_attempt WHERE dedup_id = %s', (failed_dedup,)) == [(2, "FAILED")]
-        assert _observer(observer_dsn, f'SELECT status FROM "{schema}".request_ledger WHERE execution_id = %s', ("execution-fail-again",)) == [("COMMITTED",)]
-        assert _observer(observer_dsn, f'SELECT id, dedup_id, payload FROM "{schema}".outbox WHERE dedup_id = %s', (failed_dedup,)) == [(failed_id, failed_dedup, serialize(failed_document))]
+        assert _observer(
+            observer_dsn,
+            f'SELECT attempts, status FROM "{schema}".relay_attempt WHERE dedup_id = %s',
+            (failed_dedup,),
+        ) == [(2, "FAILED")]
+        assert _observer(
+            observer_dsn,
+            f'SELECT status FROM "{schema}".request_ledger WHERE execution_id = %s',
+            ("execution-fail-again",),
+        ) == [("COMMITTED",)]
+        assert _observer(
+            observer_dsn,
+            f'SELECT id, dedup_id, payload FROM "{schema}".outbox WHERE dedup_id = %s',
+            (failed_dedup,),
+        ) == [(failed_id, failed_dedup, serialize(failed_document))]
         concurrent_outbox, concurrent_dedup, concurrent_document = _seed(
             dsn, schema, "concurrent-redrive"
         )
         concurrent_before = _snapshot(
             observer_dsn, schema, "tenant-a", "execution-concurrent-redrive"
         )
-        outbox_count_before = _observer(
-            observer_dsn, f'SELECT count(*) FROM "{schema}".outbox'
-        )[0][0]
+        outbox_count_before = _observer(observer_dsn, f'SELECT count(*) FROM "{schema}".outbox')[0][
+            0
+        ]
         concurrent_ops = PostgresRedrive(
             dsn,
             schema=schema,
@@ -479,12 +582,14 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
                 )
             )
         assert sorted(results) == ["authorized", "refused"]
-        assert _snapshot(
-            observer_dsn, schema, "tenant-a", "execution-concurrent-redrive"
-        ) == concurrent_before
-        assert _observer(
-            observer_dsn, f'SELECT count(*) FROM "{schema}".outbox'
-        )[0][0] == outbox_count_before
+        assert (
+            _snapshot(observer_dsn, schema, "tenant-a", "execution-concurrent-redrive")
+            == concurrent_before
+        )
+        assert (
+            _observer(observer_dsn, f'SELECT count(*) FROM "{schema}".outbox')[0][0]
+            == outbox_count_before
+        )
         assert _observer(
             observer_dsn,
             f'SELECT count(*) FROM "{schema}".relay_redrive_audit WHERE dedup_id = %s',
@@ -494,10 +599,14 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
             observer_dsn,
             f'SELECT id, dedup_id, payload, status FROM "{schema}".outbox WHERE dedup_id = %s',
             (concurrent_dedup,),
-        ) == [(concurrent_outbox, concurrent_dedup, serialize(concurrent_document), "PENDING_RETRY")]
+        ) == [
+            (concurrent_outbox, concurrent_dedup, serialize(concurrent_document), "PENDING_RETRY")
+        ]
         assert handler_calls == 0
         with psycopg.connect(dsn) as connection:
-            server = str(connection.execute("SELECT version()").fetchone()[0])
+            version_row = connection.execute("SELECT version()").fetchone()
+            assert version_row is not None
+            server = str(version_row[0])
         evidence_path = Path(_required("CODOLOGY_RELAY_EVIDENCE"))
         evidence_path.write_text(
             json.dumps(
@@ -537,7 +646,11 @@ def test_redrive_authorizes_exact_effect_without_repeating_business_work(redrive
                         },
                         "redrive_attempt_progression": {
                             "result": "pass",
-                            "observed": {"before": 1, "after": attempts[0][0], "dedup_id": dedup_id},
+                            "observed": {
+                                "before": 1,
+                                "after": attempts[0][0],
+                                "dedup_id": dedup_id,
+                            },
                         },
                         "effect_failure_preserves_commit": {
                             "result": "pass",

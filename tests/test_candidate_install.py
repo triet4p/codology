@@ -8,8 +8,9 @@ import shutil
 import subprocess
 import uuid
 import zipfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -36,7 +37,6 @@ from codology.artifacts.candidate_install import (
 )
 from codology.artifacts.channel import ArtifactRef
 
-
 _REPO = Path(__file__).resolve().parents[1]
 
 
@@ -55,14 +55,14 @@ def _wheel(directory: Path, name: str, version: str, *, requires: Sequence[str] 
     normalized = name.replace("-", "_")
     dist_info = f"{normalized}-{version}.dist-info"
     path = directory / f"{normalized}-{version}-py3-none-any.whl"
-    metadata = (
-        f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-        + "".join(f"Requires-Dist: {item}\n" for item in requires)
+    metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n" + "".join(
+        f"Requires-Dist: {item}\n" for item in requires
     )
     package_file = f"{normalized}/__init__.py"
     entries = {
         f"{dist_info}/METADATA": metadata.encode(),
-        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\n"
+        b"Root-Is-Purelib: true\nTag: py3-none-any\n",
         package_file: f"__version__ = {version!r}\n".encode(),
     }
     record = io.StringIO(newline="")
@@ -85,7 +85,8 @@ def _candidate(work: Path) -> CandidateAdmission:
         'version = 1\nrequires-python = ">=3.13"\n\n'
         '[[package]]\nname = "install-fixture-dep"\nversion = "1.2.3"\n'
         'source = { registry = "https://pypi.org/simple" }\n'
-        f'wheels = [{{ url = "https://example.invalid/{dependency.name}", hash = "{digest_path(dependency)}" }}]\n',
+        f'wheels = [{{ url = "https://example.invalid/{dependency.name}", '
+        f'hash = "{digest_path(dependency)}" }}]\n',
         encoding="utf-8",
     )
     dependency_pin = PinnedComponent(
@@ -152,7 +153,9 @@ def test_ignores_ambient_python_path_and_user_site_shadow(
     admission = _candidate(work)
     shadow = work / "shadow"
     shadow.mkdir()
-    (shadow / "codology.py").write_text("raise RuntimeError('ambient import used')\n", encoding="utf-8")
+    (shadow / "codology.py").write_text(
+        "raise RuntimeError('ambient import used')\n", encoding="utf-8"
+    )
     monkeypatch.setenv("PYTHONPATH", str(shadow))
     monkeypatch.setenv("PYTHONUSERBASE", str(shadow))
 
@@ -189,7 +192,7 @@ def test_rejects_package_imported_outside_the_candidate_environment(
 
     def shadow_import(command: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         nonlocal injected
-        result = original_run(command, **kwargs)  # type: ignore[arg-type]
+        result = cast(subprocess.CompletedProcess[str], original_run(command, **cast(Any, kwargs)))
         if not injected and "--require-hashes" in command:
             injected = True
             python = Path(command[command.index("--python") + 1])
@@ -219,14 +222,14 @@ def test_rejects_installed_inventory_that_exceeds_admission(
 
     def install_extra(command: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         nonlocal injected
-        result = original_run(command, **kwargs)  # type: ignore[arg-type]
+        result = cast(subprocess.CompletedProcess[str], original_run(command, **cast(Any, kwargs)))
         if not injected and "--require-hashes" in command:
             injected = True
             python = command[command.index("--python") + 1]
             original_run(
                 ["uv", "pip", "install", "--python", python, str(extra)],
-                cwd=kwargs["cwd"],
-                env=kwargs["env"],
+                cwd=cast(str | Path, kwargs["cwd"]),
+                env=cast(Mapping[str, str], kwargs["env"]),
                 capture_output=True,
                 text=True,
                 check=True,

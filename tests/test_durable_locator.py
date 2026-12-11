@@ -75,6 +75,7 @@ def test_locator_commits_reopens_and_keeps_pin_separate(tmp_path: Path) -> None:
     payload_fields = set(json.loads(payload))
     assert not {"credential", "grant", "principal", "provider_connection"} & payload_fields
 
+
 def test_pin_reference_migration_preserves_rows_and_allows_reuse(tmp_path: Path) -> None:
     database = tmp_path / "locator.sqlite"
     original = store(database)
@@ -108,14 +109,15 @@ def test_pin_reference_migration_preserves_rows_and_allows_reuse(tmp_path: Path)
 
 
 def test_shared_pin_reference_remains_bound_to_each_record(tmp_path: Path) -> None:
-    locator_store = store(tmp_path / "locator.sqlite")
+    database = tmp_path / "locator.sqlite"
+    locator_store = store(database)
     first, second = record(), record()
     locator_store.persist(first, "op-1")
     locator_store.persist(second, "op-2")
     assert locator_store.get(first.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == first
     assert locator_store.get(second.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == second
 
-    with sqlite3.connect(locator_store._path) as connection:
+    with sqlite3.connect(database) as connection:
         connection.execute(
             "DELETE FROM durable_locator_pin WHERE pin_reference = ? AND record_id = ?",
             (first.pin_reference, first.record_id),
@@ -163,7 +165,8 @@ def test_locator_refuses_unsupported_stored_format(tmp_path: Path) -> None:
         sort_keys=True,
         separators=(",", ":"),
     )
-    signature = locator_store._mac(b"record", issued.record_id, payload)
+    mac = locator_store._mac  # pyright: ignore[reportPrivateUsage]
+    signature = mac(b"record", issued.record_id, payload)
     with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE durable_locator_record SET payload = ?, integrity = ? WHERE record_id = ?",
@@ -175,13 +178,14 @@ def test_locator_refuses_unsupported_stored_format(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("lifecycle", ["revoke", "tombstone"])
 def test_locator_lifecycle_refuses_retired_record(tmp_path: Path, lifecycle: str) -> None:
-    locator_store = store(tmp_path / "locator.sqlite")
+    database = tmp_path / "locator.sqlite"
+    locator_store = store(database)
     issued = record()
     locator_store.persist(issued, "op-1")
     getattr(locator_store, lifecycle)(issued.record_id, namespace_id=NAMESPACE)
     with pytest.raises(DurableLocatorError):
         locator_store.get(issued.record_id, namespace_id=NAMESPACE, audience=AUDIENCE)
-    with sqlite3.connect(locator_store._path) as connection:
+    with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE durable_locator_lifecycle SET state = 'active' WHERE record_id = ?",
             (issued.record_id,),
@@ -219,8 +223,8 @@ def test_unknown_commit_returns_no_locator_until_host_reconciles(
         def __init__(self, connection: sqlite3.Connection) -> None:
             self.connection = connection
 
-        def execute(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
-            return self.connection.execute(*args, **kwargs)
+        def execute(self, sql: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
+            return self.connection.execute(sql, parameters)
 
         def commit(self) -> None:
             nonlocal failed_after_commit
@@ -235,9 +239,9 @@ def test_unknown_commit_returns_no_locator_until_host_reconciles(
         def close(self) -> None:
             self.connection.close()
 
-    def connect_with_lost_ack(*args: object, **kwargs: object) -> sqlite3.Connection | CommitAckLost:
+    def connect_with_lost_ack(database: str | Path) -> sqlite3.Connection | CommitAckLost:
         nonlocal wrapped
-        connection = connect(*args, **kwargs)
+        connection = connect(database)
         if wrapped:
             return connection
         wrapped = True
@@ -256,19 +260,30 @@ def test_existing_host_boundary_authenticates_before_locator_lookup(tmp_path: Pa
     trust = ResolverTrustStore(tmp_path / "trust.sqlite")
     trust.initialize()
     trust.enroll(
-        host_id="resolver-b", role="resolver", namespace=NAMESPACE, audience="resolver-b",
-        credential="resolver-credential-0000000000000001", expires_at=20_000,
+        host_id="resolver-b",
+        role="resolver",
+        namespace=NAMESPACE,
+        audience="resolver-b",
+        credential="resolver-credential-0000000000000001",
+        expires_at=20_000,
     )
     trust.enroll(
-        host_id="issuer-a", role="issuer", namespace=NAMESPACE, audience="resolver-b",
-        credential="issuer-credential-0000000000000002", expires_at=20_000,
+        host_id="issuer-a",
+        role="issuer",
+        namespace=NAMESPACE,
+        audience="resolver-b",
+        credential="issuer-credential-0000000000000002",
+        expires_at=20_000,
     )
     durable = store(tmp_path / "locator.sqlite")
     issued = record()
     durable.persist(issued, "op-1")
     boundary = HostResolverBoundary(
-        trust, host_id="resolver-b", namespace=NAMESPACE,
-        credential="resolver-credential-0000000000000001", clock=lambda: 10_000,
+        trust,
+        host_id="resolver-b",
+        namespace=NAMESPACE,
+        credential="resolver-credential-0000000000000001",
+        clock=lambda: 10_000,
     )
     result = boundary.receive(
         issued.record_id,
@@ -310,7 +325,6 @@ def test_pending_without_a_committed_record_reconciles_and_allows_retry(
     assert reopened.get(issued.record_id, namespace_id=NAMESPACE, audience=AUDIENCE) == issued
 
 
-
 def test_missing_durable_marker_prevents_any_record_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -324,8 +338,8 @@ def test_missing_durable_marker_prevents_any_record_commit(
         def __init__(self, connection: sqlite3.Connection) -> None:
             self.connection = connection
 
-        def execute(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
-            return self.connection.execute(*args, **kwargs)
+        def execute(self, sql: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
+            return self.connection.execute(sql, parameters)
 
         def commit(self) -> None:
             nonlocal deleted
@@ -344,9 +358,9 @@ def test_missing_durable_marker_prevents_any_record_commit(
 
     wrapped = False
 
-    def connect_after_marker_loss(*args: object, **kwargs: object) -> object:
+    def connect_after_marker_loss(database: str | Path) -> sqlite3.Connection | MarkerThenDelete:
         nonlocal wrapped
-        connection = connect(*args, **kwargs)
+        connection = connect(database)
         if not wrapped:
             wrapped = True
             return MarkerThenDelete(connection)

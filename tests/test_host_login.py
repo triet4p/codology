@@ -13,7 +13,6 @@ from uuid import uuid4
 import pytest
 from argon2 import PasswordHasher, Type
 
-from codology.host.authority.store import Account, AuthorityStore
 from codology.host.authority.login import (
     DEFAULT_PASSWORD_PROFILE,
     CredentialPolicyError,
@@ -24,6 +23,7 @@ from codology.host.authority.login import (
     ThrottleProfile,
     hash_credential,
 )
+from codology.host.authority.store import Account, AuthorityStore
 
 PASSWORD = "correct horse battery staple"
 LOGIN_NAME = "alice@example.test"
