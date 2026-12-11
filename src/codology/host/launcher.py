@@ -35,7 +35,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import Literal, TextIO, cast
 
-PINNED_VERSION = "omp/19.2.1"
+PINNED_VERSION = "omp/19.4.11"
 PROBE_TOOL_NAME = "host_launch_probe"
 
 _MAX_FRAME_BYTES = 1024 * 1024
