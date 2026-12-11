@@ -162,11 +162,14 @@ Roadmap acceptance (`docs/sprint-plans/sprint-38.md:11`) decompose thành các �
 
 Dossier **không** thay owner quyết các điểm sau. M4 chỉ đóng khi owner ghi nhận tường minh:
 
+**GAP provenance OD-M4-04 cho phạm vi S38:** Quyết định xác định được mang nhãn OD-M4-04 tại `docs/sprint-plans/sprint-37.md:38` là owner duyệt bump launcher pin `omp/19.2.1 → 19.4.11`, thực hiện trong S37-T02-R2 (sửa pin, verify version-check, chạy lại case spawn C06). Dòng OD-M4-04 ở `docs/sprint-plans/sprint-38.md:33` chỉ nêu yêu cầu owner xác lập profile nghiệm thu, candidate/pair, vector upgrade/durability và observable bắt buộc; dòng này không tự ghi giá trị được duyệt riêng cho S38. Vì vậy profile S38, candidate/pair (revision-set một graph thay wheel-pair), vector upgrade/durability và observable bắt buộc của S38 là **GAP chưa duyệt**. Ghi chú này (deep-review D2) không chạy lại lane nào và không đổi verdict lane/M4.
+
 1. Chấp nhận carve-out X-01 KO-ACL (`NOT_CHECKED`, accepted residual risk phi production theo OD-M4-03) là đủ cho M4, hoặc yêu cầu kiểm chứng ACL/PID-separated trước khi đóng.
 2. Chấp nhận traverse vắng theo contract §6.4 của hành trình đã pin (waive chữ “traverse” trong roadmap cho profile này), hoặc yêu cầu chạy bù ô traverse trên candidate tích hợp.
 3. Chốt phạm vi F09 tối thiểu cho M4: lớp ledger/decision/outbox quan sát qua observer như S38, hay yêu cầu audit mọi cửa/attempt + export/retention trước khi đóng.
-4. Ghi nhận các residual R2–R7 (C-03 structural, same-process host parent, breaking 2 mẫu, FAIL demo T03–T06 chưa rerun độc lập, không wheel-pair/reverse migration) là đủ cho phạm vi M4 đã khóa ở OD-M4-04, hoặc chỉ định ô chạy bù tương ứng.
+4. Ghi nhận các residual R2–R7 (C-03 structural, same-process host parent, breaking 2 mẫu, FAIL demo T03–T06 chưa rerun độc lập, không wheel-pair/reverse migration) là đủ cho phạm vi M4 đề xuất cho S38 ở trên (hiện là GAP chưa duyệt theo OD-M4-04), hoặc chỉ định ô chạy bù tương ứng.
 5. Ký phê duyệt M4 riêng sau dossier theo OD-M4-05 — không suy ra từ PASS lab M2/M3 hay PASS từng lane S38.
+6. Duyệt riêng GAP OD-M4-04 cho S38: xác lập profile nghiệm thu, candidate/pair (gồm việc revision-set một graph thay wheel-pair), vector upgrade/durability và observable bắt buộc, hoặc chỉ định giá trị/evidence thay thế trước khi đóng M4.
 
 Cho tới khi các chốt trên được ghi, trạng thái chính xác là **M4 MỞ**, và dossier không mở pilot, không mở S39, không claim production/receiver delivery/AI quality benchmark/reverse migration.
 
