@@ -1,0 +1,176 @@
+{
+  "schema": "codology.test-tiers/v1",
+  "version": 1,
+  "description": "Single versioned source for test-tier selection. Pytest lanes are required lanes: an empty lane, any skip, any failure/error, or a collected-count mismatch against expected_by_class fails the lane runner with a named reason instead of reading green. Proof lanes are opt-in only and are never part of default. Change counts here in the same change that adds or removes vectors.",
+  "lanes": {
+    "fast": {
+      "kind": "pytest",
+      "selectors": [
+        "tests/test_annotations.py",
+        "tests/test_handler.py",
+        "tests/test_definition_identity.py"
+      ],
+      "expected_collected": 14,
+      "expected_by_class": {
+        "tests.test_annotations": 4,
+        "tests.test_handler": 5,
+        "tests.test_definition_identity": 5
+      },
+      "former": [
+        "Locked fast-unit files (test_annotations.py, test_handler.py, test_definition_identity.py)"
+      ]
+    },
+    "scoped": {
+      "kind": "pytest",
+      "selectors": [
+        "tests/test_query.py",
+        "tests/test_transaction.py",
+        "tests/test_invoke.py",
+        "tests/test_link_active_lifecycle.py",
+        "tests/test_schema_migration.py",
+        "tests/test_representation_migration.py",
+        "tests/test_additive_sqlite_migration.py",
+        "tests/test_link_traversal.py",
+        "tests/test_link_query.py",
+        "tests/test_function_read.py",
+        "tests/test_query_pages.py",
+        "tests/test_query_aggregate.py",
+        "tests/test_domain_read_matrix.py",
+        "tests/test_typed_active_set.py",
+        "tests/test_exact_read.py",
+        "tests/test_host_invoke.py",
+        "tests/test_waiting.py"
+      ],
+      "expected_collected": 236,
+      "expected_by_class": {
+        "tests.test_query": 13,
+        "tests.test_transaction": 13,
+        "tests.test_invoke": 16,
+        "tests.test_link_active_lifecycle": 34,
+        "tests.test_schema_migration": 11,
+        "tests.test_representation_migration": 11,
+        "tests.test_additive_sqlite_migration": 2,
+        "tests.test_link_traversal": 10,
+        "tests.test_link_query": 15,
+        "tests.test_function_read": 9,
+        "tests.test_query_pages": 9,
+        "tests.test_query_aggregate": 7,
+        "tests.test_domain_read_matrix": 51,
+        "tests.test_typed_active_set": 2,
+        "tests.test_exact_read": 2,
+        "tests.test_host_invoke": 16,
+        "tests.test_waiting": 15
+      },
+      "former": [
+        "Baseline scoped-regression files: test_query.py + test_transaction.py + test_invoke.py + test_link_active_lifecycle.py + test_schema_migration.py (87 node)",
+        "Migration selector: test_schema_migration.py (retained above) + test_representation_migration.py + test_additive_sqlite_migration.py",
+        "Link selector: test_link_active_lifecycle.py (retained above) + caller test_link_traversal.py + test_link_query.py + test_function_read.py",
+        "Query selector: test_query.py (retained above) + caller test_query_pages.py + test_query_aggregate.py + test_domain_read_matrix.py + test_typed_active_set.py + test_exact_read.py",
+        "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py"
+      ]
+    },
+    "import-boundary": {
+      "kind": "pytest",
+      "selectors": [
+        "tests/test_import_boundaries.py"
+      ],
+      "expected_collected": 11,
+      "expected_by_class": {
+        "tests.test_import_boundaries": 11
+      },
+      "former": [
+        "Locked import-boundary lane: tests/test_import_boundaries.py"
+      ]
+    },
+    "conformance-subset": {
+      "kind": "pytest",
+      "selectors": [
+        "tests/test_conformance_harness.py::test_sqlite_baseline_cases_pass_for_both_slices"
+      ],
+      "expected_collected": 1,
+      "expected_by_class": {
+        "tests.test_conformance_harness": 1
+      },
+      "former": [
+        "Locked SQLite conformance subset: the single node above inside tests/test_conformance_harness.py"
+      ]
+    },
+    "default": {
+      "kind": "composite",
+      "includes": [
+        "fast",
+        "scoped",
+        "import-boundary",
+        "conformance-subset"
+      ],
+      "former": [
+        "Bare `uv run pytest` in docs/dev/testing.md (full tree, including proof and env-gated files) is retained only as exploratory collection, never as a gate; the CI default is this composite."
+      ]
+    },
+    "proof-durable-process": {
+      "kind": "command",
+      "opt_in": true,
+      "argv": [
+        "python",
+        "tests/run_durable_process.py"
+      ],
+      "former": [
+        "Documented entry `uv run python tests/run_durable_process.py` (durable locator process lane)"
+      ]
+    },
+    "proof-queue-read-matrix": {
+      "kind": "command",
+      "opt_in": true,
+      "argv": [
+        "python",
+        "-m",
+        "conformance.queue_read_matrix"
+      ],
+      "former": [
+        "Documented entry `uv run python -m conformance.queue_read_matrix` (SQLite runner matrix)"
+      ]
+    },
+    "proof-cutover": {
+      "kind": "pytest",
+      "opt_in": true,
+      "selectors": [
+        "tests/test_cutover_rehearsal.py"
+      ],
+      "expected_collected": 1,
+      "expected_by_class": {
+        "tests.test_cutover_rehearsal": 1
+      },
+      "former": [
+        "Cutover rehearsal vector: tests/test_cutover_rehearsal.py (installed cross-process proof tier)"
+      ]
+    },
+    "proof-installed-durable-library": {
+      "kind": "pytest",
+      "opt_in": true,
+      "selectors": [
+        "tests/test_installed_durable_library.py"
+      ],
+      "expected_collected": 9,
+      "expected_by_class": {
+        "tests.test_installed_durable_library": 9
+      },
+      "former": [
+        "Installed durable Library lane behind the session installed/provisioned fixtures (tests/conftest.py registration)"
+      ]
+    },
+    "proof-installed-durable-procurement": {
+      "kind": "pytest",
+      "opt_in": true,
+      "selectors": [
+        "tests/test_installed_durable_procurement.py"
+      ],
+      "expected_collected": 12,
+      "expected_by_class": {
+        "tests.test_installed_durable_procurement": 12
+      },
+      "former": [
+        "Installed durable Procurement lane behind the session installed/provisioned fixtures (tests/conftest.py registration)"
+      ]
+    }
+  }
+}
