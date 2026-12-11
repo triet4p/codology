@@ -55,7 +55,7 @@ Không bước live nào được bắt đầu khi còn một ô dưới đây c
 | E-7 | Điều kiện dừng/mở lại và tiêu chí halt (§8) đã ký cho lần chạy này; không ô ngưỡng số nào bị suy diễn | `[PREREQ-LIVE: điều kiện dừng/mở lại B-08 đã ký]` | Bản điều kiện đã ký gắn vào hồ sơ lần chạy |
 | E-8 | Đường rollback/restore được chốt **một trong hai** và ghi tên người giữ rollback point: (a) default rollback theo nghĩa T06 (giữ schema sống, không restore đè), hoặc (b) host restore từ rollback point do rehearsal chứng minh | `[PREREQ-LIVE: lựa chọn đường + custodian do owner vận hành ký (B-06/B-07)]` | Ghi rõ (a)/(b); digest rollback point chụp ngay trước cửa sổ |
 | E-9 | Phạm vi audit tối thiểu cho lần chạy đã chốt ở mức đủ để observer ký §6, hoặc gap được ghi tường minh là residual của lần chạy (không ký PASS cho phần thiếu) | `[PREREQ-LIVE: phạm vi audit B-10 được owner dữ liệu/vận hành chốt]` | Danh mục bề mặt observer đối chiếu (ledger/decision/outbox tương đương) |
-| E-10 | Tiền đề claim được dùng trong kịch bản đã truy được trạng thái duyệt; ô chưa được owner duyệt (kể cả X-01 KO-ACL, traverse) không được kịch bản claim | `[PREREQ-LIVE: disposition B-09/B-11/B-12 cho đúng ô kịch bản dùng, hoặc kịch bản không claim các ô đó]` | Bảng ô claim ↔ trạng thái duyệt gắn hồ sơ lần chạy |
+| E-10 | Tiền đề claim được dùng trong kịch bản đã truy được trạng thái duyệt; ô chưa được owner duyệt (kể cả X-01 KO-ACL, traverse) không được kịch bản claim. Rehearsal chạy theo quyền riêng OD-M5-02; thỏa E-10 ở mức không claim B-09 ở rehearsal không mở khoá pilot GO — tiền đề đóng M4 (D-A) của D-C vẫn nguyên | `[PREREQ-LIVE: disposition B-09/B-11/B-12 cho đúng ô kịch bản dùng, hoặc kịch bản không claim các ô đó]` | Bảng ô claim ↔ trạng thái duyệt gắn hồ sơ lần chạy |
 | E-11 | Trailer/kịch bản phụ (nếu có) đã chọn trước: biên mất receipt nào được gây/mô phỏng, ai gây, tại seam nào — không tự ý tại chỗ | `[PREREQ-LIVE: seam và biên đã chọn được owner duyệt trong quyền rehearsal]` | Mô tả kịch bản đã ký gồm từng bước §4 áp dụng |
 | E-12 | Mọi vai xác nhận đã đọc tiêu chí halt §8 và quyền dừng của từng vai (bất kỳ vai nào cũng halt được) | `[PREREQ-LIVE: xác nhận của operator, observer, authority]` | Xác nhận ghi trong hồ sơ lần chạy |
 
@@ -106,9 +106,9 @@ Mỗi bước ghi: actor thực hiện, `[PREREQ-LIVE: …]`, trạng thái quan
 - Chỉ áp dụng cho execution thuộc điểm chọn mà caller nhận `UNKNOWN` không `execution_id`, hoặc kết quả chưa rõ sau halt/phục hồi. Với mỗi execution như vậy:
   1. Record-reconcile theo `request_key` (T05 ca 2): kết quả có thể là `COMMITTED` cùng execution/action như observer thấy — khi đó replay reconcile lần hai phải trả cùng execution, không commit lần hai, observer y nguyên quanh lần hai.
   2. Nếu record trả `UNKNOWN` vì không có stored execution nào (mẫu T05 ca 3 — invoke đã rollback sạch): chỉ retry cùng `request_key` ở session mới khi kịch bản đã chọn cho phép retry này, và chỉ sau khi observer đã xác nhận không có stored execution; retry commit đúng một lần được tính là execution của rehearsal, không tính là commit trùng.
-  3. Nếu vẫn không phân định được (`UNKNOWN` treo): giữ nguyên trạng thái, ghi hồ sơ treo và là halt cho quyết định mở lại (§6 dòng bắt buộc) — không tự kết luận "chắc là chưa commit" hay "chắc đã commit".
+  3. Nếu vẫn không phân định được (`UNKNOWN` treo): giữ nguyên trạng thái, ghi hồ sơ treo và là halt cho quyết định mở lại (§6 dòng bắt buộc) — không tự kết luận "chắc là chưa commit" hay "chắc đã commit". Việc ghi hồ sơ treo (kể cả disposition thành residual) chỉ bảo toàn bằng chứng, không thay thế reconcile có kết quả ở nhánh 1/2 và không gỡ chặn mở lại phần liên quan.
 - Mọi reconcile ghi log cấu trúc tối thiểu: thời điểm, actor, `request_key`, kết quả reconcile, execution id/pin thu được (hoặc "treo"), snapshot observer trước/sau.
-- **Kỳ vọng:** mọi `UNKNOWN` trong điểm chọn hoặc được disposition tường minh ở một trong ba nhánh trên, hoặc treo có hồ sơ và chặn mở lại.
+- **Kỳ vọng:** mọi `UNKNOWN` trong điểm chọn hoặc được reconcile có kết quả ở nhánh 1/2 (COMMITTED cùng execution, hoặc không-stored đã retry đúng một lần), hoặc còn treo có hồ sơ và vẫn chặn mở lại phần liên quan — treo không phải disposition để mở lại.
 
 ### Bước 5 — Rollback / restore tại điểm đã chọn `[PREREQ-LIVE: đúng đường đã chốt ở E-8; đường (b) chỉ khi quyền rehearsal nêu tên thao tác restore của host]`
 
@@ -132,7 +132,7 @@ Chọn đúng một đường đã ký ở E-8; bước này không trộn hai �
 
 - **Actor:** observer thực hiện và ký từng dòng §6; operator chỉ cung cấp thao tác đọc theo yêu cầu.
 - Không dòng nào được ký thay bằng lời nói của operator; dòng chưa kiểm được thì để trống và ghi lý do.
-- **Kỳ vọng:** mọi dòng §6 ở trạng thái PASS hoặc gap đã disposition; còn dòng trống/gap chưa disposition thì không mở lại được.
+- **Kỳ vọng:** mọi dòng §6 ở trạng thái PASS hoặc gap đã disposition; còn dòng trống/gap chưa disposition thì không mở lại được. Riêng C-4: UNKNOWN chưa reconcile xong — kể cả đã ghi hồ sơ treo/disposition residual — vẫn chặn mở lại phần liên quan.
 
 ### Bước 7 — Mở lại phạm vi rehearsal (không phải GO pilot) `[PREREQ-LIVE: toàn bộ §6 thỏa + authority chấp thuận tường minh (E-2)]`
 
@@ -165,7 +165,7 @@ Observer ký từng dòng; mọi dòng liên quan tới bước đã chạy tron
 | C-1 | Tính toàn vẹn dữ liệu của điểm chọn | So snapshot observer hiện tại với baseline bước 0 và các snapshot từng bước; chênh lệch phải truy được tới bước đã ký | Chênh lệch không truy được |
 | C-2 | Không double-commit | Đếm execution/ledger tương đương theo `request_key`; mỗi `request_key` tối đa một execution committed; replay lần hai (nếu có) không thêm hàng | Xuất hiện commit trùng hoặc không đếm được |
 | C-3 | Không mutation nửa vời | Mọi invoke lỗi giữa chừng trong kịch bản có observer equality quanh nó (mẫu T05 ca 3) | Thấy thay đổi một phần không có đối tác đi kèm |
-| C-4 | Mọi UNKNOWN đã disposition | Đối chiếu log bước 4: COMMITTED / không-stored-đã-retry đúng một lần / treo có hồ sơ | Còn UNKNOWN chưa disposition mà không ghi treo |
+| C-4 | Mọi UNKNOWN đã reconcile có kết quả | Đối chiếu log bước 4: chỉ tính đạt khi COMMITTED cùng execution (nhánh 1) hoặc không-stored-đã-retry đúng một lần (nhánh 2); UNKNOWN treo được ghi hồ sơ riêng và không tính là reconcile có kết quả | Còn UNKNOWN chưa reconcile xong — kể cả đã ghi hồ sơ treo hoặc đã disposition thành residual |
 | C-5 | Pending và pin nguyên vẹn | Danh sách đóng băng bước 3 đối chiếu hiện tại; pin từng execution khớp; không pending mất/đổi pin không truy được | Mất pending, đổi pin, tự chạy |
 | C-6 | Quyết định đúng một lần | Mỗi execution committed có đúng một quyết định hợp lệ; deny/decide sai không tạo quyết định | Thiếu/thừa quyết định |
 | C-7 | Cô lập có hiệu lực trong lúc cần | Hồ sơ deny ở bước 2: không mutation, không decision, không lộ nội dung; ngoài điểm chọn y nguyên | Ghi lọt qua cô lập được quan sát |
@@ -179,7 +179,7 @@ Observer ký từng dòng; mọi dòng liên quan tới bước đã chạy tron
 
 ## 7. Quyết định mở lại hay giữ dừng
 
-- **Mở lại** chỉ khi: toàn bộ dòng §6 áp dụng đã PASS (hoặc gap đã được authority disposition tường minh thành residual của rehearsal — khi đó rehearsal không được trình bày là PASS toàn bộ), authority chấp thuận tường minh bằng tên, và cửa sổ/quyền còn hiệu lực (C-13).
+- **Mở lại** chỉ khi: toàn bộ dòng §6 áp dụng đã PASS (gap không phải UNKNOWN chưa reconcile có thể được authority disposition tường minh thành residual của rehearsal — khi đó rehearsal không được trình bày là PASS toàn bộ; ngoại lệ residual này không áp cho C-4: UNKNOWN treo, dù đã ghi hồ sơ/disposition residual, vẫn chặn mở lại phần liên quan cho tới khi reconcile có kết quả ở nhánh 1/2), authority chấp thuận tường minh bằng tên, và cửa sổ/quyền còn hiệu lực (C-13).
 - **Giữ dừng** trong mọi trường hợp còn lại. Giữ dừng không phải thất bại phải che giấu: hồ sơ ghi lý do, hạng mục còn mở, chủ sở hữu disposition tiếp theo và điều kiện để xét mở lại sau này.
 - Không ai tự mở lại khi đã chạm điều kiện dừng (T03 của `docs/sprint-plans/sprint-39.md:23` áp cùng nguyên tắc, xem dossier T01 §5).
 - Mở lại rehearsal ≠ GO pilot; sau rehearsal, pilot vẫn NO-GO cho tới quyết định GO riêng (dossier T01 §7 bước 5).
@@ -194,7 +194,7 @@ Bất kỳ vai nào (operator, observer, authority) cũng halt được. Halt ng
 | H-2 | Quyền bị mất/thu hồi, grant hết hiệu lực, identity không khớp vai đã ký | Dừng tiếp nhận phạm vi liên quan; không cấp lại quyền tại chỗ ngoài cơ chế đã ký |
 | H-3 | Observer không đối chiếu được state/audit (không đọc được, snapshot mâu thuẫn không truy được) | Bảo toàn hiện trạng; không suy đoán để đi tiếp |
 | H-4 | Quan sát double-commit, mutation nửa vời, hoặc rò rỉ xuyên tenant/phạm vi, hoặc ghi lọt qua cô lập | Đóng băng; ghi bằng chứng; thông báo authority + owners trước mọi thao tác tiếp theo |
-| H-5 | UNKNOWN không reconcile được và không ghi treo được đầy đủ dữ kiện để disposition | Giữ treo; chặn mở lại; không tự retry ngoài nhánh bước 4 đã ký |
+| H-5 | UNKNOWN chưa reconcile được — kể cả đã ghi treo đầy đủ dữ kiện — hoặc không ghi treo được đầy đủ dữ kiện | Giữ treo; chặn mở lại phần liên quan; ghi hồ sơ treo chỉ bảo toàn bằng chứng, không thay thế reconcile có kết quả; không tự retry ngoài nhánh bước 4 đã ký |
 | H-6 | Profile trôi khỏi pin đã ký mà chưa re-pin/chạy bù | Dừng mutation trên ô chịu tác động |
 | H-7 | Gặp dữ liệu ngoài danh mục đã duyệt (E-5) hoặc workload ngoài điểm chọn/use case đã ký | Dừng chạm vào dữ liệu đó; thông báo owner dữ liệu |
 | H-8 | Rollback point thiếu/sai digest, hoặc snapshot sau restore không khớp baseline entry | Không restore lần hai tự ý; giữ nguyên hiện trạng để disposition |

@@ -70,7 +70,7 @@ Mở phiên thu là cửa vào read-only và signed: chưa thỏa mọi ô dư�
 | O-7 | Điều kiện dừng/mở lại và halt protocol §9 đã ký cho phiên này; không ô ngưỡng số nào bị suy diễn | `[PREREQ GO OD-M5-02: điều kiện dừng/mở lại đã ký (B-08)]` | Bản điều kiện đã ký gắn hồ sơ phiên; xác nhận mọi vai đọc §9 |
 | O-8 | Phạm vi audit tối thiểu cho phiên đã chốt đủ để observer ký §6, hoặc gap được ghi tường minh là residual của phiên | `[PREREQ GO OD-M5-02: phạm vi audit tối thiểu (B-10) do owner dữ liệu/vận hành chốt]` | Danh mục bề mặt observer đối chiếu |
 | O-9 | Tiêu chí outcome nghiệp vụ (nếu phiên dùng để đánh giá đạt/không đạt) đã ký trước phiên, hoặc phiên ghi tường minh là chỉ thu mô tả, không đánh giá | `[PREREQ GO OD-M5-02: tiêu chí đã ký hoặc tuyên bố không đánh giá (B-01/B-02)]` | Mã văn bản tiêu chí, hoặc dòng tuyên bố không đánh giá |
-| O-10 | Tiền đề claim được dùng trong phiên đã truy được trạng thái duyệt; ô chưa duyệt (kể cả X-01, traverse, F09 mọi cửa) không được claim | `[PREREQ GO OD-M5-02: disposition B-09/B-10/B-11/B-12 cho đúng ô phiên dùng, hoặc phiên không claim các ô đó]` | Bảng ô claim ↔ trạng thái duyệt gắn hồ sơ phiên |
+| O-10 | Tiền đề claim được dùng trong phiên đã truy được trạng thái duyệt; B-09 (tiền đề S38/M4) đã disposition — M4 đóng theo OD-M4-05, gồm duyệt GAP OD-M4-04 cho S38 — là tiền đề mở phiên bắt buộc kể cả khi phiên không claim ô M4 nào; các ô chưa duyệt khác (kể cả X-01, traverse, F09 mọi cửa) không được claim | `[PREREQ GO OD-M5-02: B-09 đã disposition (M4 đóng theo OD-M4-05) trước khi mở phiên, không có lựa chọn không-claim cho B-09; disposition B-10/B-11/B-12 cho đúng ô phiên dùng, hoặc phiên không claim các ô đó]` | Bảng ô claim ↔ trạng thái duyệt gắn hồ sơ phiên; ghi nhận quyết định đóng M4 theo OD-M4-05 truy được trong repo/plan |
 | O-11 | Điểm/phạm vi thu của phiên đã chọn: đúng một use case/workload unit trong scope GO; nêu rõ cái gì **ngoài** điểm thu bị cấm chạm | `[PREREQ GO OD-M5-02: điểm chọn thuộc scope GO (B-01)]` | Mô tả điểm thu, biên phạm vi, mốc thời gian mở dự kiến |
 | O-12 | Baseline trước mở: observer chụp baseline điểm thu (danh sách execution/pending hiện có ở dạng đã giảm lộ) và xác nhận job kỹ thuật sẵn sàng xuất snapshot | `[PREREQ GO OD-M5-02: baseline chụp trong cửa sổ đã GO, trước workflow thật đầu tiên của phiên]` | Tham chiếu snapshot baseline; chữ ký observer |
 
@@ -234,8 +234,8 @@ Quy trình halt, theo thứ tự:
 2. **Dừng mutation và tiếp nhận mới trong phạm vi bị ảnh hưởng:** giữ tiếp nhận đang dừng trong phạm vi đó, giữ nguyên pending và pin, không retry/decide/chạy lại nghiệp vụ tự ý, không tự cấp lại quyền tại chỗ, không restore lần hai tự ý (procedure T02 §4–§5, §8).
 3. **Bảo toàn bằng chứng:** snapshot/audit/phản hồi đã thu được giữ nguyên dạng đã giảm lộ; ghi halt log gồm thời điểm, mã H, vai halt, phạm vi, mã sự cố §8 liên quan, mốc snapshot bảo toàn.
 4. **Thông báo authority và owners** qua kênh đã ký trước mọi thao tác tiếp theo trong phạm vi bị ảnh hưởng.
-5. **Reconcile `UNKNOWN`** chỉ qua cơ chế đã duyệt (procedure T02 bước 4): record theo `request_key` ở session mới khi thuộc danh mục, hoặc giữ treo có hồ sơ chặn mở lại — không suy đoán "chắc đã/chưa commit".
-6. **Mở lại phiên thu** chỉ khi: nguyên nhân đã disposition bởi owner có thẩm quyền; kiểm lại toàn bộ checklist §4 (đặc biệt ô gây halt) và các dòng liên quan của checklist đóng phiên §10 đã thỏa; dữ liệu/audit đối chiếu được ở phạm vi đã chốt; authority chấp thuận mở lại tường minh bằng tên vai; cửa sổ/quyền còn hiệu lực hoặc đã được làm mới; profile đã re-pin và chạy bù ô chịu tác động nếu có trôi. Không ai tự mở lại.
+5. **Reconcile `UNKNOWN`** chỉ qua cơ chế đã duyệt (procedure T02 bước 4): record theo `request_key` ở session mới khi thuộc danh mục, hoặc giữ treo có hồ sơ chặn mở lại — không suy đoán "chắc đã/chưa commit". Ghi hồ sơ treo/disposition residual chỉ bảo toàn hồ sơ, không thay thế reconcile có kết quả và không gỡ chặn mở lại phần liên quan.
+6. **Mở lại phiên thu** chỉ khi: nguyên nhân đã disposition bởi owner có thẩm quyền; kiểm lại toàn bộ checklist §4 (đặc biệt ô gây halt) và các dòng liên quan của checklist đóng phiên §10 đã thỏa và không còn `UNKNOWN` chưa reconcile xong ở phần định mở lại (ghi treo/disposition residual không gỡ chặn này); dữ liệu/audit đối chiếu được ở phạm vi đã chốt; authority chấp thuận mở lại tường minh bằng tên vai; cửa sổ/quyền còn hiệu lực hoặc đã được làm mới; profile đã re-pin và chạy bù ô chịu tác động nếu có trôi. Không ai tự mở lại.
 7. **Đánh dấu đoạn phiên:** bản ghi thu được trước halt giữ nguyên kèm mốc `HALTED`; phần thu sau mở lại có mốc mở lại riêng, không viết lại hay gộp ngược bản ghi trước halt. Phiên bị halt một phần không được trình bày là phiên PASS.
 8. Phân biệt `BLOCKED` (chưa thỏa §4 nên phiên chưa mở) với `HALTED` (đã mở rồi chạm điều kiện dừng): hai trạng thái ghi khác nhau, không dùng `BLOCKED` để che sự cố đã xảy ra trong phiên.
 
@@ -247,7 +247,7 @@ Bảng halt áp vào phiên thu:
 | H-2 | Quyền bị mất/thu hồi, grant hết hiệu lực, identity không khớp vai đã ký | Người tham gia/operator/observer mất quyền sống trong scope | Dừng thu trong phạm vi liên quan; không cấp lại quyền tại chỗ ngoài cơ chế đã ký |
 | H-3 | Observer không đối chiếu được state/audit | Snapshot mâu thuẫn, không đọc được bề mặt B-10 đã chốt | Bảo toàn hiện trạng; ghi chênh lệch; không suy đoán để thu tiếp |
 | H-4 | Double-commit, mutation nửa vời, rò rỉ xuyên tenant/phạm vi, ghi lọt qua cô lập | Quan sát trên workflow thật của phiên | Đóng băng phạm vi liên quan; ghi sự cố I-2/I-3; thông báo authority + owners |
-| H-5 | `UNKNOWN` không reconcile được và không ghi treo đủ dữ kiện | Execution thật trong phiên nhận kết quả chưa rõ | Giữ treo; chặn mở lại phần liên quan; chỉ reconcile qua bước 5 của quy trình trên |
+| H-5 | `UNKNOWN` chưa reconcile được — kể cả đã ghi treo đủ dữ kiện — hoặc không ghi treo đủ dữ kiện | Execution thật trong phiên nhận kết quả chưa rõ | Giữ treo; chặn mở lại phần liên quan; ghi hồ sơ/disposition residual không thay thế reconcile có kết quả; chỉ reconcile qua bước 5 của quy trình trên |
 | H-6 | Profile trôi khỏi pin đã ký mà chưa re-pin/chạy bù | Candidate/app/policy/graph/layout đổi giữa phiên | Dừng mutation và thu trên ô chịu tác động |
 | H-7 | Gặp dữ liệu ngoài danh mục đã duyệt hoặc workload ngoài điểm thu | Trường/dữ liệu ngoài B-03 xuất hiện trong form hoặc workflow | Dừng chạm vào dữ liệu đó; thông báo owner dữ liệu; ghi I-6 |
 | H-8 | Rollback point thiếu/sai digest, snapshot sau restore không khớp baseline | Chỉ khi phiên gồm đường restore đã duyệt riêng | Không restore lần hai tự ý; giữ hiện trạng để disposition |
@@ -262,7 +262,7 @@ Bảng halt áp vào phiên thu:
 | --- | --- | --- | --- |
 | CL-1 | Mốc đóng phiên và dừng tiếp nhận của điểm thu được ghi | Marker đóng; không workflow thật mới nào được tiếp nhận sau marker ngoài scope đã đóng | Thiếu marker hoặc còn tiếp nhận không giải thích |
 | CL-2 | Chuỗi số thứ tự bản ghi outcome liền mạch | Mọi khoảng trống trong dãy §5A được giải thích (halt, ngoài scope, chưa thu) | Khoảng trống không giải thích |
-| CL-3 | Mọi `UNKNOWN` đã disposition hoặc treo có hồ sơ | Đối chiếu §5A/§8: committed / không-stored-đã-xử-lý / treo chặn mở lại | `UNKNOWN` lặng im không disposition |
+| CL-3 | Mọi `UNKNOWN` đã reconcile có kết quả, hoặc còn treo được ghi rõ là chặn mở lại phần liên quan | Đối chiếu §5A/§8: committed / không-stored-đã-retry đúng một lần (reconcile có kết quả) / treo có hồ sơ kèm đánh dấu chặn mở lại và hướng disposition tiếp theo — treo không tính là đã xử lý xong để mở lại | `UNKNOWN` lặng im không disposition, treo không ghi rõ chặn mở lại, hoặc treo bị trình bày như đã disposition xong cho phép mở lại |
 | CL-4 | Pending và pin được lập danh sách cuối phiên | Danh sách pending còn lại kèm pin; thay đổi so baseline truy được tới actor/bước đã ký | Pending mất/đổi pin không truy được |
 | CL-5 | Đối chiếu observer cho §5–§6 đã ký từng phần áp dụng | Dòng chưa kiểm để `NOT_COLLECTED`/gap kèm lý do, không ký thay bằng lời operator | Thiếu ký mà không ghi gap |
 | CL-6 | Gói audit giảm lộ qua kiểm R-1..R-6 | Kết quả §6C của observer | Còn giá trị thô hoặc gap bị che |
@@ -306,7 +306,7 @@ Trạng thái tại prep này: mọi BLOCKER dưới đây vẫn mở trong ngu�
 | B-06 môi trường/pilot profile chưa phê duyệt | §4 (O-5), §5/§6 pin tham chiếu |
 | B-07 quyền chưa cấp; tách rehearsal khỏi GO | §3 job kỹ thuật, §4 (O-1/O-6) |
 | B-08 điều kiện dừng/mở lại và cửa sổ chưa ký | §4 (O-7), §9 toàn bộ, §10 CL-9 |
-| B-09 tiền đề S38/M4 chưa truy được đã duyệt | §4 (O-10), §5C mọi claim |
+| B-09 tiền đề S38/M4 chưa truy được đã duyệt | §4 (O-10, tiền đề mở phiên), §5C mọi claim |
 | B-10 phạm vi audit pilot chưa chốt | §6, §4 (O-8), §10 CL-5/CL-6 |
 | B-11 X-01 KO-ACL chưa kiểm trên môi trường pilot | §5C claim F08; mọi diễn đạt ACL trong §6 |
 | B-12 traverse chưa chạy trên candidate đã pin | §5C claim F13 khi journey dùng traversal |
