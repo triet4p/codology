@@ -1,0 +1,36 @@
+{
+  "task": "S36-T07",
+  "attempt": "S36-T07-A1",
+  "base": "b299479",
+  "merges": [
+    {
+      "former": "tests/test_link_traversal.py::test_target_set_is_consistent_and_independent_observer_sees_no_side_effects",
+      "retained": "tests/test_link_traversal.py::test_route_fans_out_and_deduplicates_fan_in_targets_in_one_read",
+      "kind": "subsumed-delete",
+      "axes": "same invariant/phase/oracle/profile; retained unmodified already asserts superset"
+    },
+    {
+      "former": "tests/test_host_record.py::test_invoke_only_principal_cannot_read_record",
+      "retained": "tests/test_revoked_record_permission_leaks_no_result",
+      "kind": "union-merge",
+      "axes": "identical setup/grant/state/phase/profile/invariant; retained gains former ledger_rows assert; no assert lost"
+    }
+  ],
+  "tier_changes": {
+    "tests.test_link_traversal": {"from": 10, "to": 9},
+    "scoped_expected_collected": {"from": 236, "to": 235},
+    "default_expected": {"from": 262, "to": 261},
+    "tests.test_host_record": {"from": 8, "to": 7, "note": "exploratory, not in any lane"}
+  },
+  "verification": [
+    {"command": "uv run pytest -q tests/test_link_traversal.py tests/test_host_record.py (before)", "result": "18 passed"},
+    {"command": "uv run pytest -q tests/test_link_traversal.py tests/test_host_record.py (after)", "result": "16 passed (9+7)"},
+    {"command": "uv run python tests/run_tiers.py --check", "result": "exit 0; scoped collected=235 expected=235 status=pass; all lanes match"},
+    {"command": "uv run python tests/run_tiers.py --lane default", "result": "composite status=pass (fast 14 + scoped 235 + import-boundary 11 + conformance-subset 1 = 261)"},
+    {"command": "uv run python tests/run_tiers.py --config .tmp/t07-demo-tiers.json --lane scoped (demo: expected link_traversal 10 vs actual 9)", "result": "235 passed in pytest but runner status=fail with 'TIER FAIL lane=scoped: collected 235 != expected 236' and 'class tests.test_link_traversal collected 9 != expected 10' (exit code masked by pipe to tail in capture)"},
+    {"command": "uv run ruff check tests/test_link_traversal.py; uv run ruff format (that file)", "result": "pass; trailing blank line at EOF removed"},
+    {"command": "uv run ruff check tests/test_host_record.py", "result": "1 pre-existing I001 at line 8 (imports untouched by this change, see git diff)"},
+    {"command": "uv run ruff format --check tests/test_host_record.py", "result": "would reformat at line 154 (pre-existing, outside change hunks)"},
+    {"command": "uv run pyright tests/test_link_traversal.py tests/test_host_record.py", "result": "0 errors"}
+  ]
+}
