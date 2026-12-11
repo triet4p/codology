@@ -8,26 +8,32 @@ checks the committed state, canaries and actual grant removal independently.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
 import shutil
 import sqlite3
-import subprocess
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
 import pytest
+from installed_traversal_support import (
+    ROUTES as _ROUTES,
+)
+from installed_traversal_support import (
+    InstalledTraversalReport,
+    copied_inputs,
+    installed_inputs,
+    observe,
+    run_child,
+)
 from traversal_authority_runner import VECTORS
 from traversal_candidate_inputs import load
 
-from codology.artifacts.candidate import PACKAGE, admit_candidate
-from codology.artifacts.candidate_install import install_candidate
+from codology.artifacts.candidate import PACKAGE
 
 _REPO = Path(__file__).resolve().parents[1]
 _INPUTS = Path(
@@ -93,134 +99,16 @@ _EXPECTED_ROWS: dict[tuple[str, str], list[dict[str, object]]] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class RouteSpec:
-    """The frozen physical relation graph the observer joins independently."""
-
-    tables: tuple[str, ...]
-    source: str
-    middle: str
-    target: str
-    join1: str
-    join2: str
-    order_field: str
-    fk_checks: tuple[tuple[str, str, str], ...]
-
-
-_ROUTES: dict[tuple[str, str], RouteSpec] = {
-    ("library", "primary"): RouteSpec(
-        tables=("lib_members", "lib_loans", "lib_reservations", "lib_books"),
-        source="lib_members",
-        middle="lib_loans",
-        target="lib_books",
-        join1="m.member_id = s.id AND m.tenant = s.tenant AND m.scope = s.scope",
-        join2="t.id = m.book_id AND t.tenant = m.tenant AND t.scope = m.scope",
-        order_field="rank",
-        fk_checks=(
-            ("lib_loans", "member_id", "lib_members"),
-            ("lib_loans", "book_id", "lib_books"),
-        ),
-    ),
-    ("library", "remapped"): RouteSpec(
-        tables=("member_record_v2", "loan_record_v2", "reservation_record_v2", "book_record_v2"),
-        source="member_record_v2",
-        middle="loan_record_v2",
-        target="book_record_v2",
-        join1="m.owner_ref = s.id AND m.tenant = s.tenant AND m.scope = s.scope",
-        join2="t.id = m.title_ref AND t.tenant = m.tenant AND t.scope = m.scope",
-        order_field="rank",
-        fk_checks=(
-            ("loan_record_v2", "owner_ref", "member_record_v2"),
-            ("loan_record_v2", "title_ref", "book_record_v2"),
-        ),
-    ),
-    ("procurement-finance", "primary"): RouteSpec(
-        tables=("procurement_orders", "finance_budgets", "finance_budget_pools"),
-        source="procurement_orders",
-        middle="finance_budgets",
-        target="finance_budget_pools",
-        join1="s.budget_id = m.id AND m.tenant = s.tenant AND m.scope = s.scope",
-        join2="m.pool_id = t.id AND t.tenant = m.tenant AND t.scope = m.scope",
-        order_field="capacity",
-        fk_checks=(
-            ("procurement_orders", "budget_id", "finance_budgets"),
-            ("finance_budgets", "pool_id", "finance_budget_pools"),
-        ),
-    ),
-    ("procurement-finance", "remapped"): RouteSpec(
-        tables=("purchase_order_record_v2", "budget_record_v2", "budget_pool_record_v2"),
-        source="purchase_order_record_v2",
-        middle="budget_record_v2",
-        target="budget_pool_record_v2",
-        join1="s.budget_ref = m.id AND m.tenant = s.tenant AND m.scope = s.scope",
-        join2="m.pool_ref = t.id AND t.tenant = m.tenant AND t.scope = m.scope",
-        order_field="capacity",
-        fk_checks=(
-            ("purchase_order_record_v2", "budget_ref", "budget_record_v2"),
-            ("budget_record_v2", "pool_ref", "budget_pool_record_v2"),
-        ),
-    ),
-}
-
-
-@dataclass(slots=True)
-class AuthorityReport:
+class AuthorityReport(InstalledTraversalReport):
     """Per-case observations whose verdict never promotes a subset to a full PASS."""
 
-    run_id: str
-    context: dict[str, object]
-    results: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
-    combos: set[str] = field(default_factory=set[str])
-
-    def add(
-        self,
-        domain: str,
-        layout: str,
-        case: str,
-        status: str,
-        expected: object,
-        observed: object,
-        detail: str,
-    ) -> None:
-        self.combos.add(f"{domain}/{layout}")
-        self.results.append(
-            {
-                "domain": domain,
-                "layout": layout,
-                "case": case,
-                "status": status,
-                "expected": expected,
-                "observed": observed,
-                "detail": detail,
-            }
+    def __init__(self, *, run_id: str, context: dict[str, object]) -> None:
+        super().__init__(
+            run_id=run_id,
+            context=context,
+            group="traversal_authority",
+            criterion="live authority at governed Link continuations",
         )
-
-    def to_dict(self) -> dict[str, object]:
-        all_combos = {f"{domain}/{layout}" for domain, layout in _COMBINATIONS}
-        complete = all_combos <= self.combos
-        failures = [item for item in self.results if item["status"] == "FAIL"]
-        if failures:
-            verdict = "FAIL — an executed case did not meet its oracle"
-        elif not self.results:
-            verdict = "BLOCKED — no case was evaluated; no substitute ran"
-        elif complete:
-            verdict = "PASS — all four domain/layout combinations evaluated"
-        else:
-            verdict = (
-                f"PASS (subset) — {len(self.combos)} of {len(all_combos)} combinations "
-                "evaluated; not a full-matrix PASS"
-            )
-        return {
-            "run_id": self.run_id,
-            "group": "traversal_authority",
-            "criterion": "live authority at governed Link continuations",
-            "verdict": verdict,
-            "matrix_complete": complete and not failures and bool(self.results),
-            "combos_evaluated": sorted(self.combos),
-            "combos_not_evaluated": sorted(all_combos - self.combos),
-            "context": self.context,
-            "cases": self.results,
-        }
 
 
 def _grant_for(vector: str, domain: str) -> tuple[str, str, str] | None:
@@ -246,77 +134,8 @@ def _grant_for(vector: str, domain: str) -> tuple[str, str, str] | None:
     return grants.get(vector)
 
 
-def _digest(document: object) -> str:
-    payload = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(payload.encode()).hexdigest()
-
-
-def _business_state(database: Path) -> str:
-    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
-        connection.execute("PRAGMA query_only = ON")
-        tables = [
-            str(row[0])
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' "
-                "AND name NOT LIKE 'sqlite_%' AND name != 'codology_host_key_registry' "
-                "ORDER BY name"
-            ).fetchall()
-        ]
-        state: dict[str, object] = {}
-        for table in tables:
-            cursor = connection.execute(f'SELECT * FROM "{table}" ORDER BY 1, 2, 3')
-            columns = [str(item[0]) for item in cursor.description]
-            state[table] = [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
-    return _digest(state)
-
-
 def _observe(database: Path, combo: tuple[str, str]) -> dict[str, object]:
-    """Derive the target set from physical rows using only the frozen map."""
-    route = _ROUTES[combo]
-    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
-        connection.execute("PRAGMA query_only = ON")
-        present = {
-            str(row[0])
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-            ).fetchall()
-        }
-        if present != set(route.tables) | {"codology_host_key_registry"}:
-            raise AssertionError("observer table set differs from the frozen physical map")
-        for holder, column, referenced in route.fk_checks:
-            foreign_keys = {
-                (str(row[3]), str(row[2]), str(row[4]))
-                for row in connection.execute(f'PRAGMA foreign_key_list("{holder}")')
-            }
-            expected = {(column, referenced, "id"), ("tenant", referenced, "tenant")}
-            if not expected <= foreign_keys:
-                raise AssertionError("observer tenant foreign key differs from the frozen map")
-        canary_rows = sum(
-            int(
-                connection.execute(
-                    f'SELECT COUNT(*) FROM "{table}" WHERE tenant = ? OR scope = ?',
-                    ("tenant-canary", "scope-canary"),
-                ).fetchone()[0]
-            )
-            for table in route.tables
-        )
-        statement = (
-            f"SELECT DISTINCT t.id, t.label, t.{route.order_field}, t.version "
-            f"FROM {route.source} s "
-            f"JOIN {route.middle} m ON {route.join1} "
-            f"JOIN {route.target} t ON {route.join2} "
-            "WHERE s.tenant = ? AND s.scope = ? "
-            f"ORDER BY t.{route.order_field} ASC, t.id ASC"
-        )
-        derived = [
-            {
-                "key": str(row[0]),
-                "fields": {"label": str(row[1]), route.order_field: int(row[2])},
-                "revision": int(row[3]),
-            }
-            for row in connection.execute(statement, (_TENANT, _SCOPE)).fetchall()
-        ]
-    return {"derived": derived, "canary_rows": canary_rows, "digest": _business_state(database)}
+    return observe(database, combo, _ROUTES, tenant=_TENANT, scope=_SCOPE)
 
 
 def _grants_remaining(authority: Path, grant: tuple[str, str, str]) -> int:
@@ -335,77 +154,29 @@ def _grants_remaining(authority: Path, grant: tuple[str, str, str]) -> int:
         )
 
 
-def _clean_environment() -> dict[str, str]:
-    environment = os.environ.copy()
-    for key in _CLEAN_ENV_KEYS:
-        environment.pop(key, None)
-    environment["PYTHONNOUSERSITE"] = "1"
-    return environment
-
-
 def _run_child(
     installed: tuple[Path, Path], combo: tuple[str, str], root: Path
 ) -> dict[str, object]:
-    app, python = installed
-    report = root.with_suffix(".json")
-    completed = subprocess.run(
-        [
-            str(python),
-            "-I",
-            "authority_runner.py",
-            "--domain",
-            combo[0],
-            "--layout",
-            combo[1],
-            "--vector",
-            "all",
-            "--root",
-            str(root),
-            "--report",
-            str(report),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=app,
-        env=_clean_environment(),
-    )
-    if completed.returncode != 0:
-        raise AssertionError(
-            f"installed child failed ({completed.returncode}): {completed.stderr.strip()[-2000:]}"
-        )
-    return cast(dict[str, object], json.loads(report.read_text(encoding="utf-8")))
+    return run_child(installed, combo, root, script="authority_runner.py", vector="all")
 
 
 @pytest.fixture(scope="session")
 def provisioned() -> Iterator[Path]:
     root = _REPO / ".tmp" / f"traversal-authority-inputs-{uuid.uuid4().hex[:10]}"
-    shutil.copytree(_INPUTS, root)
-    try:
-        yield root
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
+    with copied_inputs(root, _INPUTS) as inputs_root:
+        yield inputs_root
 
 
 @pytest.fixture(scope="session")
 def installed(provisioned: Path) -> Iterator[tuple[Path, Path]]:
-    inputs = load(provisioned)
-    admitted = admit_candidate(
-        inputs.candidate,
-        wheelhouse=inputs.wheelhouse,
-        destination=provisioned / "admitted",
-        lock_path=provisioned / "uv.lock",
-        roots=list(inputs.roots),
-        extras=list(inputs.extras),
-    )
-    environment = install_candidate(
-        admitted,
-        environment=provisioned / "environment",
-        working_directory=inputs.app,
-    )
-    shutil.copy2(_RESULT_RUNNER, inputs.app / "traversal_result_runner.py")
-    shutil.copy2(_AUTHORITY_RUNNER, inputs.app / "authority_runner.py")
-    yield inputs.app, environment.python
+    with installed_inputs(
+        provisioned,
+        (
+            (_RESULT_RUNNER, "traversal_result_runner.py"),
+            (_AUTHORITY_RUNNER, "authority_runner.py"),
+        ),
+    ) as installed_pair:
+        yield installed_pair
 
 
 @pytest.fixture(scope="session")

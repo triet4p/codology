@@ -16,43 +16,18 @@ the full conformance tree or a package index on the consumer's import path.
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import platform
-import re
-import shutil
-import sqlite3
-import subprocess
-import tomllib
-import uuid
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
-from typing import Literal, cast
-from urllib.parse import urlparse
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Literal
 
-from codology.artifacts.build import (
-    PROVENANCE_FORMAT,
-    WHEEL,
-    ArtifactBuildError,
-    ArtifactProvenance,
-    archive_files,
-    artifact_version,
-    digest_path,
-    load_lock_closure,
-    verify_artifact,
-    write_provenance,
+from candidate_provision_support import (
+    CandidateInputError,
+    CandidateInputs,
+    CandidateInputSpec,
+    load_candidate_inputs,
+    provision_candidate,
+    run_candidate_main,
 )
-from codology.artifacts.candidate import (
-    DEPENDENCY,
-    PACKAGE,
-    TRANSITIVE,
-    CandidatePins,
-    WheelPin,
-)
-from codology.artifacts.channel import ArtifactRef
-from codology.artifacts.wheels import wheel_matches_platform
 
 FORMAT: Literal["codology.traversal-candidate-inputs/1"] = "codology.traversal-candidate-inputs/1"
 CONFIG_NAME = "traversal-candidate-host.json"
@@ -88,381 +63,36 @@ APP_FILES: tuple[str, ...] = (
     "examples/procurement_finance/runtime.py",
 )
 
-_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-_SNAPSHOT_ROOT = Path(__file__).resolve().parent
 
-
-class TraversalCandidateInputError(ValueError):
+class TraversalCandidateInputError(CandidateInputError):
     """A trusted input record is missing, inconsistent or disagrees with real bytes."""
 
-    def __init__(self, reason: str) -> None:
-        super().__init__("traversal candidate input refused: " + reason)
-        self.reason = reason
+    label = "traversal"
 
 
-@dataclass(frozen=True, slots=True)
-class TraversalCandidateInputs:
-    """The validated join of one candidate wheel set and one traversal app snapshot."""
+TraversalCandidateInputs = CandidateInputs
 
-    root: Path
-    candidate: CandidatePins
-    wheelhouse: Path
-    app: Path
-    app_files: tuple[tuple[str, str], ...]
-    role_digests: tuple[tuple[str, str], ...]
-    fixture_digest: str
-    revision: str
-    extras: tuple[str, ...]
-    roots: tuple[str, ...]
-
-
-def _digest(content: bytes) -> str:
-    return "sha256:" + hashlib.sha256(content).hexdigest()
-
-
-def _sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _document(root: Path, name: str, reason: str) -> dict[str, object]:
-    path = root / name
-    if not path.is_file():
-        raise TraversalCandidateInputError(reason)
-    try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise TraversalCandidateInputError(reason) from exc
-    if not isinstance(document, dict):
-        raise TraversalCandidateInputError(reason)
-    return cast(dict[str, object], document)
-
-
-def _relative(value: object, reason: str) -> PurePosixPath:
-    if not isinstance(value, str) or not value or value.startswith("/") or "\\" in value:
-        raise TraversalCandidateInputError(reason)
-    path = PurePosixPath(value)
-    if ".." in path.parts:
-        raise TraversalCandidateInputError(reason)
-    return path
-
-
-def _snapshot() -> dict[str, str]:
-    """Read the reviewed, checked-in byte snapshot held outside the input root."""
-    document = _document(_SNAPSHOT_ROOT, SNAPSHOT_NAME, "missing_app_snapshot")
-    if document.get("format") != "codology.traversal-app-snapshot/1":
-        raise TraversalCandidateInputError("wrong_app_snapshot_format")
-    if document.get("revision") != EXPECTED_REVISION:
-        raise TraversalCandidateInputError("app_snapshot_revision_mismatch")
-    records = document.get("files")
-    if not isinstance(records, list):
-        raise TraversalCandidateInputError("invalid_app_snapshot")
-    files: dict[str, str] = {}
-    for item in cast(list[object], records):
-        if not isinstance(item, dict):
-            raise TraversalCandidateInputError("invalid_app_snapshot")
-        record_item = cast(dict[str, object], item)
-        path = _relative(record_item.get("path"), "invalid_app_snapshot")
-        digest = record_item.get("digest")
-        if (
-            path.as_posix() not in APP_FILES
-            or not isinstance(digest, str)
-            or not _DIGEST.fullmatch(digest)
-        ):
-            raise TraversalCandidateInputError("invalid_app_snapshot")
-        files[path.as_posix()] = digest
-    if tuple(sorted(files)) != APP_FILES:
-        raise TraversalCandidateInputError("incomplete_app_snapshot")
-    return files
-
-
-def _roles(
-    record: Mapping[str, object], files: Mapping[str, str], snapshot: Mapping[str, str]
-) -> tuple[tuple[str, str], ...]:
-    roles_record = record.get("roles")
-    if not isinstance(roles_record, Mapping):
-        raise TraversalCandidateInputError("missing_role_pins")
-    pins = cast(Mapping[str, object], roles_record)
-    observed: dict[str, str] = {}
-    for role, source in ROLE_FILES.items():
-        value = pins.get(role)
-        if not isinstance(value, str) or not _DIGEST.fullmatch(value):
-            raise TraversalCandidateInputError("missing_role_pin")
-        if value != files[source] or value != snapshot[source]:
-            raise TraversalCandidateInputError("role_digest_mismatch")
-        observed[role] = value
-    return tuple(sorted(observed.items()))
-
-
-def _app(
-    root: Path, record: Mapping[str, object], snapshot: Mapping[str, str]
-) -> tuple[Path, tuple[tuple[str, str], ...], tuple[tuple[str, str], ...], str]:
-    relative = _relative(record.get("directory"), "missing_staged_app")
-    app = root.joinpath(*relative.parts)
-    if not app.is_dir():
-        raise TraversalCandidateInputError("missing_staged_app")
-    entries = record.get("files")
-    if not isinstance(entries, list):
-        raise TraversalCandidateInputError("invalid_app_pin")
-    files: dict[str, str] = {}
-    for item in cast(list[object], entries):
-        if not isinstance(item, dict):
-            raise TraversalCandidateInputError("invalid_app_pin")
-        record_item = cast(dict[str, object], item)
-        path = _relative(record_item.get("artifact_path"), "invalid_app_pin")
-        digest = record_item.get("digest")
-        source = record_item.get("source")
-        if (
-            path.as_posix() not in APP_FILES
-            or not isinstance(digest, str)
-            or not _DIGEST.fullmatch(digest)
-        ):
-            raise TraversalCandidateInputError("invalid_app_pin")
-        if source != path.as_posix():
-            raise TraversalCandidateInputError("invalid_app_pin")
-        staged = app.joinpath(*path.parts)
-        if not staged.is_file():
-            raise TraversalCandidateInputError("missing_app_file")
-        observed = _digest(staged.read_bytes())
-        if observed != digest or observed != snapshot[path.as_posix()]:
-            raise TraversalCandidateInputError("app_digest_mismatch")
-        files[path.as_posix()] = observed
-    if tuple(sorted(files)) != APP_FILES:
-        raise TraversalCandidateInputError("incomplete_app_pin")
-    roles = _roles(record, files, snapshot)
-    fixture_digest = dict(roles)["fixture"]
-    return app, tuple(sorted(files.items())), roles, fixture_digest
-
-
-def _candidate(root: Path, record: Mapping[str, object]) -> tuple[CandidatePins, Path]:
-    relative = _relative(record.get("wheelhouse"), "missing_wheelhouse")
-    wheelhouse = root.joinpath(*relative.parts)
-    if not wheelhouse.is_dir():
-        raise TraversalCandidateInputError("missing_wheelhouse")
-    roots = record.get("roots")
-    if roots != list(ROOTS):
-        raise TraversalCandidateInputError("missing_candidate_roots")
-    if record.get("revision") != EXPECTED_REVISION:
-        raise TraversalCandidateInputError("wrong_revision")
-    try:
-        pins = CandidatePins(
-            ref=ArtifactRef(**cast(dict[str, str], record["ref"])),
-            revision=str(record["revision"]),
-            provenance=ArtifactProvenance.from_dict(cast(dict[str, object], record["provenance"])),
-            wheels=tuple(
-                WheelPin(**cast(dict[str, str], item))
-                for item in cast(list[object], record["wheels"])
-            ),
-        )
-    except (KeyError, TypeError, ValueError) as exc:
-        raise TraversalCandidateInputError("invalid_candidate_pin") from exc
-    if pins.provenance.revision != EXPECTED_REVISION:
-        raise TraversalCandidateInputError("wrong_revision")
-    package_pins = [wheel for wheel in pins.wheels if wheel.kind == PACKAGE]
-    if len(package_pins) != 1:
-        raise TraversalCandidateInputError("candidate_root_ambiguous")
-    for wheel in pins.wheels:
-        path = wheelhouse / wheel.filename
-        if not path.is_file():
-            raise TraversalCandidateInputError("missing_candidate_wheel")
-        if digest_path(path) != wheel.digest:
-            raise TraversalCandidateInputError("candidate_wheel_digest_mismatch")
-    try:
-        verify_artifact(
-            wheelhouse / package_pins[0].filename,
-            pins.provenance,
-            trusted_digest=pins.provenance.digest,
-        )
-    except (ArtifactBuildError, ValueError) as exc:
-        raise TraversalCandidateInputError("candidate_provenance_mismatch") from exc
-    return pins, wheelhouse
+_SPEC = CandidateInputSpec(
+    error_type=TraversalCandidateInputError,
+    format=FORMAT,
+    config_name=CONFIG_NAME,
+    snapshot_name=SNAPSHOT_NAME,
+    snapshot_format="codology.traversal-app-snapshot/1",
+    expected_revision=EXPECTED_REVISION,
+    expected_root_digest=EXPECTED_ROOT_DIGEST,
+    lock_name=LOCK_NAME,
+    extras=EXTRAS,
+    roots=ROOTS,
+    role_files=tuple(ROLE_FILES.items()),
+    app_files=APP_FILES,
+    label="traversal",
+    verify_root_digest_on_load=False,
+)
 
 
 def load(root: Path) -> TraversalCandidateInputs:
     """Rehash every trusted record before any admission, install or consumer run."""
-    root = root.resolve()
-    if not root.is_dir():
-        raise TraversalCandidateInputError("missing_input_root")
-    config = _document(root, CONFIG_NAME, "missing_input_config")
-    if config.get("format") != FORMAT:
-        raise TraversalCandidateInputError("wrong_input_format")
-    if any(key in config for key in ("candidates", "variants")):
-        raise TraversalCandidateInputError("multiple_candidates")
-    extras = config.get("extras")
-    if not isinstance(extras, list) or tuple(cast(list[object], extras)) != EXTRAS:
-        raise TraversalCandidateInputError("wrong_extras")
-    if config.get("revision") != EXPECTED_REVISION:
-        raise TraversalCandidateInputError("wrong_revision")
-    app_record = config.get("app")
-    if not isinstance(app_record, Mapping):
-        raise TraversalCandidateInputError("missing_app")
-    app, app_files, roles, fixture_digest = _app(
-        root, cast(Mapping[str, object], app_record), _snapshot()
-    )
-    candidate_record = config.get("candidate")
-    if not isinstance(candidate_record, Mapping):
-        raise TraversalCandidateInputError("invalid_candidate_pin")
-    pins, wheelhouse = _candidate(root, cast(Mapping[str, object], candidate_record))
-    lock_path = root / LOCK_NAME
-    if not lock_path.is_file() or _sha256(lock_path) != config.get("lock_digest"):
-        raise TraversalCandidateInputError("lock_digest_mismatch")
-    return TraversalCandidateInputs(
-        root=root,
-        candidate=pins,
-        wheelhouse=wheelhouse,
-        app=app,
-        app_files=app_files,
-        role_digests=roles,
-        fixture_digest=fixture_digest,
-        revision=EXPECTED_REVISION,
-        extras=EXTRAS,
-        roots=ROOTS,
-    )
-
-
-def _write_json(path: Path, value: object) -> None:
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def _run(command: Sequence[str], cwd: Path) -> str:
-    completed = subprocess.run(list(command), capture_output=True, text=True, check=False, cwd=cwd)
-    if completed.returncode != 0:
-        raise RuntimeError(
-            "lab command failed: " + " ".join(command) + " | " + completed.stderr.strip()
-        )
-    return completed.stdout.strip()
-
-
-def _materialize_source(source_root: Path) -> Path:
-    """Check out the reviewed commit in an ignored, detached Git worktree."""
-    source_root = source_root.resolve()
-    observed = _run(
-        ["git", "rev-parse", "--verify", f"{EXPECTED_REVISION}^{{commit}}"], source_root
-    )
-    if observed != EXPECTED_REVISION:
-        raise RuntimeError("reviewed revision is not present in the source repository")
-    source = source_root / ".tmp" / f"traversal-source-{uuid.uuid4().hex[:10]}"
-    if source.exists():
-        raise RuntimeError("materialized source path already exists")
-    source.parent.mkdir(parents=True, exist_ok=True)
-    _run(
-        ["git", "worktree", "add", "--detach", "--quiet", str(source), EXPECTED_REVISION],
-        source_root,
-    )
-    return source
-
-
-def _discard_source(source_root: Path, source: Path) -> None:
-    """Remove the temporary worktree and its Git registration."""
-    completed = subprocess.run(
-        ["git", "worktree", "remove", "--force", str(source)],
-        cwd=source_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if completed.returncode != 0:
-        shutil.rmtree(source, ignore_errors=True)
-
-
-def _check_revision(source_root: Path) -> None:
-    """Verify the materialized source is exactly the clean reviewed revision."""
-    observed = _run(["git", "rev-parse", "HEAD"], source_root)
-    if observed != EXPECTED_REVISION:
-        raise RuntimeError("provisioning source is not the reviewed revision")
-    dirty = _run(["git", "status", "--porcelain"], source_root)
-    if dirty:
-        raise RuntimeError("provisioning source has uncommitted changes")
-
-
-def _build_root(source_root: Path, output: Path, revision: str) -> tuple[Path, ArtifactProvenance]:
-    output.mkdir(parents=True)
-    _run(
-        ["uv", "build", "--wheel", "--offline", "--out-dir", str(output), str(source_root)],
-        source_root,
-    )
-    wheels = list(output.glob("*.whl"))
-    if len(wheels) != 1:
-        raise RuntimeError("offline root build did not produce exactly one wheel")
-    wheel = wheels[0]
-    closure = load_lock_closure(source_root / "uv.lock", list(ROOTS), extras=list(EXTRAS))
-    provenance = ArtifactProvenance(
-        format=PROVENANCE_FORMAT,
-        kind=WHEEL,
-        name="codology",
-        version=artifact_version(wheel, WHEEL),
-        digest=digest_path(wheel),
-        revision=revision,
-        files=archive_files(wheel, WHEEL),
-        closure=closure,
-    )
-    write_provenance(wheel.with_name(wheel.name + ".provenance.json"), provenance)
-    return wheel, provenance
-
-
-def _dependency_pins(
-    source_root: Path, source_wheelhouse: Path, output_wheelhouse: Path
-) -> tuple[WheelPin, ...]:
-    lock_path = source_root / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
-    records = {str(item["name"]): item for item in lock["package"]}
-    closure = load_lock_closure(lock_path, list(ROOTS), extras=list(EXTRAS))
-    pins: list[WheelPin] = []
-    output_wheelhouse.mkdir(parents=True)
-    for component in closure:
-        record = records[component.name]
-        compatible: list[tuple[Path, str]] = []
-        for wheel in record.get("wheels", []):
-            filename = Path(urlparse(str(wheel["url"])).path).name
-            source = source_wheelhouse / filename
-            digest = str(wheel["hash"])
-            if source.is_file() and wheel_matches_platform(filename) and _sha256(source) == digest:
-                compatible.append((source, digest))
-        if len(compatible) != 1:
-            raise RuntimeError(f"expected one locally available locked wheel for {component.name}")
-        source, digest = compatible[0]
-        destination = output_wheelhouse / source.name
-        shutil.copy2(source, destination)
-        kind = DEPENDENCY if component.kind == DEPENDENCY else TRANSITIVE
-        pins.append(WheelPin(component.name, component.version, kind, destination.name, digest))
-    return tuple(pins)
-
-
-def _stage_app(
-    source_root: Path, app: Path, snapshot: Mapping[str, str]
-) -> tuple[list[dict[str, object]], dict[str, str]]:
-    manifest: list[dict[str, object]] = []
-    roles: dict[str, str] = {}
-    for name in APP_FILES:
-        original = source_root / name
-        digest = _sha256(original)
-        if digest != snapshot[name]:
-            raise RuntimeError("reviewed traversal application bytes changed: " + name)
-        relative = PurePosixPath(name)
-        target = app.joinpath(*relative.parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(original, target)
-        manifest.append(
-            {
-                "artifact_path": name,
-                "digest": digest,
-                "size": target.stat().st_size,
-                "source": name,
-            }
-        )
-        for role, source in ROLE_FILES.items():
-            if name == source:
-                roles[role] = digest
-    return manifest, roles
-
-
-def _wheel_pin_record(pin: WheelPin) -> dict[str, str]:
-    return {
-        "name": pin.name,
-        "version": pin.version,
-        "kind": pin.kind,
-        "filename": pin.filename,
-        "digest": pin.digest,
-    }
+    return load_candidate_inputs(_SPEC, root)
 
 
 def provision(
@@ -473,109 +103,11 @@ def provision(
     revision: str = EXPECTED_REVISION,
 ) -> Path:
     """Build one pinned candidate and stage the reviewed traversal app from local inputs."""
-    source_root = source_root.resolve()
-    dependency_wheelhouse = dependency_wheelhouse.resolve()
-    root = root.resolve()
-    if revision != EXPECTED_REVISION or not dependency_wheelhouse.is_dir() or root.exists():
-        raise ValueError(
-            "provisioning needs the reviewed revision, a local wheelhouse and a new root"
-        )
-    if not source_root.is_dir():
-        raise ValueError("provisioning source is missing")
-    source = _materialize_source(source_root)
-    try:
-        return _provision_from(root, source, source_root, dependency_wheelhouse, revision)
-    finally:
-        _discard_source(source_root, source)
-
-
-def _provision_from(
-    root: Path, source_root: Path, app_source: Path, dependency_wheelhouse: Path, revision: str
-) -> Path:
-    """Build from the materialized revision; stage app bytes only from the pinned snapshot."""
-    _check_revision(source_root)
-    snapshot = _snapshot()
-    root.mkdir(parents=True)
-
-    builds = [_build_root(source_root, root / f"root-{label}", revision) for label in ("a", "b")]
-    wheel, provenance = builds[0]
-    if provenance.digest != builds[1][1].digest or provenance.files != builds[1][1].files:
-        raise RuntimeError("independent offline root builds produced different bytes")
-    if provenance.digest != EXPECTED_ROOT_DIGEST:
-        raise RuntimeError("reviewed wheel digest differs from the recorded candidate proof")
-
-    wheelhouse = root / "wheelhouse"
-    dependency_pins = _dependency_pins(source_root, dependency_wheelhouse, wheelhouse)
-    shutil.copy2(wheel, wheelhouse / wheel.name)
-    shutil.copy2(wheel.with_name(wheel.name + ".provenance.json"), root)
-
-    app = root / "app"
-    manifest, roles = _stage_app(app_source, app, snapshot)
-
-    candidate = {
-        "ref": ArtifactRef(WHEEL, "codology", provenance.version).to_dict(),
-        "revision": revision,
-        "provenance": provenance.to_dict(),
-        "roots": list(ROOTS),
-        "wheelhouse": "wheelhouse",
-        "wheels": [
-            _wheel_pin_record(
-                WheelPin("codology", provenance.version, PACKAGE, wheel.name, provenance.digest)
-            ),
-            *(_wheel_pin_record(item) for item in dependency_pins),
-        ],
-    }
-    uv_version = _run(["uv", "--version"], source_root).split()[1]
-    profile = {
-        "platform": (
-            "win_amd64"
-            if platform.system() == "Windows" and platform.machine().lower() in ("amd64", "x86_64")
-            else f"{platform.system().lower()}_{platform.machine().lower()}"
-        ),
-        "python": platform.python_version(),
-        "sqlite": sqlite3.sqlite_version,
-        "uv": uv_version,
-    }
-    shutil.copy2(source_root / LOCK_NAME, root / LOCK_NAME)
-    lock_digest = _sha256(source_root / LOCK_NAME)
-    config = {
-        "app": {"directory": "app", "files": manifest, "roles": roles},
-        "candidate": candidate,
-        "lock_digest": lock_digest,
-        "extras": list(EXTRAS),
-        "format": FORMAT,
-        "profile": profile,
-        "revision": revision,
-    }
-    config_path = root / CONFIG_NAME
-    _write_json(config_path, config)
-    _write_json(root / "source-manifest.json", {"files": manifest, "revision": revision})
-    _write_json(
-        root / "build-observation.json",
-        {
-            "baseline_revision": revision,
-            "root_builds": [
-                {"digest": item[1].digest, "path": str(item[0].relative_to(root))}
-                for item in builds
-            ],
-            "dependency_pins": [_wheel_pin_record(item) for item in dependency_pins],
-            "profile": profile,
-            "app_pin": roles,
-        },
-    )
-    for label in ("a", "b"):
-        shutil.rmtree(root / f"root-{label}", ignore_errors=True)
-    load(root)
-    return config_path
+    return provision_candidate(_SPEC, root, source_root, dependency_wheelhouse, revision=revision)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--dependency-wheelhouse", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    print(provision(args.output, args.source, args.dependency_wheelhouse))
+    run_candidate_main(_SPEC, __doc__, Path(__file__).resolve().parents[1])
 
 
 if __name__ == "__main__":

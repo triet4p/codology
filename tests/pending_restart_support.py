@@ -15,23 +15,28 @@ from __future__ import annotations
 
 import hashlib
 import inspect
-import io
 import json
-import os
 import shutil
 import sqlite3
 import subprocess
-import tarfile
-import tomllib
 import uuid
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import cast
-from urllib.parse import urlparse
 
 import pytest
+from candidate_provision_support import (
+    build_root_wheel,
+    clean_environment,
+    dependency_pins,
+    materialize_revision,
+    stage_app,
+)
+from candidate_provision_support import (
+    sha256_file as _sha256,
+)
 
 from codology.artifacts.build import (
     ONTOLOGY,
@@ -40,15 +45,10 @@ from codology.artifacts.build import (
     ArtifactFile,
     ArtifactProvenance,
     PinnedComponent,
-    archive_files,
-    artifact_version,
     digest_path,
-    load_lock_closure,
 )
 from codology.artifacts.candidate import (
-    DEPENDENCY,
     PACKAGE,
-    TRANSITIVE,
     CandidateAdmission,
     CandidatePins,
     WheelPin,
@@ -62,7 +62,6 @@ from codology.artifacts.revision_resolution import (
     RevisionPin,
     RevisionRecord,
 )
-from codology.artifacts.wheels import wheel_matches_platform
 from codology.host.exact_binding import graph_fingerprint
 from codology.host.execution_binding_records import (
     BindingPin,
@@ -153,95 +152,31 @@ APP_FILES: tuple[str, ...] = (
 )
 
 
-def _sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _run(command: list[str], cwd: Path) -> str:
-    completed = subprocess.run(command, capture_output=True, text=True, check=False, cwd=cwd)
-    if completed.returncode != 0:
-        raise RuntimeError(
-            "command failed: " + " ".join(command) + " | " + completed.stderr.strip()[-2000:]
-        )
-    return completed.stdout
-
-
 def _materialize(root: Path) -> Path:
-    archive = subprocess.run(
-        ["git", "archive", PINNED_REVISION], capture_output=True, check=False, cwd=_REPO
-    )
-    if archive.returncode != 0:
-        raise RuntimeError("git archive of the pinned revision failed: " + archive.stderr.decode())
-    source = root / "source"
-    source.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(archive.stdout), mode="r:") as bundle:
-        bundle.extractall(source, filter="data")
-    return source
+    return materialize_revision(root, _REPO, PINNED_REVISION)
 
 
 def _build_root(source: Path, output: Path) -> tuple[Path, ArtifactProvenance]:
-    output.mkdir(parents=True)
-    _run(["uv", "build", "--wheel", "--offline", "--out-dir", str(output), str(source)], _REPO)
-    wheels = sorted(output.glob("*.whl"))
-    assert len(wheels) == 1
-    wheel = wheels[0]
-    provenance = ArtifactProvenance(
-        format=PROVENANCE_FORMAT,
-        kind=WHEEL,
-        name="codology",
-        version=artifact_version(wheel, WHEEL),
-        digest=digest_path(wheel),
-        revision=PINNED_REVISION,
-        files=archive_files(wheel, WHEEL),
-        closure=load_lock_closure(source / "uv.lock", list(ROOTS), extras=list(EXTRAS)),
+    return build_root_wheel(
+        source, output, revision=PINNED_REVISION, roots=ROOTS, extras=EXTRAS, repo_root=_REPO
     )
-    return wheel, provenance
 
 
 def _dependency_pins(
     source: Path, wheelhouse: Path, output_wheelhouse: Path
 ) -> tuple[WheelPin, ...]:
-    lock_path = source / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
-    records = {str(item["name"]): item for item in lock["package"]}
-    closure = load_lock_closure(lock_path, list(ROOTS), extras=list(EXTRAS))
-    observed = tuple((item.name, item.version, item.kind) for item in closure)
-    assert observed == EXPECTED_CLOSURE
-    pins: list[WheelPin] = []
-    output_wheelhouse.mkdir(parents=True)
-    for component in closure:
-        record = cast(dict[str, object], records[component.name])
-        compatible: list[Path] = []
-        for wheel in cast(list[object], record.get("wheels", [])):
-            entry = cast(dict[str, object], wheel)
-            filename = Path(urlparse(str(entry["url"])).path).name
-            candidate = wheelhouse / filename
-            if (
-                candidate.is_file()
-                and wheel_matches_platform(filename)
-                and _sha256(candidate) == str(entry["hash"]) == component.digest
-            ):
-                compatible.append(candidate)
-        assert len(compatible) == 1, f"expected one locked wheel for {component.name}"
-        destination = output_wheelhouse / compatible[0].name
-        shutil.copy2(compatible[0], destination)
-        kind = DEPENDENCY if component.kind == DEPENDENCY else TRANSITIVE
-        pins.append(
-            WheelPin(component.name, component.version, kind, destination.name, component.digest)
-        )
-    return tuple(pins)
+    return dependency_pins(
+        source,
+        wheelhouse,
+        output_wheelhouse,
+        roots=ROOTS,
+        extras=EXTRAS,
+        expected_closure=EXPECTED_CLOSURE,
+    )
 
 
 def _stage_app(source: Path, app: Path, bundle_file: str) -> dict[str, str]:
-    digests: dict[str, str] = {}
-    for name in (*APP_FILES, bundle_file):
-        original = source / name
-        digest = _sha256(original)
-        digests[name] = digest
-        target = app.joinpath(*PurePosixPath(name).parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(original, target)
-    return digests
+    return stage_app(source, app, (*APP_FILES, bundle_file))
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,12 +420,7 @@ def provisioned_pair() -> Iterator[Provisioned]:
 
 
 def _clean_environment() -> dict[str, str]:
-    environment = os.environ.copy()
-    for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "VIRTUAL_ENV"):
-        environment.pop(key, None)
-    environment["PYTHONNOUSERSITE"] = "1"
-    environment["UV_NO_INDEX"] = "1"
-    return environment
+    return clean_environment(uv_no_index=True)
 
 
 def spawn_child(
