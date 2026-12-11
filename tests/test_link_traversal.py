@@ -453,4 +453,3 @@ def test_mapping_proof_rejects_a_different_file_and_schema_drift(tmp_path: Path)
     assert not setup.adapter.supports_route(setup.plan)
     with pytest.raises(LinkTraversalRejected):
         _execute(setup)
-
