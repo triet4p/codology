@@ -1,0 +1,14 @@
+PASS credential-gate: present fingerprint=sha256:7ffb7a43f856
+PASS admission-manifest: revision=bff84cb2ed57faed58d69b3088188b8da1257adc checks=4
+PASS approved-resources: wheelhouse_present
+PASS candidate-provision: revision=bff84cb2ed57faed58d69b3088188b8da1257adc
+PASS candidate-admit-install: Scripts/python.exe
+PASS child-origin: Lib/site-packages/codology/__init__.py
+PASS child-inventory: distributions=5
+BLOCKED runtime-pins: missing_omp_runtime error=FileNotFoundError
+PASS child-graph-pins: {"finance.budget": "1.0.0", "finance.reserve_budget": "1.0.0", "paired_child": "1.1.0", "paired_root": "2.1.0", "procurement.approve_purchase_order": "2.0.0", "procurement.finance_projection": "1.0.0", "procurement.purchase_order": "1.0.0"}
+PASS identity-fixture-provision: fixture_layout=standard subjects=6
+PASS identity-tenant-readback: subjects=6 approver_role=True foreign_tenant=True membership_active_all=True roles_ok=True
+PASS teardown: run_root_removed=True
+NOT_CHECKED ko-acl-direct-file-access: carve-out accepted residual risk; not claimed by this runner
+verdict=BLOCKED exit_code=2 report=S38-T02-A1-runner-blocked-omp.json
