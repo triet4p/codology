@@ -10,12 +10,12 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 
 ## Active sprints
 
-Không có sprint đang chạy. S36–S44 đã đóng; **P0 — Developer Experience** hoàn tất (deep-review P0-DR1 findings đã đóng); mốc tiếp theo là **P1 — Data Platform Independence** (chưa khởi động).
+**P1 — Data Platform Independence** là mốc triển khai hiện tại; các sprint dưới đây đã lên kế hoạch, chưa thực thi. S36–S44 đã đóng; **P0 — Developer Experience** giữ nguyên kết quả nghiệm thu.
 
-- [S41 — Khai báo, bind và đọc tồn kho mẫu](sprint-plans/sprint-41.md): từ SQLite có sẵn đến object và quan hệ.
-- [S42 — Tính và giải thích đề xuất nhập hàng](sprint-plans/sprint-42.md): dùng dữ liệu đọc ở S41 để đưa ra quyết định không ghi.
-- [S43 — Tạo đơn, đọc lại và gửi lại an toàn](sprint-plans/sprint-43.md): dùng đề xuất S42 qua Action engine và giao dịch SQLite.
-- [S44 — Hoàn thiện quickstart và chạy từ bản cài sạch](sprint-plans/sprint-44.md): nghiệm thu toàn hành trình S41–S43 ở môi trường Python nhúng.
+- [S45 — Đối chứng P0 và đọc trên PostgreSQL](sprint-plans/sprint-45.md): mở đầu bằng chuẩn so sánh chung và binding đọc PostgreSQL.
+- [S46 — Đọc trên Databricks với Unity Catalog](sprint-plans/sprint-46.md): bắt đầu khi có chuẩn so sánh và quyền lab, không chờ đường ghi PostgreSQL.
+- [S47 — Ghi có guard hoặc từ chối trên PostgreSQL](sprint-plans/sprint-47.md): chốt `authorize_plan`, typed create, child-create và resume theo capability thực chứng.
+- [S48 — Quyết định ghi Databricks và nghiệm thu P1](sprint-plans/sprint-48.md): chốt bind/từ chối ghi, phạm vi replay và ma trận đối chứng trên ba backend.
 
 ## Backlog / future work
 
@@ -26,7 +26,7 @@ Không có sprint đang chạy. S36–S44 đã đóng; **P0 — Developer Experi
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
 | **P0 · Developer Experience — HOÀN TẤT (S41–S44, tip `1bd573b`)** | Tái dùng SQLite file-backed, đọc typed/Link, engine invoke và replay theo `request_key` từ nền M2/M3; kiểm lại trên demo và candidate P0. Mở rộng scope theo 4 owner direction (governed-lab schema, CREATE seam, portable Function gate, stale fix). | Từ bản cài sạch không extra, chạy quickstart SQLite: khai báo/bind/query/traverse, Function tính và giải thích lượng nhập, `order` guarded create + đọc lại + replay giữ ID, diagnostics phân bước, 2 lượt cài sạch (checkout + wheel non-editable) đạt. Không host riêng/IAM/approval. Bằng chứng: reviews R-* PASS, checkpoints C1, deep-review P0-DR1 findings đóng, CI default 276 xanh. | phê duyệt; PostgreSQL/Databricks thuộc P1. |
-| **P1 · Data Platform Independence — dự kiến** | Dùng hành trình P0 làm chuẩn; thử đọc trên Databricks ngay khi có mapping và quyền truy cập phù hợp, không chờ hoàn thiện PostgreSQL. | Chạy cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding/adapter riêng. Đối chiếu kết quả trên dữ liệu tương đương; chỉ rõ cách ánh xạ identity, quan hệ, nguồn dữ liệu và phần truy vấn đẩy xuống từng backend. Với mỗi backend, chứng minh đường ghi đã công bố hoặc từ chối bind action nếu thiếu bảo đảm cần thiết. Đọc được không đồng nghĩa ghi được. |
+| **P1 · Data Platform Independence — đang triển khai theo kế hoạch S45–S48** | Dùng hành trình P0 làm chuẩn. Mở binding PostgreSQL trước; đọc Databricks ngay khi có mapping và quyền lab, không chờ hoàn thiện đường ghi PostgreSQL. | Chạy cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding/adapter riêng. Đối chiếu trên dữ liệu tương đương bằng observer độc lập từng backend; chỉ rõ cách ánh xạ identity, quan hệ, nguồn dữ liệu và pushdown. Với mỗi backend, chứng minh đường ghi đã công bố hoặc từ chối bind action nếu thiếu bảo đảm. Đọc được không đồng nghĩa ghi được; nghiệm thu chỉ áp dụng cho profile lab đã kiểm. |
 | **P2 · Rich Operational Ontology — dự kiến** | Mô hình P0 và các khả năng đọc/ghi đã xác minh ở P1. | Developer truy vấn tập sản phẩm qua quan hệ, tính tồn khả dụng, giải thích đề xuất nhập và xem trước tác động mà không ghi dữ liệu. Khi thực thi, kết hợp các action để tạo đơn hoặc gửi yêu cầu tới hệ thống mua hàng đã cấu hình; kiểm tra trường hợp vi phạm luật, lỗi và retry để không báo thành công sai hoặc tạo đơn trùng. |
 | **P3 · Extensibility — dự kiến** | Chuẩn hóa các điểm mở rộng đã dùng ở P1–P2. | Developer ngoài nhóm dùng SDK và ví dụ để thêm adapter hoặc plugin chính sách mà không sửa core. Chứng minh cùng action chạy cục bộ và qua host có chính sách; khi thiếu quyền bắt buộc, action bị từ chối trước khi ghi. Công bố cách kết nối lifecycle hooks, chiến lược thực thi và công cụ AI. |
 | **P4 · Enterprise Readiness — hoãn theo nhu cầu triển khai** | Tái sử dụng bằng chứng S36–S40 và các cổng M4–M6 bên dưới. | Với môi trường được chọn, chỉ rõ phần security, governance, audit và compliance do nền tảng đảm nhận và phần cần plugin. Kiểm chứng tích hợp, phục hồi, vận hành và pilot theo từng cổng; không buộc người thử P0 dựng lại hệ thống quản trị của nền tảng. |
