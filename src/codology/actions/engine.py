@@ -87,6 +87,7 @@ from codology.actions.results import (
     AttemptOutcome,
     CommittedChange,
     ExecutionRecord,
+    created_changes,
     reconcile,
 )
 from codology.actions.results import business_rejected as _rejected
@@ -109,9 +110,9 @@ from codology.actions.results import transaction_failure as _transaction_failure
 from codology.actions.resume_replay import RecomputedPlan
 from codology.actions.uow import UnboundWriteAttempt, commit_guarded_writes
 from codology.actions.uow_context import (
-    _SEAL,  # pyright: ignore[reportPrivateUsage]
     ResolvedObject,
     ScopedUoW,
+    _CreateBatch,  # pyright: ignore[reportPrivateUsage]
     _Registration,  # pyright: ignore[reportPrivateUsage]
     _Stale,  # pyright: ignore[reportPrivateUsage]
 )
@@ -121,18 +122,20 @@ from codology.actions.waiting import (
     build_awaiting,
     claim_awaiting_key,
 )
-from codology.actions.write_scope import scoped_write
+from codology.actions.write_scope import (
+    create_batch_for,
+    guarded_writes,
+    plan_creates,
+    resolve_scoped,
+)
 from codology.declarations import Action, Approval, ObjectRef
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
     Principal,
-    QueryRow,
     ReadGrant,
     VersionedRef,
-    authorize_read,
     is_issued_ref,
-    issued_provenance,
 )
 
 _DENIED_DETAIL = "invoke request was refused by the engine gate."
@@ -160,6 +163,7 @@ class _Execution:
     pending_effects: list[EffectIntent] = field(default_factory=lambda: list[EffectIntent]())
     write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None
     guards: GuardRegistrationList = field(default_factory=lambda: cast(GuardRegistrationList, []))
+    create_batch: _CreateBatch | None = None
 
 
 class HandlerCtx:
@@ -203,6 +207,7 @@ class HandlerCtx:
             execution_id=execution.execution_id,
             guards=execution.guards,
             pending=execution.pending_effects,
+            create_batch=execution.create_batch,
         )
 
     @property
@@ -240,7 +245,7 @@ class HandlerCtx:
         typed = cast(VersionedRef[object], ref)
         if typed.definition not in self._reads:
             raise InvokeDenied("the ref type is outside the declared read set.")
-        return _resolve_scoped(
+        return resolve_scoped(
             self._execution.provider, self._principal, self._execution.grants, typed
         )
 
@@ -405,6 +410,7 @@ def invoke(
             bound_effects=bound.effects,
             execution_id=execution_id,
             write_authorizer=write_authorizer,
+            create_batch=create_batch_for(scope, request_key, fingerprint, action.version),
         )
         ctx = HandlerCtx(
             principal=principal,
@@ -491,11 +497,11 @@ def invoke(
     def _commit() -> tuple[ExecutionRecord, tuple[ApplyResult, ...]]:
         active = cast(_Execution, execution)
         registrations = tuple(active.registrations)
-        if not registrations:
+        if not registrations and not (active.create_batch and active.create_batch.items):
             raise InvokeDenied("a write-declaring action registered no mutation.")
-        writes = _guarded(registrations, bound, provider, principal, grants)
+        writes = guarded_writes(registrations, bound, provider, principal, grants)
         guard_pairs = freshness_guards(tuple(active.guards), bound, provider, principal, grants)
-        changes = tuple(
+        changes = created_changes(active.create_batch) + tuple(
             CommittedChange(
                 item.target.definition.identity, item.target.key, item.target.version, item.changes
             )
@@ -530,6 +536,7 @@ def invoke(
             bound=bound,
             before_commit=(lambda: authorize(writes)) if authorize is not None else None,
             guards=tuple(guard for _, guard in guard_pairs),
+            creates=plan_creates(active.create_batch, bound, provider, principal, grants),
             audit_recorder=audit,
             audit_fact=committed_outcome_fact(
                 audit,
@@ -621,7 +628,7 @@ def _arguments(
             typed = cast(VersionedRef[object], value)
             if typed.definition != expected:
                 raise InvokeDenied("the ref does not match the declared parameter type.")
-            arguments[name] = _resolve_scoped(
+            arguments[name] = resolve_scoped(
                 provider, principal, grants, typed, allow_version_change=allow_version_change
             )
             continue
@@ -659,7 +666,7 @@ def _child_arguments(
             typed = cast(VersionedRef[object], value)
             if typed.definition != expected:
                 raise InvokeDenied("the child ref does not match the declared parameter type.")
-            arguments[name] = _resolve_scoped(
+            arguments[name] = resolve_scoped(
                 execution.provider,
                 principal,
                 execution.grants,
@@ -673,65 +680,6 @@ def _child_arguments(
             raise InvokeDenied("a boolean is not an integer child parameter.")
         arguments[name] = value
     return arguments
-
-
-def _resolve_scoped(
-    provider: ScopedEngineProvider,
-    principal: Principal,
-    grants: Mapping[DefinitionKey, ReadGrant],
-    ref: VersionedRef[object],
-    *,
-    allow_version_change: bool = False,
-) -> ResolvedObject[object]:
-    grant = grants.get(ref.definition)
-    if grant is None:
-        raise InvokeDenied("no current read grant covers this ref's definition.")
-    authorize_read(principal, grant, ref.definition)
-    row = provider.resolve(ref, grant)
-    if row is None:
-        raise InvokeDenied("the ref is outside the current tenant or scope.")
-    if row.instance_version != ref.instance_version and not allow_version_change:
-        raise _Stale()
-    return _resolved(row)
-
-
-def _resolved(row: QueryRow[object]) -> ResolvedObject[object]:
-    return ResolvedObject(
-        row.definition,
-        row.key,
-        row.instance_version,
-        row.values,
-        _SEAL,
-        issued_provenance(row),
-    )
-
-
-def _guarded(
-    registrations: tuple[_Registration, ...],
-    bound: BoundAction,
-    provider: ScopedEngineProvider,
-    principal: Principal,
-    grants: Mapping[DefinitionKey, ReadGrant],
-) -> tuple[GuardedWrite, ...]:
-    bound_writes = {item.identity for item in bound_session(bound).writes}
-    writes: list[GuardedWrite] = []
-    for registration in registrations:
-        target = registration.target
-        _ = _resolve_scoped(provider, principal, grants, target.ref)
-        if target.definition.identity not in bound_writes:
-            raise WriteNotDeclared("the write is not enlisted in the bound session.")
-        writes.append(
-            scoped_write(
-                target.definition.identity,
-                target.key,
-                target.version,
-                registration.changes,
-                registration.guards,
-                target.ref,
-                grants[target.definition],
-            )
-        )
-    return tuple(writes)
 
 
 def recompute_action(
@@ -809,7 +757,7 @@ def guard_recomputed(
 ) -> tuple[GuardedWrite, ...]:
     """Re-resolve a recomputed plan under live scope and turn staleness into a port error."""
     try:
-        return _guarded(registrations, bound, provider, principal, grants)
+        return guarded_writes(registrations, bound, provider, principal, grants)
     except _Stale as exc:
         raise StalePlan("resolved", "", -1, 0, "resume") from exc
 
