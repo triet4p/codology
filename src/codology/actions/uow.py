@@ -21,7 +21,9 @@ from codology.actions.outbox import (
 )
 from codology.actions.ports import (
     ApplyResult,
+    CreatingUnitOfWork,
     FreshnessGuard,
+    GuardedCreate,
     GuardedWrite,
     TransactionProvider,
     TransactionUnavailable,
@@ -46,6 +48,7 @@ def commit_guarded_writes(
     guards: Sequence[FreshnessGuard] = (),
     audit_recorder: AuditRecorder | None = None,
     audit_fact: AuditFact | None = None,
+    creates: Sequence[GuardedCreate] = (),
 ) -> tuple[ApplyResult, ...]:
     """Apply business, ledger and outbox writes before one gated physical commit.
 
@@ -62,9 +65,15 @@ def commit_guarded_writes(
         require_envelopes_bound(bound, intents)
 
     pending = tuple(writes)
-    if not pending:
+    pending_creates = tuple(creates)
+    if not pending and not pending_creates:
         raise ValueError("at least one guarded write is required.")
     enlisted = {resource.identity for resource in plan.writes}
+    for create in pending_creates:
+        if create.resource not in enlisted:
+            raise UnboundWriteAttempt(
+                f"create to {create.resource!r} is not in the bound write set {sorted(enlisted)!r}."
+            )
     for write in pending:
         if write.resource not in enlisted:
             raise UnboundWriteAttempt(
@@ -72,6 +81,12 @@ def commit_guarded_writes(
             )
 
     active = provider.begin(plan) if unit is None else unit
+    if pending_creates and not callable(getattr(active, "create", None)):
+        try:
+            active.rollback()
+        finally:
+            active.close()
+        raise TransactionUnavailable("the transaction cannot apply guarded creates.")
     if intents and not hasattr(active, "record_effect"):
         try:
             active.rollback()
@@ -88,7 +103,10 @@ def commit_guarded_writes(
         ledger = cast(LedgerUnitOfWork, active)
         if entry is not None and ledger.lookup(entry.scope, entry.request_key) is not None:
             raise DuplicateRequest(f"request key {entry.request_key!r} is already committed.")
-        results = tuple(active.apply(write) for write in pending)
+        create_results = tuple(
+            cast(CreatingUnitOfWork, active).create(create) for create in pending_creates
+        )
+        results = create_results + tuple(active.apply(write) for write in pending)
         if entry is not None:
             ledger.record(entry)
         for intent in intents:
