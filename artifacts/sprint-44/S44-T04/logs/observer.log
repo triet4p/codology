@@ -1,0 +1,2 @@
+purchase_orders: [('258ad5efbc9f8896cdf8b4506c5f2a53', 'product-1', 'warehouse-1', 'supplier-1', 7, 'journey-key-1')]
+request_ledger: [('lab', 'lab-orderer', 'replenishment.create_purchase_order', 'journey-key-1', 'COMMITTED', '0a3280f47a0447cdaa9f5bd6fdb87604')]

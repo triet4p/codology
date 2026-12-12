@@ -1,0 +1,7 @@
+qty-down-bumped: COMMITTED order=34f43c09f99baed3ae05460f4e8fc386 report_qty=2 stored_qty=2 warehouse=warehouse-1 expect_qty=2 expect_warehouse=warehouse-1 ledger=[('lab', 'lab-orderer', 'replenishment.create_purchase_order', 'key-qty-down-bumped', 'COMMITTED')] -> OK
+qty-zero-bumped: REFUSED code=REJECTED detail=REJECTED: quantity_must_be_positive po_rows=[] ledger=[] expect_qty=None -> OK
+qty-up-unbumped: COMMITTED order=1ee0a364e827e93405825935562cacb8 report_qty=10 stored_qty=10 warehouse=warehouse-1 expect_qty=10 expect_warehouse=warehouse-1 ledger=[('lab', 'lab-orderer', 'replenishment.create_purchase_order', 'key-qty-up-unbumped', 'COMMITTED')] -> OK
+warehouse-moved: COMMITTED order=1c5303bbcf7b43df5b53c8186c061885 report_qty=7 stored_qty=7 warehouse=warehouse-2 expect_qty=7 expect_warehouse=warehouse-2 ledger=[('lab', 'lab-orderer', 'replenishment.create_purchase_order', 'key-warehouse-moved', 'COMMITTED')] -> OK
+post-guard-bumped: REFUSED code=StalePlan detail=StalePlan: the resolved world changed; re-read and recompute before retrying. po_rows=[] ledger=[] -> OK
+replay: first=390577381c619e728a05f5c4af33f9f5 second=390577381c619e728a05f5c4af33f9f5 po_rows=[('390577381c619e728a05f5c4af33f9f5', 'product-1', 'warehouse-1', 'supplier-1', 7, 'key-replay')] ledger=[('lab', 'lab-orderer', 'replenishment.create_purchase_order', 'key-replay', 'COMMITTED')] -> OK
+ALL OK

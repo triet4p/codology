@@ -28,11 +28,11 @@ Nguồn duy nhất cho lựa chọn theo tầng là [`tests/test_tiers.json`](..
 
 | Lane | Nội dung | Thu thập kỳ vọng (phiên bản hiện tại) |
 |---|---|---:|
-| `fast` | Logic/**khai báo thuần, không DB/process/cài wheel**: `test_annotations.py`, `test_handler.py`, `test_definition_identity.py` | 14 |
-| `scoped` | Hồi quy mặc định: cổng và caller thật trên SQLite file-backed do test sở hữu (baseline 87 node cộng caller mở rộng của các đợt restructure trước: migration, link traversal/query, query pages/aggregate/domain-read, typed active/exact read, host invoke, waiting) | 235 |
+| `fast` | Logic/**khai báo thuần, không DB/provisioning/cài wheel**: `test_annotations.py`, `test_handler.py`, `test_definition_identity.py`, `test_portable_function_gate.py` (cổng Function tại bộ nhớ cộng kiểm tra nhập khẩu trình thông dịch mới không kéo host/DB) | 20 |
+| `scoped` | Hồi quy mặc định: cổng và caller thật trên SQLite file-backed do test sở hữu (baseline 87 node cộng caller mở rộng của các đợt restructure trước: migration, link traversal/query, query pages/aggregate/domain-read, typed active/exact read, host invoke, waiting, guarded-create seam, ví dụ replenishment portable) | 244 |
 | `import-boundary` | Quét AST ranh giới import recovery/effect trên cây nguồn thật | 11 |
 | `conformance-subset` | Đúng một node SQLite của conformance harness, không kéo ca PostgreSQL thiếu precondition vào lane này | 1 |
-| `default` | Composite của bốn lane trên — cổng CI mặc định, không phải bare `pytest` | 261 |
+| `default` | Composite của bốn lane trên — cổng CI mặc định, không phải bare `pytest` | 276 |
 | `proof-*` | Lane chứng minh opt-in theo claim (installed candidate, cross-process, cutover, ma trận runner): chỉ chạy khi gọi đích danh, không nằm trong `default` | theo từng lane |
 
 ```bash
@@ -45,7 +45,7 @@ uv run python tests/run_tiers.py --list             # liệt kê lane và mục 
 
 Exit code của runner: `0` đạt; `1` lane fail (test sai, lane rỗng, skip trong lane bắt buộc, hoặc lệch số thu thập); `2` lỗi cấu hình/cách gọi. Lane proof dạng script truyền thẳng exit code của script con — `2` ở đó giữ nguyên nghĩa `BLOCKED` đã ghi của từng runner, không đọc là đạt. Bare `uv run pytest` ở khối lệnh trên chỉ là thu thập khám phá toàn cây (gồm file proof và file chờ điều kiện ngoài như PostgreSQL): kết quả của nó không phải cổng theo tầng và skip trong đó không được tính là xanh.
 
-Session fixture proof (`installed`/`provisioned`, audit, pending pair) đăng ký lười trong `tests/conftest.py`: module hỗ trợ nặng chỉ được import khi một test thật sự yêu cầu fixture. Nhờ vậy lane `fast` không nạp module provisioning, không chạy DB/process/wheel nào, dù vẫn thu thập dưới `tests/` như mọi lane khác.
+Session fixture proof (`installed`/`provisioned`, audit, pending pair) đăng ký lười trong `tests/conftest.py`: module hỗ trợ nặng chỉ được import khi một test thật sự yêu cầu fixture. Nhờ vậy lane `fast` không nạp module provisioning, không chạy DB/wheel nào, dù vẫn thu thập dưới `tests/` như mọi lane khác; process con duy nhất trong lane là kiểm tra nhập khẩu trình thông dịch mới của `test_portable_function_gate.py`.
 
 Mapping chuyển đổi (former → retained) nằm ngay trong trường `former` của từng lane trong JSON: selector baseline 113 node và các selector ad-hoc cho caller/migration/hotspot của từng đợt restructure trước đều map về lane `fast`/`scoped`/`import-boundary`/`conformance-subset` tương ứng ở trên; các entry proof đã có (`tests/run_durable_process.py`, `conformance.queue_read_matrix`, cutover rehearsal, installed durable Library/Procurement) được giữ nguyên lệnh con, chỉ đổi đường vào thành lane `proof-*` opt-in.
 

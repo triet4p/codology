@@ -1,0 +1,33 @@
+# P0 deep review — S41–S44
+
+- task_id: `P0|deepReview|1|1`
+- attempt_id: `1` (attempt component of assigned task_key; review label `P0-DR1`)
+- agent_id: `P0DeepReview`
+- dispatch_id: `D-P0-DR1`; parent_dispatch_id: `ROOT`
+- report_path: `artifacts/sprint-44/deep-review/P0-DR1.md`
+- Scope: `991f85c..fad1424`, plans, quickstart, assigned records; no checks or Git/checkpoint operations rerun.
+- verdict: **FAIL**; advance: **false**; confidence: **0.96**. Recommendation: **GO có điều kiện** only after Main dispositions the actionable findings below; this is not a new verdict on individual passed gates.
+
+## Actionable findings
+
+1. **HIGH / MAJOR — a guarded create can commit a stale replenishment decision.** Affected S42-T01, S43-T02, P1 reuse. **Observed:** `examples/replenishment/runtime.py:183-195` calculates a proposal first, then creates a new context and reads fresh versioned references, while still submitting the earlier quantity and reason. `artifacts/sprint-43/reviews/S43-T02-R1.md`, Residual nonblocking items, already flags this window but treats it as outside the single-process task criterion; `docs/dev/replenishment-quickstart.md:174-177` describes the create as guarded without exposing that limitation. **Evidence-supported consequence:** if stock or relationships change after the decision but before the references are re-read, the guards can protect the newer versions while the order contains an older decision; the engine's stale-guard test does not cover that inter-task window. This is not a claim that the demonstrated single-user seed run failed. **Why it matters:** an incorrect quantity or old relationship can be committed, and P1 plans to reuse the same journey (`docs/PLAN.md:28-29`). **QA:** source sequence and the T02 review were consulted; no concurrency test was rerun. Exact question for Main: will P0 be explicitly limited to a stable, single-writer dataset with the limitation surfaced to users and carried into P1, or will the decision-to-guard consistency gap be corrected and independently reviewed? Disposition before advertising guarded decision correctness; correction can be assigned to an appropriately scoped sprint rather than reopening a passed task by assertion. Confidence: 0.98.
+
+2. **MEDIUM / MINOR — the three new behavioral regression tests are outside the automated regression lanes.** Affected S43-T02a, S44-T03b, S44-T03a. **Observed:** `artifacts/sprint-43/reviews/S43-T02a-R2.md:37-39` and `artifacts/sprint-44/reviews/S44-T03b-R1.md`, Findings, disclose the first two omissions; `artifacts/sprint-44/reviews/S44-T03a-R1.md`, Verified, identifies the third portable-example test. `tests/test_tiers.json:4-91` selects explicit files and excludes `tests/test_create_seam.py`, `tests/test_portable_function_gate.py`, and `tests/test_replenishment_example_portable.py`; `.github/workflows/regression.yml:74-87` runs only those named tiers. **Why it matters:** the directly run tests supported the passed reviews but a future default CI run can be green after regressions in guarded create, the portable gate, or the no-host example; the import-boundary lane does not substitute for their behavioral checks. **QA:** selector and workflow were inspected, not executed; no claim is made that these individual task criteria required tier admission. Main should assign lane admission with matching expected counts, or explicitly accept and record another automated coverage owner before relying on CI for these P0 behaviors. Confidence: 0.99.
+
+## Verified / risks dismissed
+
+- Schema A → create A → portable-gate A: S41 binding review establishes governed tenant/link mappings; S43 seam and guarded-order reviews establish atomic ledger/order and replay; S44 portable-gate and consumer reviews establish caller-owned permission and no-extra import. The final S44 R2 journey covers their combined seed path. These facts do not establish concurrent decision consistency (finding 1).
+- Additive-only claim is supported within the reviewed seam and portable-gate scopes by `S43-T02a-R2` and `S44-T03b-R1`; it is not a claim that the entire diff has no refactoring or removals.
+- Replay/identity: S43-T02 R1 records replay in a fresh process and mismatched intent refusal; S43-T04 R1 distinguishes same deterministic ID on a different file from ledger replay. The guide requires same file, scope, intent and key; no global cross-database deduplication is implied.
+- UNKNOWN: earlier replay review reports simulation only, but later light-route `artifacts/sprint-44/S44-T01/attempt-1.md`, UNKNOWN section, reports a real lock-induced UNKNOWN and reconciliation guidance. S44 R2 correctly cites rather than reruns that evidence. This does not prove all possible ambiguous commit outcomes.
+- Ownership: `artifacts/sprint-43/checkpoints/S43-T02a-C1.md`, `S43-T02-C1.md` and `artifacts/sprint-44/checkpoints/S44-T03b-C1.md` record fresh checkpoint-mode executors and manifest-bound scope. Light-route work is not presumed to need an executor checkpoint. Earlier T03b review's phrase 'Light-route review' is inconsistent with its worker/plan's full-route assignment, but the actual operator checkpoint is recorded; it does not by itself establish a missing gate.
+- Guide/CLI: S44-T03 R1 found JSON and host-extra drift; R2 records their correction and clean checkout/wheel evidence. Advisor/enterprise milestones are not treated as P0 gates (`docs/PLAN.md:34-36`).
+
+## Unverified / P1 boundaries
+
+- Whole-set Function reads/page results are intentionally denied by the portable gate (`S44-T03b-R1`, Findings); child-handler and typed-provider create lack dedicated integration coverage (`S43-T02a-R2:39`). PostgreSQL/resume, Databricks and `authorize_plan` create semantics are not established by this SQLite P0 evidence. P1 must assess each claimed backend/capability, not infer it from P0; no new P0 failure is asserted solely for these deferred paths.
+- S44-T03 R2 reviewed a candidate on `e79022a9` plus a worktree diff and an untracked test, not the final commit itself. The assignment supplies `fad1424` as the clean pushed tip; this review did not repeat Git operations or independently establish final snapshot equivalence. The R2 report explicitly excludes the untracked test from its clean-copy run and cites its separate review.
+
+## Evidence references
+
+All assigned worker attempt records, the S41-T03 and S42-T01 reviews, S43 reviews `S43-T02a-R1/R2`, `S43-T02-R1`, `S43-T04-R1/R2`, S44 reviews `S44-T03-R1/R2`, `S44-T03a-R1`, `S44-T03b-R1`, and the three S43/S44 C1 checkpoint records were consulted. Historical findings and passed task verdicts are retained as recorded; no validation, checkpoint, commit or push was repeated.

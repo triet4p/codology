@@ -8,16 +8,19 @@
       "selectors": [
         "tests/test_annotations.py",
         "tests/test_handler.py",
-        "tests/test_definition_identity.py"
+        "tests/test_definition_identity.py",
+        "tests/test_portable_function_gate.py"
       ],
-      "expected_collected": 14,
+      "expected_collected": 20,
       "expected_by_class": {
         "tests.test_annotations": 4,
         "tests.test_handler": 5,
-        "tests.test_definition_identity": 5
+        "tests.test_definition_identity": 5,
+        "tests.test_portable_function_gate": 6
       },
       "former": [
-        "Locked fast-unit files (test_annotations.py, test_handler.py, test_definition_identity.py)"
+        "Locked fast-unit files (test_annotations.py, test_handler.py, test_definition_identity.py)",
+        "Portable Function gate: tests/test_portable_function_gate.py (in-memory gate logic plus a fresh-interpreter import probe; no DB or provisioning)"
       ]
     },
     "scoped": {
@@ -39,9 +42,11 @@
         "tests/test_typed_active_set.py",
         "tests/test_exact_read.py",
         "tests/test_host_invoke.py",
-        "tests/test_waiting.py"
+        "tests/test_waiting.py",
+        "tests/test_create_seam.py",
+        "tests/test_replenishment_example_portable.py"
       ],
-      "expected_collected": 235,
+      "expected_collected": 244,
       "expected_by_class": {
         "tests.test_query": 13,
         "tests.test_transaction": 13,
@@ -59,7 +64,9 @@
         "tests.test_typed_active_set": 2,
         "tests.test_exact_read": 2,
         "tests.test_host_invoke": 16,
-        "tests.test_waiting": 15
+        "tests.test_waiting": 15,
+        "tests.test_create_seam": 8,
+        "tests.test_replenishment_example_portable": 1
       },
       "former": [
         "Baseline scoped-regression files: test_query.py + test_transaction.py + test_invoke.py + test_link_active_lifecycle.py + test_schema_migration.py (87 node)",
@@ -67,7 +74,9 @@
         "Link selector: test_link_active_lifecycle.py (retained above) + caller test_link_traversal.py + test_link_query.py + test_function_read.py",
         "Query selector: test_query.py (retained above) + caller test_query_pages.py + test_query_aggregate.py + test_domain_read_matrix.py + test_typed_active_set.py + test_exact_read.py",
         "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py",
-        "Merged duplicate inside test_link_traversal.py: target-set consistency case subsumed by the fan-out/dedupe case (same setup, route execution, observer and measurement oracle)"
+        "Merged duplicate inside test_link_traversal.py: target-set consistency case subsumed by the fan-out/dedupe case (same setup, route execution, observer and measurement oracle)",
+        "Guarded-create seam: tests/test_create_seam.py (real engine over file-backed SQLite)",
+        "Replenishment example portable: tests/test_replenishment_example_portable.py (fresh-interpreter example decision over a SQLite fixture)"
       ]
     },
     "import-boundary": {
