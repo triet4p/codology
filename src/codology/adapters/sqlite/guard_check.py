@@ -12,22 +12,48 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from typing import Protocol
+from typing import Protocol, cast
 
 from codology.actions.ports import (
+    ApplyResult,
+    Assignment,
     Condition,
     FreshnessGuard,
+    GuardedCreate,
     StalePlan,
     TransactionUnavailable,
     UnitOfWork,
 )
-from codology.adapters.sqlite.guarded_sql import build_guard_select
+from codology.adapters.sqlite.guarded_sql import (
+    WriteObserver,
+    WriteStatement,
+    build_guard_select,
+    build_guarded_insert,
+)
 from codology.adapters.value_codec import (
     _UNKNOWN_FIELD,  # pyright: ignore[reportPrivateUsage]
     FieldValueRejected,
     ValueCodec,
 )
 from codology.read.mapping import ResourceBinding
+
+
+class UnknownResource(ValueError):
+    """No adapter mapping exists for a required resource."""
+
+
+class InvalidColumn(ValueError):
+    """A write names a column the resource mapping did not declare."""
+
+
+class ConstraintViolation(ValueError):
+    """A database constraint rejected a guarded write; the unit changes nothing.
+
+    Foreign-key, unique, not-null or check constraints owned by the host DDL are
+    enforced by the database. The engine commit boundary rolls the whole unit
+    back before any ledger or outbox record can commit, so this error never
+    reports a partial write.
+    """
 
 
 def verify_sqlite_guard(
@@ -63,8 +89,46 @@ class SQLiteGuardCheck(Protocol):
     _resources: Mapping[str, ResourceBinding]
     _transaction: str
     _guard_encode: Callable[[object, ResourceBinding], object]
+    _observer: WriteObserver | None
 
     def _require_open(self) -> None: ...
+
+    def create(self, create: GuardedCreate) -> ApplyResult:
+        """Run one guarded ``INSERT`` at version 1; a conflict changes nothing."""
+        self._require_open()
+        binding = self._resources.get(create.resource)
+        if binding is None:
+            raise UnknownResource(f"no adapter mapping for resource {create.resource!r}.")
+        allowed = set(binding.columns)
+        for column in (item.column for item in create.values):
+            if column not in allowed:
+                raise InvalidColumn(
+                    f"column {column!r} is not mapped for resource {binding.identity!r}."
+                )
+        statement, bound = build_guarded_insert(
+            binding, create, lambda value: self._guard_encode(value, binding)
+        )
+        if self._observer is not None:
+            self._observer(
+                WriteStatement(create.resource, create.key, self._transaction, statement, bound)
+            )
+        try:
+            cursor = self._connection.execute(statement, bound)
+        except sqlite3.IntegrityError as exc:
+            raise ConstraintViolation(
+                f"a database constraint rejected the guarded create to {binding.identity!r}."
+            ) from exc
+        except sqlite3.OperationalError as exc:
+            raise TransactionUnavailable(f"guarded create failed before commit: {exc}") from exc
+        result = ApplyResult(
+            resource=create.resource,
+            key=create.key,
+            rowcount=cursor.rowcount,
+            transaction=self._transaction,
+        )
+        if cursor.rowcount != 1:
+            raise StalePlan(create.resource, create.key, 0, cursor.rowcount, self._transaction)
+        return result
 
     def check_guard(self, guard: FreshnessGuard) -> None:
         """Prove one guarded row still matches on this transaction."""
@@ -120,5 +184,35 @@ class TypedGuardCheck(Protocol):
             self._inner, self._codecs, self._physical_query_fields, guard, self._physical_column
         )
 
+    def create(self, create: GuardedCreate) -> ApplyResult:
+        """Insert one guarded row through the bound codecs on the inner unit."""
+        codec = self._codecs.get(create.resource)
+        if codec is None:
+            raise FieldValueRejected(_UNKNOWN_FIELD)
+        creator = getattr(self._inner, "create", None)
+        if not callable(creator):
+            raise TransactionUnavailable("the wrapped transaction cannot apply guarded creates.")
+        physical = create.resource in self._physical_query_fields
+        encoded = replace(
+            create,
+            values=tuple(
+                Assignment(
+                    self._physical_column(codec, item.column) if physical else item.column,
+                    "set",
+                    codec.encode_value(item.column, item.value),
+                )
+                for item in create.values
+            ),
+        )
+        return cast(ApplyResult, creator(encoded))
 
-__all__ = ["SQLiteGuardCheck", "TypedGuardCheck", "verify_sqlite_guard", "verify_typed_guard"]
+
+__all__ = [
+    "ConstraintViolation",
+    "InvalidColumn",
+    "SQLiteGuardCheck",
+    "TypedGuardCheck",
+    "UnknownResource",
+    "verify_sqlite_guard",
+    "verify_typed_guard",
+]
