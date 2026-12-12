@@ -45,6 +45,8 @@ Host cũng có thể cấp `PinnedSetReadQuery` như bề mặt query host-issue
 
 Host cũng có thể cấp một Function read-only có `dependency` trỏ đúng một `Composition` đã pin: `call_function(..., set_reads=...)` kiểm live `Function.invoke` và quyền đọc mọi member trước handler, rồi gọi lại cùng cổng `PinnedSetReadQuery` cho từng page. Context chỉ trả `FunctionSetPage` typed với row concrete, count và continuation có HMAC riêng của Function; raw request, cursor của query trực tiếp, revoke giữa entry/read, provider refusal hay cancellation bị từ chối không trả kết quả một phần, và quyền Function không mở Action/write. Xem [engine](docs/dev/engine.md).
 
+Không có host, consumer vẫn gọi được một Function thuần qua cổng portable trên root: `bind_function`/`bind_function_contract`/`call_function` (kèm `FunctionContext`) kiểm đúng snapshot đã publish, permission invoke do caller tự sở hữu và codec đã pin trước khi handler chạy, không cần database hay extra tùy chọn nào; whole-set read vẫn là bề mặt riêng của host gate ở trên.
+
 Action qua host yêu cầu grant live riêng cho `write` trên từng resource field
 logic và scope; quyền invoke/read không ngầm cấp quyền ghi. Host resolve ref
 concrete đã phát hành và giữ guard revision/tenant/scope trong mutation plan.
