@@ -1,0 +1,149 @@
+"""Read typed products and traverse their warehouse and supplier links.
+
+The database must already exist: reading never creates, seeds, resets or
+migrates it. Products are read through the governed query path and each
+product's ``warehouse`` and ``supplier`` links are traversed through the
+bound link graph, so a change to a product's stored link columns changes
+the reported warehouse or supplier without any change here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from examples.replenishment.binding import BindingRefused, bind
+
+
+@dataclass(frozen=True, slots=True)
+class RelatedReport:
+    """One linked warehouse or supplier row reached by traversal."""
+
+    id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProductReport:
+    """One typed product row together with its traversed links."""
+
+    id: str
+    name: str
+    on_hand: int
+    target_stock: int
+    warehouse: RelatedReport
+    supplier: RelatedReport
+
+
+def _required_text(values: Mapping[str, object], field: str, owner: str) -> str:
+    value = values.get(field)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{owner} has no readable {field!r} value.")
+    return value
+
+
+def _required_int(values: Mapping[str, object], field: str, owner: str) -> int:
+    value = values.get(field)
+    if type(value) is not int:
+        raise ValueError(f"{owner} has no readable {field!r} value.")
+    return value
+
+
+def read_inventory(database: Path) -> tuple[ProductReport, ...]:
+    """Read every granted product and traverse its warehouse and supplier links.
+
+    Raises:
+        BindingRefused: If ``database`` does not carry the bound schema.
+        LookupError: If a product or one of its link targets is not readable.
+        ValueError: If a bound field is missing or has an unexpected type.
+    """
+    wiring = bind(Path(database))
+    reports: list[ProductReport] = []
+    for row in wiring.read_products().rows:
+        owner = f"product {row.key!r}"
+        warehouse = wiring.warehouse_of(row)
+        supplier = wiring.supplier_of(row)
+        reports.append(
+            ProductReport(
+                id=row.key,
+                name=_required_text(row.values, "name", owner),
+                on_hand=_required_int(row.values, "on_hand", owner),
+                target_stock=_required_int(row.values, "target_stock", owner),
+                warehouse=RelatedReport(
+                    id=warehouse.key,
+                    name=_required_text(warehouse.values, "name", "warehouse"),
+                ),
+                supplier=RelatedReport(
+                    id=supplier.key,
+                    name=_required_text(supplier.values, "name", "supplier"),
+                ),
+            )
+        )
+    return tuple(reports)
+
+
+def render_report(products: Sequence[ProductReport]) -> str:
+    """Render the read result as one JSON object."""
+    return json.dumps({"products": [asdict(product) for product in products]}, indent=2)
+
+
+def run_read(database: Path) -> int:
+    """Run the ``read`` command over one existing database file.
+
+    Returns 0 on success, 2 when the file is missing or is not a regular
+    file, and 1 when the binding refuses the file or a product link cannot
+    be traversed. Other engine errors are deliberately not caught.
+    """
+    target = Path(database)
+    if not target.exists():
+        print(f"error: database file does not exist: {target}", file=sys.stderr)
+        print(
+            "hint: create it first with python -m examples.replenishment.fixture --db <path>",
+            file=sys.stderr,
+        )
+        return 2
+    if not target.is_file():
+        print(f"error: database path is not a file: {target}", file=sys.stderr)
+        return 2
+    try:
+        products = read_inventory(target)
+    except BindingRefused as exc:
+        print(f"error: binding refused for {target}: {exc}", file=sys.stderr)
+        return 1
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(render_report(products))
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m examples.replenishment read",
+        description="Read typed products and traverse their warehouse and supplier links.",
+    )
+    parser.add_argument(
+        "--db",
+        type=Path,
+        required=True,
+        help="path of the existing replenishment database file to read",
+    )
+    args = parser.parse_args(argv)
+    return run_read(args.db)
+
+
+__all__ = [
+    "ProductReport",
+    "RelatedReport",
+    "main",
+    "read_inventory",
+    "render_report",
+    "run_read",
+]
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -9,6 +9,7 @@
 ## Bắt đầu
 
 - [Cài đặt và môi trường](setup.md) — Python/uv, `uv sync`, môi trường tách biệt để tái lập.
+- [Quickstart replenishment](replenishment-quickstart.md) — seed DB governed-lab, khai báo Python, mapping và đọc/traverse typed `Product` qua các lệnh `fixture --db`/`read --db` tái lập.
 - [Chạy kiểm tra và đối chứng](testing.md) — lệnh ví dụ, pytest, Pyright/Ruff, [check ranh giới import](testing.md#kiểm-tra-ranh-giới-import), conformance và PostgreSQL.
 - [Cấu trúc nguồn](source-layout.md) — cây mã nguồn, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 
