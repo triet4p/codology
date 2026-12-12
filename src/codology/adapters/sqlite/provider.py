@@ -34,7 +34,12 @@ from codology.actions.ports import (
 )
 from codology.actions.waiting import encode_approval
 from codology.adapters.sqlite.audit import AUDIT_TABLE, insert_audit_fact
-from codology.adapters.sqlite.guard_check import SQLiteGuardCheck
+from codology.adapters.sqlite.guard_check import (
+    ConstraintViolation,
+    InvalidColumn,
+    SQLiteGuardCheck,
+    UnknownResource,
+)
 from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
     StorageBinding,
@@ -136,30 +141,12 @@ def _stored_entry(
     )
 
 
-class UnknownResource(ValueError):
-    """No adapter mapping exists for a required resource."""
-
-
-class InvalidColumn(ValueError):
-    """A write names a column the resource mapping did not declare."""
-
-
 class CurrencyMismatch(ValueError):
     """A money value uses a currency the resource does not pin."""
 
 
 class DuplicateKey(ValueError):
     """One tenant holds more than one row for a canonical key; none is exposed."""
-
-
-class ConstraintViolation(ValueError):
-    """A database constraint rejected a guarded write; the unit changes nothing.
-
-    Foreign-key, unique, not-null or check constraints owned by the host DDL are
-    enforced by the database. The engine commit boundary rolls the whole unit
-    back before any ledger or outbox record can commit, so this error never
-    reports a partial write.
-    """
 
 
 def _require_text(value: object, label: str) -> str:

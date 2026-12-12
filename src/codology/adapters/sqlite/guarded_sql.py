@@ -1,9 +1,10 @@
-"""Guarded ``UPDATE`` construction shared by the transaction adapters.
+"""Guarded write construction shared by the transaction adapters.
 
-The builder owns no connection and no authority: it turns one ``GuardedWrite``
-and its resource mapping into the exact statement a driver executes. The tenant
-and scope predicate is mandatory here, so every adapter that builds writes
-through it refuses an unscoped write instead of narrowing to key and revision.
+The builders own no connection and no authority: they turn one ``GuardedWrite``
+or ``GuardedCreate`` and its resource mapping into the exact statement a driver
+executes. The tenant and scope predicate is mandatory here, so every adapter
+that builds writes through it refuses an unscoped write instead of narrowing
+to key and revision, or to an unscoped insert.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from codology.actions.ports import CompareOp, FreshnessGuard, GuardedWrite
+from codology.actions.ports import CompareOp, FreshnessGuard, GuardedCreate, GuardedWrite
 
 _COMPARE_SQL: dict[CompareOp, str] = {
     "==": "=",
@@ -36,7 +37,7 @@ class UnscopedWrite(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class WriteStatement:
-    """One guarded ``UPDATE`` exactly as the driver receives it.
+    """One guarded write statement exactly as the driver receives it.
 
     ``parameters`` are the bind values of ``statement``, including the
     authorized tenant and scope. This is an observation seam for conformance
@@ -120,6 +121,50 @@ def build_guarded_update(
     return statement, tuple(parameters)
 
 
+def build_guarded_insert(
+    binding: WriteMapping,
+    create: GuardedCreate,
+    encode: Callable[[object], object],
+) -> tuple[str, tuple[object, ...]]:
+    """Build the one guarded ``INSERT`` for a resource mapping.
+
+    The row is born at version 1 under the authorized tenant and the first
+    authorized scope, beside its key; there is no prior row for a predicate
+    to match, so the database primary key is the existence guard and any
+    constraint rejection refuses the insert before anything is applied.
+    """
+    if binding.tenant_column is None or binding.scope_column is None:
+        raise UnscopedWrite(f"resource {binding.identity!r} has no tenant/scope write mapping.")
+    if create.tenant is None or not create.scopes:
+        raise UnscopedWrite(
+            f"the guarded create to {binding.identity!r} carries no authorized tenant/scope."
+        )
+    structural = {
+        binding.key_column,
+        binding.version_column,
+        binding.tenant_column,
+        binding.scope_column,
+    }
+    for assignment in create.values:
+        if assignment.column in structural:
+            raise ValueError(
+                f"column {assignment.column!r} is structural and cannot be "
+                f"assigned by a create to {binding.identity!r}."
+            )
+    columns = [
+        binding.key_column,
+        binding.tenant_column,
+        binding.scope_column,
+        binding.version_column,
+        *(assignment.column for assignment in create.values),
+    ]
+    parameters: list[object] = [create.key, create.tenant, create.scopes[0], 1]
+    parameters.extend(encode(assignment.value) for assignment in create.values)
+    placeholders = ", ".join("?" for _ in columns)
+    statement = f"INSERT INTO {binding.table} ({', '.join(columns)}) VALUES ({placeholders})"
+    return statement, tuple(parameters)
+
+
 def build_guard_select(
     binding: WriteMapping,
     guard: FreshnessGuard,
@@ -158,5 +203,6 @@ __all__ = [
     "WriteObserver",
     "WriteStatement",
     "build_guard_select",
+    "build_guarded_insert",
     "build_guarded_update",
 ]
