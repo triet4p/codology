@@ -60,7 +60,7 @@ from examples.replenishment.model import (
     Product,
     Warehouse,
 )
-from examples.replenishment.read_profile import PostgresReadWiring, bind_read_profile
+from examples.replenishment.read_profile import ReadProfileWiring, bind_read_profile
 
 _INVOKE = "read_bounds.probes.invoke"
 _SHORTAGE_KEY = DefinitionKey("read_bounds.shortage_total", "1.0.0")
@@ -429,7 +429,7 @@ def test_postgres_lab_portable_function_read_bounds() -> None:
     assert before["orders"] == 0
     assert before["ledger"] == 0
 
-    wiring: PostgresReadWiring = bind_read_profile("postgres-lab")
+    wiring: ReadProfileWiring = bind_read_profile("postgres-lab")
     try:
         backend = _Backend(
             principal=_principal_for(wiring.principal),

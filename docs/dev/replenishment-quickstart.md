@@ -113,6 +113,21 @@ Output là đúng một JSON object như đường `--db` (cùng renderer, cùng
 
 Chọn profile là fail-closed, không có fallback âm thầm sang SQLite: profile không tồn tại bị từ chối ngay ở lựa chọn tham số (exit 2); thiếu `REPL_LAB_PG_URL` thì lệnh dừng với exit 1 và nêu tên biến môi trường còn thiếu; truyền cả `--db` lẫn `--profile` (hoặc không truyền cái nào) cũng bị từ chối (exit 2). `order` và `read-order` không nhận `--profile`: đường ghi vẫn chỉ đi qua `--db` như mục 6.
 
+### Đọc qua profile Databricks lab — `read`/`decide --profile databricks-lab`
+
+Cùng hai lệnh trên, thay `--db <file>` bằng `--profile databricks-lab` để đọc từ warehouse Databricks thay vì file SQLite. Profile này không cần extra Python nào: transport là Databricks CLI do host cài và đăng nhập sẵn bằng CLI profile `codology-lab` — lưu ý đây là hai tên khác nhau: `databricks-lab` là tên profile đọc trên dòng lệnh, còn `codology-lab` là CLI profile chứa đăng nhập mà host đã cấp; warehouse và catalog/schema (`codology_lab.repl_lab_fixture`) là cấu hình lab do host cấp trong `databricks_profile.py`, không phải tham số lệnh:
+
+```powershell
+uv run --locked --no-dev python -m examples.replenishment read --profile databricks-lab
+uv run --locked --no-dev python -m examples.replenishment decide --profile databricks-lab
+```
+
+Output là đúng một JSON object như đường `--db` và profile PostgreSQL (cùng renderer, cùng Function): trên dữ liệu lab chuẩn, `read` cho `product-1` 3/10 và `product-2` 12/10 kèm đúng warehouse/supplier đã traverse, `decide` cho quantity `7`/`0`. Binding chỉ chọn capability đọc (`READ_REF` + `LINK`) nên profile đọc được vẫn không tự cấp quyền ghi — đối chiếu bằng observer SQL độc lập sẽ thấy số đơn và ledger không đổi sau `read`/`decide`. Đường `--db` chạy không extra như mục 4 vẫn không thay đổi.
+
+Danh tính vật lý của profile là user mà CLI profile `codology-lab` đăng nhập (ở lab này là chủ sở hữu catalog); binding phát hiện caller đó qua warehouse và pin đúng danh tính ấy trước khi đọc, còn grant logic `lab-reader` với tenant/scope `lab` chỉ quyết định hàng nào được thấy trong wiring demo. Quyền nguồn thật do Unity Catalog thi hành trên danh tính CLI đó: profile không truyền quyền của một user khác, grant logic không thay quyền Unity Catalog, và cả hai đều không suy ra quyền đặt đơn.
+
+Lỗi được phân biệt theo tên lớp trong thông báo (exit 1, stdout rỗng, không fallback sang SQLite): `PermissionRefused` nghĩa là Unity Catalog từ chối nguồn đó cho danh tính CLI; `WarehouseUnavailable` nghĩa là không tới được warehouse hoặc warehouse không thực thi được lệnh (kể cả máy thiếu CLI); còn lệch mapping/danh tính so với catalog thật là lỗi binding (`MappingDrift`/`SessionInvalid`). Truyền cả `--db` lẫn `--profile` (hoặc không truyền cái nào) vẫn bị từ chối exit 2 như trên, và `order`/`read-order` không nhận `--profile`: đường ghi vẫn chỉ đi qua `--db` như mục 6.
+
 ## 5. Đề xuất bổ sung bằng Function — `decide` (chỉ hiển thị, không ghi đơn)
 
 Chạy ngay trên cùng file đã seed ở mục 2 (không cần seed lại):

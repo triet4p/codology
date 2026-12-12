@@ -47,7 +47,7 @@ from examples.replenishment.read import (
     RelatedReport,
     read_inventory_from_wiring,
 )
-from examples.replenishment.read_profile import PostgresReadWiring
+from examples.replenishment.read_profile import ReadProfileWiring
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +128,7 @@ def decide_database(database: Path) -> tuple[ReplenishmentProposal, ...]:
 
 
 def decide_wiring(
-    wiring: FixtureWiring | PostgresReadWiring,
+    wiring: FixtureWiring | ReadProfileWiring,
 ) -> tuple[ReplenishmentProposal, ...]:
     """Decide every readable product over assembled wiring.
 
@@ -182,7 +182,7 @@ def run_decide(database: Path) -> int:
     return 0
 
 
-def run_decide_wiring(wiring: FixtureWiring | PostgresReadWiring) -> int:
+def run_decide_wiring(wiring: FixtureWiring | ReadProfileWiring) -> int:
     """Run the ``decide`` rendering over already-assembled wiring.
 
     Same JSON renderer and failure exits as ``run_decide``; the caller owns

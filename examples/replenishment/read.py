@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from examples.replenishment.binding import BindingRefused, FixtureWiring, bind, bind_purchase_order
-from examples.replenishment.read_profile import PostgresReadWiring
+from examples.replenishment.read_profile import ReadProfileWiring
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +81,7 @@ def read_inventory(database: Path) -> tuple[ProductReport, ...]:
 
 
 def read_inventory_from_wiring(
-    wiring: FixtureWiring | PostgresReadWiring,
+    wiring: FixtureWiring | ReadProfileWiring,
 ) -> tuple[ProductReport, ...]:
     """Read every granted product over assembled wiring and traverse its links.
 
@@ -198,7 +198,7 @@ def run_read(database: Path) -> int:
     return 0
 
 
-def run_read_wiring(wiring: FixtureWiring | PostgresReadWiring) -> int:
+def run_read_wiring(wiring: FixtureWiring | ReadProfileWiring) -> int:
     """Run the ``read`` rendering over already-assembled wiring.
 
     Same JSON renderer and failure exits as ``run_read``; the caller owns
