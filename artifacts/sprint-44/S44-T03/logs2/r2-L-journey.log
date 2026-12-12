@@ -1,0 +1,177 @@
+$ uv run --locked --no-dev python -m examples.replenishment.fixture --db .tmp/quickstart/replenishment.sqlite
+created fixture database: .tmp\quickstart\replenishment.sqlite
+EXIT_fixture=0
+$ uv run --locked --no-dev python -m examples.replenishment read --db .tmp/quickstart/replenishment.sqlite
+{
+  "products": [
+    {
+      "id": "product-1",
+      "name": "Sample Widget",
+      "on_hand": 3,
+      "target_stock": 10,
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      }
+    },
+    {
+      "id": "product-2",
+      "name": "Sample Gadget",
+      "on_hand": 12,
+      "target_stock": 10,
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      }
+    }
+  ]
+}
+EXIT_read=0
+$ uv run --locked --no-dev python -m examples.replenishment decide --db .tmp/quickstart/replenishment.sqlite
+{
+  "proposals": [
+    {
+      "product": {
+        "id": "product-1",
+        "name": "Sample Widget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 3,
+      "target_stock": 10,
+      "quantity": 7,
+      "reason": "thiếu hàng"
+    },
+    {
+      "product": {
+        "id": "product-2",
+        "name": "Sample Gadget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 12,
+      "target_stock": 10,
+      "quantity": 0,
+      "reason": "đã đủ"
+    }
+  ]
+}
+EXIT_decide=0
+$ observer-ro obs_after_decide .tmp/quickstart/replenishment.sqlite
+purchase_orders: 0
+request_ledger: 0
+EXIT_obs_after_decide=0
+$ uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/replenishment.sqlite --request-key s44t03r2-accept-1
+{
+  "id": "258f875c40d724a03bfa19d3b5c00c6d",
+  "quantity": 7,
+  "request_key": "s44t03r2-accept-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_order1=0
+ORDER_ID=258f875c40d724a03bfa19d3b5c00c6d
+$ uv run --locked --no-dev python -m examples.replenishment read-order --db .tmp/quickstart/replenishment.sqlite --order-id 258f875c40d724a03bfa19d3b5c00c6d
+{
+  "id": "258f875c40d724a03bfa19d3b5c00c6d",
+  "quantity": 7,
+  "request_key": "s44t03r2-accept-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_readorder=0
+$ diff order1-json readorder-json
+MATCH
+EXIT_diff=0
+$ uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/replenishment.sqlite --request-key s44t03r2-accept-1
+replay: stored result returned for request key 's44t03r2-accept-1' (order 258f875c40d724a03bfa19d3b5c00c6d)
+{
+  "id": "258f875c40d724a03bfa19d3b5c00c6d",
+  "quantity": 7,
+  "request_key": "s44t03r2-accept-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_replay=0
+$ observer-ro obs_after_replay .tmp/quickstart/replenishment.sqlite
+purchase_orders: 1
+request_ledger: 1
+po: ('lab', '258f875c40d724a03bfa19d3b5c00c6d', 'product-1', 7, 's44t03r2-accept-1')
+ledger: ('lab', 'lab-orderer', 'replenishment.create_purchase_order', 's44t03r2-accept-1', 'COMMITTED')
+EXIT_obs_after_replay=0
+$ uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/err-missing.sqlite --request-key err-key-1
+error: database file does not exist: .tmp\quickstart\err-missing.sqlite
+hint: create it first with python -m examples.replenishment.fixture --db <path>
+EXIT_err_missing=2
+$ test ! -e .tmp/quickstart/err-missing.sqlite
+MISSING_FILE_NOT_CREATED
+$ uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/replenishment.sqlite --request-key   
+error: request key is empty at the order step
+hint: pass a non-empty --request-key
+EXIT_err_empty_key=2
+$ uv run --locked --no-dev python -m examples.replenishment read --db .tmp/quickstart/err-empty.sqlite
+error: binding refused for .tmp\quickstart\err-empty.sqlite before read: binding refused: mapping_drift: resource 'replenishment.warehouse' maps table 'warehouses', which does not exist in the checked scope.; mapping_drift: resource 'replenishment.supplier' maps table 'suppliers', which does not exist in the checked scope.; mapping_drift: resource 'replenishment.product' maps table 'products', which does not exist in the checked scope.; foreign_key_drift: link 'warehouse' maps a foreign key absent from 'products'.; foreign_key_drift: link 'supplier' maps a foreign key absent from 'products'.
+hint: use a fixture database created with python -m examples.replenishment.fixture --db <path>; existing files are never seeded, reset or migrated
+EXIT_err_schema=1
+$ uv run --locked --no-dev python -m examples.replenishment.fixture --db .tmp/quickstart/err-write.sqlite
+created fixture database: .tmp\quickstart\err-write.sqlite
+EXIT_errw_fixture=0
+$ uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/err-write.sqlite --request-key err-write-key-1
+error: order write refused for .tmp\quickstart\err-write.sqlite: DENIED: invoke request was refused by the engine gate.
+hint: no order was reported as placed by this attempt; inspect the stored ledger for this request key before retrying
+EXIT_err_write=1
+$ observer-ro obs_after_write_error .tmp/quickstart/err-write.sqlite
+purchase_orders: 0
+request_ledger: 0
+EXIT_obs_after_write_error=0
+DONE_L2

@@ -1,0 +1,14 @@
+HEAD=e79022a9cf7de537aaad5b05c5f5ad96339ab36f
+e79022a test(function): cover portable Function gate and document it
+372f885 feat(actions): add portable Function gate module and root exports
+cd16e58 feat(sprint-43): guarded order create + readback + replay demo
+git_diff_sha256=20a70e6220c1a5c668ea5653178318a2a431d1b2047604d43c31d8f0f1b69356
+ M CHANGELOG.md
+ M README.md
+ M docs/dev/README.md
+ M docs/dev/replenishment-quickstart.md
+ M docs/sprint-plans/sprint-44.md
+ M examples/replenishment/__main__.py
+ M examples/replenishment/decision.py
+ M examples/replenishment/model.py
+?? tests/test_replenishment_example_portable.py

@@ -1,0 +1,8 @@
+$ (cd clean-checkout) uv build --wheel --out-dir .tmp/replenishment/dist
+Building wheel...
+Successfully built .tmp\replenishment\dist\codology-0.1.0-py3-none-any.whl
+EXIT_build=0
+total 571208
+-rwxrwxrwx 1 somebody somegroup      1 Dec 12 17:31 .gitignore
+-rwxrwxrwx 1 somebody somegroup 571207 Dec 12 17:32 codology-0.1.0-py3-none-any.whl
+5f11127a1731f54efd4e6f30e8e13b9281a9dd38dd7a51cd9a0c4c47812ee273  /f/ai-ml/codology/.tmp/s44t03/checkout/.tmp/replenishment/dist/codology-0.1.0-py3-none-any.whl

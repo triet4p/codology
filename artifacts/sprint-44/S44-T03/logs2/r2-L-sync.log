@@ -1,0 +1,13 @@
+$ uv sync --locked --no-dev
+Using CPython 3.13.17 interpreter at: C:\Users\admin\AppData\Local\Programs\Python\Python313\python.exe
+Creating virtual environment at: .tmp/quickstart/venv
+Resolved 44 packages in 2ms
+   Building codology @ file:///F:/ai-ml/codology/.tmp/s44t03r2/checkout
+      Built codology @ file:///F:/ai-ml/codology/.tmp/s44t03r2/checkout
+Prepared 1 package in 2.09s
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 1 package in 19ms
+ + codology==0.1.0 (from file:///F:/ai-ml/codology/.tmp/s44t03r2/checkout)
+EXIT_SYNC=0

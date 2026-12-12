@@ -1,0 +1,11 @@
+HEAD=cd16e58075ecbb7f27a6990b4327155ade4e408d
+branch=main
+git_diff_sha256=113526e0f30e272107ff12f75ce6c6d60247574d4ea0ffbb3781bda9e328d072
+ M CHANGELOG.md
+ M README.md
+ M docs/dev/README.md
+ M docs/dev/replenishment-quickstart.md
+ M docs/sprint-plans/sprint-44.md
+ M examples/replenishment/__main__.py
+main_py_sha256=1c62a13ba3a10cd9fb5d2957f52944fafec4c1f83a8c032b3a2dab5da7dc6484
+copy_main_py_sha256=1c62a13ba3a10cd9fb5d2957f52944fafec4c1f83a8c032b3a2dab5da7dc6484

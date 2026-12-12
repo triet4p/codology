@@ -1,0 +1,50 @@
+$ uv run pytest tests/test_portable_function_gate.py tests/test_import_boundaries.py -q
+.................                                                        [100%]
+17 passed in 0.70s
+$ uv run pytest tests/test_function_call.py -q
+..................F                                                      [100%]
+================================== FAILURES ===================================
+________ test_sqlite_query_issued_ref_is_accepted_by_the_function_gate ________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-2146/test_sqlite_query_issued_ref_i0')
+
+    def test_sqlite_query_issued_ref_is_accepted_by_the_function_gate(tmp_path: Path) -> None:
+        database = build_canonical_database(tmp_path / "function-call.sqlite3")
+>       provider = canonical_provider(database)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_function_call.py:591: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+conformance\canonical.py:182: in canonical_provider
+    return FieldMappedProvider(
+conformance\fieldmap.py:293: in __init__
+    validate_schema(self.database, maps)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+database = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-2146/test_sqlite_query_issued_ref_i0/function-call.sqlite3')
+maps = (FieldMap(identity='procurement.purchase_order', definition_version='1.0.0', table='po_record', fields=mappingproxy({'...able=frozenset(), key_field='id', version_field='version', tenant_field='tenant', scope_field='scope', currency='USD'))
+
+    def validate_schema(database: Path, maps: Sequence[FieldMap]) -> None:
+        """Preflight the physical DDL before any read or write can start."""
+        with closing(sqlite3.connect(database)) as connection:
+            for mapping in maps:
+                found = connection.execute(f"PRAGMA table_info({mapping.table})").fetchall()
+                columns = {str(row[1]): str(row[2]).upper() for row in found}
+                if not columns:
+                    raise MappingDrift(f"the fixture table for {mapping.identity!r} is absent.")
+                for declared, physical in mapping.fields.items():
+                    storage = columns.get(physical)
+                    if storage is None:
+>                       raise MappingDrift(f"mapped field {declared!r} is absent from the fixture DDL.")
+E                       conformance.fieldmap.MappingDrift: mapped field 'settlement_amount' is absent from the fixture DDL.
+
+conformance\fieldmap.py:198: MappingDrift
+=========================== short test summary info ===========================
+FAILED tests/test_function_call.py::test_sqlite_query_issued_ref_is_accepted_by_the_function_gate - conformance.fieldmap.MappingDrift: mapped field 'settlement_amount' is absent from the fixture DDL.
+1 failed, 18 passed in 0.61s
+$ uv run ruff check <touched files>
+All checks passed!
+$ uv run ruff format --check <touched files>
+4 files already formatted
+$ uv run pyright src/codology/actions/function_call.py tests/test_portable_function_gate.py src/codology/__init__.py
+0 errors, 0 warnings, 0 informations

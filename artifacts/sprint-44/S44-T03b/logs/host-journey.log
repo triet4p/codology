@@ -1,0 +1,41 @@
+created fixture database: .tmp\s44t03b\journey\db.sqlite
+{
+  "proposals": [
+    {
+      "product": {
+        "id": "product-1",
+        "name": "Sample Widget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 3,
+      "target_stock": 10,
+      "quantity": 7,
+      "reason": "thiếu hàng"
+    },
+    {
+      "product": {
+        "id": "product-2",
+        "name": "Sample Gadget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 12,
+      "target_stock": 10,
+      "quantity": 0,
+      "reason": "đã đủ"
+    }
+  ]
+}

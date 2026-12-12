@@ -1,0 +1,17 @@
+{
+  "id": "33ca44f6a50048e7c3332047c16c78c1",
+  "quantity": 7,
+  "request_key": "s44t03r2-wheel-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}

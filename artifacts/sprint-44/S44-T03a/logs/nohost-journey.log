@@ -1,0 +1,86 @@
+== model import ==
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import examples.replenishment.model
+  File "F:\ai-ml\codology\examples\replenishment\model.py", line 25, in <module>
+    from codology.host.read.function_call import FunctionContext
+  File "F:\ai-ml\codology\src\codology\host\read\function_call.py", line 32, in <module>
+    from codology.host.read.function_set_read import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\read\function_set_read.py", line 30, in <module>
+    from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
+  File "F:\ai-ml\codology\src\codology\host\read\authority.py", line 29, in <module>
+    from codology.host.authority.policy import HostGrantSnapshot, HostPolicyAuthority, PolicyRefused
+  File "F:\ai-ml\codology\src\codology\host\authority\policy.py", line 25, in <module>
+    from codology.host.authority.session import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\authority\session.py", line 33, in <module>
+    from codology.host.authority.login import LoginIdentity, RestoreGuard
+  File "F:\ai-ml\codology\src\codology\host\authority\login.py", line 32, in <module>
+    from argon2 import Parameters, PasswordHasher, Type, extract_parameters
+ModuleNotFoundError: No module named 'argon2'
+exit=1
+
+== CLI read ==
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "F:\ai-ml\codology\examples\replenishment\__main__.py", line 14, in <module>
+    from examples.replenishment.action import CREATE_PURCHASE_ORDER
+  File "F:\ai-ml\codology\examples\replenishment\action.py", line 31, in <module>
+    from examples.replenishment.model import (
+    ...<7 lines>...
+    )
+  File "F:\ai-ml\codology\examples\replenishment\model.py", line 25, in <module>
+    from codology.host.read.function_call import FunctionContext
+  File "F:\ai-ml\codology\src\codology\host\read\function_call.py", line 32, in <module>
+    from codology.host.read.function_set_read import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\read\function_set_read.py", line 30, in <module>
+    from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
+  File "F:\ai-ml\codology\src\codology\host\read\authority.py", line 29, in <module>
+    from codology.host.authority.policy import HostGrantSnapshot, HostPolicyAuthority, PolicyRefused
+  File "F:\ai-ml\codology\src\codology\host\authority\policy.py", line 25, in <module>
+    from codology.host.authority.session import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\authority\session.py", line 33, in <module>
+    from codology.host.authority.login import LoginIdentity, RestoreGuard
+  File "F:\ai-ml\codology\src\codology\host\authority\login.py", line 32, in <module>
+    from argon2 import Parameters, PasswordHasher, Type, extract_parameters
+ModuleNotFoundError: No module named 'argon2'
+exit=1
+
+== CLI decide ==
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "F:\ai-ml\codology\examples\replenishment\__main__.py", line 14, in <module>
+    from examples.replenishment.action import CREATE_PURCHASE_ORDER
+  File "F:\ai-ml\codology\examples\replenishment\action.py", line 31, in <module>
+    from examples.replenishment.model import (
+    ...<7 lines>...
+    )
+  File "F:\ai-ml\codology\examples\replenishment\model.py", line 25, in <module>
+    from codology.host.read.function_call import FunctionContext
+  File "F:\ai-ml\codology\src\codology\host\read\function_call.py", line 32, in <module>
+    from codology.host.read.function_set_read import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\read\function_set_read.py", line 30, in <module>
+    from codology.host.read.authority import HostReadAuthority, HostReadSnapshot
+  File "F:\ai-ml\codology\src\codology\host\read\authority.py", line 29, in <module>
+    from codology.host.authority.policy import HostGrantSnapshot, HostPolicyAuthority, PolicyRefused
+  File "F:\ai-ml\codology\src\codology\host\authority\policy.py", line 25, in <module>
+    from codology.host.authority.session import (
+    ...<4 lines>...
+    )
+  File "F:\ai-ml\codology\src\codology\host\authority\session.py", line 33, in <module>
+    from codology.host.authority.login import LoginIdentity, RestoreGuard
+  File "F:\ai-ml\codology\src\codology\host\authority\login.py", line 32, in <module>
+    from argon2 import Parameters, PasswordHasher, Type, extract_parameters
+ModuleNotFoundError: No module named 'argon2'
+exit=1

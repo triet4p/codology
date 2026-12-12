@@ -1,0 +1,208 @@
+WHEEL=F:/ai-ml/codology/.tmp/s44t03r2/checkout/.tmp/replenishment/dist/codology-0.1.0-py3-none-any.whl
+$ uv venv --python 3.13 .tmp/s44t03r2/wheel-venv
+Using CPython 3.13.17 interpreter at: C:\Users\admin\AppData\Local\Programs\Python\Python313\python.exe
+Creating virtual environment at: .tmp/s44t03r2/wheel-venv
+Activate with: .tmp\s44t03r2\wheel-venv\Scripts\activate
+EXIT_venv=0
+$ uv pip install --python .tmp/s44t03r2/wheel-venv/Scripts/python.exe F:/ai-ml/codology/.tmp/s44t03r2/checkout/.tmp/replenishment/dist/codology-0.1.0-py3-none-any.whl
+Using Python 3.13.17 environment at: .tmp\s44t03r2\wheel-venv
+Resolved 1 package in 3ms
+Prepared 1 package in 209ms
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 1 package in 583ms
+ + codology==0.1.0 (from file:///F:/ai-ml/codology/.tmp/s44t03r2/checkout/.tmp/replenishment/dist/codology-0.1.0-py3-none-any.whl)
+EXIT_pip=0
+Python 3.13.17
+EXIT_pyver=0
+Using Python 3.13.17 environment at: .tmp\s44t03r2\wheel-venv
+Package  Version
+-------- -------
+codology 0.1.0
+$ diff -r checkout vs stage examples
+STAGE_EXAMPLES_MATCH
+NO_SRC_IN_STAGE
+NO_CODOLOGY_IN_STAGE
+$ (cwd=stage) import origin check
+codology_file= F:\ai-ml\codology\.tmp\s44t03r2\wheel-venv\Lib\site-packages\codology\__init__.py
+examples_file= F:\ai-ml\codology\.tmp\s44t03r2\wheel-stage\examples\replenishment\__init__.py
+python_exe= F:\ai-ml\codology\.tmp\s44t03r2\wheel-venv\Scripts\python.exe
+python_version= 3.13.17
+sys_path=
+  
+  C:\Users\admin\AppData\Local\Programs\Python\Python313\python313.zip
+  C:\Users\admin\AppData\Local\Programs\Python\Python313\DLLs
+  C:\Users\admin\AppData\Local\Programs\Python\Python313\Lib
+  C:\Users\admin\AppData\Local\Programs\Python\Python313
+  F:\ai-ml\codology\.tmp\s44t03r2\wheel-venv
+  F:\ai-ml\codology\.tmp\s44t03r2\wheel-venv\Lib\site-packages
+EXIT_import_origin=0
+$ editable-probe
+NO_PTH_FILES
+.tmp/s44t03r2/wheel-venv/Lib/site-packages/codology
+.tmp/s44t03r2/wheel-venv/Lib/site-packages/codology-0.1.0.dist-info
+{"url":"file:///F:/ai-ml/codology/.tmp/s44t03r2/checkout/.tmp/replenishment/dist/codology-0.1.0-py3-none-any.whl","archive_info":{}}
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment.fixture --db data/replenishment.sqlite
+created fixture database: data\replenishment.sqlite
+EXIT_fixture=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment read --db data/replenishment.sqlite
+{
+  "products": [
+    {
+      "id": "product-1",
+      "name": "Sample Widget",
+      "on_hand": 3,
+      "target_stock": 10,
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      }
+    },
+    {
+      "id": "product-2",
+      "name": "Sample Gadget",
+      "on_hand": 12,
+      "target_stock": 10,
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      }
+    }
+  ]
+}
+EXIT_read=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment decide --db data/replenishment.sqlite
+{
+  "proposals": [
+    {
+      "product": {
+        "id": "product-1",
+        "name": "Sample Widget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 3,
+      "target_stock": 10,
+      "quantity": 7,
+      "reason": "thiếu hàng"
+    },
+    {
+      "product": {
+        "id": "product-2",
+        "name": "Sample Gadget"
+      },
+      "warehouse": {
+        "id": "warehouse-1",
+        "name": "Central Warehouse"
+      },
+      "supplier": {
+        "id": "supplier-1",
+        "name": "Acme Supply Co."
+      },
+      "on_hand": 12,
+      "target_stock": 10,
+      "quantity": 0,
+      "reason": "đã đủ"
+    }
+  ]
+}
+EXIT_decide=0
+$ observer-ro obs_after_decide F:/ai-ml/codology/.tmp/s44t03r2/wheel-stage/data/replenishment.sqlite
+purchase_orders: 0
+request_ledger: 0
+EXIT_obs_after_decide=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment order --db data/replenishment.sqlite --request-key s44t03r2-wheel-1
+{
+  "id": "33ca44f6a50048e7c3332047c16c78c1",
+  "quantity": 7,
+  "request_key": "s44t03r2-wheel-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_order1=0
+ORDER_ID=33ca44f6a50048e7c3332047c16c78c1
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment read-order --db data/replenishment.sqlite --order-id 33ca44f6a50048e7c3332047c16c78c1
+{
+  "id": "33ca44f6a50048e7c3332047c16c78c1",
+  "quantity": 7,
+  "request_key": "s44t03r2-wheel-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_readorder=0
+$ diff order1-json readorder-json
+MATCH
+EXIT_diff=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment order --db data/replenishment.sqlite --request-key s44t03r2-wheel-1
+replay: stored result returned for request key 's44t03r2-wheel-1' (order 33ca44f6a50048e7c3332047c16c78c1)
+{
+  "id": "33ca44f6a50048e7c3332047c16c78c1",
+  "quantity": 7,
+  "request_key": "s44t03r2-wheel-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}
+EXIT_replay=0
+$ observer-ro obs_after_replay F:/ai-ml/codology/.tmp/s44t03r2/wheel-stage/data/replenishment.sqlite
+purchase_orders: 1
+request_ledger: 1
+po: ('lab', '33ca44f6a50048e7c3332047c16c78c1', 'product-1', 7, 's44t03r2-wheel-1')
+ledger: ('lab', 'lab-orderer', 'replenishment.create_purchase_order', 's44t03r2-wheel-1', 'COMMITTED')
+EXIT_obs_after_replay=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment.fixture --db data/err-write.sqlite
+created fixture database: data\err-write.sqlite
+EXIT_errw_fixture=0
+$ (cwd=stage, PYTHONPATH unset) python -m examples.replenishment order --db data/err-write.sqlite --request-key err-write-key-1
+error: order write refused for data\err-write.sqlite: DENIED: invoke request was refused by the engine gate.
+hint: no order was reported as placed by this attempt; inspect the stored ledger for this request key before retrying
+EXIT_err_write=1
+$ observer-ro obs_after_write_error F:/ai-ml/codology/.tmp/s44t03r2/wheel-stage/data/err-write.sqlite
+purchase_orders: 0
+request_ledger: 0
+EXIT_obs_after_write_error=0
+DONE_R2

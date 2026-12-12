@@ -1,0 +1,11 @@
+
+conformance\fieldmap.py:198: MappingDrift
+=========================== short test summary info ===========================
+FAILED tests/test_function_call.py::test_sqlite_query_issued_ref_is_accepted_by_the_function_gate - conformance.fieldmap.MappingDrift: mapped field 'settlement_amount' is absent from the fixture DDL.
+1 failed, 29 passed in 4.78s
+---ruff---
+All checks passed!
+---format---
+2 files already formatted
+---pyright---
+0 errors, 0 warnings, 0 informations

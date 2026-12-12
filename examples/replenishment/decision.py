@@ -18,8 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import cast
 
-from codology.adapters.value_codec import FieldCodec
-from codology.host.read.function_call import (
+from codology.actions.function_call import (
     FunctionCallDenied,
     FunctionContractError,
     FunctionUnavailable,
@@ -27,6 +26,7 @@ from codology.host.read.function_call import (
     bind_function_contract,
     call_function,
 )
+from codology.adapters.value_codec import FieldCodec
 from codology.model.snapshot import snapshot
 from codology.model.value_types import LogicalType
 from codology.read.query import Principal

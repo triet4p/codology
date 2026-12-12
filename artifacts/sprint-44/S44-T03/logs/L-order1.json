@@ -1,0 +1,17 @@
+{
+  "id": "41985d44e3c96dfd90849a779867ca57",
+  "quantity": 7,
+  "request_key": "s44t03-accept-1",
+  "product": {
+    "id": "product-1",
+    "name": "Sample Widget"
+  },
+  "warehouse": {
+    "id": "warehouse-1",
+    "name": "Central Warehouse"
+  },
+  "supplier": {
+    "id": "supplier-1",
+    "name": "Acme Supply Co."
+  }
+}

@@ -1,0 +1,9 @@
+$ uv sync --locked --no-dev --extra host
+Resolved 44 packages in 5ms
+Checked 5 packages in 28ms
+EXIT_SYNC=0
+codology_file= F:\ai-ml\codology\.tmp\s44t03\checkout\src\codology\__init__.py
+examples_file= F:\ai-ml\codology\.tmp\s44t03\checkout\examples\replenishment\__init__.py
+python= 3.13.17
+exe= F:\ai-ml\codology\.tmp\s44t03\checkout\.tmp\quickstart\venv\Scripts\python.exe
+EXIT_IMPORT=0
