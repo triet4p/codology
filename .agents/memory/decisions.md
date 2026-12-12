@@ -418,3 +418,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Giữ M2/M3 mở chờ thêm proof (request tích hợp traversal×queue; provenance checkpoint gốc).
 **Reason:** Owner duyệt sau deep-review S23–S35: hai finding mở đã có disposition (criterion hai-surface; provenance lịch sử INFO), proof T04 nối liền harness bàn giao (hash khớp), các ô OPEN còn lại ngoài profile hoặc đã đóng bằng proof.
 **Consequences:** M2/M3 đóng có điều kiện ghi trong dossier (FIELD default-only pair, T11 OFF, Budget-DECIDED deferred, standard/HOST ngoài profile giữ nguyên nhãn). M4–M6 vẫn cần phê duyệt riêng; không suy production từ lab profile.
+
+## [2026-12-12] Endorse advisor OD-M4-M6 guidance as signing direction (OD-ADV-01)
+
+**Decision:** Owner đồng ý hoàn toàn với `artifacts/advisor/OD-M4-M6-advice.md` (OD-ADV-01): đóng M4 có giới hạn trên đúng profile S38 đã chứng minh; pilot hẹp 1 đối tác/1 workload/1 cửa sổ; tách 4 loại quyền (D-B rehearsal / D-C pilot GO / ký kết quả OD-M5-03 / publish); wheel-only kênh hẹp; trusted local; tách R-04 khỏi R-08. Thứ tự ký: GAP OD-M4-04 → OD-M4-05 → OD-M5-01 → D-B/D-D → D-C → live → OD-M5-03 → song song OD-M6-01/02/03+R-04 → R-07 → R-08.
+**Alternatives considered:** Ký gộp/đảo thứ tự (rehearsal chung GO pilot; ký kết quả cùng GO; baseline-chạy làm gate mặc định) — advisor đã bác vì mất kiểm soát containment và sign-off sai snapshot.
+**Reason:** Hồ sơ S38→S40 cho thấy M4 MỞ, M5 0 evidence thực địa, M6 thiếu tiền đề; khuyến nghị advisor trace đầy đủ về dossier/gap/evidence/deep-review từng sprint.
+**Consequences:** Bước tiếp theo là phiếu OD-M4-05 hai mục ký + danh sách OD-M5-01; mỗi OD trong báo cáo kết bằng câu hỏi owner phải trả lời từng mục — endorsement này chưa thay các chữ ký OD riêng lẻ.

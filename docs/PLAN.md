@@ -1,8 +1,35 @@
 # Codology (Ontology as Code) — Project Roadmap
 
+## Tổng quan
+
 Codology (Ontology as Code) là **framework Python code-first và engine nhúng** để developer định nghĩa, ghép, kiểm tra, thực thi và duy trì một business layer có quản trị trên hạ tầng hiện có. Ứng dụng, con người, automation và AI dùng cùng mô hình, luật nghiệp vụ và biên phân quyền, không tự viết lại transaction hay gọi tắt vào dữ liệu. Codology sở hữu ngữ nghĩa; host sở hữu dữ liệu, IAM, deployment và hạ tầng vận hành. Đích là một framework có thể cài, mở rộng, nâng cấp và vận hành trong hệ thống thật, không phải standalone platform, PoC hay MVP.
 
 Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation baseline](official/design/implementation-baseline.md) ghi quyết định nền cho phiên bản Python, khai báo class-based và công cụ kiểm tra; phạm vi public API và ma trận hỗ trợ của bản phát hành sẽ được chốt riêng.
+
+Roadmap là nguồn chuẩn cho thứ tự, phạm vi và trạng thái; sprint plan giữ tiêu chí và task, [readiness](product-readiness.md) truy vết claim, [closure matrix](m2-closure-matrix.md) giữ ranh giới M2/M3. Điều kiện qua mốc không phải phê duyệt thực thi; profile, vector và ngưỡng mới là đề xuất ở từng sprint.
+
+## Active sprints
+
+*(Không có — S36–S40 đã đóng theo quyết định owner 2026-12-12. Blocker còn lại (OD-M4-05, OD-M5-01..03, OD-M6-01..04) chờ chủ cùng advisor đề xuất hướng xử lý; xem [tư vấn OD-M4-M6](../../artifacts/advisor/OD-M4-M6-advice.md).)*
+
+## Backlog / future work
+
+1. **M4:** chờ owner duyệt riêng theo OD-M4-05 (dossier S38-T07 + gap T08 + evidence T09); không mở pilot trước M4 đóng.
+2. **M5:** chờ OD-M5-01/02/03 + M4 đóng; pilot GO ≠ release/production GO.
+3. **M6:** chờ OD-M6-01..04 + pilot; release GO riêng trên exact candidate, production tách riêng.
+
+D5 PostgreSQL, public wire/SDK, receiver production và mở rộng ngoài claim M2/M3 chỉ vào scope nếu workload, bằng chứng và owner yêu cầu. Không suy production từ roadmap này.
+
+## Completed sprints
+
+- [S1–S6](#lich-su-s1-s6), [S7–S11](#lich-su-s7-s11) và [lịch sử M1–M3](#lich-su-m1-m3), gồm [S33](sprint-plans/sprint-33.md), [S34](sprint-plans/sprint-34.md) và [S35](sprint-plans/sprint-35.md).
+- **S36 — Restructure không đổi hành vi** ([plan](sprint-plans/sprint-36.md)): hoàn tất 10/10 (giảm complexity đường nóng, phân tầng test, workflow regression, parity giữ); OD-S36-01..04 owner duyệt tay 2026-12-11.
+- **S37 — Nối host/app/automation/AI thật** ([plan](sprint-plans/sprint-37.md)): hoàn tất 7/7 (P11/N19/X1, pin 19.4.11, key sạch).
+- **S38 — E2E tự động trên candidate tích hợp** ([plan](sprint-plans/sprint-38.md)): hoàn tất 9/9 E2E; M4 MỞ, chờ OD-M4-05.
+- **S39 — Pilot thực địa có kiểm soát** ([plan](sprint-plans/sprint-39.md)): PREP 6/6 NO-GO; chờ OD-M5-01/02/03 + M4 đóng.
+- **S40 — Release readiness trên exact candidate** ([plan](sprint-plans/sprint-40.md)): PREP 12/12 NO-GO (deep-review 4 MAJOR đã đóng); chờ OD-M6-01..04.
+
+<a id="lich-su-s1-s6"></a>
 
 ## Milestones đã hoàn tất — nền tảng và MVP
 
@@ -18,6 +45,8 @@ Sprint 1–6 đã hoàn tất theo tiêu chí riêng của từng sprint. SQLite
 | 6 · Đã xong | MVP có thể bàn giao và mở rộng | [Sprint 6](sprint-plans/sprint-6.md): [nghiệp vụ cấp quyền giả lập](../examples/break_glass_access/README.md) chạy trên SQLite không sửa lõi; [CLI độc lập](../examples/purchase_order_cli/README.md) gọi cùng hợp đồng duyệt đơn. Hướng dẫn bàn giao phân biệt phần đã kiểm chứng và giới hạn thực tế. |
 
 **Lý do sắp thứ tự:** chốt trải nghiệm tác giả và người gọi trước khi đóng khung cú pháp; chạy một nghiệp vụ đồng bộ trọn đường trước khi thêm trạng thái chờ. Governance và Adapter xuất hiện ngay ở lát cắt chạy đầu tiên, không phải hai lớp ghép sau.
+
+<a id="lich-su-s7-s11"></a>
 
 ## Milestones đã hoàn tất — thiết kế và kiểm chứng theo profile
 
@@ -53,11 +82,13 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 | **C10 · ObjectSet/query** | Query/predicate/page/count và Function đọc trên tập đã authorize có bằng chứng theo profile; `sum` bị từ chối ở S9, không có snapshot xuyên request. [S24](sprint-plans/sprint-24.md) kiểm tập active ở single-type typed read và Inbox trên SQLite lab. | Chỉ chọn thêm phép toán, consistency hay giới hạn theo workload; builder/federation không là điều kiện mặc định. |
 | **C11–C12 · Evolution/mapping** | Có semantic diff, FIELD remap và drift/RI theo fixture; S20 kiểm exact binding, schema additive thật, pending/replay và B1 → B2 → B1 trên một lineage lab. | Còn bề mặt tương thích/restore được chọn và trải rộng binding chưa kiểm; phân biệt definition, revision, artifact/closure, wire và schema/mapping. Không suy pin cấp sản phẩm hay đủ A2 PostgreSQL; D5 không chặn SQLite. Remap/rollback không được đổi ngầm identity, authority hay lịch sử. |
 
-## Milestones tiếp theo theo phụ thuộc
+<a id="lich-su-m1-m3"></a>
 
-<a id="milestones-tiep-theo"></a>
+## Lịch sử triển khai M1–M3
 
-**[Sprint 12 — Chốt ngữ nghĩa core và đường triển khai sản phẩm](sprint-plans/sprint-12.md): hoàn tất thiết kế M1.** [Owner đã duyệt ngữ nghĩa](../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts): Python nhúng + SQLite trước, core portable, D5 PostgreSQL tùy chọn/experimental; durable exact identity, global mixed Inbox và trusted host. Các baseline kỹ thuật đã review được bàn giao cho M2 theo ủy quyền; chưa có runtime PASS mới hay public API/support/release được duyệt. Nhãn S12/S13 lịch sử không chỉ phạm vi sprint hiện tại: tích hợp chuyển sang **M4**, pilot sang **M5**, release sang **M6**; chưa gán số sprint cố định.
+**M1** hoàn tất thiết kế; **M2 và M3** đã đóng theo profile, không phải support hay production.
+
+**[Sprint 12 — Chốt ngữ nghĩa core và đường triển khai sản phẩm](sprint-plans/sprint-12.md): hoàn tất thiết kế M1.** [Owner đã duyệt ngữ nghĩa](../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts): Python nhúng + SQLite trước, core portable, D5 PostgreSQL experimental; durable exact identity, global mixed Inbox và trusted host. Baseline được bàn giao cho M2; chưa có runtime PASS mới, public API hoặc support/release được duyệt. Nhãn S12/S13 trong hồ sơ cũ là lịch sử; xem [các mốc hiện hành](#milestones-tiep-theo).
 
 **[Sprint 13 — Đọc có quản trị và durable exact resolve trên Python nhúng](sprint-plans/sprint-13.md): hoàn tất theo profile SQLite đã kiểm.** Lát cắt đầu M2 đưa typed Object/Value, canonical identity, Link và engine traversal kiểm quyền từng hop tới API Python nhúng; nối persistence/resolver do host sở hữu trên SQLite file-backed qua cổng portable. Nghiệm thu tự động gồm restart, host khác được ủy quyền trong cùng namespace, tenant sai, revoke, stale và mất pin. Kết quả chỉ áp dụng cho profile đã chạy; không phải nghiệm thu toàn M2, support matrix hay production.
 
@@ -95,26 +126,22 @@ Theo [meta-model](official/05-ontology-meta-model.md#sec-17) và [các câu hỏ
 
 **[Sprint 30 — Điều tra và xuất bằng chứng nghiệp vụ đúng thẩm quyền](sprint-plans/sprint-30.md): hoàn tất theo profile SQLite lab và candidate đã kiểm.** Audit facts gắn quyết định với outcome; cổng đọc và xuất cần grant riêng, kiểm quyền live và giảm lộ. [Review candidate](../artifacts/sprint-30/reviews/S30-T05-C1-R2.md) ghi rõ ma trận hai miền và các ca chưa kiểm; không suy hỗ trợ PostgreSQL hay đóng M2/M3.
 
-**Nguồn theo dõi hiện hành:** [Ma trận đóng M2](m2-closure-matrix.md) đối chiếu C01–C12, lifecycle/derived, shared authority/audit, durable write và compatibility với review đã kiểm, oracle, phụ thuộc và quyết định còn thiếu. M2 và M3 đều mở; ma trận phân biệt phần cần triển khai với phần cần thêm bằng chứng.
+**Chốt M2/M3:** [S33](sprint-plans/sprint-33.md) chốt lifecycle và binding; [S34](sprint-plans/sprint-34.md) nối durable workflow và lập dossier M2; [S35](sprint-plans/sprint-35.md) kiểm candidate cài sạch và lập dossier M3. [Owner OPEN-12](../.agents/memory/decisions.md#2026-12-11-close-m2-and-m3-open-12-approval) đóng hai mốc theo đúng [closure matrix](m2-closure-matrix.md), không cấp phê duyệt M4–M6.
 
-### S33–S35 — Lộ trình đóng M2 rồi M3
+Giữ disposition: traversal và queue là **hai surface** đối chiếu cùng fixture bằng oracle độc lập, không phải một request tích hợp; provenance checkpoint lịch sử là **INFO**, không chạy lại. Pair được kiểm default-only FIELD; S35-T11 OFF, Budget-DECIDED deferred, standard/HOST ngoài profile giữ nguyên nhãn. Không chuyển bằng chứng sang claim hoặc candidate không khớp identity.
 
-| Sprint · Trạng thái | Phạm vi và kết quả mong đợi |
-| --- | --- |
-| **[33 · Hoàn tất: chốt phạm vi và hoàn thiện lifecycle/binding](sprint-plans/sprint-33.md)** | T01 manifest + T02 C12 (4 tổ hợp) + T03 Member + T04 Reservation.book + T07 audit seam (review PASS + checkpoint); T05 giữ evidence riêng lẻ (scope mới sang S34); T06-FU test P7 căn lại. Suite scoped 191 xanh. |
-| **[34 · Hoàn tất: nối durable workflow và lập dossier M2](sprint-plans/sprint-34.md)** | T01 manifest + T02 resolver 28/28 + FU tổ hợp 20/20 (commit `6a32c98`) + T03 admission (R1→R2, commit `ed3f448`) + T04 closure 11/11 + T05 replay 36/36 + T06 mơ hồ 21/21 + T07 dossier (M2-OPEN, OPEN-5→S35). Dossier sign-off: advisor proxy. |
-| **[35 · Hoàn tất: khóa installed candidate và lập dossier M3](sprint-plans/sprint-35.md)** | Candidate `24d48c9` + pair B1/B2 (T01) + restore T08/T09 + read T02 + L2 T03 + audit T04 + durable T05 + pair T06 (commit `4fb0088`) + recovery T07 + count/page T10 (OPEN-5 đóng) + dossier T12 (M3 conditionally-ready). **M2/M3 ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11).** |
+<a id="milestones-tiep-theo"></a>
 
-Chuẩn bị runner M3 có thể song song khi đường M2 tương ứng ổn định. **M2 và M3 đã đóng** theo [ma trận](m2-closure-matrix.md) và quyết định owner OPEN-12; kế hoạch không đổi cổng M4–M6.
+## Milestones và điều kiện qua mốc
 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
 | **M1 · Chốt ngữ nghĩa core và profile mục tiêu** — [S12 hoàn tất thiết kế](sprint-plans/sprint-12.md) | Nguồn gốc, S7–S11 và ma trận trên; không cần môi trường pilot. | [A1–A5](sprint-plans/sprint-12.md#m1-acceptance): trace/profile, contract, ca dương/âm, trách nhiệm và seam/oracle đã đặc tả. T02 bàn giao baseline module-path/API/error cho Python nhúng; T09 bàn giao hợp đồng logic lưu/resolve qua restart và host được ủy quyền; [T14 bàn giao các lane và oracle](dev/m2-m3-implementation-guide.md). Đây là nghiệm thu thiết kế, không phải runtime PASS. |
-| **M2 · Hoàn thiện core và engine nhúng** — **ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11)** | Contract M1 và [ma trận điều kiện đóng](m2-closure-matrix.md), các lane đã kiểm S13–S26 theo đúng profile. | Đủ đường chạy dương/âm và oracle độc lập cho từng hợp đồng đã chọn, không suy phạm vi từ lane hẹp. S24–S25 kiểm active reads theo lát cắt lab; S26 kiểm create/default cho một Book. Derived guards, Link integrity theo miền, mở rộng durable write/binding và audit riêng vẫn cần disposition và triển khai/bằng chứng tương ứng. |
-| **M3 · Xác minh runtime, governance, adapter, tương thích và vận hành** — **ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11)** | Đường chạy M2 tương ứng và claim theo candidate; S8–S11 không mặc nhiên PASS lại. | S19/S21 kiểm durable fast path và approval/resume theo profile riêng; S20 có B1 → B2 → B1 và replay pin bounded; S22/S23 kiểm Inbox/Function và traversal trên SQLite chuẩn/remap, hai miền theo scope từng sprint. [Ma trận M2](m2-closure-matrix.md) phân ranh các claim cài sạch còn mở, gồm lifecycle, governance, durable write, compatibility, drift và recovery. Intent, delivery/receipt và telemetry là các claim khác nhau; PostgreSQL chỉ ở lane chọn riêng. |
-| **M4 · Tích hợp host và AI, nghiệm thu E2E tự động** — chưa chạy | Contract host/consumer từ M1, đường M2 và claim phụ thuộc đã kiểm ở M3. Có thể chuẩn bị harness sớm, nghiệm thu trên candidate nối thật. | App, automation và AI consumer thật qua host xác thực: discovery → đọc/resolve/traverse và Function → validate/invoke → approval hoặc deny → replay/reconcile. Luồng dài hạn dùng durable resolve theo boundary đã chọn và reauthorize sau restart, không dùng lại handle hết hạn. Không mock/transcript thay AI lane, quyền từ prompt hay truy cập DB trực tiếp. Runner tự provision, kiểm cross-tenant/revoke, lỗi/restart và upgrade, ghi exact candidate và observer state/audit/effect. Không gọi đây là pilot. |
-| **M5 · Pilot thực địa có kiểm soát** — **NO-GO** | M3–M4 đạt claim của pilot; owner duyệt use case, dữ liệu, môi trường, quyền, trách nhiệm và điều kiện dừng/mở lại. | Thực hiện workflow thật trên host/workload đại diện; thu phản hồi người dùng/operator đại diện và chứng cứ developer ngoài nhóm tác giả thêm/đổi nghiệp vụ từ tài liệu, triển khai/nâng cấp an toàn. Không giao cho owner dự án ngồi chạy test hay vận hành pilot thay đối tác. Qua mốc khi owner nghiệp vụ, dữ liệu và vận hành xác nhận kết quả, giới hạn, sự cố và đường rollback/containment trên môi trường pilot; nếu chưa có đối tác/người tham gia hoặc quyền, vẫn NO-GO, không thay bằng drill lab. |
-| **M6 · Release readiness và quyết định phát hành** — **NO-GO** | M3–M5, exact release candidate và phê duyệt release riêng; chuẩn bị tài liệu/CI có thể song song. | Đối chiếu build/install, dependency/provenance, CI trên ma trận hỗ trợ, security/recovery review và rollout/rollback với candidate sẽ phát hành; công bố public API/support matrix, giới hạn, release notes/migration/deprecation, tài liệu author/consumer/adapter, runbook và ownership. Dùng [ba cách đối chiếu §83–86](official/17-evaluation-and-success-criteria.md#sec-83) trên yêu cầu tương đương: correctness/security trước, rồi effort/DX, thay đổi nghiệp vụ, portability và runtime overhead; thiếu baseline tương đương thì ghi thiếu, không suy giá trị. Qua mốc khi owner duyệt profile, bằng chứng pilot, rủi ro còn lại và quyền phát hành; production cần phê duyệt môi trường riêng. |
+| **M2 · Hoàn thiện core và engine nhúng — ĐÃ ĐÓNG** | M1 và [closure matrix](m2-closure-matrix.md). | OPEN-12 đóng profile Python nhúng/SQLite file-backed theo dossier S34-T07 và các proof/giới hạn ở S35. |
+| **M3 · Xác minh runtime, governance, adapter, tương thích và vận hành — ĐÃ ĐÓNG** | M2 và exact candidate đã kiểm. | OPEN-12 đóng theo dossier S35-T12; intent, delivery/receipt và telemetry là các claim riêng; PostgreSQL không mặc định được hỗ trợ. |
+| **M4 · Tích hợp host và AI, nghiệm thu E2E tự động — S37 xong, S38 đang chạy** | [S36](sprint-plans/sprint-36.md) ổn định regression; M1 và claim M2/M3 áp dụng; [S37](sprint-plans/sprint-37.md) xong → [S38](sprint-plans/sprint-38.md) đang chạy. | App, automation và AI thật qua host xác thực trên candidate cài sạch; runner không tương tác chứng minh discovery → governed read/resolve/traverse và Function → validate/invoke → approval hoặc deny → replay/reconcile, gồm cross-tenant, revoke, restart/lỗi và upgrade. Không mock AI, không pilot; owner duyệt M4 riêng. |
+| **M5 · Pilot thực địa có kiểm soát — NO-GO** | M3–M4 đúng claim của pilot; [S39](sprint-plans/sprint-39.md). | Có đối tác và người dùng/operator/developer độc lập, được duyệt use case, dữ liệu, quyền, trách nhiệm và stop/reopen. Nghiệm thu workflow, phản hồi, thay đổi/nâng cấp an toàn và containment/rollback; owner nghiệp vụ, dữ liệu và vận hành xác nhận. Không thay pilot bằng lab. |
+| **M6 · Release readiness và quyết định phát hành — NO-GO** | M3–M5, [S40](sprint-plans/sprint-40.md), exact release candidate và phê duyệt release riêng; chuẩn bị độc lập có thể song song. | Public API/support matrix, build/provenance, CI theo profile, security/recovery, rollout/rollback, runbook và tài liệu phiên bản có bằng chứng đúng candidate. [Đối chiếu §83–86](official/17-evaluation-and-success-criteria.md#sec-83) với baseline tương đương; thiếu baseline thì ghi thiếu, không suy ưu thế. Owner duyệt pilot, rủi ro, profile và quyền phát hành; production cần quyết định khác. |
 
 ## Đề xuất S27–S32 — Từ nghiệp vụ hoàn chỉnh tới nghiệm thu M2/M3
 
@@ -138,6 +165,13 @@ Chuẩn bị runner M3 có thể song song khi đường M2 tương ứng ổn �
 - **Phạm vi và chi phí:** baseline [D12-01–06](sprint-plans/sprint-12.md#owner-decisions) là Python nhúng/SQLite file-backed, host sở hữu authority/data, core portable; các lựa chọn workload/vectors trong từng sprint là đề xuất. Dùng hai miền và chuẩn/remap theo claim, không nhân mọi fault với mọi tổ hợp. Tái dùng [admission/cài sạch](dev/clean-install.md), app/fixtures, independent observers và orchestration đã có; một lần cài mỗi candidate trong mỗi run khi khả thi, B1/B2 dùng môi trường riêng. Chạy kiểm nhỏ theo concern/caller; không toàn suite, không tạo benchmark hoặc ngưỡng số chưa được owner duyệt cùng điều kiện đo.
 - **Bằng chứng:** khóa expected graph/input/map/grants/canaries và artifact/dependency/app bytes từ trust input riêng. Candidate offline non-editable, child cô lập ngoài checkout và xác minh origins/inventory. Observer mới read-only so expected với DB/schema/registry/ledger/audit/receiver cần dùng, không lấy response/log/hàm sản phẩm làm expected. Fault dùng barrier xác định. Runner không tương tác dùng tài nguyên lab một lần, role tối thiểu, thu hồi credential/teardown kể cả lỗi. Lưu candidate, profile, vector, expected/observed, review và lý do không chạy đã giảm lộ dưới `artifacts/sprint-<N>/`; thiếu input là `blocked`/`not evaluated`, sai oracle sau chạy là FAIL. Không thay bằng mock/fallback hay suy PASS qua artifact/layout khác.
 - **Trạng thái và gate:** `[ ]` pending / `[~]` in progress / `[x]` done; Main sở hữu marker/outcome links. Route là đề xuất; **Light** kiểm tập trung, thêm review bằng chứng khi task ghi rõ, không checkpoint bắt buộc; **Full** kiểm tập trung, review độc lập rồi checkpoint riêng trên snapshot đã PASS nếu được cấp quyền. Không có deep review mặc định hay quyền commit/push kế thừa. [Review continuation](skill://omp-subagent-flows/references/evidence-review-cycle.md): hai vòng mặc định, vòng ba do Main chỉ cấp khi có tiến triển và sửa/kiểm hữu hạn; hết quyền mà chưa PASS giữ `[~]`, `blocked: owner_decision_required`; checkpoint đã giao nhưng chưa làm là `commit_pending`. Chỉ thay tiêu chí khi owner duyệt và ghi yêu cầu cũ/mới, lý do. Khi bàn giao thay đổi hành vi, đồng bộ README, docs vận hành/liên quan và CHANGELOG cùng phạm vi trước khi đánh xong.
+
+<a id="quy-uoc-s36-s40"></a>
+
+### Quy ước thực hiện S36–S40
+
+- **L** (Light): kiểm tập trung, không checkpoint bắt buộc. **L+R** (Light): thêm review bằng chứng độc lập, không checkpoint bắt buộc. **F** (Full): review độc lập, rồi checkpoint riêng trên đúng snapshot PASS nếu được cấp quyền. Không mặc định deep review, commit hoặc push; áp dụng [`AGENTS.md`](../AGENTS.md) và [quy ước S33–S35](sprint-plans/sprint-33.md#quy-uoc-s33-s35).
+- Hai vòng mặc định, vòng ba chỉ khi Main cho phép vì có tiến triển và sửa/kiểm hữu hạn; nếu không đủ điều kiện sau vòng hai hoặc hết vòng ba chưa PASS, giữ `[~]` với `blocked: owner_decision_required`. Có thể báo owner sớm nếu phép đo hoặc gate số cần phân xử. Main quản trạng thái/outcome links; nếu owner đổi yêu cầu thì lưu tiêu chí cũ → mới và lý do, không đổi ngầm theo evidence.
 
 ## Tự động hóa không thay phê duyệt
 
