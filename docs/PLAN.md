@@ -1,24 +1,34 @@
-# Codology (Ontology as Code) — Project Roadmap
+# Codology (Ontology as Code) — Kế hoạch triển khai
 
 ## Tổng quan
 
-Codology (Ontology as Code) là **framework Python code-first và engine nhúng** để developer định nghĩa, ghép, kiểm tra, thực thi và duy trì một business layer có quản trị trên hạ tầng hiện có. Ứng dụng, con người, automation và AI dùng cùng mô hình, luật nghiệp vụ và biên phân quyền, không tự viết lại transaction hay gọi tắt vào dữ liệu. Codology sở hữu ngữ nghĩa; host sở hữu dữ liệu, IAM, deployment và hạ tầng vận hành. Đích là một framework có thể cài, mở rộng, nâng cấp và vận hành trong hệ thống thật, không phải standalone platform, PoC hay MVP.
+Codology (Ontology as Code) là **framework Python code-first và engine nhúng** để developer định nghĩa đối tượng, quan hệ, quyết định và hành động nghiệp vụ trên dữ liệu hiện có. Mục tiêu là viết ngữ nghĩa nghiệp vụ một lần, dùng lại cho ứng dụng, automation và AI trên nhiều nền tảng. Core giữ luật nghiệp vụ và tính toàn vẹn khi thực thi; host, nền tảng và plugin cung cấp IAM, chính sách quản trị và hạ tầng vận hành.
 
 Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation baseline](official/design/implementation-baseline.md) ghi quyết định nền cho phiên bản Python, khai báo class-based và công cụ kiểm tra; phạm vi public API và ma trận hỗ trợ của bản phát hành sẽ được chốt riêng.
 
-Roadmap là nguồn chuẩn cho thứ tự, phạm vi và trạng thái; sprint plan giữ tiêu chí và task, [readiness](product-readiness.md) truy vết claim, [closure matrix](m2-closure-matrix.md) giữ ranh giới M2/M3. Điều kiện qua mốc không phải phê duyệt thực thi; profile, vector và ngưỡng mới là đề xuất ở từng sprint.
+[Định hướng sản phẩm (ROADMAP)](ROADMAP.md) mô tả giá trị người dùng và các ưu tiên chiến lược. PLAN là nguồn chuẩn cho thứ tự triển khai, phạm vi, trạng thái mốc, lịch sử bàn giao và các cổng phê duyệt; sprint plan giữ tiêu chí và task, [readiness](product-readiness.md) truy vết claim, [closure matrix](m2-closure-matrix.md) giữ ranh giới M2/M3. Điều kiện qua mốc không phải phê duyệt thực thi; profile, vector và ngưỡng mới là đề xuất ở từng sprint.
 
 ## Active sprints
 
-*(Không có — S36–S40 đã đóng theo quyết định owner 2026-12-12. Blocker còn lại (OD-M4-05, OD-M5-01..03, OD-M6-01..04) chờ chủ cùng advisor đề xuất hướng xử lý; xem [tư vấn OD-M4-M6](../../artifacts/advisor/OD-M4-M6-advice.md).)*
+Không có sprint đang chạy. S36–S40 đã đóng; mốc tiếp theo là **P0 — Developer Experience**.
 
 ## Backlog / future work
 
-1. **M4:** chờ owner duyệt riêng theo OD-M4-05 (dossier S38-T07 + gap T08 + evidence T09); không mở pilot trước M4 đóng.
-2. **M5:** chờ OD-M5-01/02/03 + M4 đóng; pilot GO ≠ release/production GO.
-3. **M6:** chờ OD-M6-01..04 + pilot; release GO riêng trên exact candidate, production tách riêng.
+**Ưu tiên Developer Preview.** Thay vì chờ hoàn tất M4–M6 mới đưa sản phẩm tới developer, trước hết chứng minh một hành trình có ích từ dữ liệu đến hành động. Dùng cùng bài toán bổ sung tồn kho xuyên suốt P0–P3 để thấy rõ phần nào dùng lại được khi đổi nền tảng. Các mốc dưới đây tương ứng trực tiếp với [ROADMAP §4](ROADMAP.md#4-trọng-tâm-roadmap-đề-xuất), không phải số sprint.
 
-D5 PostgreSQL, public wire/SDK, receiver production và mở rộng ngoài claim M2/M3 chỉ vào scope nếu workload, bằng chứng và owner yêu cầu. Không suy production từ roadmap này.
+### Các mốc sản phẩm sắp tới
+
+| Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
+| --- | --- | --- |
+| **P0 · Developer Experience — tiếp theo** | Core và SQLite đã kiểm ở M2/M3. | Từ bản cài sạch và dữ liệu mẫu, developer làm theo hướng dẫn để khai báo ontology, bind bảng có sẵn, truy vấn sản phẩm và kho, tính lượng cần nhập, tạo đơn và đọc lại kết quả. Gửi lại cùng yêu cầu không tạo đơn thứ hai. Không phải dựng host riêng, IAM hay luồng phê duyệt. |
+| **P1 · Data Platform Independence — dự kiến** | Dùng hành trình P0 làm chuẩn; thử đọc trên Databricks ngay khi có mapping và quyền truy cập phù hợp, không chờ hoàn thiện PostgreSQL. | Chạy cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding/adapter riêng. Đối chiếu kết quả trên dữ liệu tương đương; chỉ rõ cách ánh xạ identity, quan hệ, nguồn dữ liệu và phần truy vấn đẩy xuống từng backend. Với mỗi backend, chứng minh đường ghi đã công bố hoặc từ chối bind action nếu thiếu bảo đảm cần thiết. Đọc được không đồng nghĩa ghi được. |
+| **P2 · Rich Operational Ontology — dự kiến** | Mô hình P0 và các khả năng đọc/ghi đã xác minh ở P1. | Developer truy vấn tập sản phẩm qua quan hệ, tính tồn khả dụng, giải thích đề xuất nhập và xem trước tác động mà không ghi dữ liệu. Khi thực thi, kết hợp các action để tạo đơn hoặc gửi yêu cầu tới hệ thống mua hàng đã cấu hình; kiểm tra trường hợp vi phạm luật, lỗi và retry để không báo thành công sai hoặc tạo đơn trùng. |
+| **P3 · Extensibility — dự kiến** | Chuẩn hóa các điểm mở rộng đã dùng ở P1–P2. | Developer ngoài nhóm dùng SDK và ví dụ để thêm adapter hoặc plugin chính sách mà không sửa core. Chứng minh cùng action chạy cục bộ và qua host có chính sách; khi thiếu quyền bắt buộc, action bị từ chối trước khi ghi. Công bố cách kết nối lifecycle hooks, chiến lược thực thi và công cụ AI. |
+| **P4 · Enterprise Readiness — hoãn theo nhu cầu triển khai** | Tái sử dụng bằng chứng S36–S40 và các cổng M4–M6 bên dưới. | Với môi trường được chọn, chỉ rõ phần security, governance, audit và compliance do nền tảng đảm nhận và phần cần plugin. Kiểm chứng tích hợp, phục hồi, vận hành và pilot theo từng cổng; không buộc người thử P0 dựng lại hệ thống quản trị của nền tảng. |
+
+**Ranh giới Developer Preview.** P0–P3 là ưu tiên phát triển, không phải giấy phép phát hành. Trên Databricks, tận dụng Unity Catalog cho quyền dữ liệu; quyền ghi bảng không tự cấp quyền đặt hàng. Không bỏ kiểm tra hiện có, không hạ bảo đảm giao dịch để đạt tính đa nền tảng. Chỉ công bố khả năng đã kiểm trên từng cấu hình; public wire/SDK và receiver production không mặc nhiên thuộc phạm vi adapter SDK.
+
+**Nhánh enterprise (P4).** M4–M6 giữ nguyên mã và điều kiện nghiệm thu để truy vết hồ sơ cũ. Chúng không chặn phát triển và thử cục bộ P0–P3. M4 chờ OD-M4-05 (S38-T07/T08/T09); M5 chờ M4 đóng và OD-M5-01..03; M6 chờ pilot và OD-M6-01..04. Quyền pilot, phát hành trên đúng candidate và production vẫn tách riêng. Xem [tư vấn OD-M4–M6](../artifacts/advisor/OD-M4-M6-advice.md).
 
 ## Completed sprints
 
@@ -134,12 +144,14 @@ Giữ disposition: traversal và queue là **hai surface** đối chiếu cùng 
 
 ## Milestones và điều kiện qua mốc
 
+Các mốc M1–M3 ghi nhận nền tảng đã xây; M4–M6 là các cổng tích hợp, pilot và phát hành, không phải thứ tự phát triển tiếp theo. Xem [các mốc sản phẩm P0–P4](#các-mốc-sản-phẩm-sắp-tới).
+
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
 | **M1 · Chốt ngữ nghĩa core và profile mục tiêu** — [S12 hoàn tất thiết kế](sprint-plans/sprint-12.md) | Nguồn gốc, S7–S11 và ma trận trên; không cần môi trường pilot. | [A1–A5](sprint-plans/sprint-12.md#m1-acceptance): trace/profile, contract, ca dương/âm, trách nhiệm và seam/oracle đã đặc tả. T02 bàn giao baseline module-path/API/error cho Python nhúng; T09 bàn giao hợp đồng logic lưu/resolve qua restart và host được ủy quyền; [T14 bàn giao các lane và oracle](dev/m2-m3-implementation-guide.md). Đây là nghiệm thu thiết kế, không phải runtime PASS. |
 | **M2 · Hoàn thiện core và engine nhúng — ĐÃ ĐÓNG** | M1 và [closure matrix](m2-closure-matrix.md). | OPEN-12 đóng profile Python nhúng/SQLite file-backed theo dossier S34-T07 và các proof/giới hạn ở S35. |
 | **M3 · Xác minh runtime, governance, adapter, tương thích và vận hành — ĐÃ ĐÓNG** | M2 và exact candidate đã kiểm. | OPEN-12 đóng theo dossier S35-T12; intent, delivery/receipt và telemetry là các claim riêng; PostgreSQL không mặc định được hỗ trợ. |
-| **M4 · Tích hợp host và AI, nghiệm thu E2E tự động — S37 xong, S38 đang chạy** | [S36](sprint-plans/sprint-36.md) ổn định regression; M1 và claim M2/M3 áp dụng; [S37](sprint-plans/sprint-37.md) xong → [S38](sprint-plans/sprint-38.md) đang chạy. | App, automation và AI thật qua host xác thực trên candidate cài sạch; runner không tương tác chứng minh discovery → governed read/resolve/traverse và Function → validate/invoke → approval hoặc deny → replay/reconcile, gồm cross-tenant, revoke, restart/lỗi và upgrade. Không mock AI, không pilot; owner duyệt M4 riêng. |
+| **M4 · Tích hợp host và AI, nghiệm thu E2E tự động — MỞ, chờ OD-M4-05** | [S36](sprint-plans/sprint-36.md) ổn định regression; M1 và claim M2/M3 áp dụng; [S37](sprint-plans/sprint-37.md) và [S38](sprint-plans/sprint-38.md) đã hoàn tất. | App, automation và AI thật qua host xác thực trên candidate cài sạch; runner không tương tác chứng minh discovery → governed read/resolve/traverse và Function → validate/invoke → approval hoặc deny → replay/reconcile, gồm cross-tenant, revoke, restart/lỗi và upgrade. Không mock AI, không pilot; owner duyệt M4 riêng. |
 | **M5 · Pilot thực địa có kiểm soát — NO-GO** | M3–M4 đúng claim của pilot; [S39](sprint-plans/sprint-39.md). | Có đối tác và người dùng/operator/developer độc lập, được duyệt use case, dữ liệu, quyền, trách nhiệm và stop/reopen. Nghiệm thu workflow, phản hồi, thay đổi/nâng cấp an toàn và containment/rollback; owner nghiệp vụ, dữ liệu và vận hành xác nhận. Không thay pilot bằng lab. |
 | **M6 · Release readiness và quyết định phát hành — NO-GO** | M3–M5, [S40](sprint-plans/sprint-40.md), exact release candidate và phê duyệt release riêng; chuẩn bị độc lập có thể song song. | Public API/support matrix, build/provenance, CI theo profile, security/recovery, rollout/rollback, runbook và tài liệu phiên bản có bằng chứng đúng candidate. [Đối chiếu §83–86](official/17-evaluation-and-success-criteria.md#sec-83) với baseline tương đương; thiếu baseline thì ghi thiếu, không suy ưu thế. Owner duyệt pilot, rủi ro, profile và quyền phát hành; production cần quyết định khác. |
 

@@ -432,3 +432,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Giữ sprint mở chờ quyết blocker; quyết blocker ngay trong phiên này.
 **Reason:** Owner quyết tay; hồ sơ prep đã đủ để trình ký, không cần thêm task thực thi.
 **Consequences:** PLAN.md Active rỗng, S36–S40 vào Completed; remote `7fd5387` đồng bộ; mọi bước tiếp theo (phiếu OD-M4-05, danh sách OD-M5-01, rehearsal AI) chờ nhịp mới do chủ mở.
+
+## [2026-12-12] Ưu tiên Operational Layer đa nền tảng, tách governance khỏi trải nghiệm mặc định
+
+**Decision:** Ưu tiên hành trình Data → Semantic → Decision → Operational trên nhiều nền tảng; để host, nền tảng hoặc plugin cung cấp security và governance thay vì buộc mọi developer dựng một hệ thống riêng.
+**Alternatives considered:** Tiếp tục lấy mức sẵn sàng enterprise M4–M6 làm trọng tâm trước khi đưa trải nghiệm cốt lõi tới developer.
+**Reason:** Developer cần thấy giá trị của quyết định và hành động trên dữ liệu sẵn có từ sớm; nền tảng như Databricks đã có cơ chế quản trị dữ liệu mà Codology nên tận dụng.
+**Consequences:** Giữ invariant nghiệp vụ và tính toàn vẹn thực thi trong core. Không vô hiệu hóa kiểm soát hiện có, không mặc nhiên cấp quyền pilot, release hay production; phân biệt định hướng sản phẩm với trạng thái triển khai.
