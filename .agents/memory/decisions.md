@@ -425,3 +425,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Ký gộp/đảo thứ tự (rehearsal chung GO pilot; ký kết quả cùng GO; baseline-chạy làm gate mặc định) — advisor đã bác vì mất kiểm soát containment và sign-off sai snapshot.
 **Reason:** Hồ sơ S38→S40 cho thấy M4 MỞ, M5 0 evidence thực địa, M6 thiếu tiền đề; khuyến nghị advisor trace đầy đủ về dossier/gap/evidence/deep-review từng sprint.
 **Consequences:** Bước tiếp theo là phiếu OD-M4-05 hai mục ký + danh sách OD-M5-01; mỗi OD trong báo cáo kết bằng câu hỏi owner phải trả lời từng mục — endorsement này chưa thay các chữ ký OD riêng lẻ.
+
+## [2026-12-12] Close sprints S36-S40; blockers deferred to owner+advisor
+
+**Decision:** Đóng toàn bộ sprint đến hết S40 (S36 10/10, S37 7/7, S38 9/9, S39 PREP 6/6 NO-GO, S40 PREP 12/12 NO-GO). Các blocker (OD-M4-05, OD-M5-01..03, OD-M6-01..04) không quyết trong sprint; chủ sẽ cùng advisor đề xuất hướng xử lý riêng.
+**Alternatives considered:** Giữ sprint mở chờ quyết blocker; quyết blocker ngay trong phiên này.
+**Reason:** Owner quyết tay; hồ sơ prep đã đủ để trình ký, không cần thêm task thực thi.
+**Consequences:** PLAN.md Active rỗng, S36–S40 vào Completed; remote `7fd5387` đồng bộ; mọi bước tiếp theo (phiếu OD-M4-05, danh sách OD-M5-01, rehearsal AI) chờ nhịp mới do chủ mở.
