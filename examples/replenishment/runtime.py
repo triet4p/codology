@@ -3,11 +3,14 @@
 The trusted context here is the only place the order principal and its local
 read grants are assembled: callers name a database file and a request key,
 never their own authority, tenant or scopes. The first replenishment
-proposal with a positive quantity supplies the product, warehouse, supplier,
-quantity and reason of the attempt; its rows are re-read under the context's
-own grants so the engine receives refs it can resolve and guard, and the
-scoped request key travels into the engine invocation. A committed attempt
-is reported from the engine result itself — the created row identity comes
+proposal with a positive quantity selects the product of the attempt; its
+row is then re-read under the context's own grants, and the warehouse and
+supplier links, quantity and reason are taken from that guarded re-read —
+through the declared quantity Function over the values the guard pinned —
+so the committed order always reflects the state at guard time, never the
+earlier decision read. The engine receives the refs it can resolve and
+guard, and the scoped request key travels into the invocation. A committed
+attempt is reported from the engine result itself — the created row identity comes
 from the execution the engine accepted — and any other outcome, refusal or
 exception is reported as a failure, never as a placed order.
 """
@@ -26,6 +29,7 @@ from codology.read.query import (
     Comparison,
     OrderBy,
     Principal,
+    QueryRow,
     ReadGrant,
     VersionedRef,
     query,
@@ -41,7 +45,7 @@ from examples.replenishment.binding import (
     bind_order,
     read_permission,
 )
-from examples.replenishment.decision import decide_database
+from examples.replenishment.decision import decide_database, decide_inventory
 from examples.replenishment.model import (
     PRODUCT,
     PURCHASE_ORDER,
@@ -51,6 +55,7 @@ from examples.replenishment.model import (
     Supplier,
     Warehouse,
 )
+from examples.replenishment.read import ProductReport, RelatedReport
 
 ORDERER_IDENTITY = "lab-orderer"
 _ORDER_DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT, PURCHASE_ORDER)
@@ -74,10 +79,8 @@ class OrderContext:
     principal: Principal
     grants: Mapping[DefinitionKey, ReadGrant]
 
-    def read_ref[T](
-        self, definition: DefinitionKey, target_type: type[T], key: str
-    ) -> VersionedRef[T]:
-        """Read one row under this context's grants and issue its ref."""
+    def read_row[T](self, definition: DefinitionKey, target_type: type[T], key: str) -> QueryRow[T]:
+        """Read one row under this context's grants, keeping its values."""
         page = query(
             provider=self.wiring.provider,
             principal=self.principal,
@@ -89,7 +92,13 @@ class OrderContext:
         )
         if len(page.rows) != 1:
             raise LookupError(f"row {key!r} of {definition.identity!r} is not readable.")
-        return page.rows[0].as_ref()
+        return page.rows[0]
+
+    def read_ref[T](
+        self, definition: DefinitionKey, target_type: type[T], key: str
+    ) -> VersionedRef[T]:
+        """Read one row under this context's grants and issue its ref."""
+        return self.read_row(definition, target_type, key).as_ref()
 
 
 def create_order_context(database: Path) -> OrderContext:
@@ -157,6 +166,65 @@ def invoke_create_order(
     )
 
 
+def _required_text(values: Mapping[str, object], field: str, owner: str) -> str:
+    value = values.get(field)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{owner} has no readable {field!r} value.")
+    return value
+
+
+def _required_int(values: Mapping[str, object], field: str, owner: str) -> int:
+    value = values.get(field)
+    if type(value) is not int:
+        raise ValueError(f"{owner} has no readable {field!r} value.")
+    return value
+
+
+def _guarded_snapshot(
+    context: OrderContext, product_id: str
+) -> tuple[
+    ProductReport,
+    VersionedRef[Product],
+    VersionedRef[Warehouse],
+    VersionedRef[Supplier],
+]:
+    """Re-read the chosen product and its links under the order grants.
+
+    Returns the typed product report built from those rows together with
+    the refs issued from the very same rows, so the stock values and
+    warehouse/supplier links behind the recomputed decision are exactly
+    the rows handed to the engine to guard — one read per row, no second
+    read for the refs to drift from.
+    """
+    product = context.read_row(PRODUCT, Product, product_id)
+    owner = f"product {product.key!r}"
+    warehouse = context.read_row(
+        WAREHOUSE,
+        Warehouse,
+        _required_text(product.values, "warehouse_id", owner),
+    )
+    supplier = context.read_row(
+        SUPPLIER,
+        Supplier,
+        _required_text(product.values, "supplier_id", owner),
+    )
+    report = ProductReport(
+        id=product.key,
+        name=_required_text(product.values, "name", owner),
+        on_hand=_required_int(product.values, "on_hand", owner),
+        target_stock=_required_int(product.values, "target_stock", owner),
+        warehouse=RelatedReport(
+            id=warehouse.key,
+            name=_required_text(warehouse.values, "name", "warehouse"),
+        ),
+        supplier=RelatedReport(
+            id=supplier.key,
+            name=_required_text(supplier.values, "name", "supplier"),
+        ),
+    )
+    return report, product.as_ref(), warehouse.as_ref(), supplier.as_ref()
+
+
 @dataclass(frozen=True, slots=True)
 class OrderReport:
     """The committed order identity reported from the engine execution."""
@@ -170,8 +238,17 @@ class OrderReport:
 def place_order(database: Path, request_key: str) -> OrderReport:
     """Create the first shortage proposal's order under one request key.
 
+    The decision read only selects the product. The warehouse and supplier
+    links and the quantity/reason are recomputed from the product row
+    re-read under the order context's grants — the same rows handed to the
+    engine as guarded refs — so a stock or link change between the decision
+    read and the guarded re-read is reflected in the order (or, when the
+    guarded quantity is no longer positive, refused by the Action) instead
+    of committing the earlier decision against newer refs.
+
     Raises:
-        ValueError: If ``request_key`` is empty.
+        ValueError: If ``request_key`` is empty, or a guarded row carries a
+            field with an unexpected type.
         BindingRefused: If ``database`` does not carry the bound schema.
         LookupError: If no proposal needs an order, or a proposal row is
             not readable under the context's grants.
@@ -186,13 +263,17 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     if proposal is None:
         raise LookupError("no product needs a replenishment order.")
     context = create_order_context(database)
+    guarded_product, product_ref, warehouse_ref, supplier_ref = _guarded_snapshot(
+        context, proposal.product.id
+    )
+    guarded = decide_inventory((guarded_product,))[0]
     result = invoke_create_order(
         context,
-        product=context.read_ref(PRODUCT, Product, proposal.product.id),
-        warehouse=context.read_ref(WAREHOUSE, Warehouse, proposal.warehouse.id),
-        supplier=context.read_ref(SUPPLIER, Supplier, proposal.supplier.id),
-        quantity=proposal.quantity,
-        reason=proposal.reason,
+        product=product_ref,
+        warehouse=warehouse_ref,
+        supplier=supplier_ref,
+        quantity=guarded.quantity,
+        reason=guarded.reason,
         request_key=request_key,
     )
     execution = result.execution
@@ -211,8 +292,8 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     return OrderReport(
         order_id=created,
         request_key=request_key,
-        product_id=proposal.product.id,
-        quantity=proposal.quantity,
+        product_id=guarded.product.id,
+        quantity=guarded.quantity,
     )
 
 
