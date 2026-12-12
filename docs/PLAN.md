@@ -10,7 +10,12 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 
 ## Active sprints
 
-Không có sprint đang chạy. S36–S40 đã đóng; mốc tiếp theo là **P0 — Developer Experience**.
+Không có sprint đang chạy. S36–S40 đã đóng; hàng đợi **P0 — Developer Experience** (chưa khởi động, theo thứ tự phụ thuộc):
+
+- [S41 — Khai báo, bind và đọc tồn kho mẫu](sprint-plans/sprint-41.md): từ SQLite có sẵn đến object và quan hệ.
+- [S42 — Tính và giải thích đề xuất nhập hàng](sprint-plans/sprint-42.md): dùng dữ liệu đọc ở S41 để đưa ra quyết định không ghi.
+- [S43 — Tạo đơn, đọc lại và gửi lại an toàn](sprint-plans/sprint-43.md): dùng đề xuất S42 qua Action engine và giao dịch SQLite.
+- [S44 — Hoàn thiện quickstart và chạy từ bản cài sạch](sprint-plans/sprint-44.md): nghiệm thu toàn hành trình S41–S43 ở môi trường Python nhúng.
 
 ## Backlog / future work
 
@@ -20,7 +25,7 @@ Không có sprint đang chạy. S36–S40 đã đóng; mốc tiếp theo là **P
 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
-| **P0 · Developer Experience — tiếp theo** | Core và SQLite đã kiểm ở M2/M3. | Từ bản cài sạch và dữ liệu mẫu, developer làm theo hướng dẫn để khai báo ontology, bind bảng có sẵn, truy vấn sản phẩm và kho, tính lượng cần nhập, tạo đơn và đọc lại kết quả. Gửi lại cùng yêu cầu không tạo đơn thứ hai. Không phải dựng host riêng, IAM hay luồng phê duyệt. |
+| **P0 · Developer Experience — kế hoạch S41–S44** | Tái dùng SQLite file-backed, đọc typed/Link, engine invoke và replay theo `request_key` từ nền M2/M3; kiểm lại trên demo và candidate P0. | Từ bản cài sạch, chạy quickstart SQLite để khai báo `Product`/`Warehouse`/`Supplier`, bind bảng có sẵn, truy vấn object và quan hệ, tính và giải thích lượng cần nhập, tạo đơn rồi đọc lại từ DB. Gửi lại cùng yêu cầu và `request_key` không tạo đơn thứ hai; ghi thất bại không báo thành công. Không cần host riêng, IAM hay phê duyệt; PostgreSQL/Databricks thuộc P1. |
 | **P1 · Data Platform Independence — dự kiến** | Dùng hành trình P0 làm chuẩn; thử đọc trên Databricks ngay khi có mapping và quyền truy cập phù hợp, không chờ hoàn thiện PostgreSQL. | Chạy cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding/adapter riêng. Đối chiếu kết quả trên dữ liệu tương đương; chỉ rõ cách ánh xạ identity, quan hệ, nguồn dữ liệu và phần truy vấn đẩy xuống từng backend. Với mỗi backend, chứng minh đường ghi đã công bố hoặc từ chối bind action nếu thiếu bảo đảm cần thiết. Đọc được không đồng nghĩa ghi được. |
 | **P2 · Rich Operational Ontology — dự kiến** | Mô hình P0 và các khả năng đọc/ghi đã xác minh ở P1. | Developer truy vấn tập sản phẩm qua quan hệ, tính tồn khả dụng, giải thích đề xuất nhập và xem trước tác động mà không ghi dữ liệu. Khi thực thi, kết hợp các action để tạo đơn hoặc gửi yêu cầu tới hệ thống mua hàng đã cấu hình; kiểm tra trường hợp vi phạm luật, lỗi và retry để không báo thành công sai hoặc tạo đơn trùng. |
 | **P3 · Extensibility — dự kiến** | Chuẩn hóa các điểm mở rộng đã dùng ở P1–P2. | Developer ngoài nhóm dùng SDK và ví dụ để thêm adapter hoặc plugin chính sách mà không sửa core. Chứng minh cùng action chạy cục bộ và qua host có chính sách; khi thiếu quyền bắt buộc, action bị từ chối trước khi ghi. Công bố cách kết nối lifecycle hooks, chiến lược thực thi và công cụ AI. |
