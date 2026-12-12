@@ -1,0 +1,100 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "S43-T02a",
+  "attempt_id": "R2",
+  "agent_id": "S43T02aReview",
+  "worker_attempt_id": "A1",
+  "worker_artifact_path": "artifacts/sprint-43/S43-T02a/attempt-1.md",
+  "report_path": "artifacts/sprint-43/reviews/S43-T02a-R2.md",
+  "manifest_path": "artifacts/sprint-43/reviews/S43-T02a-R2.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/codology/.git",
+    "worktree": "F:/ai-ml/codology",
+    "git_c_root": "F:/ai-ml/codology",
+    "target_ref": "main",
+    "base_commit_sha": "3ac43ae37aa0962e4dcdc67accb9ac77ddf66d52",
+    "scope": [
+      {
+        "path": "src/codology/actions/engine.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "81225d3da911d10923f5bad3a9ac1d2c16f4c415",
+        "worktree_raw_sha256": "cf28b2a16c47af33b5014f4754b02b12b2adbe616b9e253ba961cae8f6783335"
+      },
+      {
+        "path": "src/codology/actions/ports.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "20a930eaa288aa971631f2b62776879ff334383c",
+        "worktree_raw_sha256": "29236d7162bb7e0130c7ed5221529e0739a08b7c8c93d6bd23bdda65fc40d773"
+      },
+      {
+        "path": "src/codology/actions/results.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "e419031754ff43d166d8240ad502dc61976104e6",
+        "worktree_raw_sha256": "7336edc703be79660ef80b36deb2ae7c0f0b61b191f62ba6b2e430a78c23972b"
+      },
+      {
+        "path": "src/codology/actions/uow.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "5e6dd473b8580b92f5d2f6d789e8a8418724c447",
+        "worktree_raw_sha256": "a02a5ba2ad9ad97882889c62c6a9d87b934f750bf953ae1a9abe7202b1f8504a"
+      },
+      {
+        "path": "src/codology/actions/uow_context.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "f75daef97a75f018916c6cab5cb52c737e14bced",
+        "worktree_raw_sha256": "0e0291d1e9672cf49c6101abbd2a322e3491933d0d1681eef9ed156307ea2a9d"
+      },
+      {
+        "path": "src/codology/actions/write_scope.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "b0c0accb5d5dff20a6743b791888b1d148340258",
+        "worktree_raw_sha256": "8540f4c43a22414c64de141eb6dd02320d08a472208f8184f72e1002eaa86c40"
+      },
+      {
+        "path": "src/codology/adapters/sqlite/guard_check.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "7a8f73eb71d17b630c4c2920bd86715225af9133",
+        "worktree_raw_sha256": "db9ab8cce2168107632eb8ecc0ac55d7c67a0759059583af3bfbbfbf478be27c"
+      },
+      {
+        "path": "src/codology/adapters/sqlite/guarded_sql.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "be20cff76460d8b855f0553e9942b04fc665570a",
+        "worktree_raw_sha256": "46c35b242ccfd80d7c685f2343ce232956e448dcd66cc85967816a7abf961fe5"
+      },
+      {
+        "path": "src/codology/adapters/sqlite/provider.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "6b5cb75f494ff9bcf7dd6f5c094d39d3756348c1",
+        "worktree_raw_sha256": "cfc069fb8018b8465784672969e14a2d968b4de1bb8abdfe5e23bd8669b59c6a"
+      },
+      {
+        "path": "tests/test_create_seam.py",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "79401f13164a41e992eb5b2ec2b40d8070f8b742ef9f30b5158dd2ad70a9eecb"
+      }
+    ]
+  },
+  "snapshot_sha256": "657ee946301a562b2cc5721835af55f456af49221582efd47d1c0250d3027439"
+}

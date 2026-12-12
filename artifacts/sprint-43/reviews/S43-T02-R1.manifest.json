@@ -1,0 +1,60 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "S43-T02",
+  "attempt_id": "R1",
+  "agent_id": "S43T02Review",
+  "worker_attempt_id": "A2",
+  "worker_artifact_path": "artifacts/sprint-43/S43-T02/attempt-2.md",
+  "report_path": "artifacts/sprint-43/reviews/S43-T02-R1.md",
+  "manifest_path": "artifacts/sprint-43/reviews/S43-T02-R1.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/codology/.git",
+    "worktree": "F:/ai-ml/codology",
+    "git_c_root": "F:/ai-ml/codology",
+    "target_ref": "main",
+    "base_commit_sha": "dc275b49ec31b5a19ec637d1117ce3383633f467",
+    "scope": [
+      {
+        "path": "examples/replenishment/__main__.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "09d368080fd50f615427c3fe79281127cad49a58",
+        "worktree_raw_sha256": "51eff4583a9fbca247db1e90d714dd7f03171c4a25bc23f5cca49b84313797fa"
+      },
+      {
+        "path": "examples/replenishment/action.py",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "12d0bfea758f871ba7cfac48e2871eed5146b94c5598500d8ef1557f8cb62c3d"
+      },
+      {
+        "path": "examples/replenishment/binding.py",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "e9b32355ba65a060dcd8f478c6fff3d74a5f258f",
+        "worktree_raw_sha256": "306634df6208849c4026d971313546042b0dbd77fc324ec52714d402052f50e0"
+      },
+      {
+        "path": "examples/replenishment/fixtures/inventory.sql",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "630014b5b9c72e16c8006177a58be121887e2b51",
+        "worktree_raw_sha256": "1e2e33bb3c50199997225e296981a885870aab4540cb82417348ebad9423394b"
+      },
+      {
+        "path": "examples/replenishment/runtime.py",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "f4d6a4f28ed622c2ccd791005f31e82bf721ce096b98d00692e4068f777db063"
+      }
+    ]
+  },
+  "snapshot_sha256": "35e471bb76a784ea444c8ab1337d7578c5907920049676cc770e764b0fb72872"
+}

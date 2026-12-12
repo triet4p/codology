@@ -64,6 +64,7 @@ from examples.replenishment.model import (
     SUPPLIER,
     WAREHOUSE,
     Product,
+    PurchaseOrder,
     Supplier,
     Warehouse,
 )
@@ -75,7 +76,20 @@ PROVIDER_NAME = "replenishment-lab"
 READER_IDENTITY = "lab-reader"
 
 _DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT)
+_READ_DEFINITIONS = (*_DEFINITIONS, PURCHASE_ORDER)
 _PRODUCT_LINKS = ("warehouse", "supplier")
+_PURCHASE_ORDER_LINKS = ("product", "warehouse", "supplier")
+_PERMITTED_LINKS: tuple[tuple[DefinitionKey, str, DefinitionKey], ...] = (
+    (PRODUCT, "warehouse", WAREHOUSE),
+    (PRODUCT, "supplier", SUPPLIER),
+    (PURCHASE_ORDER, "product", PRODUCT),
+    (PURCHASE_ORDER, "warehouse", WAREHOUSE),
+    (PURCHASE_ORDER, "supplier", SUPPLIER),
+)
+_LINK_NAMES: Mapping[DefinitionKey, tuple[str, ...]] = {
+    PRODUCT: _PRODUCT_LINKS,
+    PURCHASE_ORDER: _PURCHASE_ORDER_LINKS,
+}
 
 WAREHOUSE_BINDING = ResourceBinding(
     WAREHOUSE.identity,
@@ -154,23 +168,67 @@ def check_binding(database: Path) -> PreflightReport:
 
 
 class _LabAuthority:
-    """Route authority limited to the lab definitions and product links."""
+    """Route authority limited to the lab definitions and their links."""
 
     def permits_definition(self, definition: DefinitionKey) -> bool:
-        return definition in _DEFINITIONS
+        return definition in _READ_DEFINITIONS
 
     def permits_link(self, source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
-        return (source, name, target) in (
-            (PRODUCT, "warehouse", WAREHOUSE),
-            (PRODUCT, "supplier", SUPPLIER),
-        )
+        return (source, name, target) in _PERMITTED_LINKS
 
 
 class _LabCapabilities:
-    """Capability claim limited to one governed product-link hop."""
+    """Capability claim limited to one governed link hop from a lab source."""
 
     def supports_route(self, plan: LinkRoutePlan) -> bool:
-        return plan.source == PRODUCT and plan.hops == 1 and plan.edges[0].name in _PRODUCT_LINKS
+        names = _LINK_NAMES.get(plan.source, ())
+        return plan.hops == 1 and bool(plan.edges) and plan.edges[0].name in names
+
+
+def _traverse_link[S, T](
+    graph: BoundLinkGraph,
+    proof: LinkMappingProof,
+    provider: SQLiteProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    source_definition: DefinitionKey,
+    source: QueryRow[S],
+    link_name: str,
+    target_type: type[T],
+    target: DefinitionKey,
+) -> QueryRow[T]:
+    """Traverse one bound link from ``source`` to its single readable target."""
+    edge = next(
+        (item for item in graph.outgoing(source_definition) if item.name == link_name),
+        None,
+    )
+    if edge is None or edge.target != target:
+        raise ValueError(f"link {link_name!r} is not mapped for {source_definition.identity!r}.")
+    authority = _LabAuthority()
+    capabilities = _LabCapabilities()
+    plan = plan_link_route(
+        graph,
+        source_definition,
+        (edge,),
+        authority=authority,
+        capabilities=capabilities,
+        max_hops=1,
+    )
+    result = execute_link_edge(
+        provider=provider,
+        plan=plan,
+        proof=proof,
+        source=cast(QueryRow[object], source),
+        principal=principal,
+        source_grant=grants[source_definition],
+        target_grant=grants[target],
+        target_type=target_type,
+        authority=authority,
+        capabilities=capabilities,
+    )
+    if not result.present or len(result.targets) != 1:
+        raise LookupError(f"link {link_name!r} has no readable target in this fixture.")
+    return result.targets[0]
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,37 +287,18 @@ class FixtureWiring:
         target_type: type[T],
         target: DefinitionKey,
     ) -> QueryRow[T]:
-        edge = next(
-            (item for item in self.graph.outgoing(PRODUCT) if item.name == link_name),
-            None,
-        )
-        if edge is None or edge.target != target:
-            raise ValueError(f"link {link_name!r} is not mapped for {PRODUCT.identity!r}.")
-        authority = _LabAuthority()
-        capabilities = _LabCapabilities()
-        plan = plan_link_route(
+        return _traverse_link(
             self.graph,
+            self.proof,
+            self.provider,
+            self.principal,
+            self.grants,
             PRODUCT,
-            (edge,),
-            authority=authority,
-            capabilities=capabilities,
-            max_hops=1,
+            source,
+            link_name,
+            target_type,
+            target,
         )
-        result = execute_link_edge(
-            provider=self.provider,
-            plan=plan,
-            proof=self.proof,
-            source=cast(QueryRow[object], source),
-            principal=self.principal,
-            source_grant=self.grants[PRODUCT],
-            target_grant=self.grants[target],
-            target_type=target_type,
-            authority=authority,
-            capabilities=capabilities,
-        )
-        if not result.present or len(result.targets) != 1:
-            raise LookupError(f"link {link_name!r} has no readable target in this fixture.")
-        return result.targets[0]
 
 
 def bind(database: Path) -> FixtureWiring:
@@ -292,6 +331,120 @@ def bind(database: Path) -> FixtureWiring:
     return FixtureWiring(
         database=Path(database),
         provider=SQLiteProvider(database, SESSION, BINDINGS),
+        principal=principal,
+        grants=grants,
+        graph=report.graph,
+        proof=report.proof,
+    )
+
+
+def check_purchase_order_binding(database: Path) -> PreflightReport:
+    """Preflight the purchase-order read mapping against one exact file."""
+    return preflight_binding(
+        validate_modules(REPLENISHMENT_GROUP, PURCHASE_ORDER_GROUP),
+        HostPreflight(
+            StorageProfile.SQLITE,
+            Path(database),
+            ORDER_BINDINGS,
+            Provider(PROVIDER_NAME, "sqlite"),
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseOrderWiring:
+    """Assembled lab read authority over one preflighted file for orders.
+
+    ``bind_purchase_order`` is the only constructor callers should need: it
+    refuses files that fail preflight before any provider is created. A fresh
+    wiring over a file reads only the rows already committed to that file.
+    """
+
+    database: Path
+    provider: SQLiteProvider
+    principal: Principal
+    grants: Mapping[DefinitionKey, ReadGrant]
+    graph: BoundLinkGraph
+    proof: LinkMappingProof
+
+    def read_order(self, key: str) -> QueryRow[PurchaseOrder]:
+        """Read the one purchase order with ``key`` under the lab grants."""
+        page = query(
+            provider=self.provider,
+            principal=self.principal,
+            grant=self.grants[PURCHASE_ORDER],
+            from_=PURCHASE_ORDER,
+            target=PurchaseOrder,
+            order=OrderBy("id"),
+            predicate=Comparison("id", "==", key),
+        )
+        if len(page.rows) != 1:
+            raise LookupError(f"purchase order {key!r} is not readable in this fixture.")
+        return page.rows[0]
+
+    def product_of(self, source: QueryRow[PurchaseOrder]) -> QueryRow[Product]:
+        """Traverse the order ``product`` link to its product row."""
+        return self._traverse_order_link(source, "product", Product, PRODUCT)
+
+    def warehouse_of(self, source: QueryRow[PurchaseOrder]) -> QueryRow[Warehouse]:
+        """Traverse the order ``warehouse`` link to its warehouse row."""
+        return self._traverse_order_link(source, "warehouse", Warehouse, WAREHOUSE)
+
+    def supplier_of(self, source: QueryRow[PurchaseOrder]) -> QueryRow[Supplier]:
+        """Traverse the order ``supplier`` link to its supplier row."""
+        return self._traverse_order_link(source, "supplier", Supplier, SUPPLIER)
+
+    def _traverse_order_link[T](
+        self,
+        source: QueryRow[PurchaseOrder],
+        link_name: str,
+        target_type: type[T],
+        target: DefinitionKey,
+    ) -> QueryRow[T]:
+        return _traverse_link(
+            self.graph,
+            self.proof,
+            self.provider,
+            self.principal,
+            self.grants,
+            PURCHASE_ORDER,
+            source,
+            link_name,
+            target_type,
+            target,
+        )
+
+
+def bind_purchase_order(database: Path) -> PurchaseOrderWiring:
+    """Preflight ``database`` and assemble its purchase-order read wiring.
+
+    Raises:
+        BindingRefused: If preflight reports any diagnostic; the file is
+            left exactly as found — never seeded, reset or migrated.
+    """
+    report = check_purchase_order_binding(database)
+    if not report.ok or report.graph is None or report.proof is None:
+        raise BindingRefused(report.diagnostics)
+    principal = Principal(
+        READER_IDENTITY,
+        TENANT,
+        frozenset(read_permission(definition) for definition in _READ_DEFINITIONS),
+    )
+    grants = MappingProxyType(
+        {
+            definition: ReadGrant(
+                READER_IDENTITY,
+                definition,
+                TENANT,
+                (SCOPE,),
+                read_permission(definition),
+            )
+            for definition in _READ_DEFINITIONS
+        }
+    )
+    return PurchaseOrderWiring(
+        database=Path(database),
+        provider=SQLiteProvider(database, SESSION, ORDER_BINDINGS),
         principal=principal,
         grants=grants,
         graph=report.graph,
@@ -372,10 +525,13 @@ __all__ = [
     "WAREHOUSE_BINDING",
     "BindingRefused",
     "FixtureWiring",
+    "PurchaseOrderWiring",
     "bind",
     "bind_order",
+    "bind_purchase_order",
     "check_binding",
     "check_order_binding",
+    "check_purchase_order_binding",
     "order_deployment",
     "read_permission",
 ]
