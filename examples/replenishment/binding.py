@@ -9,6 +9,13 @@ preflight, and ``bind`` refuses any file whose schema does not match.
 The lab tenant, scope, reader principal and read grants below are trusted
 fixture/demo wiring owned by this module. Callers receive the assembled
 wiring; they do not supply authority, tenants or scopes of their own.
+
+The same declarations also bind to the lab PostgreSQL schema through the
+``postgres-lab`` read profile in ``read_profile``: binding proves the host
+declaration against the live catalog, opens a read-only reader session and
+executes the governed Link routes over it. The profile selects that
+binding by name — it is never a credential source; the connection comes
+from the host environment and no write capability is selected.
 """
 
 from __future__ import annotations
@@ -76,6 +83,7 @@ PROVIDER_NAME = "replenishment-lab"
 READER_IDENTITY = "lab-reader"
 
 _DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT)
+LAB_DEFINITIONS = _DEFINITIONS
 _READ_DEFINITIONS = (*_DEFINITIONS, PURCHASE_ORDER)
 _PRODUCT_LINKS = ("warehouse", "supplier")
 _PURCHASE_ORDER_LINKS = ("product", "warehouse", "supplier")
@@ -175,6 +183,9 @@ class _LabAuthority:
 
     def permits_link(self, source: DefinitionKey, name: str, target: DefinitionKey) -> bool:
         return (source, name, target) in _PERMITTED_LINKS
+
+
+LabAuthority = _LabAuthority
 
 
 class _LabCapabilities:
@@ -512,6 +523,7 @@ def bind_order(database: Path) -> OrderWiring:
 
 __all__ = [
     "BINDINGS",
+    "LAB_DEFINITIONS",
     "ORDER_BINDINGS",
     "OrderWiring",
     "PRODUCT_BINDING",
@@ -525,6 +537,7 @@ __all__ = [
     "WAREHOUSE_BINDING",
     "BindingRefused",
     "FixtureWiring",
+    "LabAuthority",
     "PurchaseOrderWiring",
     "bind",
     "bind_order",

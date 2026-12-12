@@ -44,9 +44,10 @@
         "tests/test_host_invoke.py",
         "tests/test_waiting.py",
         "tests/test_create_seam.py",
-        "tests/test_replenishment_example_portable.py"
+        "tests/test_replenishment_example_portable.py",
+        "tests/test_portable_read_bounds.py::test_sqlite_portable_function_read_bounds"
       ],
-      "expected_collected": 244,
+      "expected_collected": 245,
       "expected_by_class": {
         "tests.test_query": 13,
         "tests.test_transaction": 13,
@@ -66,7 +67,8 @@
         "tests.test_host_invoke": 16,
         "tests.test_waiting": 15,
         "tests.test_create_seam": 8,
-        "tests.test_replenishment_example_portable": 1
+        "tests.test_replenishment_example_portable": 1,
+        "tests.test_portable_read_bounds": 1
       },
       "former": [
         "Baseline scoped-regression files: test_query.py + test_transaction.py + test_invoke.py + test_link_active_lifecycle.py + test_schema_migration.py (87 node)",
@@ -76,7 +78,8 @@
         "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py",
         "Merged duplicate inside test_link_traversal.py: target-set consistency case subsumed by the fan-out/dedupe case (same setup, route execution, observer and measurement oracle)",
         "Guarded-create seam: tests/test_create_seam.py (real engine over file-backed SQLite)",
-        "Replenishment example portable: tests/test_replenishment_example_portable.py (fresh-interpreter example decision over a SQLite fixture)"
+        "Replenishment example portable: tests/test_replenishment_example_portable.py (fresh-interpreter example decision over a SQLite fixture)",
+        "Portable read bounds SQLite node: tests/test_portable_read_bounds.py::test_sqlite_portable_function_read_bounds (real SQLite fixture; the PostgreSQL node of the same file lives only in the opt-in proof-lab-read-bounds lane)"
       ]
     },
     "import-boundary": {
@@ -180,6 +183,20 @@
       },
       "former": [
         "Installed durable Procurement lane behind the session installed/provisioned fixtures (tests/conftest.py registration)"
+      ]
+    },
+    "proof-lab-read-bounds": {
+      "kind": "pytest",
+      "opt_in": true,
+      "selectors": [
+        "tests/test_portable_read_bounds.py::test_postgres_lab_portable_function_read_bounds"
+      ],
+      "expected_collected": 1,
+      "expected_by_class": {
+        "tests.test_portable_read_bounds": 1
+      },
+      "former": [
+        "Lab PostgreSQL read-bounds vector: tests/test_portable_read_bounds.py::test_postgres_lab_portable_function_read_bounds (env-gated on REPL_LAB_PG_URL against the real lab schema; opt-in only, never part of default — running it without the env skips and the lane runner fails it by name, so a skip is never a pass)"
       ]
     }
   }

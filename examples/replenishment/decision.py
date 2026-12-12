@@ -30,13 +30,24 @@ from codology.adapters.value_codec import FieldCodec
 from codology.model.snapshot import snapshot
 from codology.model.value_types import LogicalType
 from codology.read.query import Principal
-from examples.replenishment.binding import READER_IDENTITY, TENANT, BindingRefused
+from examples.replenishment.binding import (
+    READER_IDENTITY,
+    TENANT,
+    BindingRefused,
+    FixtureWiring,
+    bind,
+)
 from examples.replenishment.model import (
     REPLENISHMENT_QUANTITY,
     REPLENISHMENT_QUANTITY_PERMISSION,
     link_model,
 )
-from examples.replenishment.read import ProductReport, RelatedReport, read_inventory
+from examples.replenishment.read import (
+    ProductReport,
+    RelatedReport,
+    read_inventory_from_wiring,
+)
+from examples.replenishment.read_profile import PostgresReadWiring
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +124,19 @@ def decide_database(database: Path) -> tuple[ReplenishmentProposal, ...]:
         BindingRefused: If ``database`` does not carry the bound schema.
         LookupError: If a product or one of its link targets is not readable.
     """
-    return decide_inventory(read_inventory(Path(database)))
+    return decide_wiring(bind(Path(database)))
+
+
+def decide_wiring(
+    wiring: FixtureWiring | PostgresReadWiring,
+) -> tuple[ReplenishmentProposal, ...]:
+    """Decide every readable product over assembled wiring.
+
+    The proposals come from the same declared Function call over the same
+    typed values whichever binding produced the wiring; nothing here knows
+    which backend supplied the rows.
+    """
+    return decide_inventory(read_inventory_from_wiring(wiring))
 
 
 def render_proposals(proposals: Sequence[ReplenishmentProposal]) -> str:
@@ -159,6 +182,28 @@ def run_decide(database: Path) -> int:
     return 0
 
 
+def run_decide_wiring(wiring: FixtureWiring | PostgresReadWiring) -> int:
+    """Run the ``decide`` rendering over already-assembled wiring.
+
+    Same JSON renderer and failure exits as ``run_decide``; the caller owns
+    the wiring and closes it when it holds a releasable session. This
+    command never writes to the source.
+    """
+    try:
+        proposals = decide_wiring(wiring)
+    except BindingRefused as exc:
+        print(f"error: binding refused: {exc}", file=sys.stderr)
+        return 1
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except (FunctionCallDenied, FunctionUnavailable, FunctionContractError) as exc:
+        print(f"error: function call refused: {exc}", file=sys.stderr)
+        return 1
+    print(render_proposals(proposals))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m examples.replenishment decide",
@@ -178,9 +223,11 @@ __all__ = [
     "ReplenishmentProposal",
     "decide_database",
     "decide_inventory",
+    "decide_wiring",
     "main",
     "render_proposals",
     "run_decide",
+    "run_decide_wiring",
 ]
 
 if __name__ == "__main__":
