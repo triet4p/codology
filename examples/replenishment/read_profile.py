@@ -1,4 +1,4 @@
-"""Bind the replenishment read declarations to the lab PostgreSQL schema.
+"""Bind the replenishment read declarations to a named lab read profile.
 
 The ``postgres-lab`` profile is the host-facing selection the common
 ``read``/``decide`` commands use instead of a SQLite file: binding proves
@@ -13,6 +13,19 @@ separate writer/reader role sessions. No write capability is selected,
 nothing is seeded or migrated, and an unknown profile, a missing
 environment entry or a refused declaration fails closed with no fallback
 to another backend.
+
+The ``databricks-lab`` profile selects the same declarations over a
+Databricks SQL warehouse instead. Its host declaration names one
+three-part Unity Catalog source per definition, the warehouse and a
+mapping version; binding proves that declaration against the live
+catalog, opens one read-only session and traverses the two declared
+Links one at a time. The host transport is the Databricks CLI profile
+``codology-lab``: authentication stays inside that CLI profile and is
+never read, printed or stored here, and no SDK is imported unless a
+Databricks session is opened through that transport. The CLI profile's
+physical caller is discovered and pinned for the binding; the logical
+reader principal and grants are the same demo wiring the other
+profiles use. No write capability is selected on either profile.
 """
 
 from __future__ import annotations
@@ -51,7 +64,13 @@ from examples.replenishment.binding import (
     SCOPE,
     TENANT,
     LabAuthority,
+    ProfileRefused,
     read_permission,
+)
+from examples.replenishment.databricks_profile import (
+    DATABRICKS_LAB_PROFILE,
+    DatabricksReadWiring,
+    bind_databricks_lab_read,
 )
 from examples.replenishment.model import (
     PRODUCT,
@@ -76,13 +95,6 @@ _POSTGRES_SCHEMA = "repl_lab"
 _POSTGRES_MAPPING_VERSION = "repl-lab-read-v1"
 _POSTGRES_WRITER_ROLE = "repl_writer"
 _POSTGRES_READER_ROLE = "repl_reader"
-
-
-class ProfileRefused(ValueError):
-    """A named read profile cannot be resolved or bound.
-
-    Refusal is final for the command: no other backend is tried silently.
-    """
 
 
 def _route_target[T](
@@ -212,11 +224,11 @@ def _postgres_route_targets[T](
     return {row.key: row for row in result.rows}
 
 
-def _postgres_text_field(name: str) -> FieldCodec:
+def _text_field(name: str) -> FieldCodec:
     return FieldCodec(name, LogicalType.TEXT, lambda value: isinstance(value, str), True, False)
 
 
-def _postgres_int_field(name: str) -> FieldCodec:
+def _int_field(name: str) -> FieldCodec:
     return FieldCodec(name, LogicalType.INTEGER, lambda value: type(value) is int, True, False)
 
 
@@ -296,7 +308,7 @@ def bind_postgres_lab_read(*, tenant: str = TENANT, scope: str = SCOPE) -> Postg
             CODEC_REVISION,
             StorageProfile.POSTGRESQL,
             "warehouses",
-            {"name": _postgres_text_field("name")},
+            {"name": _text_field("name")},
             {"name": "name"},
         ),
         "id",
@@ -310,7 +322,7 @@ def bind_postgres_lab_read(*, tenant: str = TENANT, scope: str = SCOPE) -> Postg
             CODEC_REVISION,
             StorageProfile.POSTGRESQL,
             "suppliers",
-            {"name": _postgres_text_field("name")},
+            {"name": _text_field("name")},
             {"name": "name"},
         ),
         "id",
@@ -325,11 +337,11 @@ def bind_postgres_lab_read(*, tenant: str = TENANT, scope: str = SCOPE) -> Postg
             StorageProfile.POSTGRESQL,
             "products",
             {
-                "name": _postgres_text_field("name"),
-                "on_hand": _postgres_int_field("on_hand"),
-                "target_stock": _postgres_int_field("target_stock"),
-                "warehouse_id": _postgres_text_field("warehouse_id"),
-                "supplier_id": _postgres_text_field("supplier_id"),
+                "name": _text_field("name"),
+                "on_hand": _int_field("on_hand"),
+                "target_stock": _int_field("target_stock"),
+                "warehouse_id": _text_field("warehouse_id"),
+                "supplier_id": _text_field("supplier_id"),
             },
             {
                 "name": "name",
@@ -432,25 +444,35 @@ def bind_postgres_lab_read(*, tenant: str = TENANT, scope: str = SCOPE) -> Postg
     )
 
 
+ReadProfileWiring = PostgresReadWiring | DatabricksReadWiring
+
+
 def bind_read_profile(
     profile: str, *, tenant: str = TENANT, scope: str = SCOPE
-) -> PostgresReadWiring:
+) -> ReadProfileWiring:
     """Resolve one named read profile to its wiring, or refuse exactly.
 
     ``tenant``/``scope`` are host wiring choices of the lab binding, never
     command input; the command line selects only the profile name.
     """
-    if profile != POSTGRES_LAB_PROFILE:
-        raise ProfileRefused(
-            f"unknown read profile {profile!r}; available profiles: {POSTGRES_LAB_PROFILE!r}."
-        )
-    return bind_postgres_lab_read(tenant=tenant, scope=scope)
+    if profile == POSTGRES_LAB_PROFILE:
+        return bind_postgres_lab_read(tenant=tenant, scope=scope)
+    if profile == DATABRICKS_LAB_PROFILE:
+        return bind_databricks_lab_read(tenant=tenant, scope=scope)
+    raise ProfileRefused(
+        f"unknown read profile {profile!r}; available profiles: "
+        f"{POSTGRES_LAB_PROFILE!r}, {DATABRICKS_LAB_PROFILE!r}."
+    )
 
 
 __all__ = [
+    "DATABRICKS_LAB_PROFILE",
     "POSTGRES_LAB_PROFILE",
+    "DatabricksReadWiring",
     "PostgresReadWiring",
     "ProfileRefused",
+    "ReadProfileWiring",
+    "bind_databricks_lab_read",
     "bind_postgres_lab_read",
     "bind_read_profile",
 ]

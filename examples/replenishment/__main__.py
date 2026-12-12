@@ -10,6 +10,7 @@ from pathlib import Path
 
 from codology.actions.gate_support import request_scope
 from codology.actions.results import KEY_MISUSE_DETAIL
+from codology.adapters.databricks.declaration import DatabricksBindingError
 from codology.adapters.sqlite.preflight import PreflightReport
 from examples.replenishment.action import CREATE_PURCHASE_ORDER
 from examples.replenishment.binding import (
@@ -27,6 +28,7 @@ from examples.replenishment.read import (
     run_read_wiring,
 )
 from examples.replenishment.read_profile import (
+    DATABRICKS_LAB_PROFILE,
     POSTGRES_LAB_PROFILE,
     ProfileRefused,
     bind_read_profile,
@@ -243,6 +245,12 @@ def _run_read_profile(command: str, profile: str) -> int:
         if command == "read":
             return run_read_wiring(wiring)
         return run_decide_wiring(wiring)
+    except DatabricksBindingError as exc:
+        print(
+            f"error: profile {profile!r} read refused ({type(exc).__name__}): {exc}",
+            file=sys.stderr,
+        )
+        return 1
     finally:
         wiring.close()
 
@@ -265,7 +273,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     read_parser.add_argument(
         "--profile",
-        choices=[POSTGRES_LAB_PROFILE],
+        choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
         help="named read profile to bind instead of a database file",
     )
     read_order_parser = subparsers.add_parser(
@@ -295,7 +303,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     decide_parser.add_argument(
         "--profile",
-        choices=[POSTGRES_LAB_PROFILE],
+        choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
         help="named read profile to bind instead of a database file",
     )
     order_parser = subparsers.add_parser(

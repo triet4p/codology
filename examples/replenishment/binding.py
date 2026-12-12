@@ -11,11 +11,13 @@ fixture/demo wiring owned by this module. Callers receive the assembled
 wiring; they do not supply authority, tenants or scopes of their own.
 
 The same declarations also bind to the lab PostgreSQL schema through the
-``postgres-lab`` read profile in ``read_profile``: binding proves the host
-declaration against the live catalog, opens a read-only reader session and
-executes the governed Link routes over it. The profile selects that
-binding by name — it is never a credential source; the connection comes
-from the host environment and no write capability is selected.
+``postgres-lab`` read profile in ``read_profile`` and to the lab
+Databricks warehouse through the ``databricks-lab`` read profile in
+``databricks_profile``: binding proves the host declaration against the
+live catalog, opens a read-only reader session and traverses the
+declared Links over it. The profile selects that binding by name — it
+is never a credential source; the connection comes from the host
+environment or CLI profile and no write capability is selected.
 """
 
 from __future__ import annotations
@@ -155,6 +157,13 @@ class BindingRefused(ValueError):
             f"{diagnostic.code}: {diagnostic.message}" for diagnostic in self.diagnostics
         )
         super().__init__(f"binding refused: {detail}" if detail else "binding refused.")
+
+
+class ProfileRefused(ValueError):
+    """A named read profile cannot be resolved or bound.
+
+    Refusal is final for the command: no other backend is tried silently.
+    """
 
 
 def read_permission(definition: DefinitionKey) -> str:

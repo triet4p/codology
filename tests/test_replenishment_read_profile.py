@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -56,6 +58,125 @@ def test_profile_without_lab_connection_env_is_refused_without_fallback() -> Non
     assert completed.returncode == 1
     assert "REPL_LAB_PG_URL" in completed.stderr
     assert completed.stdout == ""
+
+
+def test_db_and_databricks_profile_together_are_refused() -> None:
+    completed = _run_cli("read", "--db", "some-file.sqlite", "--profile", "databricks-lab")
+    assert completed.returncode == 2
+    assert "exactly one of --db or --profile" in completed.stderr
+    assert completed.stdout == ""
+
+
+def test_order_command_rejects_the_databricks_profile() -> None:
+    completed = _run_cli(
+        "order",
+        "--db",
+        "some-file.sqlite",
+        "--request-key",
+        "profile-must-not-write",
+        "--profile",
+        "databricks-lab",
+    )
+    assert completed.returncode == 2
+    assert "unrecognized arguments" in completed.stderr
+    assert completed.stdout == ""
+
+
+def test_databricks_cli_transport_classifies_permission_and_warehouse_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json as json_module
+    from subprocess import CompletedProcess
+
+    import examples.replenishment.databricks_profile as databricks_profile
+    from codology.adapters.databricks.declaration import (
+        PermissionRefused,
+        WarehouseUnavailable,
+    )
+
+    def denied(command: list[str], **kwargs: object) -> CompletedProcess[str]:
+        return CompletedProcess(
+            args=command,
+            returncode=1,
+            stdout=json_module.dumps(
+                {
+                    "status": {
+                        "state": "FAILED",
+                        "error": {"message": "ACCESS_DENIED: not permitted"},
+                    }
+                }
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(databricks_profile.subprocess, "run", denied)
+    executor = databricks_profile.DatabricksCliExecutor("warehouse-1", cli_profile="lab")
+    with pytest.raises(PermissionRefused):
+        executor.execute("SELECT 1", ())
+
+    def unreachable(command: list[str], **kwargs: object) -> CompletedProcess[str]:
+        return CompletedProcess(args=command, returncode=1, stdout="", stderr="no route")
+
+    monkeypatch.setattr(databricks_profile.subprocess, "run", unreachable)
+    with pytest.raises(WarehouseUnavailable):
+        executor.execute("SELECT 1", ())
+
+
+def test_databricks_cli_transport_refuses_multi_chunk_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json as json_module
+    from subprocess import CompletedProcess
+
+    import examples.replenishment.databricks_profile as databricks_profile
+    from codology.adapters.databricks.declaration import WarehouseUnavailable
+
+    def succeeded(manifest: dict[str, object], result: dict[str, object]) -> object:
+        def run(command: list[str], **kwargs: object) -> CompletedProcess[str]:
+            return CompletedProcess(
+                args=command,
+                returncode=0,
+                stdout=json_module.dumps(
+                    {
+                        "status": {"state": "SUCCEEDED"},
+                        "manifest": {
+                            "schema": {"columns": [{"type_name": "LONG"}]},
+                            **manifest,
+                        },
+                        "result": {"data_array": [["1"]], **result},
+                    }
+                ),
+                stderr="",
+            )
+
+        return run
+
+    executor = databricks_profile.DatabricksCliExecutor("warehouse-1", cli_profile="lab")
+    multi_chunk_cases: list[tuple[dict[str, object], dict[str, object]]] = [
+        ({"truncated": True, "total_row_count": 1}, {"next_chunk_index": None}),
+        ({"truncated": False, "total_row_count": 1}, {"next_chunk_index": 1}),
+        ({"truncated": False, "total_row_count": 1}, {"next_chunk_internal_link": "chunk-2"}),
+        ({"truncated": False, "total_row_count": 3}, {"next_chunk_index": None}),
+    ]
+    for manifest, result in multi_chunk_cases:
+        monkeypatch.setattr(databricks_profile.subprocess, "run", succeeded(manifest, result))
+        with pytest.raises(WarehouseUnavailable):
+            executor.execute("SELECT 1", ())
+
+    monkeypatch.setattr(
+        databricks_profile.subprocess,
+        "run",
+        succeeded({"truncated": False, "total_row_count": 1}, {"next_chunk_index": None}),
+    )
+    assert executor.execute("SELECT 1", ()) == [(1,)]
+
+
+def test_databricks_profile_without_cli_transport_is_refused_without_fallback() -> None:
+    from examples.replenishment.binding import ProfileRefused
+    from examples.replenishment.databricks_profile import bind_databricks_lab_read
+
+    with pytest.raises(ProfileRefused, match="WarehouseUnavailable"):
+        bind_databricks_lab_read(cli_path="codology-no-such-cli-binary")
 
 
 def test_order_command_rejects_the_read_profile() -> None:
