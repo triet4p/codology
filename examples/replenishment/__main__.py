@@ -5,12 +5,19 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from codology.actions.gate_support import request_scope
+from codology.actions.results import KEY_MISUSE_DETAIL
+from codology.adapters.sqlite.preflight import PreflightReport
 from examples.replenishment.action import CREATE_PURCHASE_ORDER
-from examples.replenishment.binding import BindingRefused
+from examples.replenishment.binding import (
+    BindingRefused,
+    check_binding,
+    check_order_binding,
+    check_purchase_order_binding,
+)
 from examples.replenishment.decision import run_decide
 from examples.replenishment.read import (
     read_purchase_order,
@@ -19,6 +26,65 @@ from examples.replenishment.read import (
     run_read_order,
 )
 from examples.replenishment.runtime import OrderRefused, create_order_context, place_order
+
+_FIXTURE_HINT = (
+    "hint: use a fixture database created with "
+    "python -m examples.replenishment.fixture --db <path>; "
+    "existing files are never seeded, reset or migrated"
+)
+_DATABASE_HINT = (
+    "hint: point --db at a valid replenishment SQLite fixture file "
+    "and make sure no other process is holding it"
+)
+
+
+def _check_database_file(target: Path) -> int | None:
+    """Report a missing or non-regular database file and return 2, else None."""
+    if not target.exists():
+        print(f"error: database file does not exist: {target}", file=sys.stderr)
+        print(
+            "hint: create it first with python -m examples.replenishment.fixture --db <path>",
+            file=sys.stderr,
+        )
+        return 2
+    if not target.is_file():
+        print(f"error: database path is not a file: {target}", file=sys.stderr)
+        print("hint: --db must name an existing regular file", file=sys.stderr)
+        return 2
+    return None
+
+
+def _check_binding(
+    target: Path,
+    before: str,
+    check: Callable[[Path], PreflightReport],
+) -> int | None:
+    """Report a binding failure before ``before`` and return 1, else None.
+
+    The caller must already have confirmed the file exists: preflighting a
+    missing path would let SQLite create it. A refused preflight means no
+    read or invoke has run yet, so the failure is the binding step, never
+    a refused write or an unknown outcome.
+    """
+    try:
+        report = check(target)
+    except sqlite3.Error as exc:
+        print(
+            f"error: database file {target} could not be checked at the "
+            f"binding step before {before}: {exc}",
+            file=sys.stderr,
+        )
+        print(_DATABASE_HINT, file=sys.stderr)
+        return 1
+    if not report.ok or report.graph is None or report.proof is None:
+        refused = BindingRefused(report.diagnostics)
+        print(
+            f"error: binding refused for {target} before {before}: {refused}",
+            file=sys.stderr,
+        )
+        print(_FIXTURE_HINT, file=sys.stderr)
+        return 1
+    return None
 
 
 def _stored_committed_result_exists(database: Path, request_key: str) -> bool:
@@ -54,59 +120,107 @@ def _run_order_with_readback(database: Path, request_key: str) -> int:
     same request key and intent is the retry path: the engine returns the
     stored result with the same identity, and a ``replay:`` line before the
     report says so. Returns 0 only when the order was committed (or its
-    stored result replayed) and read back, 2 when the file is missing or
-    is not a regular file, and 1 when the order is refused, when its
+    stored result replayed) and read back, 2 when the file is missing, is
+    not a regular file, or the request key is blank, and 1 when binding is
+    refused before ordering, when the engine refuses the write or its
     outcome is unknown, or — with a distinct message — when a committed
-    order cannot be read back.
+    order cannot be read back. Engine outcomes are reported as the engine
+    classified them; no outcome is reclassified here.
     """
     target = Path(database)
-    if not target.exists():
-        print(f"error: database file does not exist: {target}", file=sys.stderr)
-        print(
-            "hint: create it first with python -m examples.replenishment.fixture --db <path>",
-            file=sys.stderr,
-        )
+    file_error = _check_database_file(target)
+    if file_error is not None:
+        return file_error
+    if not request_key.strip():
+        print("error: request key is empty at the order step", file=sys.stderr)
+        print("hint: pass a non-empty --request-key", file=sys.stderr)
         return 2
-    if not target.is_file():
-        print(f"error: database path is not a file: {target}", file=sys.stderr)
-        return 2
+    binding_error = _check_binding(target, "ordering", check_order_binding)
+    if binding_error is not None:
+        return binding_error
     replayed = _stored_committed_result_exists(target, request_key)
     try:
-        report = place_order(target, request_key)
+        order_report = place_order(target, request_key)
     except OrderRefused as exc:
         if exc.code == "UNKNOWN":
-            print(f"error: order outcome unknown for {target}: {exc}", file=sys.stderr)
+            print(f"error: order outcome UNKNOWN for {target}: {exc}", file=sys.stderr)
             print(
-                "hint: do not retry with a new request key; keep the original key, "
-                "intent and scope, and reconcile against the stored result first",
+                "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
+                "do not retry with a new key — reconcile the original key, intent and "
+                "scope against the stored ledger and purchase orders first, and only "
+                "then retry with that same key and intent",
                 file=sys.stderr,
             )
             return 1
-        print(f"error: order refused for {target}: {exc}", file=sys.stderr)
-        if exc.code == "DENIED":
+        print(f"error: order write refused for {target}: {exc}", file=sys.stderr)
+        if exc.code == "DENIED" and KEY_MISUSE_DETAIL in str(exc):
             print(
                 "hint: this request key is already stored with a different intent; "
                 "reuse the original intent with this key, or use a new key only "
                 "for a genuinely new order",
                 file=sys.stderr,
             )
+        else:
+            print(
+                "hint: no order was reported as placed by this attempt; "
+                "inspect the stored ledger for this request key before retrying",
+                file=sys.stderr,
+            )
         return 1
-    except (BindingRefused, LookupError, ValueError) as exc:
-        print(f"error: order refused for {target}: {exc}", file=sys.stderr)
+    except BindingRefused as exc:
+        print(
+            f"error: binding refused for {target} before ordering: {exc}",
+            file=sys.stderr,
+        )
+        print(_FIXTURE_HINT, file=sys.stderr)
+        return 1
+    except LookupError as exc:
+        print(f"error: order could not be placed for {target}: {exc}", file=sys.stderr)
+        print(
+            "hint: run decide on this file first; ordering needs a readable "
+            "product with a positive shortage quantity",
+            file=sys.stderr,
+        )
+        return 1
+    except ValueError as exc:
+        print(
+            f"error: order could not be placed for {target} at the "
+            f"read/validation step before writing: {exc}",
+            file=sys.stderr,
+        )
+        print(_FIXTURE_HINT, file=sys.stderr)
+        return 1
+    except sqlite3.Error as exc:
+        print(
+            f"error: order failed for {target} with a database error "
+            f"before a confirmed outcome: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "hint: inspect the stored ledger for this request key before "
+            "retrying with the same key and intent",
+            file=sys.stderr,
+        )
         return 1
     try:
-        order = read_purchase_order(target, report.order_id)
-    except (BindingRefused, LookupError, ValueError) as exc:
+        order = read_purchase_order(target, order_report.order_id)
+    except (BindingRefused, LookupError, ValueError, sqlite3.Error) as exc:
         print(
-            f"error: order {report.order_id} was committed but could not be "
+            f"error: order {order_report.order_id} was committed but could not be "
             f"read back from {target}: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "hint: the order is committed; fix the file or its link data and "
+            "retry read-order with this order id — do not place a new order "
+            "for a readback failure",
             file=sys.stderr,
         )
         return 1
     if replayed:
         print(
             f"replay: stored result returned for request key {request_key!r} "
-            f"(order {report.order_id})"
+            f"(order {order_report.order_id})"
         )
     print(render_purchase_order(order))
     return 0
@@ -172,14 +286,50 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="scoped request key identifying this order attempt",
     )
     args = parser.parse_args(argv)
-    if args.command == "read":
-        return run_read(args.db)
-    if args.command == "read-order":
-        return run_read_order(args.db, args.order_id)
-    if args.command == "decide":
-        return run_decide(args.db)
-    if args.command == "order":
-        return _run_order_with_readback(args.db, args.request_key)
+    target = Path(args.db)
+    file_error = _check_database_file(target)
+    if file_error is not None:
+        return file_error
+    step = "readback" if args.command == "read-order" else str(args.command)
+    try:
+        if args.command == "read":
+            binding_error = _check_binding(target, "read", check_binding)
+            if binding_error is not None:
+                return binding_error
+            return run_read(args.db)
+        if args.command == "read-order":
+            binding_error = _check_binding(target, "read-order", check_purchase_order_binding)
+            if binding_error is not None:
+                return binding_error
+            return run_read_order(args.db, args.order_id)
+        if args.command == "decide":
+            binding_error = _check_binding(target, "decide", check_binding)
+            if binding_error is not None:
+                return binding_error
+            return run_decide(args.db)
+        if args.command == "order":
+            return _run_order_with_readback(args.db, args.request_key)
+    except BindingRefused as exc:
+        print(
+            f"error: binding refused for {args.db} at the {step} step: {exc}",
+            file=sys.stderr,
+        )
+        print(_FIXTURE_HINT, file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        print(
+            f"error: {args.command} failed for {args.db} at the {step} step: {exc}",
+            file=sys.stderr,
+        )
+        print(_FIXTURE_HINT, file=sys.stderr)
+        return 1
+    except sqlite3.Error as exc:
+        print(
+            f"error: {args.command} failed for {args.db} at the {step} step: {exc}",
+            file=sys.stderr,
+        )
+        print(_DATABASE_HINT, file=sys.stderr)
+        return 1
     parser.error(f"unknown command: {args.command}")
     return 2
 

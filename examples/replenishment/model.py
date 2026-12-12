@@ -21,8 +21,8 @@ from codology import (
     load,
     snapshot,
 )
+from codology.actions.function_call import FunctionContext
 from codology.declarations import Declaration, Function, Link, Module, ObjectType
-from codology.host.read.function_call import FunctionContext
 
 WAREHOUSE = DefinitionKey("replenishment.warehouse", "1.0.0")
 SUPPLIER = DefinitionKey("replenishment.supplier", "1.0.0")

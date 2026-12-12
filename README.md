@@ -107,6 +107,7 @@ Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng id
 
 **Đi tiếp**
 
+- [Quickstart replenishment](docs/dev/replenishment-quickstart.md) — đường onboarding trọn trong một lát cắt nhỏ: cài môi trường (`uv sync`) → seed DB mẫu → khai báo/bind → `read` → `decide` → `order`/`read-order` → replay bằng request key, kèm cách tái dùng đúng file/key, cách tách lượt gửi và giới hạn profile governed-lab.
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).
 - [Đối chiếu mức sẵn sàng](docs/product-readiness.md) — trạng thái từng mục tiêu, phần đã kiểm/chưa kiểm và quyết định hoãn.
 - [Roadmap](docs/PLAN.md) · [Kế hoạch Sprint 10](docs/sprint-plans/sprint-10.md) · [Kế hoạch Sprint 9](docs/sprint-plans/sprint-9.md).
