@@ -14,8 +14,6 @@ exception is reported as a failure, never as a placed order.
 
 from __future__ import annotations
 
-import json
-import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,7 +37,6 @@ from examples.replenishment.action import (
 from examples.replenishment.binding import (
     SCOPE,
     TENANT,
-    BindingRefused,
     OrderWiring,
     bind_order,
     read_permission,
@@ -219,48 +216,6 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     )
 
 
-def render_order(report: OrderReport) -> str:
-    """Render one committed order as one JSON object."""
-    return json.dumps(
-        {
-            "order_id": report.order_id,
-            "request_key": report.request_key,
-            "product_id": report.product_id,
-            "quantity": report.quantity,
-            "outcome": "COMMITTED",
-        },
-        indent=2,
-    )
-
-
-def run_order(database: Path, request_key: str) -> int:
-    """Run the ``order`` command over one existing database file.
-
-    Returns 0 only when the engine committed the attempt, 2 when the file
-    is missing or is not a regular file, and 1 when the binding refuses the
-    file, no proposal needs an order, or the engine does not commit. This
-    command never writes outside the engine's guarded transaction.
-    """
-    target = Path(database)
-    if not target.exists():
-        print(f"error: database file does not exist: {target}", file=sys.stderr)
-        print(
-            "hint: create it first with python -m examples.replenishment.fixture --db <path>",
-            file=sys.stderr,
-        )
-        return 2
-    if not target.is_file():
-        print(f"error: database path is not a file: {target}", file=sys.stderr)
-        return 2
-    try:
-        report = place_order(target, request_key)
-    except (BindingRefused, LookupError, OrderRefused, ValueError) as exc:
-        print(f"error: order refused for {target}: {exc}", file=sys.stderr)
-        return 1
-    print(render_order(report))
-    return 0
-
-
 __all__ = [
     "ORDERER_IDENTITY",
     "OrderContext",
@@ -269,6 +224,4 @@ __all__ = [
     "create_order_context",
     "invoke_create_order",
     "place_order",
-    "render_order",
-    "run_order",
 ]
