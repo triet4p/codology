@@ -306,6 +306,7 @@ class PostgresReadProvider:
         if field in resource.codec.columns:
             return resource.codec.columns[field]
         system = {
+            "id": resource.key_column,
             "key": resource.key_column,
             "version": resource.revision_column,
             "tenant": resource.tenant_column,
@@ -330,7 +331,10 @@ class PostgresReadProvider:
                 return
             if type(item) is not Comparison:
                 raise UnsupportedSecureQuery("unsupported predicate type.")
-            encoded = resource.codec.encode_predicate(item)
+            if item.field in ("id", "key", "version", "tenant", "scope"):
+                encoded = item
+            else:
+                encoded = resource.codec.encode_predicate(item)
             if type(encoded) is not Comparison:
                 raise UnsupportedSecureQuery("unsupported predicate type.")
             item = encoded
