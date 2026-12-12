@@ -12,7 +12,7 @@ import sqlite3
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from codology.actions.audit import (
     AuditRecorder,
@@ -40,6 +40,9 @@ from codology.actions.ports import (
 from codology.actions.waiting import MaterialIntent, RequiredApproval, decode_awaiting
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import Principal
+
+if TYPE_CHECKING:
+    from codology.actions.uow_context import _CreateBatch  # pyright: ignore[reportPrivateUsage]
 
 InvokeCode = Literal["COMMITTED", "AWAITING_APPROVAL", "DENIED", "REJECTED", "StalePlan", "UNKNOWN"]
 ExecutionStatus = Literal["COMMITTED", "REJECTED", "AWAITING_APPROVAL"]
@@ -119,6 +122,15 @@ def key_misuse(request_key: str | None, fingerprint: str | None) -> ActionResult
         reason="KEY_MISUSE",
         request_key=request_key,
         intent_fingerprint=fingerprint,
+    )
+
+
+def created_changes(batch: _CreateBatch | None) -> tuple[CommittedChange, ...]:
+    """Committed changes for one execution's created rows, at their born version."""
+    if batch is None:
+        return ()
+    return tuple(
+        CommittedChange(item.definition.identity, item.key, 1, item.values) for item in batch.items
     )
 
 

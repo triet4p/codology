@@ -97,6 +97,52 @@ class GuardedWrite:
 
 
 @dataclass(frozen=True, slots=True)
+class GuardedCreate:
+    """One conditional creation: insert the whole row or change nothing.
+
+    A create has no prior row to condition on, so its guard is the row's
+    absence itself: the provider inserts at version 1 under the authorized
+    ``tenant`` and ``scopes`` beside the key, and a row already holding that
+    key, or any database constraint rejection, refuses the write. ``values``
+    are complete ``set`` assignments for the new row; ``scopes[0]`` names the
+    scope of the inserted row. Without tenant and scopes together a create
+    is refused by the adapter, never applied unscoped.
+    """
+
+    resource: str
+    key: str
+    values: tuple[Assignment, ...]
+    tenant: str | None = None
+    scopes: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_text(self.resource, "GuardedCreate.resource")
+        _require_text(self.key, "GuardedCreate.key")
+        values = tuple(self.values)
+        if not values:
+            raise ValueError("a guarded create needs at least one value assignment.")
+        seen: set[str] = set()
+        for assignment in values:
+            if assignment.op != "set":
+                raise ValueError("a guarded create accepts only 'set' assignments.")
+            if assignment.column in seen:
+                raise ValueError(f"column {assignment.column!r} is assigned twice.")
+            seen.add(assignment.column)
+        tenant = self.tenant
+        if tenant is not None:
+            _require_text(tenant, "GuardedCreate.tenant")
+        scopes = tuple(self.scopes)
+        for scope in scopes:
+            _require_text(scope, "GuardedCreate.scopes entry")
+        if (tenant is None) != (not scopes):
+            raise ValueError(
+                "a guarded create needs the authorized tenant and its scopes together."
+            )
+        object.__setattr__(self, "values", values)
+        object.__setattr__(self, "scopes", scopes)
+
+
+@dataclass(frozen=True, slots=True)
 class FreshnessGuard:
     """One read dependency rechecked inside the committing transaction.
 
@@ -228,6 +274,22 @@ class GuardCheckingUnitOfWork(Protocol):
 
     def check_guard(self, guard: FreshnessGuard) -> None:
         """Raise `StalePlan` when the guarded row no longer matches."""
+        ...
+
+
+class CreatingUnitOfWork(Protocol):
+    """A unit that can insert one guarded new row on its own transaction.
+
+    Adapters implementing this port insert the row at its initial revision
+    under the create's authorized tenant and scope, on the same connection
+    that will commit the ledger entry beside it. A unit without this port
+    cannot enlist a create in its transaction: any commit carrying creates
+    through it refuses outright and rolls back, because a row written
+    outside the committing transaction is never part of the guarded commit.
+    """
+
+    def create(self, create: GuardedCreate) -> ApplyResult:
+        """Insert one new row; raise when its key or a constraint refuses it."""
         ...
 
 
