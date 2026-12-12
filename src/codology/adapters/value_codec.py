@@ -63,6 +63,7 @@ class StorageProfile(StrEnum):
 
     SQLITE = "sqlite"
     POSTGRESQL = "postgres"
+    DATABRICKS = "databricks"
 
 
 def _name(value: object, label: str) -> str:
@@ -339,7 +340,7 @@ class FieldCodec:
             if type(value) is not int or value not in (0, 1):
                 raise FieldValueRejected(_BAD_BOOL)
             return value == 1
-        if storage is StorageProfile.POSTGRESQL:
+        if storage in (StorageProfile.POSTGRESQL, StorageProfile.DATABRICKS):
             if type(value) is not bool:
                 raise FieldValueRejected(_BAD_BOOL)
             return value
