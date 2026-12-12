@@ -1,0 +1,96 @@
+"""Portable inventory declarations for the replenishment example.
+
+A product is stocked in one warehouse and supplied by one supplier, and
+carries the quantities a replenishment decision needs: how much is on hand
+and how much should be on hand. These declarations are pure metadata; how
+they map onto any stored schema is a separate binding concern.
+"""
+
+from __future__ import annotations
+
+from codology import (
+    DefinitionKey,
+    LinkedDeclarations,
+    LoadedDeclarations,
+    ModuleDeclarations,
+    Snapshot,
+    link,
+    load,
+    snapshot,
+)
+from codology.declarations import Declaration, Link, Module, ObjectType
+
+WAREHOUSE = DefinitionKey("replenishment.warehouse", "1.0.0")
+SUPPLIER = DefinitionKey("replenishment.supplier", "1.0.0")
+PRODUCT = DefinitionKey("replenishment.product", "1.0.0")
+
+
+class Warehouse(ObjectType):
+    """A place where products are stocked."""
+
+    identity = WAREHOUSE.identity
+    version = WAREHOUSE.version
+    name: str
+
+
+class Supplier(ObjectType):
+    """A party that supplies products."""
+
+    identity = SUPPLIER.identity
+    version = SUPPLIER.version
+    name: str
+
+
+class Product(ObjectType):
+    """An item stocked at a warehouse, supplied by a supplier."""
+
+    identity = PRODUCT.identity
+    version = PRODUCT.version
+    name: str
+    on_hand: int
+    target_stock: int
+    warehouse = Link[Warehouse, "one", "navigable", "required"]
+    supplier = Link[Supplier, "one", "navigable", "required"]
+
+
+class Replenishment(Module):
+    """Ownership boundary for the replenishment inventory definitions."""
+
+    identity = "replenishment.catalog"
+    version = "1.0.0"
+    exports = (Warehouse, Supplier, Product)
+
+
+DEFINITIONS: tuple[type[Declaration], ...] = (Warehouse, Supplier, Product)
+REPLENISHMENT_GROUP = ModuleDeclarations(Replenishment, DEFINITIONS)
+
+
+def load_model() -> LoadedDeclarations:
+    """Load the inventory definitions; no reference is resolved yet."""
+    return load(REPLENISHMENT_GROUP)
+
+
+def link_model() -> LinkedDeclarations:
+    """Resolve the product links against the loaded definitions."""
+    return link(load_model())
+
+
+def build_snapshot() -> Snapshot:
+    """Publish the linked inventory graph as an immutable snapshot."""
+    return snapshot(link_model())
+
+
+__all__ = [
+    "DEFINITIONS",
+    "PRODUCT",
+    "REPLENISHMENT_GROUP",
+    "SUPPLIER",
+    "WAREHOUSE",
+    "Product",
+    "Replenishment",
+    "Supplier",
+    "Warehouse",
+    "build_snapshot",
+    "link_model",
+    "load_model",
+]
