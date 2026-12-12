@@ -1,0 +1,1006 @@
+[t+0.0s] start python=3.13.17 profile=codology-lab warehouse=0ece8c3a3b000035 target=codology_lab.repl_lab_fixture
+[t+0.0s] seed statement: DROP SCHEMA IF EXISTS codology_lab.repl_lab_fixture CASCADE
+  statement_id=01f1f63a-f24b-1576-8c00-c706b0afb1b3 rows=0
+[t+1.2s] seed statement: CREATE SCHEMA codology_lab.repl_lab_fixture COMMENT 'Replenishment lab fixture, seeded outside any b
+  statement_id=01f1f63a-f305-1f9e-8202-8d78da168f2b rows=0
+[t+2.5s] seed statement: CREATE TABLE codology_lab.repl_lab_fixture.warehouses ( id STRING NOT NULL, tenant STRING NOT NULL, 
+  statement_id=01f1f63a-f3ca-1c0f-be25-9dd4c2293c10 rows=0
+[t+4.8s] seed statement: CREATE TABLE codology_lab.repl_lab_fixture.suppliers ( id STRING NOT NULL, tenant STRING NOT NULL, s
+  statement_id=01f1f63a-f520-1dee-8a17-5dd2a24947b1 rows=0
+[t+7.1s] seed statement: CREATE TABLE codology_lab.repl_lab_fixture.products ( id STRING NOT NULL, tenant STRING NOT NULL, sc
+  statement_id=01f1f63a-f67d-10f9-b443-769f187de4dc rows=0
+[t+9.4s] seed statement: CREATE TABLE codology_lab.repl_lab_fixture.purchase_orders ( id STRING NOT NULL, tenant STRING NOT N
+  statement_id=01f1f63a-f7d9-1b55-a003-c6d2b0172344 rows=0
+[t+11.6s] seed statement: CREATE TABLE codology_lab.repl_lab_fixture.request_ledger ( tenant STRING NOT NULL, principal STRING
+  statement_id=01f1f63a-f939-14a4-93d5-40741d50b4e4 rows=0
+[t+14.0s] seed statement: INSERT INTO codology_lab.repl_lab_fixture.warehouses (id, tenant, scope, name, version) VALUES ('war
+  statement_id=01f1f63b-0328-16de-86bd-b95d21445c27 rows=1
+[t+33.7s] seed statement: INSERT INTO codology_lab.repl_lab_fixture.suppliers (id, tenant, scope, name, version) VALUES ('supp
+  statement_id=01f1f63b-129e-1d9e-a356-421c984b7e47 rows=1
+[t+63.6s] seed statement: INSERT INTO codology_lab.repl_lab_fixture.products (id, tenant, scope, name, warehouse_id, supplier_
+  statement_id=01f1f63b-2141-1552-a985-3e294274456c rows=1
+[t+81.1s] seed complete (outside any binding)
+[t+81.1s] observer pass (SELECT only, no adapter code)
+  statement_id=01f1f63b-22c7-109b-b3bb-d48b92c32e83 rows=1
+[t+82.6s] observer caller='trietlm0306@gmail.com'
+PASS observer identity readable
+  statement_id=01f1f63b-237d-189b-87cd-c0c03c007e5b rows=5
+[t+84.7s] observer tables=[{'table_name': 'products', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'purchase_orders', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'request_ledger', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'suppliers', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'warehouses', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}]
+PASS exactly the five lab tables exist
+PASS all tables are MANAGED
+PASS all tables are DELTA
+  statement_id=01f1f63b-24c4-1be6-b41f-9add902ee2e7 rows=37
+[t+86.2s] observer columns warehouses=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS warehouses column order matches candidate mapping
+PASS warehouses column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS warehouses columns are NOT NULL
+[t+86.2s] observer columns suppliers=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS suppliers column order matches candidate mapping
+PASS suppliers column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS suppliers columns are NOT NULL
+[t+86.2s] observer columns products=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('on_hand', 'LONG', 'NO'), ('target_stock', 'LONG', 'NO'), ('version', 'LONG', 'NO')]
+PASS products column order matches candidate mapping
+PASS products column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS products columns are NOT NULL
+[t+86.2s] observer columns purchase_orders=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('product_id', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('quantity', 'LONG', 'NO'), ('request_key', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS purchase_orders column order matches candidate mapping
+PASS purchase_orders column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS purchase_orders columns are NOT NULL
+[t+86.2s] observer columns request_ledger=[('tenant', 'STRING', 'NO'), ('principal', 'STRING', 'NO'), ('action', 'STRING', 'NO'), ('request_key', 'STRING', 'NO'), ('intent_fingerprint', 'STRING', 'NO'), ('execution_id', 'STRING', 'NO'), ('action_version', 'STRING', 'NO'), ('status', 'STRING', 'NO'), ('payload', 'STRING', 'NO')]
+PASS request_ledger column order matches candidate mapping
+PASS request_ledger column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS request_ledger columns are NOT NULL
+  statement_id=01f1f63b-25a0-1ab2-b950-4a883de9b9db rows=6
+[t+88.0s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '7'}
+[t+88.0s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+88.0s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '5', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '5'}
+[t+88.0s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+88.0s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-2', 'supplier_name': 'Second Supply Co.', 'expected_quantity': '7'}
+[t+88.0s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+PASS joined source fields + SQL-computed quantity match the base and counterpart vectors
+  statement_id=01f1f63b-26c1-1b87-b2da-1b66ae8d5196 rows=8
+[t+89.7s] observer link cardinality=[{'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'other', 'id': 'product-scope-other', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'other', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}]
+PASS all eight seeded products present for cardinality check
+PASS every product has exactly one warehouse and one supplier in its tenant
+  statement_id=01f1f63b-27c7-1597-b320-7c71a8805785 rows=1
+[t+92.0s] observer duplicate-key groups=[{'warehouse_dup_groups': '0', 'supplier_dup_groups': '0', 'product_dup_groups': '0', 'order_dup_groups': '0', 'ledger_dup_groups': '0'}]
+PASS no duplicate logical keys in any table
+  statement_id=01f1f63b-2940-1502-9c36-4aa045cea47c rows=5
+[t+93.6s] observer products by tenant/scope=[{'tenant': 'lab', 'scope': 'lab', 'product_count': '2'}, {'tenant': 'lab', 'scope': 'other', 'product_count': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'product_count': '2'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'product_count': '2'}, {'tenant': 'other', 'scope': 'lab', 'product_count': '1'}]
+PASS tenant/scope distribution matches fixtures incl. out-of-scope rows
+  statement_id=01f1f63b-2a41-1e0c-a0be-d5bbef111d67 rows=1
+[t+95.6s] observer initial order counts=[{'purchase_orders_total': '0', 'request_ledger_total': '0', 'purchase_orders_lab': '0', 'request_ledger_lab': '0'}]
+PASS initial purchase_orders and request_ledger counts are zero
+[t+95.6s] second observer pass (re-read check)
+[t+95.6s] observer pass (SELECT only, no adapter code)
+  statement_id=01f1f63b-2b44-1292-99ec-06dd26d09c35 rows=1
+[t+96.8s] observer caller='trietlm0306@gmail.com'
+PASS observer identity readable
+  statement_id=01f1f63b-2c02-1aad-aba1-f4a61459c57a rows=5
+[t+98.3s] observer tables=[{'table_name': 'products', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'purchase_orders', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'request_ledger', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'suppliers', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'warehouses', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}]
+PASS exactly the five lab tables exist
+PASS all tables are MANAGED
+PASS all tables are DELTA
+  statement_id=01f1f63b-2cdf-1628-8853-fcca93f94e99 rows=37
+[t+99.8s] observer columns warehouses=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS warehouses column order matches candidate mapping
+PASS warehouses column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS warehouses columns are NOT NULL
+[t+99.8s] observer columns suppliers=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS suppliers column order matches candidate mapping
+PASS suppliers column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS suppliers columns are NOT NULL
+[t+99.8s] observer columns products=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('on_hand', 'LONG', 'NO'), ('target_stock', 'LONG', 'NO'), ('version', 'LONG', 'NO')]
+PASS products column order matches candidate mapping
+PASS products column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS products columns are NOT NULL
+[t+99.8s] observer columns purchase_orders=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('product_id', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('quantity', 'LONG', 'NO'), ('request_key', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS purchase_orders column order matches candidate mapping
+PASS purchase_orders column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS purchase_orders columns are NOT NULL
+[t+99.8s] observer columns request_ledger=[('tenant', 'STRING', 'NO'), ('principal', 'STRING', 'NO'), ('action', 'STRING', 'NO'), ('request_key', 'STRING', 'NO'), ('intent_fingerprint', 'STRING', 'NO'), ('execution_id', 'STRING', 'NO'), ('action_version', 'STRING', 'NO'), ('status', 'STRING', 'NO'), ('payload', 'STRING', 'NO')]
+PASS request_ledger column order matches candidate mapping
+PASS request_ledger column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS request_ledger columns are NOT NULL
+  statement_id=01f1f63b-2dc3-1477-a73b-593059b800fa rows=6
+[t+101.0s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '7'}
+[t+101.0s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+101.0s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '5', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '5'}
+[t+101.0s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+101.0s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-2', 'supplier_name': 'Second Supply Co.', 'expected_quantity': '7'}
+[t+101.0s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+PASS joined source fields + SQL-computed quantity match the base and counterpart vectors
+  statement_id=01f1f63b-2e81-1030-bd12-e12f7e0f0d23 rows=8
+[t+102.2s] observer link cardinality=[{'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'other', 'id': 'product-scope-other', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'other', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}]
+PASS all eight seeded products present for cardinality check
+PASS every product has exactly one warehouse and one supplier in its tenant
+  statement_id=01f1f63b-2f40-1472-b692-85e1047178ec rows=1
+[t+103.5s] observer duplicate-key groups=[{'warehouse_dup_groups': '0', 'supplier_dup_groups': '0', 'product_dup_groups': '0', 'order_dup_groups': '0', 'ledger_dup_groups': '0'}]
+PASS no duplicate logical keys in any table
+  statement_id=01f1f63b-3002-15be-be3f-8838e91722b8 rows=5
+[t+104.7s] observer products by tenant/scope=[{'tenant': 'lab', 'scope': 'lab', 'product_count': '2'}, {'tenant': 'lab', 'scope': 'other', 'product_count': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'product_count': '2'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'product_count': '2'}, {'tenant': 'other', 'scope': 'lab', 'product_count': '1'}]
+PASS tenant/scope distribution matches fixtures incl. out-of-scope rows
+  statement_id=01f1f63b-30bc-1ee8-b2de-42e8788d5979 rows=1
+[t+106.0s] observer initial order counts=[{'purchase_orders_total': '0', 'request_ledger_total': '0', 'purchase_orders_lab': '0', 'request_ledger_lab': '0'}]
+PASS initial purchase_orders and request_ledger counts are zero
+[t+106.0s] ALL CHECKS PASSED (lab left in seeded state)
+=== fresh-process observe-only re-read ===
+[t+0.0s] start python=3.13.17 profile=codology-lab warehouse=0ece8c3a3b000035 target=codology_lab.repl_lab_fixture
+[t+0.0s] observer pass (SELECT only, no adapter code)
+  statement_id=01f1f63b-39f3-163f-a4fd-1f671f708955 rows=1
+[t+1.3s] observer caller='trietlm0306@gmail.com'
+PASS observer identity readable
+  statement_id=01f1f63b-3ab1-1923-baba-795179949d03 rows=5
+[t+2.7s] observer tables=[{'table_name': 'products', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'purchase_orders', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'request_ledger', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'suppliers', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}, {'table_name': 'warehouses', 'table_type': 'MANAGED', 'data_source_format': 'DELTA'}]
+PASS exactly the five lab tables exist
+PASS all tables are MANAGED
+PASS all tables are DELTA
+  statement_id=01f1f63b-3b91-1c9b-9c5f-11c4b305c1a1 rows=37
+[t+4.2s] observer columns warehouses=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS warehouses column order matches candidate mapping
+PASS warehouses column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS warehouses columns are NOT NULL
+[t+4.2s] observer columns suppliers=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS suppliers column order matches candidate mapping
+PASS suppliers column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS suppliers columns are NOT NULL
+[t+4.2s] observer columns products=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('name', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('on_hand', 'LONG', 'NO'), ('target_stock', 'LONG', 'NO'), ('version', 'LONG', 'NO')]
+PASS products column order matches candidate mapping
+PASS products column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS products columns are NOT NULL
+[t+4.2s] observer columns purchase_orders=[('id', 'STRING', 'NO'), ('tenant', 'STRING', 'NO'), ('scope', 'STRING', 'NO'), ('product_id', 'STRING', 'NO'), ('warehouse_id', 'STRING', 'NO'), ('supplier_id', 'STRING', 'NO'), ('quantity', 'LONG', 'NO'), ('request_key', 'STRING', 'NO'), ('version', 'LONG', 'NO')]
+PASS purchase_orders column order matches candidate mapping
+PASS purchase_orders column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS purchase_orders columns are NOT NULL
+[t+4.2s] observer columns request_ledger=[('tenant', 'STRING', 'NO'), ('principal', 'STRING', 'NO'), ('action', 'STRING', 'NO'), ('request_key', 'STRING', 'NO'), ('intent_fingerprint', 'STRING', 'NO'), ('execution_id', 'STRING', 'NO'), ('action_version', 'STRING', 'NO'), ('status', 'STRING', 'NO'), ('payload', 'STRING', 'NO')]
+PASS request_ledger column order matches candidate mapping
+PASS request_ledger column types are STRING/LONG (declared STRING/BIGINT) per candidate pin
+PASS request_ledger columns are NOT NULL
+  statement_id=01f1f63b-3c75-1ac9-a3df-e3c2cbcc40e2 rows=6
+[t+5.4s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '7'}
+[t+5.4s] observer joined row={'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+5.4s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '5', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '5'}
+[t+5.4s] observer joined row={'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+[t+5.4s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'name': 'Sample Widget', 'on_hand': '3', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-2', 'supplier_name': 'Second Supply Co.', 'expected_quantity': '7'}
+[t+5.4s] observer joined row={'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'name': 'Sample Gadget', 'on_hand': '12', 'target_stock': '10', 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'expected_quantity': '0'}
+PASS joined source fields + SQL-computed quantity match the base and counterpart vectors
+  statement_id=01f1f63b-3d30-10a9-a146-b6d575c11043 rows=8
+[t+7.4s] observer link cardinality=[{'tenant': 'lab', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'lab', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab', 'scope': 'other', 'id': 'product-scope-other', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'id': 'product-2', 'warehouse_matches': '1', 'supplier_matches': '1'}, {'tenant': 'other', 'scope': 'lab', 'id': 'product-1', 'warehouse_matches': '1', 'supplier_matches': '1'}]
+PASS all eight seeded products present for cardinality check
+PASS every product has exactly one warehouse and one supplier in its tenant
+  statement_id=01f1f63b-3e53-13c6-b4e0-774721e78091 rows=1
+[t+8.6s] observer duplicate-key groups=[{'warehouse_dup_groups': '0', 'supplier_dup_groups': '0', 'product_dup_groups': '0', 'order_dup_groups': '0', 'ledger_dup_groups': '0'}]
+PASS no duplicate logical keys in any table
+  statement_id=01f1f63b-3f12-1c91-8772-536af1ad1b94 rows=5
+[t+9.8s] observer products by tenant/scope=[{'tenant': 'lab', 'scope': 'lab', 'product_count': '2'}, {'tenant': 'lab', 'scope': 'other', 'product_count': '1'}, {'tenant': 'lab-cp1', 'scope': 'lab-cp1', 'product_count': '2'}, {'tenant': 'lab-cp2', 'scope': 'lab-cp2', 'product_count': '2'}, {'tenant': 'other', 'scope': 'lab', 'product_count': '1'}]
+PASS tenant/scope distribution matches fixtures incl. out-of-scope rows
+  statement_id=01f1f63b-3fcf-1996-9e9a-9fde98d2a101 rows=1
+[t+11.1s] observer initial order counts=[{'purchase_orders_total': '0', 'request_ledger_total': '0', 'purchase_orders_lab': '0', 'request_ledger_lab': '0'}]
+PASS initial purchase_orders and request_ledger counts are zero
+[t+11.1s] ALL CHECKS PASSED (lab left in seeded state)
+observe-only exit=0
+=== CLI tables list ===
+[
+  {
+    "browse_only": false,
+    "catalog_name": "codology_lab",
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "position": 0,
+        "type_json": "{\"name\":\"id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "tenant",
+        "nullable": false,
+        "position": 1,
+        "type_json": "{\"name\":\"tenant\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "scope",
+        "nullable": false,
+        "position": 2,
+        "type_json": "{\"name\":\"scope\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "position": 3,
+        "type_json": "{\"name\":\"name\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "warehouse_id",
+        "nullable": false,
+        "position": 4,
+        "type_json": "{\"name\":\"warehouse_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "supplier_id",
+        "nullable": false,
+        "position": 5,
+        "type_json": "{\"name\":\"supplier_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "on_hand",
+        "nullable": false,
+        "position": 6,
+        "type_json": "{\"name\":\"on_hand\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      },
+      {
+        "name": "target_stock",
+        "nullable": false,
+        "position": 7,
+        "type_json": "{\"name\":\"target_stock\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "position": 8,
+        "type_json": "{\"name\":\"version\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      }
+    ],
+    "created_at": 1797086854143,
+    "created_by": "trietlm0306@gmail.com",
+    "data_access_configuration_id": "00000000-0000-0000-0000-000000000000",
+    "data_source_format": "DELTA",
+    "delta_runtime_properties_kvpairs": {
+      "delta_runtime_properties": null
+    },
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_us_east_2",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "codology_lab.repl_lab_fixture.products",
+    "metastore_id": "53603912-b83a-4822-a6e6-1b5856c93f33",
+    "name": "products",
+    "owner": "trietlm0306@gmail.com",
+    "properties": {
+      "clusterByAuto": "true",
+      "clusteringColumns": "[]",
+      "databricks.internal.autoUpgrades.delta.enableInCommitTimestamps": "true",
+      "delta.checkpoint.writeStatsAsJson": "false",
+      "delta.checkpoint.writeStatsAsStruct": "true",
+      "delta.checkpointPolicy": "v2",
+      "delta.enableDeletionVectors": "true",
+      "delta.enableInCommitTimestamps": "true",
+      "delta.enableRowTracking": "true",
+      "delta.feature.appendOnly": "supported",
+      "delta.feature.clustering": "supported",
+      "delta.feature.deletionVectors": "supported",
+      "delta.feature.domainMetadata": "supported",
+      "delta.feature.inCommitTimestamp": "supported",
+      "delta.feature.invariants": "supported",
+      "delta.feature.rowTracking": "supported",
+      "delta.feature.v2Checkpoint": "supported",
+      "delta.lastCommitTimestamp": "1797086925505",
+      "delta.lastUpdateVersion": "1",
+      "delta.minReaderVersion": "3",
+      "delta.minWriterVersion": "7",
+      "delta.parquet.compression.codec": "zstd",
+      "delta.parquet.format.version": "2.12.0",
+      "delta.parquet.format.version.afe.internal": "2.12.0",
+      "delta.rowTracking.materializedRowCommitVersionColumnName": "_row-commit-version-col-87468ba0-47cd-4489-bbe4-63adf1c6c33c",
+      "delta.rowTracking.materializedRowIdColumnName": "_row-id-col-cdde3bd1-5a77-48f5-a796-6b4b1c8f03f3",
+      "spark.sql.statistics.auxiliaryInfo": "{\"source\":\"AUTO_STATS\"}",
+      "spark.sql.statistics.colStats.id.avgLen": "11",
+      "spark.sql.statistics.colStats.id.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.id.createdBy": "root",
+      "spark.sql.statistics.colStats.id.distinctCount": "3",
+      "spark.sql.statistics.colStats.id.maxLen": "19",
+      "spark.sql.statistics.colStats.id.nullCount": "0",
+      "spark.sql.statistics.colStats.id.rowCount": "8",
+      "spark.sql.statistics.colStats.id.version": "2",
+      "spark.sql.statistics.colStats.name.avgLen": "15",
+      "spark.sql.statistics.colStats.name.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.name.createdBy": "root",
+      "spark.sql.statistics.colStats.name.distinctCount": "3",
+      "spark.sql.statistics.colStats.name.maxLen": "19",
+      "spark.sql.statistics.colStats.name.nullCount": "0",
+      "spark.sql.statistics.colStats.name.rowCount": "8",
+      "spark.sql.statistics.colStats.name.version": "2",
+      "spark.sql.statistics.colStats.on_hand.avgLen": "8",
+      "spark.sql.statistics.colStats.on_hand.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.on_hand.createdBy": "root",
+      "spark.sql.statistics.colStats.on_hand.distinctCount": "5",
+      "spark.sql.statistics.colStats.on_hand.max": "99",
+      "spark.sql.statistics.colStats.on_hand.maxLen": "8",
+      "spark.sql.statistics.colStats.on_hand.min": "3",
+      "spark.sql.statistics.colStats.on_hand.nullCount": "0",
+      "spark.sql.statistics.colStats.on_hand.rowCount": "8",
+      "spark.sql.statistics.colStats.on_hand.version": "2",
+      "spark.sql.statistics.colStats.scope.avgLen": "6",
+      "spark.sql.statistics.colStats.scope.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.scope.createdBy": "root",
+      "spark.sql.statistics.colStats.scope.distinctCount": "4",
+      "spark.sql.statistics.colStats.scope.maxLen": "7",
+      "spark.sql.statistics.colStats.scope.nullCount": "0",
+      "spark.sql.statistics.colStats.scope.rowCount": "8",
+      "spark.sql.statistics.colStats.scope.version": "2",
+      "spark.sql.statistics.colStats.supplier_id.avgLen": "12",
+      "spark.sql.statistics.colStats.supplier_id.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.supplier_id.createdBy": "root",
+      "spark.sql.statistics.colStats.supplier_id.distinctCount": "3",
+      "spark.sql.statistics.colStats.supplier_id.maxLen": "20",
+      "spark.sql.statistics.colStats.supplier_id.nullCount": "0",
+      "spark.sql.statistics.colStats.supplier_id.rowCount": "8",
+      "spark.sql.statistics.colStats.supplier_id.version": "2",
+      "spark.sql.statistics.colStats.target_stock.avgLen": "8",
+      "spark.sql.statistics.colStats.target_stock.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.target_stock.createdBy": "root",
+      "spark.sql.statistics.colStats.target_stock.distinctCount": "1",
+      "spark.sql.statistics.colStats.target_stock.max": "10",
+      "spark.sql.statistics.colStats.target_stock.maxLen": "8",
+      "spark.sql.statistics.colStats.target_stock.min": "10",
+      "spark.sql.statistics.colStats.target_stock.nullCount": "0",
+      "spark.sql.statistics.colStats.target_stock.rowCount": "8",
+      "spark.sql.statistics.colStats.target_stock.version": "2",
+      "spark.sql.statistics.colStats.tenant.avgLen": "6",
+      "spark.sql.statistics.colStats.tenant.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.tenant.createdBy": "root",
+      "spark.sql.statistics.colStats.tenant.distinctCount": "4",
+      "spark.sql.statistics.colStats.tenant.maxLen": "7",
+      "spark.sql.statistics.colStats.tenant.nullCount": "0",
+      "spark.sql.statistics.colStats.tenant.rowCount": "8",
+      "spark.sql.statistics.colStats.tenant.version": "2",
+      "spark.sql.statistics.colStats.version.avgLen": "8",
+      "spark.sql.statistics.colStats.version.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.version.createdBy": "root",
+      "spark.sql.statistics.colStats.version.distinctCount": "1",
+      "spark.sql.statistics.colStats.version.max": "1",
+      "spark.sql.statistics.colStats.version.maxLen": "8",
+      "spark.sql.statistics.colStats.version.min": "1",
+      "spark.sql.statistics.colStats.version.nullCount": "0",
+      "spark.sql.statistics.colStats.version.rowCount": "8",
+      "spark.sql.statistics.colStats.version.version": "2",
+      "spark.sql.statistics.colStats.warehouse_id.avgLen": "13",
+      "spark.sql.statistics.colStats.warehouse_id.createdAt": "1797086925500",
+      "spark.sql.statistics.colStats.warehouse_id.createdBy": "root",
+      "spark.sql.statistics.colStats.warehouse_id.distinctCount": "2",
+      "spark.sql.statistics.colStats.warehouse_id.maxLen": "21",
+      "spark.sql.statistics.colStats.warehouse_id.nullCount": "0",
+      "spark.sql.statistics.colStats.warehouse_id.rowCount": "8",
+      "spark.sql.statistics.colStats.warehouse_id.version": "2",
+      "spark.sql.statistics.createdAt": "1797086925500",
+      "spark.sql.statistics.createdBy": "root",
+      "spark.sql.statistics.numRows": "8",
+      "spark.sql.statistics.totalSize": "3269",
+      "spark.sql.statistics.version": "2"
+    },
+    "schema_name": "repl_lab_fixture",
+    "table_id": "e98a0358-ba18-440e-a06f-7045968294ec",
+    "table_type": "MANAGED",
+    "updated_at": 1797086926099,
+    "updated_by": "trietlm0306@gmail.com"
+  },
+  {
+    "browse_only": false,
+    "catalog_name": "codology_lab",
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "position": 0,
+        "type_json": "{\"name\":\"id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "tenant",
+        "nullable": false,
+        "position": 1,
+        "type_json": "{\"name\":\"tenant\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "scope",
+        "nullable": false,
+        "position": 2,
+        "type_json": "{\"name\":\"scope\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "position": 3,
+        "type_json": "{\"name\":\"product_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "warehouse_id",
+        "nullable": false,
+        "position": 4,
+        "type_json": "{\"name\":\"warehouse_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "supplier_id",
+        "nullable": false,
+        "position": 5,
+        "type_json": "{\"name\":\"supplier_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "quantity",
+        "nullable": false,
+        "position": 6,
+        "type_json": "{\"name\":\"quantity\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      },
+      {
+        "name": "request_key",
+        "nullable": false,
+        "position": 7,
+        "type_json": "{\"name\":\"request_key\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "position": 8,
+        "type_json": "{\"name\":\"version\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      }
+    ],
+    "created_at": 1797086856424,
+    "created_by": "trietlm0306@gmail.com",
+    "data_access_configuration_id": "00000000-0000-0000-0000-000000000000",
+    "data_source_format": "DELTA",
+    "delta_runtime_properties_kvpairs": {
+      "delta_runtime_properties": null
+    },
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_us_east_2",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "codology_lab.repl_lab_fixture.purchase_orders",
+    "metastore_id": "53603912-b83a-4822-a6e6-1b5856c93f33",
+    "name": "purchase_orders",
+    "owner": "trietlm0306@gmail.com",
+    "properties": {
+      "clusterByAuto": "true",
+      "clusteringColumns": "[]",
+      "databricks.internal.autoUpgrades.delta.enableInCommitTimestamps": "true",
+      "delta.checkpoint.writeStatsAsJson": "false",
+      "delta.checkpoint.writeStatsAsStruct": "true",
+      "delta.checkpointPolicy": "v2",
+      "delta.enableDeletionVectors": "true",
+      "delta.enableInCommitTimestamps": "true",
+      "delta.enableRowTracking": "true",
+      "delta.feature.appendOnly": "supported",
+      "delta.feature.clustering": "supported",
+      "delta.feature.deletionVectors": "supported",
+      "delta.feature.domainMetadata": "supported",
+      "delta.feature.inCommitTimestamp": "supported",
+      "delta.feature.invariants": "supported",
+      "delta.feature.rowTracking": "supported",
+      "delta.feature.v2Checkpoint": "supported",
+      "delta.lastCommitTimestamp": "1797086856218",
+      "delta.lastUpdateVersion": "0",
+      "delta.minReaderVersion": "3",
+      "delta.minWriterVersion": "7",
+      "delta.parquet.compression.codec": "zstd",
+      "delta.parquet.format.version": "2.12.0",
+      "delta.parquet.format.version.afe.internal": "2.12.0",
+      "delta.rowTracking.materializedRowCommitVersionColumnName": "_row-commit-version-col-8e1b7fc7-c4c9-43ec-9c8a-d4180fa3a7f0",
+      "delta.rowTracking.materializedRowIdColumnName": "_row-id-col-cf3df841-17e1-4faa-ac99-4dbf757b3368"
+    },
+    "schema_name": "repl_lab_fixture",
+    "table_id": "e53e1086-3507-4fd5-924b-874b15166544",
+    "table_type": "MANAGED",
+    "updated_at": 1797086856424,
+    "updated_by": "trietlm0306@gmail.com"
+  },
+  {
+    "browse_only": false,
+    "catalog_name": "codology_lab",
+    "columns": [
+      {
+        "name": "tenant",
+        "nullable": false,
+        "position": 0,
+        "type_json": "{\"name\":\"tenant\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "principal",
+        "nullable": false,
+        "position": 1,
+        "type_json": "{\"name\":\"principal\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "action",
+        "nullable": false,
+        "position": 2,
+        "type_json": "{\"name\":\"action\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "request_key",
+        "nullable": false,
+        "position": 3,
+        "type_json": "{\"name\":\"request_key\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "intent_fingerprint",
+        "nullable": false,
+        "position": 4,
+        "type_json": "{\"name\":\"intent_fingerprint\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "execution_id",
+        "nullable": false,
+        "position": 5,
+        "type_json": "{\"name\":\"execution_id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "action_version",
+        "nullable": false,
+        "position": 6,
+        "type_json": "{\"name\":\"action_version\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "position": 7,
+        "type_json": "{\"name\":\"status\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "position": 8,
+        "type_json": "{\"name\":\"payload\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      }
+    ],
+    "created_at": 1797086858730,
+    "created_by": "trietlm0306@gmail.com",
+    "data_access_configuration_id": "00000000-0000-0000-0000-000000000000",
+    "data_source_format": "DELTA",
+    "delta_runtime_properties_kvpairs": {
+      "delta_runtime_properties": null
+    },
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_us_east_2",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "codology_lab.repl_lab_fixture.request_ledger",
+    "metastore_id": "53603912-b83a-4822-a6e6-1b5856c93f33",
+    "name": "request_ledger",
+    "owner": "trietlm0306@gmail.com",
+    "properties": {
+      "clusterByAuto": "true",
+      "clusteringColumns": "[]",
+      "databricks.internal.autoUpgrades.delta.enableInCommitTimestamps": "true",
+      "delta.checkpoint.writeStatsAsJson": "false",
+      "delta.checkpoint.writeStatsAsStruct": "true",
+      "delta.checkpointPolicy": "v2",
+      "delta.enableDeletionVectors": "true",
+      "delta.enableInCommitTimestamps": "true",
+      "delta.enableRowTracking": "true",
+      "delta.feature.appendOnly": "supported",
+      "delta.feature.clustering": "supported",
+      "delta.feature.deletionVectors": "supported",
+      "delta.feature.domainMetadata": "supported",
+      "delta.feature.inCommitTimestamp": "supported",
+      "delta.feature.invariants": "supported",
+      "delta.feature.rowTracking": "supported",
+      "delta.feature.v2Checkpoint": "supported",
+      "delta.lastCommitTimestamp": "1797086858532",
+      "delta.lastUpdateVersion": "0",
+      "delta.minReaderVersion": "3",
+      "delta.minWriterVersion": "7",
+      "delta.parquet.compression.codec": "zstd",
+      "delta.parquet.format.version": "2.12.0",
+      "delta.parquet.format.version.afe.internal": "2.12.0",
+      "delta.rowTracking.materializedRowCommitVersionColumnName": "_row-commit-version-col-e90e95d4-84f6-4c0f-b888-43ea5f4b6154",
+      "delta.rowTracking.materializedRowIdColumnName": "_row-id-col-7a365625-4120-4067-9248-ea26d7b91d5d"
+    },
+    "schema_name": "repl_lab_fixture",
+    "table_id": "e9a1433b-fb08-4bb0-9ea1-25c9e3116e73",
+    "table_type": "MANAGED",
+    "updated_at": 1797086858730,
+    "updated_by": "trietlm0306@gmail.com"
+  },
+  {
+    "browse_only": false,
+    "catalog_name": "codology_lab",
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "position": 0,
+        "type_json": "{\"name\":\"id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "tenant",
+        "nullable": false,
+        "position": 1,
+        "type_json": "{\"name\":\"tenant\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "scope",
+        "nullable": false,
+        "position": 2,
+        "type_json": "{\"name\":\"scope\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "position": 3,
+        "type_json": "{\"name\":\"name\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "position": 4,
+        "type_json": "{\"name\":\"version\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      }
+    ],
+    "created_at": 1797086851898,
+    "created_by": "trietlm0306@gmail.com",
+    "data_access_configuration_id": "00000000-0000-0000-0000-000000000000",
+    "data_source_format": "DELTA",
+    "delta_runtime_properties_kvpairs": {
+      "delta_runtime_properties": null
+    },
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_us_east_2",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "codology_lab.repl_lab_fixture.suppliers",
+    "metastore_id": "53603912-b83a-4822-a6e6-1b5856c93f33",
+    "name": "suppliers",
+    "owner": "trietlm0306@gmail.com",
+    "properties": {
+      "clusterByAuto": "true",
+      "clusteringColumns": "[]",
+      "databricks.internal.autoUpgrades.delta.enableInCommitTimestamps": "true",
+      "delta.checkpoint.writeStatsAsJson": "false",
+      "delta.checkpoint.writeStatsAsStruct": "true",
+      "delta.checkpointPolicy": "v2",
+      "delta.enableDeletionVectors": "true",
+      "delta.enableInCommitTimestamps": "true",
+      "delta.enableRowTracking": "true",
+      "delta.feature.appendOnly": "supported",
+      "delta.feature.clustering": "supported",
+      "delta.feature.deletionVectors": "supported",
+      "delta.feature.domainMetadata": "supported",
+      "delta.feature.inCommitTimestamp": "supported",
+      "delta.feature.invariants": "supported",
+      "delta.feature.rowTracking": "supported",
+      "delta.feature.v2Checkpoint": "supported",
+      "delta.lastCommitTimestamp": "1797086900897",
+      "delta.lastUpdateVersion": "1",
+      "delta.minReaderVersion": "3",
+      "delta.minWriterVersion": "7",
+      "delta.parquet.compression.codec": "zstd",
+      "delta.parquet.format.version": "2.12.0",
+      "delta.parquet.format.version.afe.internal": "2.12.0",
+      "delta.rowTracking.materializedRowCommitVersionColumnName": "_row-commit-version-col-370488b7-889c-421e-a558-a2b024b86848",
+      "delta.rowTracking.materializedRowIdColumnName": "_row-id-col-48f46a5e-cbee-432f-8c9d-4bb85b3b475b",
+      "spark.sql.statistics.auxiliaryInfo": "{\"source\":\"AUTO_STATS\"}",
+      "spark.sql.statistics.colStats.id.avgLen": "12",
+      "spark.sql.statistics.colStats.id.createdAt": "1797086900892",
+      "spark.sql.statistics.colStats.id.createdBy": "root",
+      "spark.sql.statistics.colStats.id.distinctCount": "3",
+      "spark.sql.statistics.colStats.id.maxLen": "20",
+      "spark.sql.statistics.colStats.id.nullCount": "0",
+      "spark.sql.statistics.colStats.id.rowCount": "6",
+      "spark.sql.statistics.colStats.id.version": "2",
+      "spark.sql.statistics.colStats.name.avgLen": "18",
+      "spark.sql.statistics.colStats.name.createdAt": "1797086900892",
+      "spark.sql.statistics.colStats.name.createdBy": "root",
+      "spark.sql.statistics.colStats.name.distinctCount": "4",
+      "spark.sql.statistics.colStats.name.maxLen": "21",
+      "spark.sql.statistics.colStats.name.nullCount": "0",
+      "spark.sql.statistics.colStats.name.rowCount": "6",
+      "spark.sql.statistics.colStats.name.version": "2",
+      "spark.sql.statistics.colStats.scope.avgLen": "6",
+      "spark.sql.statistics.colStats.scope.createdAt": "1797086900892",
+      "spark.sql.statistics.colStats.scope.createdBy": "root",
+      "spark.sql.statistics.colStats.scope.distinctCount": "4",
+      "spark.sql.statistics.colStats.scope.maxLen": "7",
+      "spark.sql.statistics.colStats.scope.nullCount": "0",
+      "spark.sql.statistics.colStats.scope.rowCount": "6",
+      "spark.sql.statistics.colStats.scope.version": "2",
+      "spark.sql.statistics.colStats.tenant.avgLen": "6",
+      "spark.sql.statistics.colStats.tenant.createdAt": "1797086900892",
+      "spark.sql.statistics.colStats.tenant.createdBy": "root",
+      "spark.sql.statistics.colStats.tenant.distinctCount": "4",
+      "spark.sql.statistics.colStats.tenant.maxLen": "7",
+      "spark.sql.statistics.colStats.tenant.nullCount": "0",
+      "spark.sql.statistics.colStats.tenant.rowCount": "6",
+      "spark.sql.statistics.colStats.tenant.version": "2",
+      "spark.sql.statistics.colStats.version.avgLen": "8",
+      "spark.sql.statistics.colStats.version.createdAt": "1797086900892",
+      "spark.sql.statistics.colStats.version.createdBy": "root",
+      "spark.sql.statistics.colStats.version.distinctCount": "1",
+      "spark.sql.statistics.colStats.version.max": "1",
+      "spark.sql.statistics.colStats.version.maxLen": "8",
+      "spark.sql.statistics.colStats.version.min": "1",
+      "spark.sql.statistics.colStats.version.nullCount": "0",
+      "spark.sql.statistics.colStats.version.rowCount": "6",
+      "spark.sql.statistics.colStats.version.version": "2",
+      "spark.sql.statistics.createdAt": "1797086900892",
+      "spark.sql.statistics.createdBy": "root",
+      "spark.sql.statistics.numRows": "6",
+      "spark.sql.statistics.totalSize": "2141",
+      "spark.sql.statistics.version": "2"
+    },
+    "schema_name": "repl_lab_fixture",
+    "table_id": "b9f20948-922f-424e-b050-0d8976d5d1e1",
+    "table_type": "MANAGED",
+    "updated_at": 1797086901490,
+    "updated_by": "trietlm0306@gmail.com"
+  },
+  {
+    "browse_only": false,
+    "catalog_name": "codology_lab",
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "position": 0,
+        "type_json": "{\"name\":\"id\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "tenant",
+        "nullable": false,
+        "position": 1,
+        "type_json": "{\"name\":\"tenant\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "scope",
+        "nullable": false,
+        "position": 2,
+        "type_json": "{\"name\":\"scope\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "position": 3,
+        "type_json": "{\"name\":\"name\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "STRING",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "string"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "position": 4,
+        "type_json": "{\"name\":\"version\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+        "type_name": "LONG",
+        "type_precision": 0,
+        "type_scale": 0,
+        "type_text": "bigint"
+      }
+    ],
+    "created_at": 1797086849603,
+    "created_by": "trietlm0306@gmail.com",
+    "data_access_configuration_id": "00000000-0000-0000-0000-000000000000",
+    "data_source_format": "DELTA",
+    "delta_runtime_properties_kvpairs": {
+      "delta_runtime_properties": null
+    },
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_us_east_2",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "codology_lab.repl_lab_fixture.warehouses",
+    "metastore_id": "53603912-b83a-4822-a6e6-1b5856c93f33",
+    "name": "warehouses",
+    "owner": "trietlm0306@gmail.com",
+    "properties": {
+      "delta.checkpoint.writeStatsAsJson": "false",
+      "delta.checkpoint.writeStatsAsStruct": "true",
+      "delta.enableDeletionVectors": "true",
+      "delta.enableRowTracking": "true",
+      "delta.feature.appendOnly": "supported",
+      "delta.feature.deletionVectors": "supported",
+      "delta.feature.domainMetadata": "supported",
+      "delta.feature.invariants": "supported",
+      "delta.feature.rowTracking": "supported",
+      "delta.lastCommitTimestamp": "1797086850000",
+      "delta.lastUpdateVersion": "0",
+      "delta.minReaderVersion": "3",
+      "delta.minWriterVersion": "7",
+      "delta.parquet.compression.codec": "zstd",
+      "delta.parquet.format.version": "2.12.0",
+      "delta.parquet.format.version.afe.internal": "2.12.0",
+      "delta.rowTracking.materializedRowCommitVersionColumnName": "_row-commit-version-col-caa964ed-de43-4b32-bf00-8de95357147f",
+      "delta.rowTracking.materializedRowIdColumnName": "_row-id-col-33bc0f55-baec-47f0-9f2a-f04463e8223a",
+      "spark.sql.statistics.auxiliaryInfo": "{\"source\":\"AUTO_STATS\"}",
+      "spark.sql.statistics.colStats.id.avgLen": "13",
+      "spark.sql.statistics.colStats.id.createdAt": "1797086874950",
+      "spark.sql.statistics.colStats.id.createdBy": "root",
+      "spark.sql.statistics.colStats.id.distinctCount": "2",
+      "spark.sql.statistics.colStats.id.maxLen": "21",
+      "spark.sql.statistics.colStats.id.nullCount": "0",
+      "spark.sql.statistics.colStats.id.rowCount": "5",
+      "spark.sql.statistics.colStats.id.version": "2",
+      "spark.sql.statistics.colStats.name.avgLen": "19",
+      "spark.sql.statistics.colStats.name.createdAt": "1797086874950",
+      "spark.sql.statistics.colStats.name.createdBy": "root",
+      "spark.sql.statistics.colStats.name.distinctCount": "3",
+      "spark.sql.statistics.colStats.name.maxLen": "22",
+      "spark.sql.statistics.colStats.name.nullCount": "0",
+      "spark.sql.statistics.colStats.name.rowCount": "5",
+      "spark.sql.statistics.colStats.name.version": "2",
+      "spark.sql.statistics.colStats.scope.avgLen": "5",
+      "spark.sql.statistics.colStats.scope.createdAt": "1797086874950",
+      "spark.sql.statistics.colStats.scope.createdBy": "root",
+      "spark.sql.statistics.colStats.scope.distinctCount": "4",
+      "spark.sql.statistics.colStats.scope.maxLen": "7",
+      "spark.sql.statistics.colStats.scope.nullCount": "0",
+      "spark.sql.statistics.colStats.scope.rowCount": "5",
+      "spark.sql.statistics.colStats.scope.version": "2",
+      "spark.sql.statistics.colStats.tenant.avgLen": "5",
+      "spark.sql.statistics.colStats.tenant.createdAt": "1797086874950",
+      "spark.sql.statistics.colStats.tenant.createdBy": "root",
+      "spark.sql.statistics.colStats.tenant.distinctCount": "4",
+      "spark.sql.statistics.colStats.tenant.maxLen": "7",
+      "spark.sql.statistics.colStats.tenant.nullCount": "0",
+      "spark.sql.statistics.colStats.tenant.rowCount": "5",
+      "spark.sql.statistics.colStats.tenant.version": "2",
+      "spark.sql.statistics.colStats.version.avgLen": "8",
+      "spark.sql.statistics.colStats.version.createdAt": "1797086874950",
+      "spark.sql.statistics.colStats.version.createdBy": "root",
+      "spark.sql.statistics.colStats.version.distinctCount": "1",
+      "spark.sql.statistics.colStats.version.max": "1",
+      "spark.sql.statistics.colStats.version.maxLen": "8",
+      "spark.sql.statistics.colStats.version.min": "1",
+      "spark.sql.statistics.colStats.version.nullCount": "0",
+      "spark.sql.statistics.colStats.version.rowCount": "5",
+      "spark.sql.statistics.colStats.version.version": "2",
+      "spark.sql.statistics.createdAt": "1797086874950",
+      "spark.sql.statistics.createdBy": "root",
+      "spark.sql.statistics.numRows": "5",
+      "spark.sql.statistics.totalSize": "2097",
+      "spark.sql.statistics.version": "2"
+    },
+    "schema_name": "repl_lab_fixture",
+    "table_id": "655f6d21-57fd-46ff-9e60-4d9add77719c",
+    "table_type": "MANAGED",
+    "updated_at": 1797086875472,
+    "updated_by": "trietlm0306@gmail.com"
+  }
+]

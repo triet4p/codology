@@ -1,0 +1,54 @@
+profile=codology-lab warehouse=0ece8c3a3b000035 source=codology_lab.repl_lab_fixture
+observer caller='trietlm0306@gmail.com'
+[observer-before] independent SELECT oracle
+observer counts products_total=8 lab/other=1 other/lab=1 purchase_orders=0 request_ledger=0
+PASS observer sees exactly two products in each of V0/V1/V2
+PASS observer proves constrained rows exist outside the granted pair
+PASS observer sees zero orders and zero ledger rows
+[cli] read/decide --profile databricks-lab (real subprocesses)
+PASS CLI read exits 0 (stderr='')
+PASS CLI read stderr is empty
+PASS CLI read JSON matches observer V0 field-for-field
+PASS CLI decide exits 0
+PASS CLI decide stderr is empty
+PASS CLI decide JSON matches observer V0 + contract quantities (7/0)
+PASS CLI decide quantities are 7/0 (got [7, 0])
+[wiring] counterpart scopes V1/V2 over the shared wiring
+PASS lab-cp1/lab-cp1: wiring read matches observer
+PASS lab-cp1/lab-cp1: wiring decide matches observer
+PASS lab-cp2/lab-cp2: wiring read matches observer
+PASS lab-cp2/lab-cp2: wiring decide matches observer
+[bounds] portable whole-set/page exercise over the Databricks provider
+PASS whole-set/page/undeclared/revoked/missing-invoke all refused, typed read passed
+[errors] warehouse vs binding failure classes (live)
+PASS bogus warehouse is WarehouseUnavailable: profile 'databricks-lab' binding refused (WarehouseUnavailable): the warehouse could not execute this read.
+PASS wrong reader pin is SessionInvalid (binding class): the warehouse session is not the declared reader principal.
+PASS missing mapped table is MappingDrift (binding class): a mapped source is absent from the Unity Catalog.
+note: a live UC-denied source is not evaluated here; no second principal is granted on this lab (task record states why)
+[selector] fail-closed CLI selection cases
+PASS read --profile no-such-profile: exit 2
+PASS read --profile no-such-profile: stderr names 'invalid choice'
+PASS read --profile no-such-profile: stdout empty (no leaked data)
+PASS decide --db some-file.sqlite --profile databricks-lab: exit 2
+PASS decide --db some-file.sqlite --profile databricks-lab: stderr names 'exactly one of'
+PASS decide --db some-file.sqlite --profile databricks-lab: stdout empty (no leaked data)
+PASS read: exit 2
+PASS read: stderr names 'exactly one of'
+PASS read: stdout empty (no leaked data)
+PASS order --db some-file.sqlite --request-key k --profile databricks-lab: exit 2
+PASS order --db some-file.sqlite --request-key k --profile databricks-lab: stderr names 'unrecognized arguments'
+PASS order --db some-file.sqlite --request-key k --profile databricks-lab: stdout empty (no leaked data)
+[sqlite] fresh fixture through --db under the same interpreter
+PASS SQLite read exits 0
+PASS SQLite read JSON equals Databricks V0 JSON field-for-field
+PASS SQLite decide exits 0
+PASS SQLite decide JSON equals Databricks V0 JSON field-for-field
+PASS SQLite observer unchanged (0 orders/ledger)
+[boundary] entry imports need no Databricks SDK
+PASS import probe exits 0 (stderr='')
+PASS databricks.sql neither imported nor installed in this interpreter
+PASS evidence process itself never imported the SDK
+[observer-after] independent SELECT oracle, unchanged sources
+PASS observer snapshot identical after all runs (no mutation)
+observer statements issued=9 in 322.2s
+RESULT: PASS (39 checks)

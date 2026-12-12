@@ -1,0 +1,171 @@
+profile=codology-lab warehouse=0ece8c3a3b000035 source=codology_lab.repl_lab_fixture
+  SQL[01f1f63c-903f-14b2-b568-5095bfa0163e] rows=1 params=[] :: SELECT current_user()
+observer caller='trietlm0306@gmail.com'
+[observer-before] independent SELECT oracle
+  SQL[01f1f63c-9103-15b5-9dbb-d4c8905b74a7] rows=6 params=[] :: SELECT p.tenant, p.scope, p.id, p.name, p.on_hand, p.target_stock,
+               w.id AS warehouse_id, w.name AS warehouse_name,
+               s.id AS supplier_id, s.name AS supplier_name,
+         
+  SQL[01f1f63c-91c4-19a0-b19d-2a0c8b69f8c0] rows=1 params=[] :: SELECT (SELECT COUNT(*) FROM codology_lab.repl_lab_fixture.purchase_orders), (SELECT COUNT(*) FROM codology_lab.repl_lab_fixture.request_ledger)
+observer rows=6 purchase_orders=0 request_ledger=0
+PASS observer sees exactly the six in-scope products
+PASS observer sees zero orders and zero ledger rows
+[binding] preflight against the live Unity Catalog
+  SQL[01f1f63c-9284-172f-9e3f-75a7fe029377] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-9353-1f8e-b6a3-6ca701960cfa] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-94cd-1fcf-82a4-49e61b7bc3fa] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-95a4-18a7-9167-d2ae2549ff34] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` IS NULL OR `scope` IS NULL OR `id` IS NULL LIMIT 1
+  SQL[01f1f63c-96e9-1f4c-8dd1-8e78ab13fc0b] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`warehouses` GROUP BY `tenant`, `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-97a0-1ba6-9439-ca19542f3bc1] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` IS NULL OR `scope` IS NULL OR `id` IS NULL LIMIT 1
+  SQL[01f1f63c-98bf-1498-b0b5-09088f768dbc] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`suppliers` GROUP BY `tenant`, `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-99de-1e35-9f5b-82d8e5274478] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` IS NULL OR `scope` IS NULL OR `id` IS NULL LIMIT 1
+  SQL[01f1f63c-9a8c-1a1d-8099-335511a1b32c] rows=0 params=[] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` GROUP BY `tenant`, `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-9b36-1b9b-8982-b0e11e715336] rows=1 params=[] :: SELECT COUNT(*) FROM (SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` s LEFT JOIN `codology_lab`.`repl_lab_fixture`.`warehouses` t ON t.`tenant` = s.`tenant` AND t.`id` = s.`warehouse_id` A
+  SQL[01f1f63c-9c29-1afd-a043-cdda56e03a75] rows=1 params=[] :: SELECT COUNT(*) FROM (SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` s LEFT JOIN `codology_lab`.`repl_lab_fixture`.`suppliers` t ON t.`tenant` = s.`tenant` AND t.`id` = s.`supplier_id` AND
+proof={'catalog': 'codology_lab', 'schema': 'repl_lab_fixture', 'warehouse_id': '0ece8c3a3b000035', 'mapping_version': 'lab-read-v1', 'principal': 'trietlm0306@gmail.com', 'capabilities': ('link', 'read_ref'), 'resources': {'replenishment.warehouse@1.0.0': 'codology_lab.repl_lab_fixture.warehouses', 'replenishment.supplier@1.0.0': 'codology_lab.repl_lab_fixture.suppliers', 'replenishment.product@1.0.0': 'codology_lab.repl_lab_fixture.products'}, 'catalog_digest': 'fcc4d57396e4be210c4e08e6429ca91e5c0ac6dedd1ba20f473436b2b7e2eeb2'}
+PASS proof pins product source as catalog.schema.table
+  SQL[01f1f63c-9d13-1aee-bd2c-ed0d52fd99cb] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-9ddc-1b8d-972e-93df6943edfc] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-9f5b-11c1-a6bd-b391fa30b1e7] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-a036-1ffc-a462-4f57a32b8446] rows=1 params=[] :: SELECT current_user()
+[read:lab/lab] governed typed read + link traversal
+  SQL[01f1f63c-a117-1043-8912-2e88d80b139d] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-a1d9-1551-933f-da65a68027d3] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-a2b8-11cf-b586-15785798fd91] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-a392-1a30-97b1-49515056ea35] rows=0 params=['lab'] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? GROUP BY `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-a45d-1635-9e14-11972476413f] rows=1 params=['lab', 'lab'] :: SELECT COUNT(*) FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?)
+  SQL[01f1f63c-a53d-15fd-bf4d-9b9bc94950d3] rows=2 params=['lab', 'lab'] :: SELECT `id`, `version`, `tenant`, `scope`, `name`, `on_hand`, `target_stock`, `warehouse_id`, `supplier_id` FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?) ORDE
+PASS lab: governed count is 2
+PASS lab: exactly two products visible in scope
+  SQL[01f1f63c-a667-1f4f-9a4b-fd0709f67bc4] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-a727-17f2-ab5f-d12554cd1e48] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-a805-15d6-82ec-3dfb2a4652a7] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-a8dc-161e-9d97-f8c02598eec5] rows=1 params=['lab', 'warehouse-1', 'lab'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-a9bc-1fb2-bfb3-23c2e6195e18] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-aa86-18c7-a8db-b2116c3f570f] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-abbd-1ee3-9a74-a341451cb664] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-acba-12a8-aed8-ef2016fea103] rows=1 params=['lab', 'supplier-1', 'lab'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-1 {'scope': 'lab', 'name': 'Sample Widget', 'on_hand': 3, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'quantity': 7}
+PASS lab/product-1: adapter row matches independent observer
+  SQL[01f1f63c-ada7-16df-90ac-bb3aa7e8f52b] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-ae82-1875-be26-8e824e3cc5ee] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-af67-1550-a777-f259df74f2c1] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-b05a-119e-9d5c-1347a01734bc] rows=1 params=['lab', 'warehouse-1', 'lab'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-b119-12ea-b96f-51a27641b9d6] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-b1e1-1ef9-a433-1280c53f9bb2] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-b2c1-148e-bf10-dd9abc9f4f17] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-b3bd-11e2-9db0-1bf8d8809e18] rows=1 params=['lab', 'supplier-1', 'lab'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-2 {'scope': 'lab', 'name': 'Sample Gadget', 'on_hand': 12, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'quantity': 0}
+PASS lab/product-2: adapter row matches independent observer
+[read:lab-cp1/lab-cp1] governed typed read + link traversal
+  SQL[01f1f63c-b487-13af-aa77-608ce4f7211d] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-b56e-1913-a4b4-bc5a05973544] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-b67b-1397-aa3b-4a78fd8555b6] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-b75c-1801-b676-0a90b83c2797] rows=0 params=['lab-cp1'] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? GROUP BY `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-b824-19a6-a562-7c130d82890c] rows=1 params=['lab-cp1', 'lab-cp1'] :: SELECT COUNT(*) FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?)
+  SQL[01f1f63c-b912-1fb0-a078-096c75411a5f] rows=2 params=['lab-cp1', 'lab-cp1'] :: SELECT `id`, `version`, `tenant`, `scope`, `name`, `on_hand`, `target_stock`, `warehouse_id`, `supplier_id` FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?) ORDE
+PASS lab-cp1: governed count is 2
+PASS lab-cp1: exactly two products visible in scope
+  SQL[01f1f63c-b9ec-1f28-a08b-2fafee926664] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-baae-1e53-a6a7-8b4aa7bbfb67] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-bb86-1d67-93e1-60f2c52044ea] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-bc60-18af-9052-3b2b0313376e] rows=1 params=['lab-cp1', 'warehouse-1', 'lab-cp1'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-bd3b-1700-8a4a-54503e8e2834] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-be06-1a2f-a805-5954321792dc] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-bee6-1021-b465-cedce63b2742] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-bfd7-1167-a4fe-dfc998a96b5f] rows=1 params=['lab-cp1', 'supplier-1', 'lab-cp1'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-1 {'scope': 'lab-cp1', 'name': 'Sample Widget', 'on_hand': 5, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'quantity': 5}
+PASS lab-cp1/product-1: adapter row matches independent observer
+  SQL[01f1f63c-c0b4-1759-91af-6c94201fe195] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-c174-1c30-a633-65956d39faf9] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-c283-1b2a-be77-c82af562448d] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-c3d5-174c-95bd-47babd1c063a] rows=1 params=['lab-cp1', 'warehouse-1', 'lab-cp1'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-c491-195c-bd57-c3ae52a4e60a] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-c552-119a-83f8-6ae102e479f7] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-c629-1cf9-b6b2-ae7a74045a9b] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-c705-12cf-b535-5fce9c92a83f] rows=1 params=['lab-cp1', 'supplier-1', 'lab-cp1'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-2 {'scope': 'lab-cp1', 'name': 'Sample Gadget', 'on_hand': 12, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'quantity': 0}
+PASS lab-cp1/product-2: adapter row matches independent observer
+[read:lab-cp2/lab-cp2] governed typed read + link traversal
+  SQL[01f1f63c-c8ff-160e-9871-0eb393691cff] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-c9c2-1547-9e33-a97f720422c3] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-cb07-10cb-bb29-9c5dfdf43173] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-cc3c-1b52-a7da-d74ef684994e] rows=0 params=['lab-cp2'] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? GROUP BY `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-cd0b-1a1e-bc6b-7e822055e8f4] rows=1 params=['lab-cp2', 'lab-cp2'] :: SELECT COUNT(*) FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?)
+  SQL[01f1f63c-cded-1c93-9d3b-66a8b7803748] rows=2 params=['lab-cp2', 'lab-cp2'] :: SELECT `id`, `version`, `tenant`, `scope`, `name`, `on_hand`, `target_stock`, `warehouse_id`, `supplier_id` FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?) ORDE
+PASS lab-cp2: governed count is 2
+PASS lab-cp2: exactly two products visible in scope
+  SQL[01f1f63c-cec3-13e8-8cf4-31b53055b4b1] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-cf8a-146b-a55f-7e2c64aa030d] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-d063-1c81-9760-924adf6a6f46] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-d1c4-1c56-b4c5-8da6eaf8ad04] rows=1 params=['lab-cp2', 'warehouse-1', 'lab-cp2'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-d2e8-134e-80ec-5b720dd05f22] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-d3b6-162f-bea9-3c10b58f8c8e] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-d559-1584-8954-9dd5ad6f42bc] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-d66a-145a-bf11-d020940de324] rows=1 params=['lab-cp2', 'supplier-2', 'lab-cp2'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-1 {'scope': 'lab-cp2', 'name': 'Sample Widget', 'on_hand': 3, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-2', 'supplier_name': 'Second Supply Co.', 'quantity': 7}
+PASS lab-cp2/product-1: adapter row matches independent observer
+  SQL[01f1f63c-d742-143c-b415-d7e51ae4daa5] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-d867-17d8-aa4d-24b031e2f9ee] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-da8d-1b94-8c64-864688f25ecd] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-db69-1c5d-9078-9a8ac06b0fb0] rows=1 params=['lab-cp2', 'warehouse-1', 'lab-cp2'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`warehouses` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  SQL[01f1f63c-dc2d-145f-885b-ffaf721e9f31] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-dd53-166c-9a73-076c069b6ebd] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-debc-1da1-b14c-89820dc81201] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-dfa3-1177-8f02-8449aedafdb7] rows=1 params=['lab-cp2', 'supplier-1', 'lab-cp2'] :: SELECT `name`, `tenant`, `scope`, `id`, `version` FROM `codology_lab`.`repl_lab_fixture`.`suppliers` WHERE `tenant` = ? AND `id` = ? AND `scope` = ? LIMIT 2
+  adapter row=product-2 {'scope': 'lab-cp2', 'name': 'Sample Gadget', 'on_hand': 12, 'target_stock': 10, 'warehouse_id': 'warehouse-1', 'warehouse_name': 'Central Warehouse', 'supplier_id': 'supplier-1', 'supplier_name': 'Acme Supply Co.', 'quantity': 0}
+PASS lab-cp2/product-2: adapter row matches independent observer
+[pushdown] EXPLAIN of one adapter-issued product read with literal parameters
+  SQL[01f1f63c-e07a-1256-8d07-0c32f648cb63] rows=1 params=[] :: EXPLAIN SELECT `id`, `version`, `tenant`, `scope`, `name`, `on_hand`, `target_stock`, `warehouse_id`, `supplier_id` FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = 'lab-cp2' AND `sc
+  plan: == Physical Plan ==
+PhotonResultStage
++- PhotonColumnarToRow
+   +- PhotonTopK(sortOrder=[id#21884 ASC NULLS FIRST], partitionOrderCount=0)
+      +- PhotonProject [id#21884, version#21892L, tenant#21885, scope#21886, name#21887, on_hand#21890L, target_stock#21891L, warehouse_id#21888, supplier_id#21889]
+         +- PhotonScan parquet codology_lab.repl_lab_fixture.products[id#21884,tenant#21885,scope#21886,name#21887,warehouse_id#21888,supplier_id#21889,on_hand#21890L,target_stock#21891L,version#21892L] DataFilters: [(tenant#21885 = lab-cp2), (scope#21886 = lab-cp2)], DictionaryFilters: [(scope#21886 = lab-cp2), (tenant#21885 = lab-cp2)], Format: parquet, Location: PreparedDeltaFileIndex(1 paths)[s3://<redacted-storage-path>, OptionalDataFilters: [], PartitionFilters: [], ReadSchema: struct<id:string,tenant:string,scope:string,name:string,warehouse_id:string,supplier_id:string,on..., RequiredDataFilters: [(tenant#21885 = lab-cp2), (scope#21886 = lab-cp2)]
+
+
+== Photon Explanation ==
+The query is fully supported by Photon.
+== Optimizer Statistics (table names per statistics state) ==
+  missing = 
+  partial = 
+  full    = products
+
+PASS warehouse returned an execution plan for the adapter read
+[fail-closed] wrong physical mapping
+  SQL[01f1f63c-e157-1f52-87d8-9cbdb0d65eb4] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-e246-11fa-a17c-3bf72da81da9] rows=10 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products_missing'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-e323-1e28-9c40-4aadb4d19334] rows=2 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products_missing'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  refused MappingDrift: a mapped source is absent from the Unity Catalog.
+PASS missing mapped table refuses the binding (MappingDrift)
+[fail-closed] wrong reader identity pin
+  SQL[01f1f63c-e40b-1215-b11b-3fa47b6a4af2] rows=1 params=[] :: SELECT current_user()
+  refused SessionInvalid: the warehouse session is not the declared reader principal.
+PASS reader principal mismatch refuses the binding (SessionInvalid)
+[fail-closed] undeclared traversal link
+  SQL[01f1f63c-e4e5-1561-9031-1eb04fba5ad1] rows=1 params=[] :: SELECT current_user()
+  SQL[01f1f63c-e5aa-119e-ae2d-f26e05c0ede6] rows=19 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, column_name, data_type, is_nullable FROM `codology_lab`.information_schema.columns WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-e67f-1062-9fcc-1baa84da942b] rows=3 params=['codology_lab', 'repl_lab_fixture', 'warehouses', 'suppliers', 'products'] :: SELECT table_name, table_type, data_source_format FROM `codology_lab`.information_schema.tables WHERE table_catalog = ? AND table_schema = ? AND table_name IN (?, ?, ?)
+  SQL[01f1f63c-e751-15c5-b56c-5dac2619c386] rows=0 params=['lab'] :: SELECT 1 FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? GROUP BY `id` HAVING COUNT(*) > 1 LIMIT 1
+  SQL[01f1f63c-e804-1848-8025-51629225fba5] rows=2 params=['lab', 'lab'] :: SELECT `id`, `version`, `tenant`, `scope`, `name`, `on_hand`, `target_stock`, `warehouse_id`, `supplier_id` FROM `codology_lab`.`repl_lab_fixture`.`products` WHERE `tenant` = ? AND `scope` IN (?) ORDE
+  refused MappingDrift: no declared link carries this source and name.
+PASS undeclared link traversal refuses
+[fail-closed] bogus warehouse id (warehouse failure class)
+  refused WarehouseUnavailable: statement transport failed without a parsable response: Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
+Error: 0bogus0000000000 is not a valid endpoint id.
+
+PASS unknown warehouse refuses the binding (WarehouseUnavailable)
+[permission] live UC-denied source: not evaluated (see attempt record)
+[observer-after] independent SELECT oracle, unchanged sources
+  SQL[01f1f63c-e989-1da9-8445-cbc68cffbd83] rows=6 params=[] :: SELECT p.tenant, p.scope, p.id, p.name, p.on_hand, p.target_stock,
+               w.id AS warehouse_id, w.name AS warehouse_name,
+               s.id AS supplier_id, s.name AS supplier_name,
+         
+  SQL[01f1f63c-ea49-1b46-8287-eaf9d3cf4899] rows=1 params=[] :: SELECT (SELECT COUNT(*) FROM codology_lab.repl_lab_fixture.purchase_orders), (SELECT COUNT(*) FROM codology_lab.repl_lab_fixture.request_ledger)
+observer rows=6 purchase_orders=0 request_ledger=0
+PASS observer sees exactly the six in-scope products
+PASS observer sees zero orders and zero ledger rows
+PASS observer rows are unchanged after adapter reads (no mutation)
+adapter+observer statements issued=96 in 152.3s (statement_ids in SQL[...] lines above)
+RESULT: PASS
