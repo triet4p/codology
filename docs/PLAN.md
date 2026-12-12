@@ -12,7 +12,7 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 
 **P1 — Data Platform Independence** là mốc triển khai hiện tại; các sprint dưới đây đã lên kế hoạch, chưa thực thi. S36–S44 đã đóng; **P0 — Developer Experience** giữ nguyên kết quả nghiệm thu.
 
-- [S45 — Đối chứng P0 và đọc trên PostgreSQL](sprint-plans/sprint-45.md): mở đầu bằng chuẩn so sánh chung và binding đọc PostgreSQL.
+- [S45 — Đối chứng P0 và đọc trên PostgreSQL](sprint-plans/sprint-45.md): HOÀN TẤT 5/5 tại `9d3b416` (T01 r2, T02 r2, T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane 276 xanh, Supabase lab).
 - [S46 — Đọc trên Databricks với Unity Catalog](sprint-plans/sprint-46.md): bắt đầu khi có chuẩn so sánh và quyền lab, không chờ đường ghi PostgreSQL.
 - [S47 — Ghi có guard hoặc từ chối trên PostgreSQL](sprint-plans/sprint-47.md): chốt `authorize_plan`, typed create, child-create và resume theo capability thực chứng.
 - [S48 — Quyết định ghi Databricks và nghiệm thu P1](sprint-plans/sprint-48.md): chốt bind/từ chối ghi, phạm vi replay và ma trận đối chứng trên ba backend.
