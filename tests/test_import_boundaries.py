@@ -16,6 +16,7 @@ _SCOPE = {
     "actions.relay",
     "actions.engine",
     "actions.resume",
+    "actions.function_call",
     "adapters.value_codec",
     "adapters.sqlite.provider",
     "adapters.sqlite.relay",
@@ -82,6 +83,11 @@ def _forbidden_rule(source: str, target: str) -> str | None:
             return "runtime coordinators must not depend on concrete providers"
         if _host_or_fixture(target):
             return "runtime coordinators must not depend on host/example/conformance wiring"
+    elif source_module == "function_call":
+        if _host_or_fixture(target):
+            return "the portable function gate must not depend on host/example/conformance wiring"
+        if _provider(target) and target != f"{_PACKAGE}.adapters.value_codec":
+            return "the portable function gate must not depend on concrete providers"
     elif source_module in {"postgres_relay", "postgres_redrive", "postgres_containment"}:
         if module in {"outbox", "engine", "resume", "decision", "relay_adapter"}:
             return (
