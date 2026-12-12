@@ -1,0 +1,122 @@
+=== RUN 1 of 2 (rerun over existing lab from round 1) ===
+forwarder 127.0.0.1:27411 -> socks5 127.0.0.1:40000 -> direct PG endpoint (host redacted)
+[t+0.00s] start driver psycopg=3.3.9 python=3.13.17
+server_version=17.12 version_line=PostgreSQL 17.12
+[t+3.07s] owner phase done: schema dropped/recreated, seeded, roles+grants created
+columns repl_lab.warehouses = id:text, tenant:text, scope:text, name:text, version:bigint
+columns repl_lab.suppliers = id:text, tenant:text, scope:text, name:text, version:bigint
+columns repl_lab.products = id:text, tenant:text, scope:text, name:text, warehouse_id:text, supplier_id:text, on_hand:bigint, target_stock:bigint, version:bigint
+columns repl_lab.purchase_orders = id:text, tenant:text, scope:text, product_id:text, warehouse_id:text, supplier_id:text, quantity:bigint, request_key:text, version:bigint
+columns repl_lab.request_ledger = tenant:text, principal:text, action:text, request_key:text, intent_fingerprint:text, execution_id:text, action_version:text, status:text, payload:text
+constraint repl_lab.products.products_on_hand_check: CHECK ((on_hand >= 0))
+constraint repl_lab.products.products_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.products.products_target_stock_check: CHECK ((target_stock >= 0))
+constraint repl_lab.products.products_tenant_supplier_id_fkey: FOREIGN KEY (tenant, supplier_id) REFERENCES repl_lab.suppliers(tenant, id)
+constraint repl_lab.products.products_tenant_warehouse_id_fkey: FOREIGN KEY (tenant, warehouse_id) REFERENCES repl_lab.warehouses(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_quantity_check: CHECK ((quantity > 0))
+constraint repl_lab.purchase_orders.purchase_orders_request_key_key: UNIQUE (request_key)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_product_id_fkey: FOREIGN KEY (tenant, product_id) REFERENCES repl_lab.products(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_supplier_id_fkey: FOREIGN KEY (tenant, supplier_id) REFERENCES repl_lab.suppliers(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_warehouse_id_fkey: FOREIGN KEY (tenant, warehouse_id) REFERENCES repl_lab.warehouses(tenant, id)
+constraint repl_lab.request_ledger.request_ledger_pkey: PRIMARY KEY (tenant, principal, action, request_key)
+constraint repl_lab.suppliers.suppliers_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.warehouses.warehouses_pkey: PRIMARY KEY (tenant, id)
+roles=['repl_observer', 'repl_reader', 'repl_writer']
+PASS exactly the three repl_* roles exist
+privileges repl_reader: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S0 I0 U0 D0] request_ledger[S0 I0 U0 D0]
+privileges repl_writer: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S1 I1 U1 D0] request_ledger[S1 I1 U1 D0]
+privileges repl_observer: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S1 I0 U0 D0] request_ledger[S1 I0 U0 D0]
+PASS observer connection principal is repl_observer
+[t+6.04s] observer query verbatim (executed for V0, V1, V2 with the tenant/scope params noted at each call):
+SELECT p.id,p.name,p.on_hand,p.target_stock,w.id,w.name,s.id,s.name FROM repl_lab.products p JOIN repl_lab.warehouses w ON w.tenant=p.tenant AND w.scope=p.scope AND w.id=p.warehouse_id JOIN repl_lab.suppliers s ON s.tenant=p.tenant AND s.scope=p.scope AND s.id=p.supplier_id WHERE p.tenant=%s AND p.scope=%s ORDER BY p.id
+[t+6.04s] observer execute params=('lab', 'lab')  # V0
+observer V0(lab/lab) rows=[('product-1', 'Sample Widget', 3, 10, 'warehouse-1', 'Central Warehouse', 'supplier-1', 'Acme Supply Co.'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse', 'supplier-1', 'Acme Supply Co.')]
+PASS V0 exact: 3/10 + 12/10 with traversed warehouse/supplier
+PASS on_hand/target_stock decode as Python int (bigint, no float)
+[t+6.13s] observer execute params=('lab-cp1', 'lab-cp1')  # V1
+observer V1(lab-cp1/lab-cp1) rows=[('product-1', 'Sample Widget', 5, 10, 'warehouse-1', 'Central Warehouse (V1 counterpart)', 'supplier-1', 'Acme Supply Co. (V1 counterpart)'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse (V1 counterpart)', 'supplier-1', 'Acme Supply Co. (V1 counterpart)')]
+PASS V1 exact: only product-1 input changed 3->5; product-2 (12/10) and every link unchanged
+[t+6.22s] observer execute params=('lab-cp2', 'lab-cp2')  # V2
+observer V2(lab-cp2/lab-cp2) rows=[('product-1', 'Sample Widget', 3, 10, 'warehouse-1', 'Central Warehouse (V2 counterpart)', 'supplier-2', 'Second Supply Co. (V2 counterpart)'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse (V2 counterpart)', 'supplier-1', 'Acme Supply Co. (V2 counterpart)')]
+PASS V2 exact: only product-1 supplier link retargeted to supplier-2; on_hand/target_stock unchanged (oracle quantity still 7)
+[t+6.31s] observer query verbatim:
+SELECT count(*) FROM repl_lab.products WHERE tenant='lab' AND scope='lab'
+PASS out-of-scope rows invisible under lab/lab filter (count=2 of 8)
+[t+6.40s] observer query verbatim:
+SELECT (SELECT count(*) FROM repl_lab.purchase_orders), (SELECT count(*) FROM repl_lab.request_ledger), (SELECT count(*) FROM repl_lab.products)
+observer counts purchase_orders=0 request_ledger=0 products_total=8
+PASS purchase_orders/request_ledger empty; 8 product rows total in lab
+PASS observer INSERT blocked (read-only) -> denied sqlstate=25006 (cannot execute INSERT in a read-only transaction)
+PASS reader SELECT V0 on_hand = [3, 12]
+PASS reader UPDATE products denied -> denied sqlstate=42501 (permission denied for table products)
+PASS reader INSERT purchase_orders denied -> denied sqlstate=42501 (permission denied for table purchase_orders)
+PASS writer SELECT V0 count=2
+PASS writer UPDATE products denied -> denied sqlstate=42501 (permission denied for table products)
+PASS writer INSERT purchase_orders privilege present (FK enforced, sqlstate=23503)
+PASS writer DELETE purchase_orders denied -> denied sqlstate=42501 (permission denied for table purchase_orders)
+[t+10.33s] final observer re-read (separate connection)
+PASS final observer re-read: still 0 orders, 0 ledger, product-1 on_hand=3
+ALL CHECKS PASSED (lab left in seeded V0 state)
+run1_exit=0
+=== RUN 2 of 2 (second consecutive rerun) ===
+forwarder 127.0.0.1:4170 -> socks5 127.0.0.1:40000 -> direct PG endpoint (host redacted)
+[t+0.00s] start driver psycopg=3.3.9 python=3.13.17
+server_version=17.12 version_line=PostgreSQL 17.12
+[t+2.93s] owner phase done: schema dropped/recreated, seeded, roles+grants created
+columns repl_lab.warehouses = id:text, tenant:text, scope:text, name:text, version:bigint
+columns repl_lab.suppliers = id:text, tenant:text, scope:text, name:text, version:bigint
+columns repl_lab.products = id:text, tenant:text, scope:text, name:text, warehouse_id:text, supplier_id:text, on_hand:bigint, target_stock:bigint, version:bigint
+columns repl_lab.purchase_orders = id:text, tenant:text, scope:text, product_id:text, warehouse_id:text, supplier_id:text, quantity:bigint, request_key:text, version:bigint
+columns repl_lab.request_ledger = tenant:text, principal:text, action:text, request_key:text, intent_fingerprint:text, execution_id:text, action_version:text, status:text, payload:text
+constraint repl_lab.products.products_on_hand_check: CHECK ((on_hand >= 0))
+constraint repl_lab.products.products_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.products.products_target_stock_check: CHECK ((target_stock >= 0))
+constraint repl_lab.products.products_tenant_supplier_id_fkey: FOREIGN KEY (tenant, supplier_id) REFERENCES repl_lab.suppliers(tenant, id)
+constraint repl_lab.products.products_tenant_warehouse_id_fkey: FOREIGN KEY (tenant, warehouse_id) REFERENCES repl_lab.warehouses(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_quantity_check: CHECK ((quantity > 0))
+constraint repl_lab.purchase_orders.purchase_orders_request_key_key: UNIQUE (request_key)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_product_id_fkey: FOREIGN KEY (tenant, product_id) REFERENCES repl_lab.products(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_supplier_id_fkey: FOREIGN KEY (tenant, supplier_id) REFERENCES repl_lab.suppliers(tenant, id)
+constraint repl_lab.purchase_orders.purchase_orders_tenant_warehouse_id_fkey: FOREIGN KEY (tenant, warehouse_id) REFERENCES repl_lab.warehouses(tenant, id)
+constraint repl_lab.request_ledger.request_ledger_pkey: PRIMARY KEY (tenant, principal, action, request_key)
+constraint repl_lab.suppliers.suppliers_pkey: PRIMARY KEY (tenant, id)
+constraint repl_lab.warehouses.warehouses_pkey: PRIMARY KEY (tenant, id)
+roles=['repl_observer', 'repl_reader', 'repl_writer']
+PASS exactly the three repl_* roles exist
+privileges repl_reader: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S0 I0 U0 D0] request_ledger[S0 I0 U0 D0]
+privileges repl_writer: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S1 I1 U1 D0] request_ledger[S1 I1 U1 D0]
+privileges repl_observer: warehouses[S1 I0 U0 D0] suppliers[S1 I0 U0 D0] products[S1 I0 U0 D0] purchase_orders[S1 I0 U0 D0] request_ledger[S1 I0 U0 D0]
+PASS observer connection principal is repl_observer
+[t+5.77s] observer query verbatim (executed for V0, V1, V2 with the tenant/scope params noted at each call):
+SELECT p.id,p.name,p.on_hand,p.target_stock,w.id,w.name,s.id,s.name FROM repl_lab.products p JOIN repl_lab.warehouses w ON w.tenant=p.tenant AND w.scope=p.scope AND w.id=p.warehouse_id JOIN repl_lab.suppliers s ON s.tenant=p.tenant AND s.scope=p.scope AND s.id=p.supplier_id WHERE p.tenant=%s AND p.scope=%s ORDER BY p.id
+[t+5.77s] observer execute params=('lab', 'lab')  # V0
+observer V0(lab/lab) rows=[('product-1', 'Sample Widget', 3, 10, 'warehouse-1', 'Central Warehouse', 'supplier-1', 'Acme Supply Co.'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse', 'supplier-1', 'Acme Supply Co.')]
+PASS V0 exact: 3/10 + 12/10 with traversed warehouse/supplier
+PASS on_hand/target_stock decode as Python int (bigint, no float)
+[t+5.86s] observer execute params=('lab-cp1', 'lab-cp1')  # V1
+observer V1(lab-cp1/lab-cp1) rows=[('product-1', 'Sample Widget', 5, 10, 'warehouse-1', 'Central Warehouse (V1 counterpart)', 'supplier-1', 'Acme Supply Co. (V1 counterpart)'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse (V1 counterpart)', 'supplier-1', 'Acme Supply Co. (V1 counterpart)')]
+PASS V1 exact: only product-1 input changed 3->5; product-2 (12/10) and every link unchanged
+[t+5.94s] observer execute params=('lab-cp2', 'lab-cp2')  # V2
+observer V2(lab-cp2/lab-cp2) rows=[('product-1', 'Sample Widget', 3, 10, 'warehouse-1', 'Central Warehouse (V2 counterpart)', 'supplier-2', 'Second Supply Co. (V2 counterpart)'), ('product-2', 'Sample Gadget', 12, 10, 'warehouse-1', 'Central Warehouse (V2 counterpart)', 'supplier-1', 'Acme Supply Co. (V2 counterpart)')]
+PASS V2 exact: only product-1 supplier link retargeted to supplier-2; on_hand/target_stock unchanged (oracle quantity still 7)
+[t+6.02s] observer query verbatim:
+SELECT count(*) FROM repl_lab.products WHERE tenant='lab' AND scope='lab'
+PASS out-of-scope rows invisible under lab/lab filter (count=2 of 8)
+[t+6.10s] observer query verbatim:
+SELECT (SELECT count(*) FROM repl_lab.purchase_orders), (SELECT count(*) FROM repl_lab.request_ledger), (SELECT count(*) FROM repl_lab.products)
+observer counts purchase_orders=0 request_ledger=0 products_total=8
+PASS purchase_orders/request_ledger empty; 8 product rows total in lab
+PASS observer INSERT blocked (read-only) -> denied sqlstate=25006 (cannot execute INSERT in a read-only transaction)
+PASS reader SELECT V0 on_hand = [3, 12]
+PASS reader UPDATE products denied -> denied sqlstate=42501 (permission denied for table products)
+PASS reader INSERT purchase_orders denied -> denied sqlstate=42501 (permission denied for table purchase_orders)
+PASS writer SELECT V0 count=2
+PASS writer UPDATE products denied -> denied sqlstate=42501 (permission denied for table products)
+PASS writer INSERT purchase_orders privilege present (FK enforced, sqlstate=23503)
+PASS writer DELETE purchase_orders denied -> denied sqlstate=42501 (permission denied for table purchase_orders)
+[t+9.48s] final observer re-read (separate connection)
+PASS final observer re-read: still 0 orders, 0 ledger, product-1 on_hand=3
+ALL CHECKS PASSED (lab left in seeded V0 state)
+run2_exit=0

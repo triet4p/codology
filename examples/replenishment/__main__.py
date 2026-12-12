@@ -18,12 +18,18 @@ from examples.replenishment.binding import (
     check_order_binding,
     check_purchase_order_binding,
 )
-from examples.replenishment.decision import run_decide
+from examples.replenishment.decision import run_decide, run_decide_wiring
 from examples.replenishment.read import (
     read_purchase_order,
     render_purchase_order,
     run_read,
     run_read_order,
+    run_read_wiring,
+)
+from examples.replenishment.read_profile import (
+    POSTGRES_LAB_PROFILE,
+    ProfileRefused,
+    bind_read_profile,
 )
 from examples.replenishment.runtime import OrderRefused, create_order_context, place_order
 
@@ -226,6 +232,21 @@ def _run_order_with_readback(database: Path, request_key: str) -> int:
     return 0
 
 
+def _run_read_profile(command: str, profile: str) -> int:
+    """Run one read-only command over a named profile; never fall back."""
+    try:
+        wiring = bind_read_profile(profile)
+    except ProfileRefused as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        if command == "read":
+            return run_read_wiring(wiring)
+        return run_decide_wiring(wiring)
+    finally:
+        wiring.close()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m examples.replenishment",
@@ -239,8 +260,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     read_parser.add_argument(
         "--db",
         type=Path,
-        required=True,
+        required=False,
         help="path of the existing replenishment database file to read",
+    )
+    read_parser.add_argument(
+        "--profile",
+        choices=[POSTGRES_LAB_PROFILE],
+        help="named read profile to bind instead of a database file",
     )
     read_order_parser = subparsers.add_parser(
         "read-order",
@@ -264,8 +290,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     decide_parser.add_argument(
         "--db",
         type=Path,
-        required=True,
+        required=False,
         help="path of the existing replenishment database file to read",
+    )
+    decide_parser.add_argument(
+        "--profile",
+        choices=[POSTGRES_LAB_PROFILE],
+        help="named read profile to bind instead of a database file",
     )
     order_parser = subparsers.add_parser(
         "order",
@@ -286,6 +317,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="scoped request key identifying this order attempt",
     )
     args = parser.parse_args(argv)
+    if args.command in {"read", "decide"} and bool(args.db) == bool(args.profile):
+        parser.error(f"{args.command} needs exactly one of --db or --profile")
+    if getattr(args, "profile", None):
+        return _run_read_profile(args.command, args.profile)
     target = Path(args.db)
     file_error = _check_database_file(target)
     if file_error is not None:

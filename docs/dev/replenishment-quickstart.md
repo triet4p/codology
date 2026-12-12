@@ -99,6 +99,20 @@ Output kỳ vọng (exit 0, một JSON object in đẹp với thụt lề 2 spac
 
 Checklist đối chiếu: `product-1` là 3/10, `product-2` là 12/10, cả hai ở `warehouse-1` do `supplier-1` cung ứng. Lệch bất kỳ giá trị nào trong số này nghĩa là lệnh đang đọc file khác hoặc file đã bị sửa tay.
 
+### Đọc qua profile PostgreSQL lab — `read`/`decide --profile postgres-lab`
+
+Cùng hai lệnh trên, thay `--db <file>` bằng `--profile postgres-lab` để đọc từ schema lab PostgreSQL (`repl_lab`) thay vì file SQLite. Lệnh cần host cài extra `postgres` và biến môi trường `REPL_LAB_PG_URL` chứa connection của owner lab — đặt trong shell hiện tại, không ghi vào file hay log, không in ra màn hình:
+
+```powershell
+$env:REPL_LAB_PG_URL = "<owner-connection-cua-lab>"
+uv run --locked --extra postgres python -m examples.replenishment read --profile postgres-lab
+uv run --locked --extra postgres python -m examples.replenishment decide --profile postgres-lab
+```
+
+Output là đúng một JSON object như đường `--db` (cùng renderer, cùng Function): trên dữ liệu lab chuẩn, `read` cho `product-1` 3/10 và `product-2` 12/10 kèm đúng warehouse/supplier đã traverse, `decide` cho quantity `7`/`0` với reason tương ứng. Tên profile là cấu hình lab do host cấp trong `read_profile.py` (schema `repl_lab`, tenant/scope `lab`, mapping `repl-lab-read-v1`): binding chạy trên role riêng `repl_reader` chỉ có quyền `SELECT`, chỉ chọn capability đọc (`READ_REF` + `LINK`) nên profile đọc được vẫn không tự cấp quyền ghi — muốn kiểm tra, đối chiếu bằng observer độc lập sẽ thấy số đơn và ledger không đổi sau `read`/`decide`.
+
+Chọn profile là fail-closed, không có fallback âm thầm sang SQLite: profile không tồn tại bị từ chối ngay ở lựa chọn tham số (exit 2); thiếu `REPL_LAB_PG_URL` thì lệnh dừng với exit 1 và nêu tên biến môi trường còn thiếu; truyền cả `--db` lẫn `--profile` (hoặc không truyền cái nào) cũng bị từ chối (exit 2). `order` và `read-order` không nhận `--profile`: đường ghi vẫn chỉ đi qua `--db` như mục 6.
+
 ## 5. Đề xuất bổ sung bằng Function — `decide` (chỉ hiển thị, không ghi đơn)
 
 Chạy ngay trên cùng file đã seed ở mục 2 (không cần seed lại):

@@ -19,7 +19,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from examples.replenishment.binding import BindingRefused, bind, bind_purchase_order
+from examples.replenishment.binding import BindingRefused, FixtureWiring, bind, bind_purchase_order
+from examples.replenishment.read_profile import PostgresReadWiring
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +77,23 @@ def read_inventory(database: Path) -> tuple[ProductReport, ...]:
         LookupError: If a product or one of its link targets is not readable.
         ValueError: If a bound field is missing or has an unexpected type.
     """
-    wiring = bind(Path(database))
+    return read_inventory_from_wiring(bind(Path(database)))
+
+
+def read_inventory_from_wiring(
+    wiring: FixtureWiring | PostgresReadWiring,
+) -> tuple[ProductReport, ...]:
+    """Read every granted product over assembled wiring and traverse its links.
+
+    This is the one inventory assembly both backend wirings feed: the same
+    typed rows become the same ``ProductReport`` values, so rendering never
+    depends on which binding produced the wiring. The caller owns the
+    wiring and closes it when it holds a releasable session.
+
+    Raises:
+        LookupError: If a product or one of its link targets is not readable.
+        ValueError: If a bound field is missing or has an unexpected type.
+    """
     reports: list[ProductReport] = []
     for row in wiring.read_products().rows:
         owner = f"product {row.key!r}"
@@ -181,6 +198,24 @@ def run_read(database: Path) -> int:
     return 0
 
 
+def run_read_wiring(wiring: FixtureWiring | PostgresReadWiring) -> int:
+    """Run the ``read`` rendering over already-assembled wiring.
+
+    Same JSON renderer and failure exits as ``run_read``; the caller owns
+    the wiring and closes it when it holds a releasable session.
+    """
+    try:
+        products = read_inventory_from_wiring(wiring)
+    except BindingRefused as exc:
+        print(f"error: binding refused: {exc}", file=sys.stderr)
+        return 1
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(render_report(products))
+    return 0
+
+
 def run_read_order(database: Path, order_id: str) -> int:
     """Run the ``read-order`` command over one existing database file.
 
@@ -235,11 +270,13 @@ __all__ = [
     "RelatedReport",
     "main",
     "read_inventory",
+    "read_inventory_from_wiring",
     "read_purchase_order",
     "render_purchase_order",
     "render_report",
     "run_read",
     "run_read_order",
+    "run_read_wiring",
 ]
 
 if __name__ == "__main__":

@@ -1,0 +1,41 @@
+forwarder 127.0.0.1:19140 -> socks5 127.0.0.1:40000 -> direct PG endpoint (host redacted)
+[t+1.17s] owner reset lab role passwords in-process (values not printed)
+PASS observer connection principal is repl_observer (separate raw SQL)
+[t+1.99s] observer snapshot BEFORE
+PASS observer lab/lab: exactly 2 products
+PASS observer lab-cp1/lab-cp1: exactly 2 products
+PASS observer lab-cp2/lab-cp2: exactly 2 products
+PASS observer counts before: 0 purchase_orders, 0 request_ledger
+PASS observer counts before: 8 product rows in lab
+[t+2.45s] CLI read/decide --profile postgres-lab (subprocesses)
+PASS CLI read --profile postgres-lab exit 0 (got 0)
+PASS CLI read --profile: stderr empty
+PASS CLI read --profile V0: products exactly match observer PG (ids, names, inputs, Links)
+PASS CLI decide --profile postgres-lab exit 0 (got 0)
+PASS CLI decide --profile V0: proposals exactly match observer+contract (7 thiếu hàng / 0 đã đủ)
+[t+76.52s] CLI selector refusals
+PASS CLI read --profile <unknown>: exit 2, stdout empty (no fallback)
+PASS CLI decide --db + --profile together: exit 2, stdout empty
+PASS CLI read --profile without env: exit 1 naming the missing env, no fallback
+PASS CLI order --profile: exit 2 (write path takes no read profile), stdout empty
+[t+78.88s] counterpart scopes via bind_read_profile + shared read/decide wiring
+PASS V1 input change on_hand 3->5: shared-wiring read exactly matches observer lab-cp1/lab-cp1
+PASS V1 input change on_hand 3->5: shared-wiring decide exactly matches observer+contract lab-cp1/lab-cp1
+[t+113.94s] counterpart lab-cp1/lab-cp1 done
+PASS V2 Link retarget supplier->supplier-2: shared-wiring read exactly matches observer lab-cp2/lab-cp2
+PASS V2 Link retarget supplier->supplier-2: shared-wiring decide exactly matches observer+contract lab-cp2/lab-cp2
+[t+148.75s] counterpart lab-cp2/lab-cp2 done
+[t+148.75s] SQLite fixture read/decide --db (independent observer)
+PASS SQLite observer before: 0 orders, 0 ledger
+PASS CLI SQLite read --db exit 0
+PASS SQLite read JSON equals PostgreSQL read JSON field-for-field (same oracle)
+PASS CLI SQLite decide --db exit 0
+PASS SQLite decide JSON equals PostgreSQL decide JSON field-for-field (7/0, same reasons)
+PASS SQLite observer after read/decide: still 0 orders, 0 ledger (no mutation)
+[t+149.94s] observer snapshot AFTER
+PASS observer counts after: 0 purchase_orders, 0 request_ledger
+PASS observer counts after: 8 product rows in lab
+PASS observer lab/lab unchanged after all read/decide runs
+PASS observer lab-cp1/lab-cp1 unchanged after all read/decide runs
+PASS observer lab-cp2/lab-cp2 unchanged after all read/decide runs
+[t+150.66s] ALL CHECKS PASSED (profile read/decide matches two independent observers; no mutation)
