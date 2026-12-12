@@ -8,6 +8,7 @@ from pathlib import Path
 
 from examples.replenishment.decision import run_decide
 from examples.replenishment.read import run_read
+from examples.replenishment.runtime import run_order
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -36,11 +37,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="path of the existing replenishment database file to read",
     )
+    order_parser = subparsers.add_parser(
+        "order",
+        help="create a purchase order for the first replenishment shortage",
+    )
+    order_parser.add_argument(
+        "--db",
+        type=Path,
+        required=True,
+        help="path of the existing replenishment database file to order against",
+    )
+    order_parser.add_argument(
+        "--request-key",
+        required=True,
+        help="scoped request key identifying this order attempt",
+    )
     args = parser.parse_args(argv)
     if args.command == "read":
         return run_read(args.db)
     if args.command == "decide":
         return run_decide(args.db)
+    if args.command == "order":
+        return run_order(args.db, args.request_key)
     parser.error(f"unknown command: {args.command}")
     return 2
 

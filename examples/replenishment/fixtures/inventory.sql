@@ -51,6 +51,19 @@ CREATE TABLE purchase_orders (
     FOREIGN KEY (tenant, supplier_id) REFERENCES suppliers (tenant, id)
 );
 
+CREATE TABLE request_ledger (
+    tenant TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    action TEXT NOT NULL,
+    request_key TEXT NOT NULL,
+    intent_fingerprint TEXT NOT NULL,
+    execution_id TEXT NOT NULL,
+    action_version TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (tenant, principal, action, request_key)
+);
+
 INSERT INTO warehouses (id, tenant, scope, name, version)
 VALUES ('warehouse-1', 'lab', 'lab', 'Central Warehouse', 1);
 

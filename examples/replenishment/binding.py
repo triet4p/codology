@@ -19,7 +19,15 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import cast
 
-from codology.actions.binding import Provider
+from codology import LinkedDeclarations, Snapshot, snapshot
+from codology.actions.binding import (
+    BoundAction,
+    Capability,
+    Deployment,
+    Enlistment,
+    Provider,
+    bind_action,
+)
 from codology.adapters.sqlite.link_execution import LinkMappingProof, execute_link_edge
 from codology.adapters.sqlite.preflight import (
     HostPreflight,
@@ -43,8 +51,15 @@ from codology.read.query import (
     ReadGrant,
     query,
 )
+from examples.replenishment.action import (
+    CREATE_PURCHASE_ORDER,
+    ORDER_GROUP,
+    link_order_model,
+)
 from examples.replenishment.model import (
     PRODUCT,
+    PURCHASE_ORDER,
+    PURCHASE_ORDER_GROUP,
     REPLENISHMENT_GROUP,
     SUPPLIER,
     WAREHOUSE,
@@ -91,6 +106,20 @@ PRODUCT_BINDING = ResourceBinding(
     ),
 )
 BINDINGS: tuple[ResourceBinding, ...] = (WAREHOUSE_BINDING, SUPPLIER_BINDING, PRODUCT_BINDING)
+PURCHASE_ORDER_BINDING = ResourceBinding(
+    PURCHASE_ORDER.identity,
+    PURCHASE_ORDER.version,
+    "purchase_orders",
+    ("product_id", "warehouse_id", "supplier_id", "quantity", "request_key"),
+    tenant_column="tenant",
+    scope_column="scope",
+    links=(
+        LinkBinding("product", PRODUCT, "navigable", "product_id"),
+        LinkBinding("warehouse", WAREHOUSE, "navigable", "warehouse_id"),
+        LinkBinding("supplier", SUPPLIER, "navigable", "supplier_id"),
+    ),
+)
+ORDER_BINDINGS: tuple[ResourceBinding, ...] = BINDINGS + (PURCHASE_ORDER_BINDING,)
 
 
 class BindingRefused(ValueError):
@@ -270,9 +299,70 @@ def bind(database: Path) -> FixtureWiring:
     )
 
 
+def check_order_binding(database: Path) -> PreflightReport:
+    """Preflight the order mapping, including the purchase-order write target."""
+    return preflight_binding(
+        validate_modules(REPLENISHMENT_GROUP, PURCHASE_ORDER_GROUP, ORDER_GROUP),
+        HostPreflight(
+            StorageProfile.SQLITE,
+            Path(database),
+            ORDER_BINDINGS,
+            Provider(PROVIDER_NAME, "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),
+        ),
+    )
+
+
+def order_deployment() -> Deployment:
+    """The demo deployment enlisting the purchase-order write in one session."""
+    return Deployment(
+        providers=(Provider(PROVIDER_NAME, "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),),
+        enlistments=(Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class OrderWiring:
+    """Assembled write authority over one preflighted file for ``order``.
+
+    ``bind_order`` is the only constructor callers should need: it refuses
+    files that fail preflight before any provider is created, and binds the
+    declared order Action to the demo deployment over the same file.
+    """
+
+    database: Path
+    provider: SQLiteProvider
+    linked: LinkedDeclarations
+    published: Snapshot
+    bound: BoundAction
+
+
+def bind_order(database: Path) -> OrderWiring:
+    """Preflight ``database`` and assemble the order wiring over it.
+
+    Raises:
+        BindingRefused: If preflight reports any diagnostic; the file is
+            left exactly as found — never seeded, reset or migrated.
+    """
+    report = check_order_binding(database)
+    if not report.ok or report.graph is None or report.proof is None:
+        raise BindingRefused(report.diagnostics)
+    linked = link_order_model()
+    published = snapshot(linked)
+    return OrderWiring(
+        database=Path(database),
+        provider=SQLiteProvider(database, SESSION, ORDER_BINDINGS),
+        linked=linked,
+        published=published,
+        bound=bind_action(published, order_deployment(), CREATE_PURCHASE_ORDER),
+    )
+
+
 __all__ = [
     "BINDINGS",
+    "ORDER_BINDINGS",
+    "OrderWiring",
     "PRODUCT_BINDING",
+    "PURCHASE_ORDER_BINDING",
     "PROVIDER_NAME",
     "READER_IDENTITY",
     "SCOPE",
@@ -283,6 +373,9 @@ __all__ = [
     "BindingRefused",
     "FixtureWiring",
     "bind",
+    "bind_order",
     "check_binding",
+    "check_order_binding",
+    "order_deployment",
     "read_permission",
 ]
