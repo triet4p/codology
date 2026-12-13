@@ -16,7 +16,7 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 - [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): HOÀN TẤT 5/5 tại `ff0bf00` (T01–T04 r1 + checkpoint, T05 r3 PASS; default lane xanh; derived + Functions + journey `propose`).
 - [S51 — Xem trước Action không ghi](sprint-plans/sprint-51.md): HOÀN TẤT 5/5 tại `7cb676b` (T01–T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane xanh; shared planning + typed preview + journey `preview` + zero-delta recheck).
 - [S52 — Kết hợp Action trong một giao dịch](sprint-plans/sprint-52.md): HOÀN TẤT 5/5 tại `d732bd1` (T01–T04 r1 + checkpoint, T05 r1 PASS; default lane xanh; child Action được cấp quyền đúng scope, typed create chung UoW, guard toàn grounds, preview tổ hợp, replay root).
-- [S53 — Gửi đơn tới hệ thống mua hàng](sprint-plans/sprint-53.md): 0/5 — connector lab được cấu hình, outbox cùng commit, receipt riêng.
+- [S53 - Gửi đơn mua hàng ra hệ thống ngoài](sprint-plans/sprint-53.md): HOÀN TẤT 5/5 tại 543be72 (T01/T02 r2 PASS, T03/T04/T05 r1 PASS + checkpoint; default lane xanh; profile lab, receiver độc lập, outbox trio, preview effect, relay receipt).
 - [S54 — Phục hồi và nghiệm thu P2](sprint-plans/sprint-54.md): 0/5 — phân biệt retry Action và retry delivery, cutover quickstart, bằng chứng trên một candidate.
 
 ## Backlog / future work
