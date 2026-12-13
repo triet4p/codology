@@ -53,7 +53,10 @@ def commit_guarded_writes(
     """Apply business, ledger and outbox writes before one gated physical commit.
 
     The optional callback runs after every enlisted value has been staged in
-    the unit and immediately before commit. Freshness guards are then proven
+    the unit and immediately before commit, so a caller can recheck plan
+    authority against the world as staged; callers also invoke that same
+    authorization before this staging boundary, so registered creates are
+    judged before any mutation is staged. Freshness guards are then proven
     on the same unit; a unit without a guard port refuses the commit instead
     of accepting a claim made outside its transaction. Any failure at those
     gates rolls the complete unit back.

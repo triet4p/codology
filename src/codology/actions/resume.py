@@ -55,6 +55,7 @@ from codology.actions.outbox import envelope as effect_envelope
 from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
+    GuardedCreate,
     GuardedWrite,
     StalePlan,
     TransactionUnavailable,
@@ -174,7 +175,9 @@ class _Context:
     moment: datetime
     clock: Callable[[], datetime] | None
     fixed_moment: datetime | None
-    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None = None
+    authorize_commit: (
+        Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None] | None
+    ) = None
     audit: AuditRecorder | None = None
 
     @property
@@ -236,7 +239,7 @@ def _commit_body(ctx: _Context, unit: ResumeUnitOfWork, state: _UnitState) -> Ac
         ctx.plan.registrations, ctx.bound, ctx.provider, ctx.principal, ctx.grants
     )
     if ctx.authorize_commit is not None:
-        ctx.authorize_commit(writes)
+        ctx.authorize_commit(writes, ())  # recomputed plans carry no creates
     guard_pairs = freshness_guards(
         ctx.plan.guards, ctx.bound, ctx.provider, ctx.principal, ctx.grants
     )
@@ -487,7 +490,7 @@ def _preflight(
     now: datetime | None,
     clock: Callable[[], datetime] | None,
     approval_expires_at: str | None,
-    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None,
+    authorize_commit: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None] | None,
     audit: AuditRecorder | None = None,
 ) -> _Context | ActionResult:
     moment = (now or (clock() if clock is not None else datetime.now(UTC))).astimezone(UTC)
@@ -651,7 +654,8 @@ def resume(
     now: datetime | None = None,
     clock: Callable[[], datetime] | None = None,
     approval_expires_at: str | None = None,
-    authorize_commit: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
+    authorize_commit: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
     audit: AuditRecorder | None = None,
 ) -> ActionResult:
     """Finish one approved execution on current data, or return a safe retry outcome.

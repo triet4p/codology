@@ -30,7 +30,7 @@ from typing import cast, final
 from codology.actions.audit import AuditRecorder, record_denied_attempt
 from codology.actions.binding import BoundAction
 from codology.actions.engine import ScopedEngineProvider, invoke
-from codology.actions.ports import GuardedWrite
+from codology.actions.ports import GuardedCreate, GuardedWrite
 from codology.actions.waiting import AwaitingExecution
 from codology.host import write_gate as _write_gate
 from codology.host.authority.policy import (
@@ -498,7 +498,13 @@ class HostInvokeToolset:
             for field_name in fields:
                 self._authorize_write(definition, by_field[field_name], grants)
 
-        def authorize_plan(writes: tuple[GuardedWrite, ...]) -> None:
+        def authorize_plan(
+            writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]
+        ) -> None:
+            # This host plan is exactly the two guarded writes below; a create
+            # is never part of it and must not slip through on table presence.
+            if creates:
+                raise PermissionError("field write denied.")
             expected = {
                 contract.order.identity: (
                     contract.order,
@@ -711,6 +717,7 @@ class HostInvokeToolset:
         grants: SessionGrantSet,
         waiting: AwaitingExecution,
         writes: tuple[GuardedWrite, ...],
+        creates: tuple[GuardedCreate, ...],
     ) -> None:
         """Apply requester and field-write gates to the recomputed pinned plan."""
         if self._ticket is None or self._boundary is None or self._policy is None:
@@ -723,6 +730,7 @@ class HostInvokeToolset:
             grants=grants,
             claims=self._contract.write_claims,
             writes=writes,
+            creates=creates,
             scopes=self._contract.scopes,
             waiting=waiting,
             reauthorize=lambda: self.requester_context(grants)[0],

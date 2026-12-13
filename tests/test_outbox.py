@@ -51,7 +51,12 @@ from codology import (
 from codology.actions.decision import approve, reject
 from codology.actions.engine import HandlerCtx, invoke
 from codology.actions.outbox import declared_effects
-from codology.actions.ports import GuardedWrite, SessionPlan, TransactionUnavailable
+from codology.actions.ports import (
+    GuardedCreate,
+    GuardedWrite,
+    SessionPlan,
+    TransactionUnavailable,
+)
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
 from codology.declarations import Action, Effect, Module, ObjectRef, ObjectType, Value
 from codology.declarations.behavior import Approval, Param
@@ -231,7 +236,8 @@ def _gate_deployment() -> Deployment:
 def _gate_invoke(
     path: Path,
     bound: Deployment | None = None,
-    authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
 ):
     pro = sqlite(path)
     return invoke(
@@ -516,7 +522,10 @@ def test_commit_gate_denial_rolls_back_business_ledger_and_outbox(
     path = database(tmp_path, amount=50_000)
     calls: list[tuple[GuardedWrite, ...]] = []
 
-    def deny_at_commit(writes: tuple[GuardedWrite, ...]) -> None:
+    def deny_at_commit(
+        writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]
+    ) -> None:
+        assert creates == ()
         calls.append(writes)
         assert len(writes) == 1
         write = writes[0]
@@ -531,12 +540,16 @@ def test_commit_gate_denial_rolls_back_business_ledger_and_outbox(
         ]
         assert _rows(path, "SELECT * FROM request_ledger") == []
         assert _outbox(path) == []
-        raise PermissionError("commit authority changed")
+        # The first (pre-staging) call allows staging; the commit-phase
+        # recheck refuses the staged business, ledger and outbox writes,
+        # so the rollback below is exercised on actually-staged values.
+        if len(calls) == 2:
+            raise PermissionError("commit authority changed")
 
     result = _gate_invoke(path, authorize_plan=deny_at_commit)
 
     assert result.attempt.code == "DENIED"
-    assert len(calls) == 1
+    assert len(calls) == 2
     assert _rows(path, "SELECT status, version FROM purchase_orders WHERE id = 'PO-1'") == [
         ("PENDING", 1)
     ]

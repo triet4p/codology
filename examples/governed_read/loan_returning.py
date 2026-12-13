@@ -54,7 +54,7 @@ from codology.actions.binding import (
     bind_action,
 )
 from codology.actions.engine import ScopedEngineProvider, invoke
-from codology.actions.ports import GuardedWrite
+from codology.actions.ports import GuardedCreate, GuardedWrite
 from codology.actions.results import ActionResult
 from codology.adapters.sqlite.audit import SqliteAuditRecorder
 from codology.adapters.sqlite.provider import SQLiteProvider
@@ -383,9 +383,11 @@ def return_loan(
         except LoanReturnRefused:
             raise PermissionError("field write denied.") from None
 
-    def authorize_plan(writes: tuple[GuardedWrite, ...]) -> None:
+    def authorize_plan(
+        writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]
+    ) -> None:
         try:
-            if len(writes) != 1:
+            if creates or len(writes) != 1:
                 raise PermissionError("field write denied.")
             write = writes[0]
             fields = {assignment.column for assignment in write.changes}

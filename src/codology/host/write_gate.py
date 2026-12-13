@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from typing import Protocol
 
-from codology.actions.ports import GuardedWrite
+from codology.actions.ports import GuardedCreate, GuardedWrite
 from codology.actions.waiting import AwaitingExecution
 from codology.host.authority.policy import OperationTarget, PermissionClaim, PolicyRefused
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
@@ -128,11 +128,16 @@ def authorize_resume_plan(
     grants: SessionGrantSet,
     claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]],
     writes: tuple[GuardedWrite, ...],
+    creates: tuple[GuardedCreate, ...] = (),
     scopes: tuple[str, ...],
     waiting: AwaitingExecution,
     reauthorize: Callable[[], Principal],
 ) -> None:
     """Recheck the requester and authorize the recomputed plan for one resume."""
+    # A resumed create is not part of this host plan; never authorize it by
+    # omission.
+    if creates:
+        raise PermissionError("resume authority denied.")
     requester = reauthorize()
     approval = waiting.required_approval
     if (

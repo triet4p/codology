@@ -12,7 +12,12 @@ from typing import cast, final
 from codology.actions.audit import AuditRecorder
 from codology.actions.binding import BoundAction
 from codology.actions.decision import ExecutionSnapshot
-from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
+from codology.actions.ports import (
+    CommitOutcomeUnknown,
+    GuardedCreate,
+    GuardedWrite,
+    TransactionUnavailable,
+)
 from codology.actions.resume import ResumeProvider
 from codology.actions.resume import resume as resume_execution
 from codology.actions.waiting import AwaitingExecution, decode_awaiting
@@ -169,8 +174,10 @@ class HostResumeToolset:
             self._contract.authority, waiting.action, self._contract.approval_action
         )
 
-        def authorize_commit(writes: tuple[GuardedWrite, ...]) -> None:
-            invoke.authorize_resume_plan(grants, waiting, writes)
+        def authorize_commit(
+            writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]
+        ) -> None:
+            invoke.authorize_resume_plan(grants, waiting, writes, creates)
 
         bindings = cast(Mapping[DefinitionKey, BoundAction], self._contract.bindings)
         result = resume_execution(

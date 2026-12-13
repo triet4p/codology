@@ -73,6 +73,7 @@ from codology.actions.outbox import (
 from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
+    GuardedCreate,
     GuardedWrite,
     ScopedEngineProvider,
     StalePlan,
@@ -320,7 +321,8 @@ def invoke(
     intent_fingerprint: str | None = None,
     approval_expires_at: str | None = None,
     write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None,
-    authorize_plan: Callable[[tuple[GuardedWrite, ...]], None] | None = None,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
     authorize_pending: Callable[[AwaitingExecution], None] | None = None,
     seal_pending: Callable[[AwaitingExecution], str] | None = None,
     audit: AuditRecorder | None = None,
@@ -525,7 +527,16 @@ def invoke(
                 "COMMITTED",
                 encode_result(_stored_result(record)),
             )
+        creates = plan_creates(active.create_batch, bound, provider, principal, grants)
+        # Plan authorization judges the whole plan — writes and every
+        # registered create, by target, scope and fields — before any mutation
+        # is staged, so a denial discards the unit with nothing applied or
+        # recorded. The same verifier runs again as the commit-phase recheck
+        # after staging, so authority revoked while the unit staged still
+        # refuses the commit; either denial rolls the complete unit back.
         authorize = authorize_plan
+        if authorize is not None:
+            authorize(writes, creates)
         results = commit_guarded_writes(
             provider,
             bound_session(bound),
@@ -534,9 +545,9 @@ def invoke(
             unit=unit,
             effects=envelopes,
             bound=bound,
-            before_commit=(lambda: authorize(writes)) if authorize is not None else None,
+            before_commit=(lambda: authorize(writes, creates)) if authorize is not None else None,
             guards=tuple(guard for _, guard in guard_pairs),
-            creates=plan_creates(active.create_batch, bound, provider, principal, grants),
+            creates=creates,
             audit_recorder=audit,
             audit_fact=committed_outcome_fact(
                 audit,

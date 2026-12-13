@@ -28,13 +28,14 @@ from typing import Literal, cast, final
 
 from codology.actions.binding import BoundAction
 from codology.actions.decision import DecisionRecord, ExecutionSnapshot
-from codology.actions.engine import invoke
+from codology.actions.engine import TransactionUnavailable, invoke
 from codology.actions.ledger import EXECUTION_READ_PERMISSION, decode_result
-from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
+from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite
+from codology.actions.ports import GuardedCreate as _GC
 from codology.actions.resume import ResumeProvider
 from codology.actions.resume import resume as resume_execution
 from codology.actions.waiting import AwaitingExecution, RequiredApproval, decode_awaiting
-from codology.host.approval import RecordedApprovalAuthority
+from codology.host.approval import RecordedApprovalAuthority as _Recorded
 from codology.host.authority.policy import (
     HostAuthorityDecision,
     HostPolicyAuthority,
@@ -604,12 +605,10 @@ class HostBreakGlassResumeToolset(_RequesterGate):
             raise BreakGlassRefused("scope")
         if principal.identity != decision.approval.requester.identity:
             raise BreakGlassRefused("scope")
-        recorded = RecordedApprovalAuthority(
-            self._contract.authority, waiting.action, surface.action_name
-        )
+        rec = _Recorded(self._contract.authority, waiting.action, surface.action_name)
 
-        def authorize_commit(writes: tuple[GuardedWrite, ...]) -> None:
-            if self._boundary is None or self._ticket is None:
+        def authorize_commit(writes: tuple[GuardedWrite, ...], creates: tuple[_GC, ...]) -> None:
+            if self._boundary is None or self._ticket is None or creates:
                 raise PermissionError("resume authority denied.")
             authorize_resume_plan(
                 boundary=self._boundary,
@@ -632,7 +631,7 @@ class HostBreakGlassResumeToolset(_RequesterGate):
             grants=read_grants,
             execution_id=execution_id,
             callback_key=approval.callback_key,
-            authority_provider=recorded,
+            authority_provider=rec,
             authorize_commit=authorize_commit,
         )
         self.authorize_result(principal, grants)
