@@ -44,6 +44,8 @@ PRODUCT = DefinitionKey("replenishment.product", "1.0.0")
 PURCHASE_ORDER = DefinitionKey("replenishment.purchase_order", "1.0.0")
 REPLENISHMENT_QUANTITY = DefinitionKey("replenishment.replenishment_quantity", "1.0.0")
 REPLENISHMENT_QUANTITY_PERMISSION = f"{REPLENISHMENT_QUANTITY.identity}.invoke"
+AVAILABLE_STOCK_SHORTAGE = DefinitionKey("replenishment.available_stock_shortage", "1.0.0")
+AVAILABLE_STOCK_SHORTAGE_PERMISSION = f"{AVAILABLE_STOCK_SHORTAGE.identity}.invoke"
 SUPPLY_HEAD = DefinitionKey("replenishment.supply_head", "1.0.0")
 SUPPLY_HEADS = DefinitionKey("replenishment.supply_heads", "1.0.0")
 HEAD_NAME = Field(str, required=True, nullable=False)
@@ -108,6 +110,16 @@ class PurchaseOrder(ObjectType):
     supplier = Link[Supplier, "one", "navigable", "required"]
 
 
+def shortage_quantity(stock: int, target_stock: int) -> int:
+    """Units still needed for ``stock`` to reach ``target_stock``, never below zero.
+
+    This is the one shortage rule: every Function that reports how much
+    stock is missing delegates here, over whichever stock figure its own
+    declared inputs name, instead of restating the arithmetic.
+    """
+    return max(0, target_stock - stock)
+
+
 class ReplenishmentQuantity(Function):
     """Units still needed to reach the target stock, never below zero."""
 
@@ -119,7 +131,21 @@ class ReplenishmentQuantity(Function):
     result = int
 
     def handler(self, ctx: FunctionContext, on_hand: int, target_stock: int) -> int:
-        return max(0, target_stock - on_hand)
+        return shortage_quantity(on_hand, target_stock)
+
+
+class AvailableStockShortage(Function):
+    """Units still needed for the derived available stock to reach the target."""
+
+    identity = AVAILABLE_STOCK_SHORTAGE.identity
+    version = AVAILABLE_STOCK_SHORTAGE.version
+    permission = AVAILABLE_STOCK_SHORTAGE_PERMISSION
+    available_stock: int
+    target_stock: int
+    result = int
+
+    def handler(self, ctx: FunctionContext, available_stock: int, target_stock: int) -> int:
+        return shortage_quantity(available_stock, target_stock)
 
 
 class Replenishment(Module):
@@ -127,7 +153,15 @@ class Replenishment(Module):
 
     identity = "replenishment.catalog"
     version = "1.0.0"
-    exports = (Warehouse, Supplier, Product, ReplenishmentQuantity, SupplyHead, SupplyHeads)
+    exports = (
+        Warehouse,
+        Supplier,
+        Product,
+        ReplenishmentQuantity,
+        AvailableStockShortage,
+        SupplyHead,
+        SupplyHeads,
+    )
 
 
 DEFINITIONS: tuple[type[Declaration], ...] = (
@@ -135,6 +169,7 @@ DEFINITIONS: tuple[type[Declaration], ...] = (
     Supplier,
     Product,
     ReplenishmentQuantity,
+    AvailableStockShortage,
     SupplyHead,
     SupplyHeads,
 )
@@ -168,6 +203,8 @@ def build_snapshot() -> Snapshot:
 
 
 __all__ = [
+    "AVAILABLE_STOCK_SHORTAGE",
+    "AVAILABLE_STOCK_SHORTAGE_PERMISSION",
     "DEFINITIONS",
     "HEAD_NAME",
     "PRODUCT",
@@ -180,6 +217,7 @@ __all__ = [
     "SUPPLY_HEAD",
     "SUPPLY_HEADS",
     "WAREHOUSE",
+    "AvailableStockShortage",
     "Product",
     "PurchaseOrder",
     "PurchaseOrderCatalog",
@@ -192,4 +230,5 @@ __all__ = [
     "build_snapshot",
     "link_model",
     "load_model",
+    "shortage_quantity",
 ]
