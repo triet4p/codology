@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from codology.actions.gate_support import request_scope
+from codology.actions.planning import PreviewResult
+from codology.actions.ports import Assignment
 from codology.actions.results import KEY_MISUSE_DETAIL
 from codology.adapters.databricks.declaration import DatabricksBindingError
 from codology.adapters.sqlite.preflight import PreflightReport
@@ -42,6 +45,7 @@ from examples.replenishment.runtime import (
     create_order_context,
     place_order,
     place_postgres_order,
+    preview_order,
 )
 
 _FIXTURE_HINT = (
@@ -247,6 +251,120 @@ def _run_order_with_readback(database: Path, request_key: str) -> int:
         )
     print(render_purchase_order(order))
     return 0
+
+
+def _render_preview(result: PreviewResult, database: Path, request_key: str) -> str:
+    """Render a planned preview as JSON that cannot be read as a commit.
+
+    The report states ``committed: false`` and carries no order identity;
+    planned creates/writes appear as ``would_create`` business values, and
+    ``invoke_separately`` is the exact ``order`` command that commits the
+    same proposal under the same request key when the developer chooses to.
+    """
+
+    def assignments(values: tuple[Assignment, ...]) -> dict[str, object]:
+        rendered: dict[str, object] = {}
+        for assignment in values:
+            if assignment.op == "set":
+                rendered[assignment.column] = assignment.value
+            else:
+                rendered[assignment.column] = {
+                    "op": assignment.op,
+                    "value": assignment.value,
+                }
+        return rendered
+
+    return json.dumps(
+        {
+            "preview": True,
+            "committed": False,
+            "status": "would_create" if result.would_create else "planned",
+            "kind": result.kind,
+            "action": f"{CREATE_PURCHASE_ORDER.identity}@{CREATE_PURCHASE_ORDER.version}",
+            "creates": [
+                {"resource": create.resource, "values": assignments(create.values)}
+                for create in result.creates
+            ],
+            "writes": [
+                {"resource": write.resource, "values": assignments(write.changes)}
+                for write in result.writes
+            ],
+            "invoke_separately": (
+                "python -m examples.replenishment order "
+                f"--db {database} --request-key {request_key}"
+            ),
+        },
+        indent=2,
+    )
+
+
+def _run_preview(database: Path, request_key: str) -> int:
+    """Preview the first shortage proposal's order; never commit it.
+
+    Plans the same proposal ``order`` would invoke on this exact file and
+    prints the expected creation with separate invoke guidance. Returns 0
+    only when a plan was produced, 2 when the file is missing, is not a
+    regular file, or the request key is blank, and 1 when binding is
+    refused before previewing, no proposal needs an order, or the planner
+    refused the preview.
+    """
+    target = Path(database)
+    file_error = _check_database_file(target)
+    if file_error is not None:
+        return file_error
+    if not request_key.strip():
+        print("error: request key is empty at the preview step", file=sys.stderr)
+        print("hint: pass a non-empty --request-key", file=sys.stderr)
+        return 2
+    binding_error = _check_binding(target, "previewing", check_order_binding)
+    if binding_error is not None:
+        return binding_error
+    try:
+        result = preview_order(target, request_key)
+    except LookupError as exc:
+        print(f"error: preview could not be computed for {target}: {exc}", file=sys.stderr)
+        print(
+            "hint: run decide on this file first; preview needs a readable "
+            "product with a positive shortage quantity",
+            file=sys.stderr,
+        )
+        return 1
+    if result.kind != "planned":
+        print(
+            f"error: preview refused ({result.kind}) for {target}: {result.detail}",
+            file=sys.stderr,
+        )
+        print(
+            "hint: no order was created; fix the cause and preview again — "
+            "invoke separately with order only after a preview plans",
+            file=sys.stderr,
+        )
+        return 1
+    print(_render_preview(result, target, request_key))
+    return 0
+
+
+def _run_preview_profile(profile: str) -> int:
+    """Refuse preview on a named lab profile; never fall back.
+
+    Neither lab profile exposes the read port preview planning requires:
+    their read providers carry no engine resource map, and their write
+    providers are exactly the writer surface a preview must not receive.
+    The selection itself refuses before any binding is attempted, and no
+    other backend is tried.
+    """
+    print(
+        f"error: profile {profile!r} carries no preview path for the order "
+        "Action; no preview was computed and no fallback backend is tried",
+        file=sys.stderr,
+    )
+    print(
+        "hint: use --db with a fixture database for preview, then invoke "
+        "separately with order on the same --db and --request-key; "
+        "read/decide remain available on this profile",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _run_read_profile(command: str, profile: str) -> int:
@@ -512,8 +630,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="scoped request key identifying this order attempt",
     )
+    preview_parser = subparsers.add_parser(
+        "preview",
+        help=(
+            "preview the purchase order the first shortage proposal would "
+            "create (read-only; nothing is committed — invoke separately "
+            "with order)"
+        ),
+    )
+    preview_parser.add_argument(
+        "--db",
+        type=Path,
+        required=False,
+        help="path of the existing replenishment database file to preview against",
+    )
+    preview_parser.add_argument(
+        "--profile",
+        choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
+        help="named profile (refused: lab profiles carry no preview path)",
+    )
+    preview_parser.add_argument(
+        "--request-key",
+        required=True,
+        help="request key the separate order invoke will use; preview does not consume it",
+    )
     args = parser.parse_args(argv)
-    if args.command in {"read", "decide", "order", "propose"} and bool(args.db) == bool(
+    if args.command in {"read", "decide", "order", "propose", "preview"} and bool(args.db) == bool(
         args.profile
     ):
         parser.error(f"{args.command} needs exactly one of --db or --profile")
@@ -525,6 +667,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_read_profile(args.command, args.profile)
     if args.command == "order" and getattr(args, "profile", None):
         return _run_order_profile(args.profile, args.request_key)
+    if args.command == "preview" and getattr(args, "profile", None):
+        return _run_preview_profile(args.profile)
     target = Path(args.db)
     file_error = _check_database_file(target)
     if file_error is not None:
@@ -559,6 +703,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         if args.command == "order":
             return _run_order_with_readback(args.db, args.request_key)
+        if args.command == "preview":
+            return _run_preview(args.db, args.request_key)
     except BindingRefused as exc:
         print(
             f"error: binding refused for {args.db} at the {step} step: {exc}",

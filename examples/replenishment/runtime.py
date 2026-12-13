@@ -24,6 +24,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from codology.actions.engine import invoke
+from codology.actions.planning import PreviewResult, preview_result
+from codology.actions.ports import ResourceSpec
 from codology.actions.results import ActionResult
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
@@ -47,7 +49,11 @@ from examples.replenishment.binding import (
     bind_order,
     read_permission,
 )
-from examples.replenishment.decision import decide_database, decide_inventory
+from examples.replenishment.decision import (
+    ReplenishmentProposal,
+    decide_database,
+    decide_inventory,
+)
 from examples.replenishment.model import (
     PRODUCT,
     PURCHASE_ORDER,
@@ -63,6 +69,7 @@ from examples.replenishment.read_profile import PostgresOrderWiring, bind_postgr
 
 if TYPE_CHECKING:
     from codology.adapters.postgres.adapter import PostgresReadProvider
+    from codology.adapters.sqlite.provider import SQLiteProvider
 
 _ORDER_DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT, PURCHASE_ORDER)
 
@@ -241,6 +248,95 @@ class OrderReport:
     quantity: int
 
 
+def _guarded_shortage(
+    database: Path,
+) -> tuple[
+    OrderContext,
+    ProductReport,
+    VersionedRef[Product],
+    VersionedRef[Warehouse],
+    VersionedRef[Supplier],
+    ReplenishmentProposal,
+]:
+    """Select the first shortage and re-read it under the order grants.
+
+    Shared by the committing invoke and the read-only preview so both plan
+    the same proposal: the decision read only selects the product, and the
+    quantity/reason plus the guarded refs come from the re-read rows.
+    """
+    proposal = next(
+        (item for item in decide_database(Path(database)) if item.quantity > 0),
+        None,
+    )
+    if proposal is None:
+        raise LookupError("no product needs a replenishment order.")
+    context = create_order_context(database)
+    guarded_product, product_ref, warehouse_ref, supplier_ref = _guarded_snapshot(
+        context, proposal.product.id
+    )
+    guarded = decide_inventory((guarded_product,))[0]
+    return context, guarded_product, product_ref, warehouse_ref, supplier_ref, guarded
+
+
+class _ReadOnlyOrderProvider:
+    """Read-port view of the order provider handed to preview planning.
+
+    Exposes only mapped resources and scoped resolution, so a preview
+    structurally cannot open a writer transaction or claim a ledger key
+    through the object it receives.
+    """
+
+    def __init__(self, inner: SQLiteProvider) -> None:
+        self._inner = inner
+
+    @property
+    def resources(self) -> Mapping[str, ResourceSpec]:
+        return self._inner.resources
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        return self._inner.resolve(ref, grant)
+
+
+def preview_order(database: Path, request_key: str) -> PreviewResult:
+    """Preview the first shortage proposal's order without committing it.
+
+    Plans the same proposal :func:`place_order` would invoke — same guarded
+    snapshot, quantity and reason — through the read-only preview planner
+    over a read-port view of the order provider. ``request_key`` names the
+    intent a separate invoke would use; the preview claims no ledger key,
+    writes no row and mints no committed identity, so the same key stays
+    usable for the real invoke afterwards.
+
+    Raises:
+        ValueError: If ``request_key`` is empty, or a guarded row carries a
+            field with an unexpected type.
+        BindingRefused: If ``database`` does not carry the bound schema.
+        LookupError: If no proposal needs an order, or a proposal row is
+            not readable under the context's grants.
+    """
+    if not request_key.strip():
+        raise ValueError("request_key must be a non-empty string.")
+    context, _guarded_product, product_ref, warehouse_ref, supplier_ref, guarded = (
+        _guarded_shortage(Path(database))
+    )
+    return preview_result(
+        linked=context.wiring.linked,
+        action=CREATE_PURCHASE_ORDER,
+        bound=context.wiring.bound,
+        provider=_ReadOnlyOrderProvider(context.wiring.provider),
+        principal=context.principal,
+        grants=context.grants,
+        parameters={
+            "product": product_ref,
+            "warehouse": warehouse_ref,
+            "supplier": supplier_ref,
+            "quantity": guarded.quantity,
+            "reason": guarded.reason,
+            "request_key": request_key,
+        },
+    )
+
+
 def place_order(database: Path, request_key: str) -> OrderReport:
     """Create the first shortage proposal's order under one request key.
 
@@ -262,17 +358,9 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     """
     if not request_key.strip():
         raise ValueError("request_key must be a non-empty string.")
-    proposal = next(
-        (item for item in decide_database(Path(database)) if item.quantity > 0),
-        None,
+    context, _guarded_product, product_ref, warehouse_ref, supplier_ref, guarded = (
+        _guarded_shortage(Path(database))
     )
-    if proposal is None:
-        raise LookupError("no product needs a replenishment order.")
-    context = create_order_context(database)
-    guarded_product, product_ref, warehouse_ref, supplier_ref = _guarded_snapshot(
-        context, proposal.product.id
-    )
-    guarded = decide_inventory((guarded_product,))[0]
     result = invoke_create_order(
         context,
         product=product_ref,
@@ -538,4 +626,5 @@ __all__ = [
     "invoke_create_order",
     "place_order",
     "place_postgres_order",
+    "preview_order",
 ]
