@@ -49,6 +49,7 @@ from examples.replenishment.available_stock import (
     product_stock_schema,
 )
 from examples.replenishment.binding import FixtureWiring
+from examples.replenishment.model import Product
 
 _SELECTED = (AVAILABLE_STOCK.on_hand_field, AVAILABLE_STOCK.reserved_field, "target_stock")
 
@@ -65,32 +66,28 @@ class ShortageSetRefused(ValueError):
     """
 
 
-def shortages_for_selection(
+def verified_selection_rows(
     wiring: FixtureWiring,
-    authority: FieldAuthority | None,
     gate: AvailableShortageGate | None = None,
     *,
     predicate: QueryPredicate | None = None,
     order: OrderBy | None = None,
     policy: QueryPolicy | None = None,
     limit: int = 20,
-) -> tuple[tuple[str, int], ...]:
-    """Units every product of one authorized selection still needs.
+) -> tuple[QueryRow[Product], ...]:
+    """Rows of one authorized selection, verified complete before use.
 
     The selection is the membership of ``predicate`` (or every readable
     product) under the wiring's current grant, paged internally at
     ``limit`` rows per page until the issued cursor terminates. The
     filtered count is requested on every page and must agree throughout;
-    the result holds exactly that many ``(key, shortage)`` pairs, in query
-    order, each decided by the single-object Function computation. A
-    valid empty selection returns ``()``.
+    the returned rows are exactly that many, in query order, with
+    distinct keys. A valid empty selection returns ``()``.
 
     Raises:
         FunctionCallDenied: The gate's caller lacks the invoke permission
             (checked before any row is read, so not even an empty result
             is issued to a revoked caller).
-        ProjectionRefused: The field authority denies a needed source.
-        AvailableStockRefused: A member's typed sources refuse derivation.
         ShortageSetRefused: Pagination could not be verified complete —
             the count changed or was not reported, a key repeated, a
             page overran the count, or the cursor did not terminate.
@@ -99,9 +96,7 @@ def shortages_for_selection(
     resolved = gate if gate is not None else bind_available_shortage_gate()
     if resolved.bound.permission not in resolved.principal.permissions:
         raise FunctionCallDenied(_GATE_DENIED)
-    schema = product_stock_schema()
-    request = ReadRequest(selected=_SELECTED)
-    results: list[tuple[str, int]] = []
+    rows: list[QueryRow[Product]] = []
     seen_keys: set[str] = set()
     seen_cursors: set[str] = set()
     expected_count: int | None = None
@@ -121,26 +116,68 @@ def shortages_for_selection(
             expected_count = page.count
         elif page.count != expected_count:
             raise ShortageSetRefused("the candidate set changed size between pages.")
-        if len(results) + len(page.rows) > expected_count:
+        if len(rows) + len(page.rows) > expected_count:
             raise ShortageSetRefused("the candidate set overran its reported count.")
         for row in page.rows:
             if row.key in seen_keys:
                 raise ShortageSetRefused("the candidate set repeated a member key.")
             seen_keys.add(row.key)
-            projection = project_row(schema, cast(QueryRow[object], row), request, authority)
-            results.append((row.key, shortage_for_projection(resolved, projection)))
+            rows.append(row)
         if page.next_cursor is None:
             break
         if not page.rows or page.next_cursor in seen_cursors:
             raise ShortageSetRefused("the candidate set cursor did not terminate.")
         seen_cursors.add(page.next_cursor)
         cursor = page.next_cursor
-    if len(results) != expected_count:
+    if len(rows) != expected_count:
         raise ShortageSetRefused("the candidate set membership is incomplete.")
+    return tuple(rows)
+
+
+def shortages_for_selection(
+    wiring: FixtureWiring,
+    authority: FieldAuthority | None,
+    gate: AvailableShortageGate | None = None,
+    *,
+    predicate: QueryPredicate | None = None,
+    order: OrderBy | None = None,
+    policy: QueryPolicy | None = None,
+    limit: int = 20,
+) -> tuple[tuple[str, int], ...]:
+    """Units every product of one authorized selection still needs.
+
+    The selection is verified complete by ``verified_selection_rows``;
+    the result holds exactly that many ``(key, shortage)`` pairs, in query
+    order, each decided by the single-object Function computation. A
+    valid empty selection returns ``()``.
+
+    Raises:
+        FunctionCallDenied: The gate's caller lacks the invoke permission.
+        ProjectionRefused: The field authority denies a needed source.
+        AvailableStockRefused: A member's typed sources refuse derivation.
+        ShortageSetRefused: Pagination could not be verified complete.
+        ReadDenied: The query or policy refuses the selection shape.
+    """
+    resolved = gate if gate is not None else bind_available_shortage_gate()
+    rows = verified_selection_rows(
+        wiring,
+        resolved,
+        predicate=predicate,
+        order=order,
+        policy=policy,
+        limit=limit,
+    )
+    schema = product_stock_schema()
+    request = ReadRequest(selected=_SELECTED)
+    results: list[tuple[str, int]] = []
+    for row in rows:
+        projection = project_row(schema, cast(QueryRow[object], row), request, authority)
+        results.append((row.key, shortage_for_projection(resolved, projection)))
     return tuple(results)
 
 
 __all__ = [
     "ShortageSetRefused",
     "shortages_for_selection",
+    "verified_selection_rows",
 ]
