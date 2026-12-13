@@ -23,10 +23,11 @@ or link change landed after the guarded re-read refuses the attempt
 instead of committing the stale quantity or destination. The composed
 preview variant plans that same root through the read-only preview
 planner over the composed context. The root declares a submission
-effect, and effect-declaring actions are outside the preview planning
-contract, so the preview returns a typed denial carrying no plan, no
-writer transaction, no ledger claim and no outbox intent; the same
-request key stays usable for the real invoke afterwards.
+effect, so the preview also returns that intended effect as an outline
+— its type and the visible payload part, never the dedup field that
+would name a committed row — with no writer transaction, no ledger
+claim, no outbox intent and no delivery promise; the same request key
+stays usable for the real invoke afterwards.
 """
 
 from __future__ import annotations
@@ -302,12 +303,18 @@ def preview_composed_order(
 ) -> PreviewResult:
     """Preview the first shortage proposal through the composed root.
 
-    The root declares a submission effect, whose meaning is completed only
-    by publication in the committing transaction, so the read-only preview
-    planner refuses it under its planning contract before any handler
-    runs: the result is a typed denial carrying no plan, and
-    ``authorize_plan`` is never consulted. The preview receives no writer
-    transaction and claims no ledger key and no outbox intent; the same
+    Plans the same root :func:`place_composed_order` would invoke, through
+    the read-only preview planner, so a planned result carries the child's
+    planned create and the outline of the root's declared submission
+    effect: the effect type (its logical destination) and the visible
+    payload part — product, warehouse, supplier, quantity and request
+    key — excluding the dedup field that only a commit can name. The
+    outline carries no transaction, outbox intent, receipt or delivery
+    token and promises no delivery; when the bound outbox integration
+    does not suit the declared effect, the preview is a typed denial
+    carrying no plan instead. ``authorize_plan`` (when given) judges the
+    planned create exactly once, as at invoke staging. The preview
+    receives no writer transaction and claims no ledger key; the same
     key stays usable for the real invoke afterwards.
 
     Raises:

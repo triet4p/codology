@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -33,6 +34,7 @@ from codology.actions.engine import BusinessRejected, HandlerCtx, InvokeDenied
 from codology.actions.ledger import LedgerEntry, RequestScope
 from codology.actions.planning import (
     PlannedCreate,
+    PlannedEffect,
     PreviewResult,
     preview_action,
     preview_result,
@@ -506,7 +508,7 @@ class _NotifyNote(Action):
     effects = (_Notify,)
 
     def handler(self, ctx: HandlerCtx, note: _Note) -> None:
-        raise AssertionError("an effect action must never be planned by preview")
+        raise AssertionError("an effect action must not run without a suitable outbox binding")
 
 
 class _PreviewLab(Module):
@@ -521,12 +523,8 @@ def _lab_linked() -> LinkedDeclarations:
     )
 
 
-def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -> None:
-    context, database = _context(tmp_path)
-    before = _digest(database)
-    provider = _ReadOnlyProvider(context.wiring.provider)
-    linked = _lab_linked()
-    deployment = Deployment(
+def _lab_deployment() -> Deployment:
+    return Deployment(
         providers=(
             Provider(
                 "lab-db",
@@ -540,20 +538,28 @@ def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -
             Enlistment("codology.outbox", "lab-db", "sqlite:main"),
         ),
     )
+
+
+def test_preview_refuses_approval_action_before_any_resolution(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    before = _digest(database)
+    provider = _ReadOnlyProvider(context.wiring.provider)
+    linked = _lab_linked()
+    deployment = _lab_deployment()
     principal = Principal("alice", "lab", frozenset({_PERM}))
-    for action in (_APPROVE_NOTE, _NOTIFY_NOTE):
-        with pytest.raises(InvokeDenied):
-            preview_action(
-                linked=linked,
-                action=action,
-                bound=bind_action(snapshot(linked), deployment, action),
-                provider=provider,
-                principal=principal,
-                grants={},
-                parameters={},
-            )
-    # Neither prerequisite refusal resolved an object or touched durable state:
-    # no row was read toward a handler, no workflow or ledger record was made.
+    with pytest.raises(InvokeDenied):
+        preview_action(
+            linked=linked,
+            action=_APPROVE_NOTE,
+            bound=bind_action(snapshot(linked), deployment, _APPROVE_NOTE),
+            provider=provider,
+            principal=principal,
+            grants={},
+            parameters={},
+        )
+    # The prerequisite refusal resolved no object and touched no durable
+    # state: no row was read toward a handler, no workflow or ledger
+    # record was made.
     assert provider.resolve_calls == 0
     assert _ledger_count(database) == 0
     assert _digest(database) == before
@@ -573,6 +579,36 @@ def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -
         )
     assert "approval" not in str(refused.value)
     assert provider.resolve_calls == 0
+
+
+def test_preview_denies_effect_action_when_outbox_binding_is_unsuitable(
+    tmp_path: Path,
+) -> None:
+    context, database = _context(tmp_path)
+    before = _digest(database)
+    provider = _ReadOnlyProvider(context.wiring.provider)
+    linked = _lab_linked()
+    bound = bind_action(snapshot(linked), _lab_deployment(), _NOTIFY_NOTE)
+    principal = Principal("alice", "lab", frozenset({_PERM}))
+
+    # A bound without the effect's outbox binding must refuse before the
+    # handler runs — previewing an outline of an intent nothing could
+    # publish would promise a send the integration cannot deliver.
+    with pytest.raises(InvokeDenied) as refused:
+        preview_action(
+            linked=linked,
+            action=_NOTIFY_NOTE,
+            bound=replace(bound, effects=()),
+            provider=provider,
+            principal=principal,
+            grants={},
+            parameters={},
+        )
+
+    assert str(refused.value) == "the declared effect integration is not bound for this preview."
+    assert provider.resolve_calls == 0
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
 
 
 def _typed_preview(
@@ -739,7 +775,10 @@ def test_typed_preview_reports_denied_without_a_plan(tmp_path: Path) -> None:
 
 def test_a_refused_preview_result_cannot_carry_a_plan() -> None:
     create = PlannedCreate("replenishment.purchase_order", (Assignment("quantity", "set", 5),))
+    effect = PlannedEffect(DefinitionKey("previewplan.notify", "1.0.0"))
     with pytest.raises(ValueError, match="no planned mutations"):
         PreviewResult(kind="denied", creates=(create,), detail="refused.")
+    with pytest.raises(ValueError, match="no planned mutations"):
+        PreviewResult(kind="denied", effects=(effect,), detail="refused.")
     with pytest.raises(ValueError, match="no refusal detail"):
         PreviewResult(kind="planned", creates=(create,), detail="refused.")

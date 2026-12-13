@@ -14,18 +14,23 @@ same verifier an invoke consults before staging — it judges the pinned
 writes and creates before the plan is returned; a refusal returns no plan.
 
 Only actions that meet the planning contract are previewable: the
-requester must hold the action's invoke permission, the declaration must
-carry no approval (previewing one must neither bypass nor mint an approval
-wait) and no effects (an effect's meaning is completed by publication at
-commit, which a preview cannot represent). Child calls keep the engine's
+requester must hold the action's invoke permission and the declaration
+must carry no approval (previewing one must neither bypass nor mint an
+approval wait). An effect-declaring action is previewable as an outline
+only: the handler runs into the same in-memory collector an invoke plans
+with, but the result carries each intended effect's type and visible
+payload part — never its dedup identity, execution identity or any
+receipt/delivery token — and the outbox binding must already suit the
+declared effects, because an unsuitable integration is denied before the
+handler rather than described as sendable. Child calls keep the engine's
 own restrictions during planning.
 
 ``preview_result`` presents the same outcome as consumer data — planned
-creates/writes stripped of keys, tenant scopes and every other
-writer-facing handle, or a typed refusal carrying a safe detail and no
-plan — so a consumer can tell a would-create from a business rejection, a
-stale world and a denial without catching exceptions or mistaking a
-preview for a committed ``ActionResult``.
+creates/writes and intended-effect outlines stripped of keys, tenant
+scopes and every other writer-facing handle, or a typed refusal carrying
+a safe detail and no plan — so a consumer can tell a would-create from a
+business rejection, a stale world and a denial without catching exceptions
+or mistaking a preview for a committed ``ActionResult``.
 """
 
 from __future__ import annotations
@@ -44,6 +49,7 @@ from codology.actions.engine import (
 from codology.actions.freshness import freshness_guards
 from codology.actions.gate_support import InvokeDenied, linked_action
 from codology.actions.ledger import canonicalize
+from codology.actions.outbox import OutboxError
 from codology.actions.ports import (
     Assignment,
     FreshnessGuard,
@@ -74,11 +80,13 @@ class PlannedAction:
     children: tuple[DefinitionKey, ...]
     arguments: Mapping[str, object]
     declaration: type[Action]
+    effects: tuple[PlannedEffect, ...] = ()
 
 
 PreviewKind = Literal["planned", "rejected", "stale", "denied"]
 
 _STALE_DETAIL = "the resolved world changed during planning; re-read and recompute."
+_EFFECT_BINDING_DETAIL = "the declared effect integration is not bound for this preview."
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,11 +115,33 @@ class PlannedWrite:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedEffect:
+    """Consumer view of one intended effect: its type and visible payload part.
+
+    The effect identity is the logical destination — it names the outbox
+    intent a commit would enqueue, never a transport endpoint or a bound
+    provider/session handle. Payload assignments exclude every field the
+    effect dedups on, and carry no dedup id, execution id, envelope id,
+    receipt or delivery token: nothing here can be submitted anywhere or
+    promised to be delivered, because publication completes only at a
+    separate commit and delivery only after that, neither of which a
+    preview performs or guarantees.
+    """
+
+    effect: DefinitionKey
+    payload: tuple[Assignment, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "payload", tuple(self.payload))
+
+
+@dataclass(frozen=True, slots=True)
 class PreviewResult:
     """Typed preview outcome for a consumer, separate from a committed result.
 
     ``kind="planned"`` carries the mutations a commit of the same inputs
-    would attempt (``would_create`` when it holds creates) and no detail.
+    would attempt (``would_create`` when it holds creates), any intended
+    effect outlines, and no detail.
     Every other kind is a refusal with a safe ``detail`` and no plan data:
     ``rejected`` for a handler business rule, ``stale`` when the resolved
     world moved during planning, and ``denied`` when authority or the
@@ -124,6 +154,7 @@ class PreviewResult:
     creates: tuple[PlannedCreate, ...] = ()
     writes: tuple[PlannedWrite, ...] = ()
     children: tuple[DefinitionKey, ...] = ()
+    effects: tuple[PlannedEffect, ...] = ()
     detail: str | None = None
 
     def __post_init__(self) -> None:
@@ -132,11 +163,12 @@ class PreviewResult:
         object.__setattr__(self, "creates", tuple(self.creates))
         object.__setattr__(self, "writes", tuple(self.writes))
         object.__setattr__(self, "children", tuple(self.children))
+        object.__setattr__(self, "effects", tuple(self.effects))
         if self.kind == "planned":
             if self.detail is not None:
                 raise ValueError("a planned preview carries no refusal detail.")
         else:
-            if self.creates or self.writes or self.children:
+            if self.creates or self.writes or self.children or self.effects:
                 raise ValueError("a refused preview carries no planned mutations.")
             if self.detail is None or not self.detail.strip():
                 raise ValueError("a refused preview needs a detail.")
@@ -203,9 +235,10 @@ def preview_action(
         raise InvokeDenied("the requester lacks the action's invoke permission.")
     if declaration.approval is not None:
         raise InvokeDenied("an approval-declared action is outside the preview planning contract.")
-    if declaration.effects:
-        raise InvokeDenied("an effect-declaring action is outside the preview planning contract.")
-    effects = _effects_for(declaration, linked, bound)
+    try:
+        effects = _effects_for(declaration, linked, bound)
+    except OutboxError:
+        raise InvokeDenied(_EFFECT_BINDING_DETAIL) from None
     try:
         execution, arguments = _plan_execution(
             entry=entry,
@@ -228,11 +261,25 @@ def preview_action(
         raise StalePlan("resolved", "", -1, 0, "preview") from exc
     except ReadDenied:
         raise InvokeDenied("a required read grant is not live for this preview.") from None
+    except OutboxError:
+        raise InvokeDenied(_EFFECT_BINDING_DETAIL) from None
     if authorize_plan is not None:
         try:
             authorize_plan(writes, creates)
         except PermissionError:
             raise InvokeDenied("the plan authority refused this plan.") from None
+    dedup_fields = {spec.key: frozenset(spec.dedup_key) for spec in effects}
+    planned_effects = tuple(
+        PlannedEffect(
+            intent.effect,
+            tuple(
+                Assignment(name, "set", value)
+                for name, value in intent.payload.items()
+                if name not in dedup_fields[intent.effect]
+            ),
+        )
+        for intent in execution.pending_effects
+    )
     return PlannedAction(
         writes=writes,
         creates=creates,
@@ -240,6 +287,7 @@ def preview_action(
         children=tuple(execution.children),
         arguments=arguments,
         declaration=declaration,
+        effects=planned_effects,
     )
 
 
@@ -287,12 +335,14 @@ def preview_result(
         creates=tuple(PlannedCreate(create.resource, create.values) for create in plan.creates),
         writes=tuple(PlannedWrite(write.resource, write.changes) for write in plan.writes),
         children=plan.children,
+        effects=plan.effects,
     )
 
 
 __all__ = [
     "PlannedAction",
     "PlannedCreate",
+    "PlannedEffect",
     "PlannedWrite",
     "PreviewKind",
     "PreviewResult",
