@@ -60,6 +60,7 @@ from codology.read.query import (
     ActiveSetFilter,
     ActiveSetUnavailable,
     AllOf,
+    AnyOf,
     Comparison,
     QueryPage,
     QueryPredicate,
@@ -229,14 +230,12 @@ def _pushdown_predicate(
             operator = "IS NOT NULL" if predicate.op == "!=" else "IS NULL"
             return f"{column} {operator}", ()
         return f"{column} {_COMPARE_SQL[predicate.op]} ?", (_encode(predicate.value, binding),)
-    if type(predicate) is AllOf:
-        clauses: list[str] = []
-        values: list[object] = []
-        for part in predicate.parts:
-            clause, part_values = _pushdown_predicate(part, readable, binding)
-            clauses.append(clause)
-            values.extend(part_values)
-        return f"({' AND '.join(clauses)})", tuple(values)
+    if type(predicate) in (AllOf, AnyOf):
+        joiner = " AND " if type(predicate) is AllOf else " OR "
+        pairs = [_pushdown_predicate(part, readable, binding) for part in predicate.parts]
+        clause = f"({joiner.join(item[0] for item in pairs)})"
+        values = tuple(value for item in pairs for value in item[1])
+        return clause, values
     raise UnsupportedSecureQuery(f"unsupported predicate type {type(predicate).__name__}.")
 
 

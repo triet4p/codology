@@ -65,7 +65,7 @@ Bốn nguyên tắc bắt buộc khi đọc §2–§4:
 | Bề mặt | Hành vi hiện trạng | Bằng chứng | Không phải |
 | --- | --- | --- | --- |
 | `query` | Authorize rồi validate trước khi gọi adapter; trả page do provider phát hành | [query.py:259–305](../../../src/codology/read/query.py#L259-L305) | Builder `ObjectSet` first-class hay lazy collection |
-| `Comparison` / `AllOf` | Sáu toán tử `==`/`!=`/`>`/`>=`/`<`/`<=`; value là `str`/`int`/`None`/`MinorMoney`, không `bool`; conjunction đệ quy | [query.py:93–126](../../../src/codology/read/query.py#L93-L126), [query.py:344–359](../../../src/codology/read/query.py#L344-L359) | Expression tree tổng quát hay aggregate predicate |
+| `Comparison` / `AllOf` / `AnyOf` | Sáu toán tử `==`/`!=`/`>`/`>=`/`<`/`<=`; value là `str`/`int`/`None`/`MinorMoney`, không `bool`; conjunction/disjunction đệ quy (`AnyOf` = OR, cursor tag `any` tách khỏi `all`) | [query.py:93–126](../../../src/codology/read/query.py#L93-L126), [query.py:344–359](../../../src/codology/read/query.py#L344-L359) | Expression tree tổng quát hay aggregate predicate |
 | `OrderBy` | `field` text + `direction` `asc`/`desc`; adapter thêm key làm tie-break | [query.py:129–139](../../../src/codology/read/query.py#L129-L139) | Thứ tự toàn cục qua nhiều definition hay multi-source |
 | `limit` / `count_requested` | `limit` phải `int` dương; `count` chỉ trả khi được yêu cầu | [query.py:259–305](../../../src/codology/read/query.py#L259-L305) | Aggregate tổng quát (sum/avg/min/max) |
 | `QueryRow.issue` / `as_ref` | Row do adapter phát hành; `as_ref` là đường duy nhất tới `VersionedRef` issued | [query.py:158–216](../../../src/codology/read/query.py#L158-L216) | Raw row API cho caller hay authority mang theo ref |

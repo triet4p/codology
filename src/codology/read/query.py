@@ -1,10 +1,8 @@
-"""Engine read boundary: authorize a query, push it down, then paginate and count.
+"""Engine read boundary: authorize a query, push down, then paginate and count.
 
-A consumer never reads rows from an adapter directly. The engine checks the
-principal's live read grant, accepts only a small predicate language with a
-provable pushdown, and binds each cursor to the authorized query context. Rows
-and counts are produced by the adapter from the same filtered set; the engine
-adds no silent postfilter and exposes no unfiltered count.
+A consumer never reads rows from an adapter directly: the engine checks the live
+grant, accepts only pushdown-provable predicates, binds each cursor to the
+authorized context, and exposes no silent postfilter or unfiltered count.
 """
 
 from __future__ import annotations
@@ -36,9 +34,17 @@ TraversalKind = Literal["navigable", "internal"]
 
 _COMPARE_OPS = frozenset({"==", "!=", ">", ">=", "<", "<="})
 _EQUALITY_OPS = frozenset({"==", "!="})
-
 _DIRECTIONS = frozenset({"asc", "desc"})
-
+_TYPED_OPERANDS: dict[LogicalType, tuple[type[object], str]] = {
+    LogicalType.BOOLEAN: (bool, "boolean predicates support equality only."),
+    LogicalType.INTEGER: (int, "an integer predicate needs an exact integer."),
+    LogicalType.TEXT: (str, "a text predicate needs an exact string."),
+    LogicalType.DECIMAL: (Decimal, "a decimal predicate needs an exact decimal."),
+    LogicalType.MONEY: (MinorMoney, "a money predicate needs an exact money value."),
+    LogicalType.DATE: (date, "a date predicate needs an exact date."),
+    LogicalType.INSTANT: (datetime, "an instant predicate needs an exact instant."),
+    LogicalType.DURATION: (timedelta, "a duration predicate needs an exact duration."),
+}
 ACTIVE_SET_TABLE = "codology_host_key_registry"
 ACTIVE_SET_DEFINITION_COLUMN = "definition_identity"
 ACTIVE_SET_TENANT_COLUMN = "tenant"
@@ -51,10 +57,8 @@ ACTIVE_SET_KNOWN_STATES = ("active", "retired", "purged")
 class ActiveSetFilter:
     """A host claim the adapter must push into the whole candidate set.
 
-    The claim names the shared lifecycle table and the exact storage whose
-    evidence it carries. It is not authority by itself: the adapter still
-    checks the storage binding and refuses any row whose lifecycle state is
-    missing or unrecognized.
+    The claim names the lifecycle table and exact storage evidence; it is not authority
+    by itself: the adapter still checks the binding and refuses missing/unknown state.
     """
 
     definition_identity: str
@@ -131,8 +135,7 @@ def _issuance_signature(
 class Issuance:
     """In-process provenance of an issued row or ref; never serialized.
 
-    It records only the tenant and scope of the row behind the handle. It is
-    not authority: resolve still re-checks the caller's live read grant.
+    It records only the handle's tenant/scope; resolve re-checks the caller's live grant.
     """
 
     __slots__ = ("tenant", "scopes")
@@ -243,16 +246,33 @@ class AllOf:
     parts: tuple[QueryPredicate, ...]
 
     def __post_init__(self) -> None:
-        parts = tuple(self.parts)
-        if not parts:
-            raise UnsupportedSecureQuery("all_of needs at least one predicate.")
-        for part in parts:
-            if type(part) is not Comparison and type(part) is not AllOf:
-                raise UnsupportedSecureQuery(f"unsupported predicate node {type(part).__name__}.")
-        object.__setattr__(self, "parts", parts)
+        object.__setattr__(self, "parts", _require_predicate_parts(self.parts, "all_of"))
 
 
-type QueryPredicate = Comparison | AllOf
+@dataclass(frozen=True, slots=True)
+class AnyOf:
+    """Disjunction of supported comparisons, evaluated inside the provider."""
+
+    parts: tuple[QueryPredicate, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "parts", _require_predicate_parts(self.parts, "any_of"))
+
+
+type QueryPredicate = Comparison | AllOf | AnyOf
+
+
+def _require_predicate_parts(
+    parts: tuple[QueryPredicate, ...], label: str
+) -> tuple[QueryPredicate, ...]:
+    """Validate the shared parts of one conjunction/disjunction predicate node."""
+    parts = tuple(parts)
+    if not parts:
+        raise UnsupportedSecureQuery(f"{label} needs at least one predicate.")
+    for part in parts:
+        if type(part) not in (Comparison, AllOf, AnyOf):
+            raise UnsupportedSecureQuery(f"unsupported predicate node {type(part).__name__}.")
+    return parts
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,10 +292,8 @@ class OrderBy:
 class LinkBinding:
     """Physical mapping claim for one declared link of a mapped resource.
 
-    ``target`` is the version-explicit destination definition.
-    ``foreign_key_side`` names the endpoint table storing ``foreign_key``.
-    ``unique_target`` is a source-side constraint limiting each target to one
-    source; target-side mappings use ``many`` cardinality.
+    ``target`` is the version-explicit destination; ``foreign_key_side`` names the endpoint
+    table storing ``foreign_key``; ``unique_target`` limits each target to one source.
     """
 
     name: str
@@ -444,7 +462,6 @@ def query[T](
         raise ActiveSetUnavailable("the active set claim is invalid.")
     if traverse is not None:
         _require_text(traverse, "traverse")
-
     if policy is not None:
         operations = ["projection", "order", "cursor"]
         if predicate is not None:
@@ -468,7 +485,6 @@ def query[T](
             raise ReadDenied(str(exc)) from None
     if predicate is not None:
         _validate_typed_predicate(predicate, provider, from_)
-
     binding = _binding_fingerprint(provider, from_)
     scope = _cursor_scope(
         from_,
@@ -515,10 +531,8 @@ def aggregate[T](
 ) -> int:
     """Compute one supported aggregate over the whole authorized logical set.
 
-    ``count`` is the only aggregate selected by the profile. The result is the
-    filtered authorized count produced by the provider, never a page size, a
-    raw provider read, or an inference from returned rows. Every other
-    operation is refused before the provider is called.
+    ``count`` is the only supported operation; the result is the filtered authorized
+    count from the provider, never a page size or row inference; others refuse pre-fetch.
     """
     if type(operation) is not str or operation not in _AGGREGATE_OPERATIONS:
         raise UnsupportedSecureQuery("unsupported aggregate operation.")
@@ -638,7 +652,7 @@ def _is_operand(value: object) -> bool:
 def _comparisons(predicate: QueryPredicate) -> tuple[Comparison, ...]:
     if type(predicate) is Comparison:
         return (predicate,)
-    if type(predicate) is AllOf:
+    if type(predicate) is AllOf or type(predicate) is AnyOf:
         found: list[Comparison] = []
         for part in predicate.parts:
             found.extend(_comparisons(part))
@@ -650,7 +664,6 @@ def _validate_typed_predicate(
     predicate: QueryPredicate, provider: object, definition: DefinitionKey
 ) -> None:
     """Refuse typed operands without an exact codec, before any provider work."""
-
     codec: _CodecView | None = None
     for comparison in _comparisons(predicate):
         value = comparison.value
@@ -668,32 +681,15 @@ def _validate_typed_predicate(
         if value is None:
             if not field.nullable or comparison.op not in _EQUALITY_OPS:
                 raise UnsupportedSecureQuery("a NULL predicate needs nullable equality.")
-        elif logical_type is LogicalType.BOOLEAN:
-            if type(value) is not bool or comparison.op not in _EQUALITY_OPS:
-                raise UnsupportedSecureQuery("boolean predicates support equality only.")
-        elif logical_type is LogicalType.INTEGER:
-            if type(value) is not int:
-                raise UnsupportedSecureQuery("an integer predicate needs an exact integer.")
-        elif logical_type is LogicalType.TEXT:
-            if type(value) is not str:
-                raise UnsupportedSecureQuery("a text predicate needs an exact string.")
-        elif logical_type is LogicalType.DECIMAL:
-            if type(value) is not Decimal:
-                raise UnsupportedSecureQuery("a decimal predicate needs an exact decimal.")
-        elif logical_type is LogicalType.MONEY:
-            if type(value) is not MinorMoney:
-                raise UnsupportedSecureQuery("a money predicate needs an exact money value.")
-        elif logical_type is LogicalType.DATE:
-            if type(value) is not date:
-                raise UnsupportedSecureQuery("a date predicate needs an exact date.")
-        elif logical_type is LogicalType.INSTANT:
-            if type(value) is not datetime:
-                raise UnsupportedSecureQuery("an instant predicate needs an exact instant.")
-        elif logical_type is LogicalType.DURATION:
-            if type(value) is not timedelta:
-                raise UnsupportedSecureQuery("a duration predicate needs an exact duration.")
-        else:
+            continue
+        spec = _TYPED_OPERANDS.get(logical_type) if type(logical_type) is LogicalType else None
+        if spec is None:
             raise UnsupportedSecureQuery("a typed predicate field has no supported codec.")
+        expected, message = spec
+        if type(value) is not expected or (
+            logical_type is LogicalType.BOOLEAN and comparison.op not in _EQUALITY_OPS
+        ):
+            raise UnsupportedSecureQuery(message)
 
 
 def _validate_predicate(predicate: QueryPredicate) -> None:
@@ -701,7 +697,7 @@ def _validate_predicate(predicate: QueryPredicate) -> None:
         if predicate.op not in _COMPARE_OPS or not _is_operand(predicate.value):
             raise UnsupportedSecureQuery("predicate has no verified pushdown.")
         return
-    if type(predicate) is AllOf:
+    if type(predicate) is AllOf or type(predicate) is AnyOf:
         for part in predicate.parts:
             _validate_predicate(part)
         return
@@ -730,8 +726,9 @@ def _canonical_predicate(predicate: QueryPredicate | None) -> object:
         return None
     if type(predicate) is Comparison:
         return ["cmp", predicate.field, predicate.op, _canonical(predicate.value)]
-    if type(predicate) is AllOf:
-        return ["all", [_canonical_predicate(part) for part in predicate.parts]]
+    if type(predicate) is AllOf or type(predicate) is AnyOf:
+        tag = "all" if type(predicate) is AllOf else "any"
+        return [tag, [_canonical_predicate(part) for part in predicate.parts]]
     raise UnsupportedSecureQuery(f"unsupported predicate type {type(predicate).__name__}.")
 
 
@@ -778,6 +775,7 @@ def _decode_cursor(cursor: str, scope: str) -> CursorPosition:
 
 __all__ = [
     "AllOf",
+    "AnyOf",
     "ActiveSetFilter",
     "ActiveSetUnavailable",
     "aggregate",

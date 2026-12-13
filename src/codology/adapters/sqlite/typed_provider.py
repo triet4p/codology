@@ -49,6 +49,7 @@ from codology.read.query import (
     ActiveSetFilter,
     ActiveSetUnavailable,
     AllOf,
+    AnyOf,
     Comparison,
     DefinitionKey,
     Issuance,
@@ -69,8 +70,10 @@ from codology.read.schema import (
     FieldAuthority,
     FieldValueRejected,
     LogicalSchema,
+    ProjectionRefused,
     ReadProjection,
     ReadRequest,
+    _predicate_fields,  # pyright: ignore[reportPrivateUsage]
     checked_fields,
     query_projection,
 )
@@ -237,22 +240,10 @@ def _used_fields(order: OrderBy, predicate: QueryPredicate | None) -> tuple[str,
     order_field = getattr(order, "field", None)
     if not isinstance(order_field, str):
         raise ObjectMaterializationError("the read request was refused.")
-    names = [order_field]
-
-    def collect(item: QueryPredicate | None) -> None:
-        if item is None:
-            return
-        if type(item) is Comparison:
-            names.append(item.field)
-            return
-        if type(item) is AllOf:
-            for part in item.parts:
-                collect(part)
-            return
-        raise ObjectMaterializationError("the read request was refused.")
-
-    collect(predicate)
-    return tuple(names)
+    try:
+        return (order_field, *_predicate_fields(predicate))
+    except ProjectionRefused:
+        raise ObjectMaterializationError("the read request was refused.") from None
 
 
 class ObjectMaterializer:
@@ -794,8 +785,9 @@ class TypedProvider:
     def _physical_predicate(self, codec: ValueCodec, predicate: QueryPredicate) -> QueryPredicate:
         if type(predicate) is Comparison:
             return replace(predicate, field=self._physical_field(codec, predicate.field))
-        if type(predicate) is AllOf:
-            return AllOf(tuple(self._physical_predicate(codec, part) for part in predicate.parts))
+        if type(predicate) is AllOf or type(predicate) is AnyOf:
+            mapped = tuple(self._physical_predicate(codec, part) for part in predicate.parts)
+            return AllOf(mapped) if type(predicate) is AllOf else AnyOf(mapped)
         raise UnsupportedSecureQuery("unsupported query predicate.")
 
     def _row(self, codec: ValueCodec, row: QueryRow[object]) -> QueryRow[object]:

@@ -23,7 +23,7 @@ from codology.actions.ports import Assignment, Condition, GuardedWrite
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.money import MinorMoney
-from codology.read.query import AllOf, Comparison, QueryPredicate, UnsupportedSecureQuery
+from codology.read.query import AllOf, AnyOf, Comparison, QueryPredicate, UnsupportedSecureQuery
 from codology.read.schema import FieldSpec, FieldValueRejected, LogicalSchema, SchemaError
 
 CODEC_REVISION = 1
@@ -523,6 +523,8 @@ class ValueCodec:
             return Comparison(predicate.field, predicate.op, value)
         if type(predicate) is AllOf:
             return AllOf(tuple(self.encode_predicate(part) for part in predicate.parts))
+        if type(predicate) is AnyOf:
+            return AnyOf(tuple(self.encode_predicate(part) for part in predicate.parts))
         raise FieldValueRejected(_UNKNOWN_FIELD)
 
     def _encode_assignment(self, item: Assignment) -> Assignment:

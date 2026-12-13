@@ -255,6 +255,7 @@ from codology.read.link_traversal import (
 )
 from codology.read.query import (
     AllOf,
+    AnyOf,
     Comparison,
     CursorPosition,
     InvalidCursor,
@@ -483,6 +484,7 @@ __all__ = [
     "UnknownProvider",
     "WrongKind",
     "AllOf",
+    "AnyOf",
     "Comparison",
     "CursorPosition",
     "InvalidCursor",

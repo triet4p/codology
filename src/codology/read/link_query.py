@@ -33,6 +33,7 @@ from codology.read.link_traversal import (
 )
 from codology.read.query import (
     AllOf,
+    AnyOf,
     Comparison,
     CursorPosition,
     OrderBy,
@@ -196,7 +197,7 @@ def route_query_scope(
 def _comparisons(predicate: QueryPredicate) -> tuple[Comparison, ...]:
     if type(predicate) is Comparison:
         return (predicate,)
-    if type(predicate) is AllOf:
+    if type(predicate) is AllOf or type(predicate) is AnyOf:
         found: list[Comparison] = []
         for part in predicate.parts:
             found.extend(_comparisons(part))
@@ -271,6 +272,8 @@ def _matches(
 ) -> bool:
     if type(predicate) is AllOf:
         return all(_matches(part, row, logical) for part in predicate.parts)
+    if type(predicate) is AnyOf:
+        return any(_matches(part, row, logical) for part in predicate.parts)
     if type(predicate) is not Comparison:
         raise UnsupportedSecureQuery(_REJECTED)
     value = _field_value(predicate.field, row, logical)

@@ -19,6 +19,7 @@ from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
     ActiveSetFilter,
     AllOf,
+    AnyOf,
     Comparison,
     OrderBy,
     Principal,
@@ -247,7 +248,7 @@ def _predicate_fields(predicate: QueryPredicate | None) -> tuple[str, ...]:
         return ()
     if type(predicate) is Comparison:
         return (predicate.field,)
-    if type(predicate) is AllOf:
+    if type(predicate) is AllOf or type(predicate) is AnyOf:
         names: list[str] = []
         for part in predicate.parts:
             names.extend(_predicate_fields(part))

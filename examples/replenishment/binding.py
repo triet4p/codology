@@ -56,6 +56,8 @@ from codology.read.query import (
     OrderBy,
     Principal,
     QueryPage,
+    QueryPolicy,
+    QueryPredicate,
     QueryRow,
     ReadGrant,
     query,
@@ -292,6 +294,38 @@ class FixtureWiring:
         if len(page.rows) != 1:
             raise LookupError(f"product {key!r} is not readable in this fixture.")
         return page.rows[0]
+
+    def query_products(
+        self,
+        *,
+        predicate: QueryPredicate | None = None,
+        order: OrderBy | None = None,
+        cursor: str | None = None,
+        limit: int = 20,
+        count_requested: bool = False,
+        policy: QueryPolicy | None = None,
+    ) -> QueryPage[Product]:
+        """Read one composed product set through the governed typed query.
+
+        Conjunction/disjunction predicates, order, keyset cursor, limit and
+        the filtered count travel on the same authorized request, so the
+        issued cursor stays bound to this exact predicate, order, grant and
+        policy revision. A refused shape raises before any row is returned;
+        no traversal is reachable from this entry.
+        """
+        return query(
+            provider=self.provider,
+            principal=self.principal,
+            grant=self.grants[PRODUCT],
+            from_=PRODUCT,
+            target=Product,
+            order=OrderBy("id") if order is None else order,
+            predicate=predicate,
+            cursor=cursor,
+            limit=limit,
+            count_requested=count_requested,
+            policy=policy,
+        )
 
     def warehouse_of(self, source: QueryRow[Product]) -> QueryRow[Warehouse]:
         """Traverse the product ``warehouse`` link to its warehouse row."""

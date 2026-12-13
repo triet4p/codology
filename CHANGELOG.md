@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Typed object-set queries now support `AnyOf` (OR) end-to-end on the SQLite path: recursive validation, parenthesized OR pushdown, and a distinct `any` cursor tag that refuses reuse across changed branches. Policy redaction applies to every OR branch before fetch.
 - `authorize_plan` now also receives the registered creates (`authorize_plan(writes, creates)`), judged by the verifier before any staging and rechecked at `before_commit`; plans containing creates are refused by host verifiers unless explicitly granted. `authorize_commit` carries the same pair on resume. Callers passing custom verifiers must accept the new parameter.
 - PostgreSQL units can now perform a guarded typed `create`: one version-1 INSERT under the pinned tenant/scope beside its scoped ledger entry in the same transaction, with stale-plan and recheck denials rolling back the whole unit. Constraint violations surface as `CreateConflict` (engine `DENIED`); there is no UPSERT fallback.
 - The replenishment example can now publish a real order on PostgreSQL (`order --profile postgres-lab`): the selector binds only when the catalog proves ATOMIC + ledger + CREATE plus per-role table privileges (`has_table_privilege` on each role's own session), refusing at bind otherwise; the committed order reads back through a fresh reader session and replays deduplicated under the same request key. Resumed-unit create stays refused (no fast path); Databricks order stays refused at bind (read-only).
