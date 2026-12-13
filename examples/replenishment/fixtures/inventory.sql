@@ -65,6 +65,13 @@ CREATE TABLE request_ledger (
     PRIMARY KEY (tenant, principal, action, request_key)
 );
 
+CREATE TABLE outbox (
+    id TEXT PRIMARY KEY,
+    dedup_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
 INSERT INTO warehouses (id, tenant, scope, name, version)
 VALUES ('warehouse-1', 'lab', 'lab', 'Central Warehouse', 1);
 

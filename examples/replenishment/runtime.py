@@ -22,10 +22,11 @@ the rows the engine resolved before dispatching, so a reservation, target
 or link change landed after the guarded re-read refuses the attempt
 instead of committing the stale quantity or destination. The composed
 preview variant plans that same root through the read-only preview
-planner over the composed context, so the child's planned create
-appears in the root preview under the same dispatch authority, with no
-writer transaction, no ledger claim and no authority granted to the
-caller.
+planner over the composed context. The root declares a submission
+effect, and effect-declaring actions are outside the preview planning
+contract, so the preview returns a typed denial carrying no plan, no
+writer transaction, no ledger claim and no outbox intent; the same
+request key stays usable for the real invoke afterwards.
 """
 
 from __future__ import annotations
@@ -301,16 +302,13 @@ def preview_composed_order(
 ) -> PreviewResult:
     """Preview the first shortage proposal through the composed root.
 
-    Plans the same proposal :func:`place_composed_order` would invoke —
-    same guarded snapshot, quantity and reason — through the coordinating
-    root over a read-port view of the composed provider. The root's
-    dispatch of the declared child creation runs under the same checked
-    delegation and live child permission as an invoke, so the child's
-    planned create is gathered into the root preview; ``authorize_plan``,
-    when given, judges that plan the one time a preview judges it. The
-    preview receives no writer transaction and claims no ledger key: a
-    child, delegation or plan refusal returns a typed denial carrying no
-    child's plan, and the same key stays usable for the real invoke.
+    The root declares a submission effect, whose meaning is completed only
+    by publication in the committing transaction, so the read-only preview
+    planner refuses it under its planning contract before any handler
+    runs: the result is a typed denial carrying no plan, and
+    ``authorize_plan`` is never consulted. The preview receives no writer
+    transaction and claims no ledger key and no outbox intent; the same
+    key stays usable for the real invoke afterwards.
 
     Raises:
         ValueError: If ``request_key`` is empty, or a guarded row carries a

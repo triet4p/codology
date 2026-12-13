@@ -56,6 +56,7 @@ _EXPECTED_ORDER_TABLES = {
     "products",
     "purchase_orders",
     "request_ledger",
+    "outbox",
 }
 
 

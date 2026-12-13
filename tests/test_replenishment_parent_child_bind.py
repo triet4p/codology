@@ -37,6 +37,7 @@ from codology import (
     snapshot,
 )
 from codology.actions.binding import (
+    OUTBOX_RESOURCE,
     AmbientServiceIdentity,
     BoundAction,
     MissingCapability,
@@ -54,8 +55,11 @@ from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER_PERMISSION,
     PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
     PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION,
+    PURCHASE_ORDER_SUBMISSION,
     CreatePurchaseOrder,
     PlacePurchaseOrderFromProposal,
+    PurchaseOrderSubmission,
+    PurchaseOrderSubmissionPayload,
     link_order_model,
 )
 from examples.replenishment.binding import (
@@ -79,6 +83,7 @@ from examples.replenishment.model import (
     Warehouse,
 )
 from examples.replenishment.order_binding import (
+    EFFECT_DEDUP,
     OrderWiring,
     bind_composed_order,
     composed_order_deployment,
@@ -169,7 +174,12 @@ class DecoyOrderActions(Module):
 
     identity = "replenishment.order_actions"
     version = "1.0.0"
-    exports = (PlacePurchaseOrderFromProposal, NextCreatePurchaseOrder)
+    exports = (
+        PlacePurchaseOrderFromProposal,
+        NextCreatePurchaseOrder,
+        PurchaseOrderSubmissionPayload,
+        PurchaseOrderSubmission,
+    )
 
 
 class UndeclaredOrderActions(Module):
@@ -177,7 +187,12 @@ class UndeclaredOrderActions(Module):
 
     identity = "replenishment.order_actions"
     version = "1.0.0"
-    exports = (UndeclaredCallRoot, CreatePurchaseOrder)
+    exports = (
+        UndeclaredCallRoot,
+        CreatePurchaseOrder,
+        PurchaseOrderSubmissionPayload,
+        PurchaseOrderSubmission,
+    )
 
 
 def _setup(
@@ -214,7 +229,9 @@ def _parameters(context: OrderContext, *, quantity: int = 7) -> dict[str, object
 
 def _deployment(
     *,
-    capabilities: frozenset[Capability] = frozenset({Capability.ATOMIC_TRANSACTION}),
+    capabilities: frozenset[Capability] = frozenset(
+        {Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}
+    ),
     enlist: bool = True,
     delegations: tuple[DelegationGrant, ...] | None = None,
 ) -> Deployment:
@@ -228,9 +245,14 @@ def _deployment(
             ),
         )
     return Deployment(
-        providers=(Provider(PROVIDER_NAME, "sqlite", capabilities),),
+        providers=(Provider(PROVIDER_NAME, "sqlite", capabilities, EFFECT_DEDUP),),
         enlistments=(
-            (Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),) if enlist else ()
+            (
+                Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),
+                Enlistment(OUTBOX_RESOURCE, PROVIDER_NAME, SESSION),
+            )
+            if enlist
+            else ()
         ),
         delegations=delegations,
     )
@@ -285,7 +307,13 @@ def _linked_decoy() -> LinkedDeclarations:
             REPLENISHMENT_GROUP,
             PURCHASE_ORDER_GROUP,
             ModuleDeclarations(
-                DecoyOrderActions, (PlacePurchaseOrderFromProposal, NextCreatePurchaseOrder)
+                DecoyOrderActions,
+                (
+                    PlacePurchaseOrderFromProposal,
+                    NextCreatePurchaseOrder,
+                    PurchaseOrderSubmissionPayload,
+                    PurchaseOrderSubmission,
+                ),
             ),
         )
     )
@@ -296,7 +324,15 @@ def _linked_undeclared() -> LinkedDeclarations:
         load(
             REPLENISHMENT_GROUP,
             PURCHASE_ORDER_GROUP,
-            ModuleDeclarations(UndeclaredOrderActions, (UndeclaredCallRoot, CreatePurchaseOrder)),
+            ModuleDeclarations(
+                UndeclaredOrderActions,
+                (
+                    UndeclaredCallRoot,
+                    CreatePurchaseOrder,
+                    PurchaseOrderSubmissionPayload,
+                    PurchaseOrderSubmission,
+                ),
+            ),
         )
     )
 
@@ -323,7 +359,13 @@ def test_bound_root_pins_child_and_commits_one_order_and_ledger(tmp_path: Path) 
         )
     ]
     assert bound.session is not None
-    assert bound.session.capabilities == frozenset({Capability.ATOMIC_TRANSACTION})
+    assert bound.session.capabilities == frozenset(
+        {Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}
+    )
+    assert [
+        (effect.definition, effect.provider, effect.session, effect.dedup)
+        for effect in bound.effects
+    ] == [(PURCHASE_ORDER_SUBMISSION, PROVIDER_NAME, SESSION, EFFECT_DEDUP)]
 
     seen: list[tuple[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]]] = []
     observed_at_authorize: list[tuple[tuple[object, ...], ...]] = []

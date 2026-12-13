@@ -24,10 +24,11 @@ from codology import (
     Snapshot,
     link,
     load,
+    payload_of,
     snapshot,
 )
 from codology.actions.engine import HandlerCtx, ResolvedObject
-from codology.declarations import Action, CommitRequirement, Module, ObjectRef
+from codology.declarations import Action, CommitRequirement, Effect, Module, ObjectRef, Value
 from examples.replenishment.model import (
     PURCHASE_ORDER,
     PURCHASE_ORDER_GROUP,
@@ -47,6 +48,40 @@ PLACE_PURCHASE_ORDER_FROM_PROPOSAL = DefinitionKey(
 PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION = (
     f"{PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity}.invoke"
 )
+PURCHASE_ORDER_SUBMISSION = DefinitionKey("replenishment.purchase_order_submission", "1.0.0")
+PURCHASE_ORDER_SUBMISSION_PAYLOAD = DefinitionKey(
+    "replenishment.purchase_order_submission_payload", "1.0.0"
+)
+
+
+class PurchaseOrderSubmissionPayload(Value):
+    """Typed snapshot of one created order, carried by the submission effect.
+
+    Every field is a plain durable value: the identity of the local order
+    row the child created, the exact product, warehouse and supplier keys
+    that row was registered with, the registered quantity, and the scoped
+    request key of the attempt as provenance. No live resolved handle ever
+    travels in the snapshot.
+    """
+
+    identity = PURCHASE_ORDER_SUBMISSION_PAYLOAD.identity
+    version = PURCHASE_ORDER_SUBMISSION_PAYLOAD.version
+
+    local_order_key: str
+    product_id: str
+    warehouse_id: str
+    supplier_id: str
+    quantity: int
+    request_key: str
+
+
+class PurchaseOrderSubmission(Effect):
+    """Outbox intent shape for submitting the created order; it sends nothing."""
+
+    identity = PURCHASE_ORDER_SUBMISSION.identity
+    version = PURCHASE_ORDER_SUBMISSION.version
+    payload = PurchaseOrderSubmissionPayload
+    dedupKey = ("local_order_key",)
 
 
 class CreatePurchaseOrder(Action):
@@ -58,7 +93,8 @@ class CreatePurchaseOrder(Action):
     the attempt's ``request_key`` — as one guarded create through the
     supplied context, without naming a key: the engine derives the row
     identity from the scoped request, so resubmitting the same attempt
-    derives the same identity. Only a positive quantity may create an order:
+    derives the same identity, and the handler returns that identity to
+    its caller. Only a positive quantity may create an order:
     any other quantity is rejected by contract before registration, and the
     proposal's reason is provenance, never a stored order field.
     """
@@ -86,7 +122,7 @@ class CreatePurchaseOrder(Action):
         quantity: int,
         reason: str,
         request_key: str,
-    ) -> None:
+    ) -> str:
         resolved_product = cast(ResolvedObject[Product], product)
         resolved_warehouse = cast(ResolvedObject[Warehouse], warehouse)
         resolved_supplier = cast(ResolvedObject[Supplier], supplier)
@@ -94,7 +130,7 @@ class CreatePurchaseOrder(Action):
         ctx.uow.register_guard(resolved_product)
         ctx.uow.register_guard(resolved_warehouse)
         ctx.uow.register_guard(resolved_supplier)
-        ctx.uow.register_create(
+        return ctx.uow.register_create(
             PURCHASE_ORDER,
             product_id=resolved_product.key,
             warehouse_id=resolved_warehouse.key,
@@ -124,6 +160,14 @@ class PlacePurchaseOrderFromProposal(Action):
     reservation, target or link change landed after the proposal was
     planned therefore refuses here, before the child registers anything;
     the child's own guards then pin the resolved rows to the commit.
+
+    After the child registers its create, the root takes the created row
+    identity the child returns through the call and enqueues the one
+    declared submission effect with that key and the exact registered
+    product, warehouse, supplier, quantity and request key. Enqueueing
+    only registers the intent inside this execution: the engine writes it
+    in the same transaction as the child's row and the ledger entry, and
+    nothing is sent from the handler.
     """
 
     identity = PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity
@@ -140,6 +184,7 @@ class PlacePurchaseOrderFromProposal(Action):
     calls = (CREATE_PURCHASE_ORDER.identity,)
     permission = PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION
     commitRequirement = CommitRequirement.ATOMIC
+    effects = (PurchaseOrderSubmission,)
 
     def handler(
         self,
@@ -180,14 +225,29 @@ class PlacePurchaseOrderFromProposal(Action):
             ),
             reason="proposal_quantity_stale",
         )
-        ctx.call(
-            CREATE_PURCHASE_ORDER.identity,
-            product=product,
-            warehouse=warehouse,
-            supplier=supplier,
-            quantity=quantity,
-            reason=reason,
-            request_key=request_key,
+        local_order_key = cast(
+            str,
+            ctx.call(
+                CREATE_PURCHASE_ORDER.identity,
+                product=product,
+                warehouse=warehouse,
+                supplier=supplier,
+                quantity=quantity,
+                reason=reason,
+                request_key=request_key,
+            ),
+        )
+        ctx.uow.enqueue_effect(
+            PurchaseOrderSubmission,
+            payload=payload_of(
+                PurchaseOrderSubmissionPayload,
+                local_order_key=local_order_key,
+                product_id=resolved_product.key,
+                warehouse_id=resolved_warehouse.key,
+                supplier_id=resolved_supplier.key,
+                quantity=quantity,
+                request_key=request_key,
+            ),
         )
 
 
@@ -196,11 +256,22 @@ class ReplenishmentOrder(Module):
 
     identity = "replenishment.order_actions"
     version = "1.0.0"
-    exports = (CreatePurchaseOrder, PlacePurchaseOrderFromProposal)
+    exports = (
+        CreatePurchaseOrder,
+        PlacePurchaseOrderFromProposal,
+        PurchaseOrderSubmissionPayload,
+        PurchaseOrderSubmission,
+    )
 
 
 ORDER_GROUP = ModuleDeclarations(
-    ReplenishmentOrder, (CreatePurchaseOrder, PlacePurchaseOrderFromProposal)
+    ReplenishmentOrder,
+    (
+        CreatePurchaseOrder,
+        PlacePurchaseOrderFromProposal,
+        PurchaseOrderSubmissionPayload,
+        PurchaseOrderSubmission,
+    ),
 )
 
 
@@ -225,8 +296,12 @@ __all__ = [
     "ORDER_GROUP",
     "PLACE_PURCHASE_ORDER_FROM_PROPOSAL",
     "PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION",
+    "PURCHASE_ORDER_SUBMISSION",
+    "PURCHASE_ORDER_SUBMISSION_PAYLOAD",
     "CreatePurchaseOrder",
     "PlacePurchaseOrderFromProposal",
+    "PurchaseOrderSubmission",
+    "PurchaseOrderSubmissionPayload",
     "ReplenishmentOrder",
     "build_order_snapshot",
     "link_order_model",

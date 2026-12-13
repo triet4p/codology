@@ -15,6 +15,7 @@ from pathlib import Path
 
 from codology import LinkedDeclarations, Snapshot, snapshot
 from codology.actions.binding import (
+    OUTBOX_RESOURCE,
     BoundAction,
     Capability,
     DelegationGrant,
@@ -56,7 +57,12 @@ def check_order_binding(database: Path) -> PreflightReport:
             StorageProfile.SQLITE,
             Path(database),
             ORDER_BINDINGS,
-            Provider(PROVIDER_NAME, "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),
+            Provider(
+                PROVIDER_NAME,
+                "sqlite",
+                frozenset({Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}),
+                EFFECT_DEDUP,
+            ),
         ),
     )
 
@@ -69,18 +75,33 @@ def order_deployment() -> Deployment:
     )
 
 
+EFFECT_DEDUP = "sqlite:outbox"
+
+
 def composed_order_deployment() -> Deployment:
-    """The composed-root deployment: one ATOMIC session plus a checked delegation.
+    """The composed-root deployment: one atomic outbox session plus a delegation.
 
     The child's purchase-order write (reached transitively through the
-    root's declared call) is enlisted in the same session the provider
-    serves, and the sole delegation grant repeats the child's declared
-    permission exactly under the requester principal. No capability is
-    claimed beyond the atomic transaction the plan requires.
+    root's declared call) and the root's declared submission effect are
+    enlisted in the same session the provider serves, so the order row,
+    the ledger entry and the outbox intent commit in one transaction; the
+    provider claims the outbox capability and names its durable dedup
+    store. The sole delegation grant repeats the child's declared
+    permission exactly under the requester principal.
     """
     return Deployment(
-        providers=(Provider(PROVIDER_NAME, "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),),
-        enlistments=(Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),),
+        providers=(
+            Provider(
+                PROVIDER_NAME,
+                "sqlite",
+                frozenset({Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}),
+                EFFECT_DEDUP,
+            ),
+        ),
+        enlistments=(
+            Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),
+            Enlistment(OUTBOX_RESOURCE, PROVIDER_NAME, SESSION),
+        ),
         delegations=(
             DelegationGrant(
                 PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity,
@@ -142,7 +163,7 @@ def bind_composed_order(database: Path) -> OrderWiring:
     published = snapshot(linked)
     return OrderWiring(
         database=Path(database),
-        provider=SQLiteProvider(database, SESSION, ORDER_BINDINGS),
+        provider=SQLiteProvider(database, SESSION, ORDER_BINDINGS, effect_dedup=EFFECT_DEDUP),
         linked=linked,
         published=published,
         bound=bind_action(
@@ -152,6 +173,7 @@ def bind_composed_order(database: Path) -> OrderWiring:
 
 
 __all__ = [
+    "EFFECT_DEDUP",
     "OrderWiring",
     "bind_composed_order",
     "bind_order",
