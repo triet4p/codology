@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import cast
 
@@ -32,7 +32,7 @@ from codology.actions.binding import SessionPlan
 from codology.actions.engine import BusinessRejected, HandlerCtx, InvokeDenied
 from codology.actions.ledger import LedgerEntry, RequestScope
 from codology.actions.planning import preview_action
-from codology.actions.ports import GuardedCreate, ResourceSpec
+from codology.actions.ports import GuardedCreate, GuardedWrite, ResourceSpec
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import (
     Action,
@@ -51,7 +51,15 @@ from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER_PERMISSION,
 )
 from examples.replenishment.fixture import create_fixture_database
-from examples.replenishment.model import PRODUCT, SUPPLIER, WAREHOUSE, Product, Supplier, Warehouse
+from examples.replenishment.model import (
+    PRODUCT,
+    PURCHASE_ORDER,
+    SUPPLIER,
+    WAREHOUSE,
+    Product,
+    Supplier,
+    Warehouse,
+)
 from examples.replenishment.runtime import OrderContext, create_order_context, invoke_create_order
 
 _PRODUCT_ID = "product-1"
@@ -62,12 +70,14 @@ class _ReadOnlyProvider:
 
     def __init__(self, inner: SQLiteProvider) -> None:
         self._inner = inner
+        self.resolve_calls = 0
 
     @property
     def resources(self) -> Mapping[str, ResourceSpec]:
         return self._inner.resources
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        self.resolve_calls += 1
         return self._inner.resolve(ref, grant)
 
     def begin(self, plan: SessionPlan) -> None:
@@ -250,6 +260,7 @@ def test_preview_runs_when_the_data_file_is_read_only(tmp_path: Path) -> None:
 
 def test_preview_without_invoke_permission_is_refused(tmp_path: Path) -> None:
     context, _database = _context(tmp_path)
+    provider = _ReadOnlyProvider(context.wiring.provider)
     stranger = Principal(
         context.principal.identity,
         context.principal.tenant,
@@ -264,11 +275,169 @@ def test_preview_without_invoke_permission_is_refused(tmp_path: Path) -> None:
             linked=context.wiring.linked,
             action=CREATE_PURCHASE_ORDER,
             bound=context.wiring.bound,
-            provider=_ReadOnlyProvider(context.wiring.provider),
+            provider=provider,
             principal=stranger,
             grants=context.grants,
             parameters=_parameters(context, quantity=5),
         )
+    assert provider.resolve_calls == 0
+
+
+def _preview_with(
+    context: OrderContext,
+    parameters: Mapping[str, object],
+    *,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    provider: _ReadOnlyProvider,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
+):
+    return preview_action(
+        linked=context.wiring.linked,
+        action=CREATE_PURCHASE_ORDER,
+        bound=context.wiring.bound,
+        provider=provider,
+        principal=principal,
+        grants=grants,
+        parameters=parameters,
+        authorize_plan=authorize_plan,
+    )
+
+
+def test_preview_consults_plan_authority_before_returning_the_plan(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+    observed: list[tuple[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]]] = []
+
+    def deny(writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]) -> None:
+        observed.append((writes, creates))
+        raise PermissionError("field write denied.")
+
+    with pytest.raises(InvokeDenied) as refused:
+        _preview_with(
+            context,
+            parameters,
+            principal=context.principal,
+            grants=context.grants,
+            provider=_ReadOnlyProvider(context.wiring.provider),
+            authorize_plan=deny,
+        )
+    assert "product-1" not in str(refused.value)
+    assert len(observed) == 1
+    denied_writes, denied_creates = observed[0]
+    assert denied_writes == ()
+    assert len(denied_creates) == 1
+    assert _create_values(denied_creates[0])["quantity"] == 5
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+    def allow(writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]) -> None:
+        observed.append((writes, creates))
+
+    plan = _preview_with(
+        context,
+        parameters,
+        principal=context.principal,
+        grants=context.grants,
+        provider=_ReadOnlyProvider(context.wiring.provider),
+        authorize_plan=allow,
+    )
+    assert _create_values(plan.creates[0]) == _create_values(denied_creates[0])
+    assert plan.creates[0].key == denied_creates[0].key
+    assert _digest(database) == before
+
+
+def test_preview_refuses_when_a_read_grant_is_not_live(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+    product_grant = context.grants[PRODUCT]
+    wrong_tenant_grants = {
+        **context.grants,
+        PRODUCT: ReadGrant(
+            product_grant.principal,
+            product_grant.definition,
+            "other-tenant",
+            product_grant.scopes,
+            product_grant.permission,
+        ),
+    }
+    revoked_grants = {
+        **context.grants,
+        PRODUCT: ReadGrant(
+            product_grant.principal,
+            product_grant.definition,
+            product_grant.tenant,
+            product_grant.scopes,
+            product_grant.permission + ".revoked",
+        ),
+    }
+    cases = (
+        (context.principal, wrong_tenant_grants),
+        (
+            Principal(
+                context.principal.identity,
+                "other-tenant",
+                context.principal.permissions,
+            ),
+            context.grants,
+        ),
+        (context.principal, revoked_grants),
+    )
+    for principal, grants in cases:
+        provider = _ReadOnlyProvider(context.wiring.provider)
+        with pytest.raises(InvokeDenied) as refused:
+            _preview_with(
+                context,
+                parameters,
+                principal=principal,
+                grants=grants,
+                provider=provider,
+            )
+        assert "other-tenant" not in str(refused.value)
+        assert provider.resolve_calls == 0
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+
+def test_preview_refuses_without_a_grant_for_a_ref_or_the_create_target(
+    tmp_path: Path,
+) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+
+    provider = _ReadOnlyProvider(context.wiring.provider)
+    without_ref_grant = {key: grant for key, grant in context.grants.items() if key != PRODUCT}
+    with pytest.raises(InvokeDenied):
+        _preview_with(
+            context,
+            parameters,
+            principal=context.principal,
+            grants=without_ref_grant,
+            provider=provider,
+        )
+    assert provider.resolve_calls == 0
+
+    provider = _ReadOnlyProvider(context.wiring.provider)
+    without_create_grant = {
+        key: grant for key, grant in context.grants.items() if key != PURCHASE_ORDER
+    }
+    with pytest.raises(InvokeDenied):
+        _preview_with(
+            context,
+            parameters,
+            principal=context.principal,
+            grants=without_create_grant,
+            provider=provider,
+        )
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
 
 
 _NOTE = DefinitionKey("previewplan.note", "1.0.0")
@@ -347,7 +516,9 @@ def _lab_linked() -> LinkedDeclarations:
 
 
 def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -> None:
-    context, _database = _context(tmp_path)
+    context, database = _context(tmp_path)
+    before = _digest(database)
+    provider = _ReadOnlyProvider(context.wiring.provider)
     linked = _lab_linked()
     deployment = Deployment(
         providers=(
@@ -370,8 +541,29 @@ def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -
                 linked=linked,
                 action=action,
                 bound=bind_action(snapshot(linked), deployment, action),
-                provider=_ReadOnlyProvider(context.wiring.provider),
+                provider=provider,
                 principal=principal,
                 grants={},
                 parameters={},
             )
+    # Neither prerequisite refusal resolved an object or touched durable state:
+    # no row was read toward a handler, no workflow or ledger record was made.
+    assert provider.resolve_calls == 0
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+    # A caller without the invoke permission learns nothing about the
+    # approval prerequisite: the permission refusal comes first.
+    outsider = Principal("mallory", "lab", frozenset())
+    with pytest.raises(InvokeDenied) as refused:
+        preview_action(
+            linked=linked,
+            action=_APPROVE_NOTE,
+            bound=bind_action(snapshot(linked), deployment, _APPROVE_NOTE),
+            provider=provider,
+            principal=outsider,
+            grants={},
+            parameters={},
+        )
+    assert "approval" not in str(refused.value)
+    assert provider.resolve_calls == 0

@@ -9,7 +9,9 @@ sending adapter, and it mints no request key, token or committed identity:
 the returned ``PlannedAction`` describes what a commit of the same inputs
 would attempt, and nothing in it can be submitted to a writer. A handler's
 ``ctx.require`` failure surfaces as ``BusinessRejected``, exactly as the
-rule reads during invoke.
+rule reads during invoke. When the caller supplies a plan authority — the
+same verifier an invoke consults before staging — it judges the pinned
+writes and creates before the plan is returned; a refusal returns no plan.
 
 Only actions that meet the planning contract are previewable: the
 requester must hold the action's invoke permission, the declaration must
@@ -22,7 +24,7 @@ own restrictions during planning.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
 
@@ -43,7 +45,7 @@ from codology.actions.write_scope import guarded_writes, plan_creates
 from codology.declarations import Action
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
-from codology.read.query import Principal, ReadGrant
+from codology.read.query import Principal, ReadDenied, ReadGrant
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +100,8 @@ def preview_action(
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
     parameters: Mapping[str, object],
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
 ) -> PlannedAction:
     """Plan one previewable Action against the read port; never write.
 
@@ -105,7 +109,10 @@ def preview_action(
     commit would (re-resolved guarded writes, freshness guards and scoped
     creates) without applying any of them. Raises ``InvokeDenied`` for a
     missing permission or an action outside the planning contract, and
-    ``StalePlan`` when the world moved during planning.
+    ``StalePlan`` when the world moved during planning. A read grant that is
+    not live for this principal and a plan-authority refusal both surface as
+    the same generic ``InvokeDenied``, so a refused preview reveals neither
+    the grant detail nor any resolved object.
     """
     entry = linked_action(linked, action, bound)
     declaration = cast(type[Action], entry.definition.declaration)
@@ -136,6 +143,13 @@ def preview_action(
         creates = plan_creates(execution.create_batch, bound, provider, principal, grants)
     except _Stale as exc:
         raise StalePlan("resolved", "", -1, 0, "preview") from exc
+    except ReadDenied:
+        raise InvokeDenied("a required read grant is not live for this preview.") from None
+    if authorize_plan is not None:
+        try:
+            authorize_plan(writes, creates)
+        except PermissionError:
+            raise InvokeDenied("the plan authority refused this plan.") from None
     return PlannedAction(
         writes=writes,
         creates=creates,
