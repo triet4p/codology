@@ -15,6 +15,17 @@ replays the stored execution instead of running handlers again. Nothing is
 returned to the child unless a separate live ``execution.read`` grant is also
 present, and every refusal is one uniform text without backend detail.
 
+The trusted parent may instead name one execution strategy in a plugin
+registry it owns. The identified call then crosses the host dispatch seam
+carrying only the pinned action, its parameters, the caller-issued request
+key and the caller identity names; no issued grant crosses with it, and the
+strategy decides only routing. It cannot substitute parameters or the
+request key, run execution twice, or fall back to inline when a named
+selection does not resolve or refuses the handoff: that refusal is recorded
+as a denied attempt, answered with the same uniform text, and writes
+nothing. Without a selection the guarded invocation runs inline, exactly as
+before, and the separate result-read gate after execution is unchanged.
+
 This module is a host business gate, not an authentication mechanism, an OS
 sandbox or a full conformance result.
 """
@@ -28,6 +39,7 @@ from typing import cast, final
 from codology.actions.audit import record_denied_attempt
 from codology.actions.engine import invoke
 from codology.actions.ports import GuardedCreate, GuardedWrite
+from codology.actions.results import ActionResult
 from codology.actions.waiting import AwaitingExecution
 from codology.host import write_gate as _write_gate
 from codology.host.authority.policy import (
@@ -40,6 +52,7 @@ from codology.host.authority.policy import (
 from codology.host.authority.principal import BoundaryRefused, PrincipalBoundary
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.business import HostReadToolset, ReadRefused
+from codology.host.dispatch import DispatchCall, DispatchRefused, dispatch_identified_call
 from codology.host.invoke_arguments import (
     MAX_AMOUNT_MINOR,
     InvokeRefusalReason,
@@ -77,6 +90,7 @@ from codology.host.preview import PREVIEW_TOOL_NAME, HostPreviewToolset
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
+from codology.plugins.registry import PluginRegistry, PluginSelection
 from codology.read.query import Principal, ReadDenied, ReadGrant, VersionedRef, is_issued_ref
 
 INVOKE_TOOL_NAME = "host_business_invoke"
@@ -101,13 +115,29 @@ _HOST_REFUSALS = (
 class HostInvokeToolset:
     """One allowlisted invoke tool bound to one operator session and channel."""
 
-    def __init__(self, read: HostReadToolset, contract: InvokeContract) -> None:
+    def __init__(
+        self,
+        read: HostReadToolset,
+        contract: InvokeContract,
+        *,
+        strategy_registry: PluginRegistry | None = None,
+        strategy_selection: PluginSelection | None = None,
+    ) -> None:
         if not isinstance(cast(object, read), HostReadToolset) or not isinstance(
             cast(object, contract), InvokeContract
         ):
             raise TypeError("an authorized read toolset and an invoke contract are required.")
+        if (strategy_registry is None) != (strategy_selection is None):
+            raise ValueError("a strategy registry and selection are required together.")
+        if strategy_registry is not None and (
+            not isinstance(cast(object, strategy_registry), PluginRegistry)
+            or not isinstance(cast(object, strategy_selection), PluginSelection)
+        ):
+            raise TypeError("a host plugin registry and selection are required.")
         self._read = read
         self._contract = contract
+        self._strategy_registry = strategy_registry
+        self._strategy_selection = strategy_selection
         self._ticket: HostSession | None = None
         self._policy: HostPolicyAuthority | None = None
         self._boundary: PrincipalBoundary | None = None
@@ -439,24 +469,44 @@ class HostInvokeToolset:
             except (BoundaryRefused, PolicyRefused):
                 raise PermissionError("field write denied.") from None
 
-        result = invoke(
-            linked=contract.linked,
-            action=contract.action,
-            bound=contract.bound,
-            provider=contract.provider,
-            principal=principal,
-            grants=read_grants,
-            parameters=parameters,
-            request_key=request_key,
-            write_authorizer=authorize_write,
-            authorize_plan=authorize_plan,
-            seal_pending=contract.seal_pending,
-            audit=contract.audit_recorder,
-            policy_revision=root.revision,
-            authorize_pending=lambda waiting: _write_gate.authorize_pending_wait(
-                waiting=waiting, invoke=self, principal=principal, grants=grants
-            ),
-        )
+        def execute() -> ActionResult:
+            return invoke(
+                linked=contract.linked,
+                action=contract.action,
+                bound=contract.bound,
+                provider=contract.provider,
+                principal=principal,
+                grants=read_grants,
+                parameters=parameters,
+                request_key=request_key,
+                write_authorizer=authorize_write,
+                authorize_plan=authorize_plan,
+                seal_pending=contract.seal_pending,
+                audit=contract.audit_recorder,
+                policy_revision=root.revision,
+                authorize_pending=lambda waiting: _write_gate.authorize_pending_wait(
+                    waiting=waiting, invoke=self, principal=principal, grants=grants
+                ),
+            )
+
+        try:
+            result = dispatch_identified_call(
+                DispatchCall(
+                    action=contract.action,
+                    parameters=parameters,
+                    request_key=request_key,
+                    principal_id=principal.identity,
+                    tenant_id=principal.tenant,
+                ),
+                execute=execute,
+                strategy_registry=self._strategy_registry,
+                strategy_selection=self._strategy_selection,
+            )
+        except DispatchRefused:
+            self._record_denied(
+                (root.principal.identity, root.principal.tenant, root.revision), grants
+            )
+            raise InvokeRefused("authority") from None
         self._authorize_display(grants, principal)
         if result.attempt.code == "UNKNOWN":
             return _reply({"status": "UNKNOWN", "request_key": request_key})
