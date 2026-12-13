@@ -9,8 +9,14 @@ environment, next to `codology`.
 ## Select it explicitly
 
 The host owns the declarations, the snapshot, the grants and the source
-path. Binding always goes through the SDK with this package's factory —
-there is no registry and no environment lookup:
+path. Direct binding always goes through the SDK with this package's
+factory — that surface has no registry and no environment lookup. The
+same package also publishes a plugin descriptor under the
+`codology.plugins.v1` entry-point group
+(`replenishment.reference-read`@`0.1.0`, plugin API `1`), so a host can
+instead pin this distribution by exact metadata selection through
+`codology.plugins` and activate it explicitly with its own binding
+request and source path (see [Host cài policy plugin](../../docs/dev/host-plugins.md)):
 
 ```python
 from codology.adapter_sdk import (

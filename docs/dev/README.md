@@ -20,11 +20,12 @@
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 
-- [Adapter SDK cho tác giả adapter ngoài](adapter-sdk.md) — tuyến từ developer index tới SDK: cài package adapter riêng non-editable (không sửa core, SQLite baseline không cần extra) → host chọn factory tường minh qua `codology.adapter_sdk` với capability đọc hẹp → chạy conformance harness theo capability × profile (phân biệt `verified`/`refused`/`not evaluated`) → đối chiếu ba loại claim declared/conformance/runtime proof; không registry, không capability ghi.
+- [Adapter SDK cho tác giả adapter ngoài](adapter-sdk.md) — tuyến từ developer index tới SDK: cài package adapter riêng non-editable (không sửa core, SQLite baseline không cần extra) → host chọn factory tường minh qua `codology.adapter_sdk` với capability đọc hẹp → chạy conformance harness theo capability × profile (phân biệt `verified`/`refused`/`not evaluated`) → đối chiếu ba loại claim declared/conformance/runtime proof; đường bind trực tiếp không registry, không capability ghi.
 
 ## Vận hành và bằng chứng
 
 - [Host authority và vận hành](host-operations.md) — authority/local host, login/bootstrap/grant/fixture/recovery, phiên, policy, launcher/RPC và entry point operator.
+- [Host cài policy plugin](host-plugins.md) — tuyến của host: cài package tin cậy riêng non-editable → pin selection đúng plugin/version/distribution → đăng ký từ metadata không import candidate chưa chọn → activate tường minh → (nếu là security provider) nối vào cửa `HostPolicyAuthority` hiện hành với verdict live từng lần gọi; bốn trạng thái installed/registered/allowed/active tách bạch, lifecycle hook chỉ qua registry với cleanup công bố, và bảng đọc mọi refusal của registry/provider; plugin là code tin cậy in-process, không phải sandbox.
 - [Runbook phục hồi và điều phối an toàn](recovery-runbook.md) — dừng, backup/restore, pending/UNKNOWN, rollback/redrive, quyền và điều kiện pilot trên lab cô lập.
 - [Bằng chứng, quyết định và giới hạn](evidence-and-limits.md) — ma trận đã kiểm chứng, quyết định đã chốt, non-claim và đối chiếu T20/T21.
 - [Profile, tương thích và quyết định owner](profile-compatibility.md) — bảng public/internal/experimental theo version, môi trường và capability, ví dụ tương thích/không tương thích cùng blocker D1–D7.

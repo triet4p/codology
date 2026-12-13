@@ -9,10 +9,13 @@ against the factory's provider before any business read runs, and hands
 back a bound object whose every operation rechecks the selected capability
 before touching a row.
 
-There is deliberately no registry and no environment lookup: the factory
-is an explicit argument, called once, and may close over whatever transport
-the host owns. The surface is read-only by construction — the capability
-vocabulary has no write member, and the read-engine view handed to
+There is deliberately no registry and no environment lookup on this
+surface: the factory is an explicit argument, called once, and may close
+over whatever transport the host owns. (Selecting an installed plugin
+distribution by pinned metadata is a separate host act through
+``codology.plugins``; it does not change this binding surface.) The
+surface is read-only by construction — the capability vocabulary has no
+write member, and the read-engine view handed to
 planning exposes mapped resources and scoped resolution only, never a
 transaction opener.
 """
