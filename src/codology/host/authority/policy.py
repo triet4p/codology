@@ -11,6 +11,24 @@ registry's live read, which also applies the operator's restore guard. A
 committed revocation at the source is therefore visible on the next read, and
 an unavailable source, an ambiguous request or a missing grant always denies.
 This is authority input for a business gate; it does not run a business gate.
+
+A host may also select one security provider plugin through its plugin
+registry. When selected, every authorize and snapshot check additionally
+consults that provider's active handle exactly once, with a host-built
+:class:`SecurityProviderRequest`, and requires an exact ``True`` verdict
+before any authority is returned. The provider is looked up in the registry
+on every call, so a deactivated or missing provider denies at once, and the
+provider reads its own source live on every consultation: a verdict from an
+earlier call is never reused. The provider returns only a verdict — it
+cannot mint a ``Principal`` or ``ReadGrant``, substitute one, or waive any
+mandatory claim: the host's live grant checks run first and must pass on
+their own, and only then does the host mint the narrow decision. A deny, a
+missing or inactive handle, an error, or any non-boolean verdict refuses
+uniformly, with no backend detail, and leaves the session itself untouched.
+For a grant-set snapshot the request carries no operation, definition,
+claims or scopes: the provider gate there is a subject/tenant veto over the
+whole live grant set, and the per-tuple permission checks of the read gates
+still apply to whatever snapshot the host returns.
 """
 
 from __future__ import annotations
@@ -18,7 +36,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Literal, cast, final
+from typing import Literal, Protocol, cast, final
 
 from codology.actions.decision import ApprovalAuthority, RequiredApproval
 from codology.host.authority.records import PermissionGrant, RoleGrant
@@ -29,6 +47,7 @@ from codology.host.authority.session import (
     SessionRegistry,
 )
 from codology.model.snapshot import DefinitionKey
+from codology.plugins.registry import PluginRegistry
 from codology.read.query import Principal, ReadGrant
 
 MAX_TEXT_LENGTH = 256
@@ -201,14 +220,91 @@ class HostAuthorityDecision:
     revision: str
 
 
+@dataclass(frozen=True, slots=True)
+class SecurityProviderRequest:
+    """The host-built facts one provider consultation may decide on.
+
+    Every field is copied from the host's live session read and the
+    host-selected operation target; nothing comes from a caller or from the
+    provider. The request carries no ``Principal``, ``ReadGrant``, grant or
+    session value, so a provider cannot answer by handing authority back.
+    For a grant-set snapshot, ``operation`` and ``definition`` are ``None``
+    and ``claims`` and ``scopes`` are empty.
+    """
+
+    subject: str
+    tenant: str
+    revision: str
+    operation: str | None
+    definition: DefinitionKey | None
+    claims: tuple[PermissionClaim, ...]
+    scopes: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _checked_text(self.subject, "subject")
+        _checked_text(self.tenant, "tenant")
+        _checked_text(self.revision, "revision")
+        if self.operation is not None:
+            _checked_text(self.operation, "operation")
+        if self.definition is not None:
+            if type(self.definition) is not DefinitionKey:
+                raise TypeError("definition must be a version-explicit DefinitionKey.")
+            _checked_text(self.definition.identity, "definition.identity")
+            _checked_text(self.definition.version, "definition.version")
+        claims = tuple(self.claims)
+        if any(type(claim) is not PermissionClaim for claim in claims):
+            raise TypeError("claims must hold PermissionClaim records.")
+        scopes = tuple(_checked_text(scope, "scope") for scope in self.scopes)
+        if len(set(scopes)) != len(scopes):
+            raise ValueError("scopes must be distinct.")
+        object.__setattr__(self, "claims", claims)
+        object.__setattr__(self, "scopes", scopes)
+
+
+class SecurityProvider(Protocol):
+    """A host-selected plugin handle consulted through the host policy gate.
+
+    Implementations answer exactly ``True`` to allow this one operation or
+    ``False`` to deny it; anything else, and any error, is treated by the
+    host as a refusal. A provider reads its own policy source on every call
+    and must not cache a verdict for reuse by a later operation.
+    """
+
+    def decide(self, request: SecurityProviderRequest) -> bool:
+        """Return the provider's verdict for this one host-built request."""
+        ...
+
+
 @final
 class HostPolicyAuthority:
-    """Reads live host policy and builds narrow core authority values."""
+    """Reads live host policy and builds narrow core authority values.
 
-    def __init__(self, sessions: object) -> None:
+    The host may select one security provider by naming its plugin ID in a
+    :class:`~codology.plugins.registry.PluginRegistry` it owns; registration,
+    allowlisting and activation stay registry acts, and this authority only
+    looks the active handle up, per call, by that ID.
+    """
+
+    def __init__(
+        self,
+        sessions: object,
+        *,
+        provider_registry: object = None,
+        provider_id: object = None,
+    ) -> None:
         if not isinstance(sessions, SessionRegistry):
             raise TypeError("a session registry owned by the host parent is required.")
+        if (provider_registry is None) != (provider_id is None):
+            raise ValueError(
+                "a security provider selection needs both its registry and its plugin ID."
+            )
+        if provider_registry is not None and not isinstance(provider_registry, PluginRegistry):
+            raise TypeError("a security provider must be selected through a plugin registry.")
         self._sessions = sessions
+        self._provider_registry: PluginRegistry | None = provider_registry
+        self._provider_id: str | None = (
+            _checked_text(provider_id, "provider_id") if provider_id is not None else None
+        )
 
     def authorize(
         self,
@@ -224,7 +320,19 @@ class HostPolicyAuthority:
             live = self._sessions.authorize(ticket, child=child, channel=channel)
         except SessionRefused as refusal:
             raise PolicyRefused(refusal.reason) from None
-        return self._decide(live, checked)
+        primary = self._check_claims(live, checked)
+        self._provider_gate(
+            SecurityProviderRequest(
+                subject=live.subject,
+                tenant=live.tenant,
+                revision=str(live.membership_incarnation),
+                operation=checked.operation,
+                definition=checked.definition,
+                claims=checked.claims,
+                scopes=checked.scopes,
+            )
+        )
+        return self._build_decision(live, checked, primary)
 
     def snapshot(
         self,
@@ -240,6 +348,17 @@ class HostPolicyAuthority:
             live = self._sessions.authorize(ticket, child=child, channel=channel)
         except SessionRefused as refusal:
             raise PolicyRefused(refusal.reason) from None
+        self._provider_gate(
+            SecurityProviderRequest(
+                subject=live.subject,
+                tenant=live.tenant,
+                revision=str(live.membership_incarnation),
+                operation=None,
+                definition=None,
+                claims=(),
+                scopes=(),
+            )
+        )
         try:
             return HostGrantSnapshot(
                 live.subject,
@@ -280,7 +399,38 @@ class HostPolicyAuthority:
             raise PolicyRefused("denied") from None
         return target
 
-    def _decide(self, live: SessionGrantSet, target: OperationTarget) -> HostAuthorityDecision:
+    def _provider_gate(self, request: SecurityProviderRequest) -> None:
+        """Consult the selected provider once; any non-allow outcome refuses.
+
+        Without a provider selection this gate does not exist and the host's
+        live checks alone decide. With one, the active handle is resolved
+        from the registry for this call only: a missing or inactive handle,
+        a handle without a callable ``decide``, a raising provider and any
+        verdict that is not exactly ``True`` all refuse, and ``False``
+        refuses as a denial. Nothing is cached between calls.
+        """
+        if self._provider_registry is None or self._provider_id is None:
+            return
+        handle = self._provider_registry.active(self._provider_id)
+        if handle is None:
+            raise PolicyRefused("authority") from None
+        try:
+            decide = getattr(handle, "decide", None)
+        except Exception:
+            raise PolicyRefused("authority") from None
+        if not callable(decide):
+            raise PolicyRefused("authority") from None
+        try:
+            verdict = decide(request)
+        except Exception:
+            raise PolicyRefused("authority") from None
+        if type(verdict) is not bool:
+            raise PolicyRefused("authority") from None
+        if not verdict:
+            raise PolicyRefused("denied") from None
+
+    def _check_claims(self, live: SessionGrantSet, target: OperationTarget) -> PermissionClaim:
+        """Require every mandatory claim at every scope in the live grants."""
         granted = {
             (grant.operation, grant.definition, grant.action, grant.scope)
             for grant in live.permissions
@@ -292,6 +442,11 @@ class HostPolicyAuthority:
         primary = target.primary_claim()
         if primary is None:
             raise PolicyRefused("ambiguous")
+        return primary
+
+    def _build_decision(
+        self, live: SessionGrantSet, target: OperationTarget, primary: PermissionClaim
+    ) -> HostAuthorityDecision:
         try:
             principal = Principal(
                 identity=live.subject,
@@ -401,4 +556,6 @@ __all__ = [
     "PermissionClaim",
     "PolicyReason",
     "PolicyRefused",
+    "SecurityProvider",
+    "SecurityProviderRequest",
 ]
