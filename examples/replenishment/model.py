@@ -1,9 +1,10 @@
 """Portable inventory declarations for the replenishment example.
 
 A product is stocked in one warehouse and supplied by one supplier, and
-carries the quantities a replenishment decision needs: how much is on hand
-and how much should be on hand. A read-only Function derives how many units
-are still needed from those two quantities. A purchase order records the
+carries the quantities a replenishment decision needs: how much is on hand,
+how much of that stock is reserved, and how much should be on hand. A
+read-only Function derives how many units are still needed from those
+quantities. A purchase order records the
 product, warehouse and supplier one replenishment covers, and the quantity
 ordered. The warehouse and supplier are the two named heads behind a
 product: both declare the same pinned name contract, and one exact
@@ -90,6 +91,7 @@ class Product(ObjectType):
     version = PRODUCT.version
     name: str
     on_hand: int
+    reserved_stock: int
     target_stock: int
     warehouse = Link[Warehouse, "one", "navigable", "required"]
     supplier = Link[Supplier, "one", "navigable", "required"]
