@@ -32,7 +32,9 @@ from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.session import HostSession, SessionGrantSet
 from codology.host.business import QUERY_TOOL_NAME, RESOLVE_TOOL_NAME, HostReadToolset
 from codology.host.invoke import INVOKE_TOOL_NAME, HostBusinessToolset, HostInvokeToolset
+from codology.host.invoke_contract import InvokeContract
 from codology.host.operator import HostToolset
+from codology.host.preview import PREVIEW_TOOL_NAME, HostPreviewToolset
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.snapshot import DefinitionKey
 
@@ -213,12 +215,15 @@ def _sorted_pins(pins: frozenset[DefinitionKey]) -> tuple[DefinitionKey, ...]:
     return tuple(sorted(pins, key=lambda definition: (definition.identity, definition.version)))
 
 
-def _invoke_pins(toolset: HostInvokeToolset) -> dict[str, tuple[DefinitionKey, ...]]:
-    contract = toolset.contract
+def _contract_pins(contract: InvokeContract) -> tuple[DefinitionKey, ...]:
     pins: list[DefinitionKey] = [contract.action, contract.order, contract.budget]
     if contract.limit is not None:
         pins.append(contract.limit)
-    return {INVOKE_TOOL_NAME: tuple(dict.fromkeys(pins))}
+    return tuple(dict.fromkeys(pins))
+
+
+def _invoke_pins(toolset: HostInvokeToolset) -> dict[str, tuple[DefinitionKey, ...]]:
+    return {INVOKE_TOOL_NAME: _contract_pins(toolset.contract)}
 
 
 def _derived_pins(toolset: HostToolset) -> dict[str, tuple[DefinitionKey, ...]] | None:
@@ -231,12 +236,17 @@ def _derived_pins(toolset: HostToolset) -> dict[str, tuple[DefinitionKey, ...]] 
             RESOLVE_TOOL_NAME: exact,
         }
         derived.update(_invoke_pins(candidate.invoke_toolset))
+        preview = candidate.preview_toolset
+        if preview is not None:
+            derived[PREVIEW_TOOL_NAME] = _contract_pins(preview.contract)
         return derived
     if isinstance(candidate, HostReadToolset):
         exact = candidate.exact_definitions()
         return {QUERY_TOOL_NAME: exact, RESOLVE_TOOL_NAME: exact}
     if isinstance(candidate, HostInvokeToolset):
         return _invoke_pins(candidate)
+    if isinstance(candidate, HostPreviewToolset):
+        return {PREVIEW_TOOL_NAME: _contract_pins(candidate.contract)}
     return None
 
 
@@ -348,6 +358,19 @@ class ToolCatalog:
         if not isinstance(cast(object, toolset), HostInvokeToolset):
             raise TypeError("an invoke toolset is required.")
         return cls._build(toolset, _invoke_pins(toolset), allowlist=allowlist, pins=pins)
+
+    @classmethod
+    def for_preview(
+        cls,
+        toolset: HostPreviewToolset,
+        *,
+        allowlist: Sequence[str],
+        pins: Mapping[str, Sequence[DefinitionKey]],
+    ) -> ToolCatalog:
+        """Build a catalog over a preview toolset, pinning its contract keys."""
+        if not isinstance(cast(object, toolset), HostPreviewToolset):
+            raise TypeError("a preview toolset is required.")
+        return cls._build(toolset, _derived_pins(toolset) or {}, allowlist=allowlist, pins=pins)
 
     @classmethod
     def for_business(

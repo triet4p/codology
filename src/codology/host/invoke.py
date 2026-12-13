@@ -22,14 +22,11 @@ sandbox or a full conformance result.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from types import MappingProxyType
+from collections.abc import Mapping
 from typing import cast, final
 
-from codology.actions.audit import AuditRecorder, record_denied_attempt
-from codology.actions.binding import BoundAction
-from codology.actions.engine import ScopedEngineProvider, invoke
+from codology.actions.audit import record_denied_attempt
+from codology.actions.engine import invoke
 from codology.actions.ports import GuardedCreate, GuardedWrite
 from codology.actions.waiting import AwaitingExecution
 from codology.host import write_gate as _write_gate
@@ -60,13 +57,13 @@ from codology.host.invoke_arguments import (
 from codology.host.invoke_arguments import (
     invoke_text as _text,
 )
+from codology.host.invoke_contract import InvokeContract
 from codology.host.invoke_limit import (
     LimitPorts,
     ResolvedLimit,
     add_limit_grant,
     add_limit_parameter,
     dependency_context,
-    expected_read_definitions,
     invoke_argument_keys,
     invoke_tool_definition,
     issued_scope_refusal,
@@ -76,8 +73,8 @@ from codology.host.invoke_limit import (
     resolve_issued_limit,
     resolve_limit_handle,
 )
+from codology.host.preview import PREVIEW_TOOL_NAME, HostPreviewToolset
 from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
-from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
 from codology.read.query import Principal, ReadDenied, ReadGrant, VersionedRef, is_issued_ref
@@ -98,103 +95,6 @@ _HOST_REFUSALS = (
     TypeError,
     sqlite3.Error,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class InvokeContract:
-    """Host-fixed wiring for one invoke action, its claims and its read set."""
-
-    action: DefinitionKey
-    order: DefinitionKey
-    budget: DefinitionKey
-    linked: LinkedDeclarations
-    bound: BoundAction
-    provider: ScopedEngineProvider
-    claims: tuple[PermissionClaim, ...]
-    read_claims: Mapping[DefinitionKey, PermissionClaim]
-    write_claims: Mapping[DefinitionKey, tuple[PermissionClaim, ...]]
-    record_claim: PermissionClaim
-    scopes: tuple[str, ...]
-    currency: str
-    amount_parameter: str | None = "amount"
-    limit: DefinitionKey | None = None
-    seal_pending: Callable[[AwaitingExecution], str] | None = None
-    audit_recorder: AuditRecorder | None = None
-
-    def __post_init__(self) -> None:
-        if self.audit_recorder is not None and not isinstance(
-            cast(object, self.audit_recorder), AuditRecorder
-        ):
-            raise TypeError("audit_recorder must implement the audit recorder seam.")
-        for key in (self.action, self.order, self.budget, self.limit):
-            if key is not None and type(key) is not DefinitionKey:
-                raise TypeError("invoke contract keys must be version-explicit.")
-        claims = tuple(self.claims)
-        if not claims or any(type(claim) is not PermissionClaim for claim in claims):
-            raise ValueError("claims must hold at least one PermissionClaim.")
-        primaries = tuple(claim for claim in claims if claim.definition == self.action.identity)
-        if len(primaries) != 1:
-            raise ValueError("the invoke action needs exactly one primary claim.")
-        if any(claim.permission == self.record_claim.permission for claim in claims):
-            raise ValueError("record display authority must not be an invoke claim.")
-        if type(self.record_claim) is not PermissionClaim:
-            raise TypeError("record_claim must be a PermissionClaim.")
-        if self.record_claim.definition != self.action.identity:
-            raise ValueError("record display must name the original action.")
-        reads = dict(self.read_claims)
-        expected_reads = expected_read_definitions(self.order, self.budget, self.limit)
-        if set(reads) != expected_reads:
-            raise ValueError("read grants must cover exactly the invoke read set.")
-        for key, claim in reads.items():
-            if type(key) is not DefinitionKey or type(claim) is not PermissionClaim:
-                raise TypeError("read claims must be keyed by pinned definitions.")
-            if claim.definition != key.identity or claim.action != "read":
-                raise ValueError("a read claim must name its own definition and read action.")
-        write_claims = {
-            key: tuple(resource_claims) for key, resource_claims in self.write_claims.items()
-        }
-        if not self.bound.session or set(write_claims) != set(self.bound.session.writes):
-            raise ValueError("write claims must cover exactly the enlisted write set.")
-        for key, claims_for_resource in write_claims.items():
-            if type(key) is not DefinitionKey or not claims_for_resource:
-                raise ValueError("each enlisted resource needs explicit field-write claims.")
-            if (
-                len(set(claims_for_resource)) != len(claims_for_resource)
-                or any(type(claim) is not PermissionClaim for claim in claims_for_resource)
-                or any(claim.definition != key.identity for claim in claims_for_resource)
-            ):
-                raise ValueError("field-write claims must be distinct and name their resource.")
-            resource = self.provider.resources.get(key.identity)
-            codec_lookup = getattr(self.provider, "codec_for", None)
-            codec = codec_lookup(key) if callable(codec_lookup) else None
-            mapped_fields = getattr(codec, "fields", None)
-            columns: set[str] = (
-                set(cast(Mapping[str, object], mapped_fields))
-                if isinstance(mapped_fields, Mapping)
-                else set(resource.columns)
-                if resource is not None
-                else set()
-            )
-            if resource is None or any(
-                claim.action not in columns for claim in claims_for_resource
-            ):
-                raise ValueError("field-write claims must name mapped logical fields.")
-        money_parameter = self.amount_parameter
-        if money_parameter is not None and (
-            not isinstance(cast(object, money_parameter), str)
-            or not money_parameter.strip()
-            or money_parameter in {"order", "budget", "limit", "reason"}
-        ):
-            raise ValueError("amount_parameter must name a distinct Action input or be None.")
-        scopes = tuple(self.scopes)
-        if not scopes or len(set(scopes)) != len(scopes):
-            raise ValueError("scopes must hold distinct, explicit scope names.")
-        if not isinstance(cast(object, self.currency), str) or not self.currency.strip():
-            raise ValueError("currency must be a pinned, non-empty string.")
-        object.__setattr__(self, "claims", claims)
-        object.__setattr__(self, "read_claims", MappingProxyType(reads))
-        object.__setattr__(self, "write_claims", MappingProxyType(write_claims))
-        object.__setattr__(self, "scopes", scopes)
 
 
 @final
@@ -733,20 +633,46 @@ class HostInvokeToolset:
 
 @final
 class HostBusinessToolset:
-    """The read and invoke surface bound to one operator session and child."""
+    """The read and invoke surface bound to one operator session and child.
 
-    def __init__(self, read: HostReadToolset, invoke_toolset: HostInvokeToolset) -> None:
+    A preview toolset is composed only when the trusted parent passes one
+    explicitly built on the same read surface and contract; the default
+    surface is unchanged.
+    """
+
+    def __init__(
+        self,
+        read: HostReadToolset,
+        invoke_toolset: HostInvokeToolset,
+        preview_toolset: HostPreviewToolset | None = None,
+    ) -> None:
         if not isinstance(cast(object, read), HostReadToolset) or not isinstance(
             cast(object, invoke_toolset), HostInvokeToolset
         ):
             raise TypeError("a read and an invoke toolset are required.")
+        if preview_toolset is not None and (
+            not isinstance(cast(object, preview_toolset), HostPreviewToolset)
+            or preview_toolset.contract is not invoke_toolset.contract
+            or preview_toolset.read_toolset is not read
+        ):
+            raise ValueError("a preview toolset must share this surface's read and contract.")
         read_names = {definition.name for definition in read.definitions()}
         invoke_names = {definition.name for definition in invoke_toolset.definitions()}
-        if read_names & invoke_names:
+        preview_names: set[str] = (
+            {definition.name for definition in preview_toolset.definitions()}
+            if preview_toolset is not None
+            else set()
+        )
+        if read_names & invoke_names or read_names & preview_names or invoke_names & preview_names:
             raise ValueError("tool names must be distinct across the business surface.")
         self._read = read
         self._invoke = invoke_toolset
-        self._definitions = read.definitions() + invoke_toolset.definitions()
+        self._preview = preview_toolset
+        self._definitions = (
+            read.definitions()
+            + invoke_toolset.definitions()
+            + (preview_toolset.definitions() if preview_toolset is not None else ())
+        )
 
     def definitions(self) -> tuple[HostToolDefinition, ...]:
         """The exact business tool surface registered with the child channel."""
@@ -760,19 +686,27 @@ class HostBusinessToolset:
         channel: str,
         policy: HostPolicyAuthority,
     ) -> None:
-        """Bind both toolsets to the same live session and channel."""
+        """Bind every composed toolset to the same live session and channel."""
         self._read.bind(ticket, child=child, channel=channel, policy=policy)
         self._invoke.bind(ticket, child=child, channel=channel, policy=policy)
+        if self._preview is not None:
+            self._preview.bind(ticket, child=child, channel=channel, policy=policy)
 
     def dispatch(self, call: HostToolCall, grants: SessionGrantSet) -> ToolReply:
         """Route one accepted callback to its allowlisted toolset."""
         if call.tool_name == INVOKE_TOOL_NAME:
             return self._invoke.dispatch(call, grants)
+        if call.tool_name == PREVIEW_TOOL_NAME:
+            if self._preview is None:
+                return self._read.dispatch(call, grants)
+            return self._preview.dispatch(call, grants)
         return self._read.dispatch(call, grants)
 
     def close(self) -> None:
-        """Release both toolsets; repeated close is harmless."""
+        """Release every composed toolset; repeated close is harmless."""
         self._invoke.close()
+        if self._preview is not None:
+            self._preview.close()
         self._read.close()
 
     @property
@@ -784,6 +718,11 @@ class HostBusinessToolset:
     def invoke_toolset(self) -> HostInvokeToolset:
         """The Action invoke surface paired with this read surface."""
         return self._invoke
+
+    @property
+    def preview_toolset(self) -> HostPreviewToolset | None:
+        """The Action preview surface paired with this surface, when composed."""
+        return self._preview
 
 
 __all__ = [

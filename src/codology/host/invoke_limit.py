@@ -31,7 +31,7 @@ from codology.read.query import (
 )
 
 if TYPE_CHECKING:
-    from codology.host.invoke import InvokeContract
+    from codology.host.invoke_contract import InvokeContract
 
 LimitRefusalReason = Literal["definition", "scope"]
 
