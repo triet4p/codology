@@ -32,6 +32,20 @@ Receipt validation and status mapping follow the purchasing profile:
   mapping as the submit path applies otherwise. A lookup never marks an
   effect delivered by itself; the local receipt is recorded only when a
   relay pass resends the unchanged document and validates the reply.
+- ``classify_remote`` turns that lookup into an explicit remote
+  disposition — confirmed present, confirmed absent, unknown, receipt
+  mismatch or refused — so an inconclusive outcome is never silently
+  treated as delivered. A receipt whose contents cannot be validated
+  raises ``ReceiptMismatch`` (a ``TransientDelivery`` subclass) instead of
+  a plain transient failure, keeping "the receiver answered with an
+  unusable receipt" distinct from "the receiver could not be asked".
+- ``reconcile_committed_purchases`` is the relay pass to use after an
+  inconclusive send: it classifies first and resends the unchanged
+  document only when the lookup verified the retry is safe (confirmed
+  absent, or confirmed present so the resend is a replay of the same
+  remote order). Unknown, mismatch and refused outcomes hold or fail the
+  intent beside its committed row without sending anything, so a later
+  authorized pass can reconcile again once the receiver answers clearly.
 
 The connector never invents a receipt: ``DELIVERED`` exists only after the
 relay records the validated receipt this connector returns.
@@ -45,12 +59,14 @@ import json
 import math
 import os
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 from urllib.parse import quote, urlsplit
 
 from codology.actions.relay import (
     Delivery,
+    DeliveryStatus,
     InvalidOutboxMessage,
     OutboxMessage,
     PermanentDelivery,
@@ -71,6 +87,40 @@ class ConnectorConfigError(ValueError):
     """The host supplied no usable purchasing receiver configuration."""
 
 
+class ReceiptMismatch(TransientDelivery):
+    """The receiver answered, but its receipt cannot be validated.
+
+    Distinct from a plain ``TransientDelivery`` (the receiver could not be
+    reached or answered with a retryable status): a mismatch means a
+    receipt was presented and failed validation, so the remote outcome
+    must be reconciled rather than blindly resent.
+    """
+
+
+RemoteState = Literal["CONFIRMED", "ABSENT", "UNKNOWN", "RECEIPT_MISMATCH", "REFUSED"]
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteObservation:
+    """What one lookup by delivery key establishes about the remote order.
+
+    ``CONFIRMED`` means the receiver holds this exact delivery key with a
+    receipt validated against the committed document, and ``receipt``
+    carries that stored receipt. ``ABSENT`` means the receiver confirmed
+    nothing is stored under the key. ``UNKNOWN`` means the receiver could
+    not be asked (transport failure or a retryable status).
+    ``RECEIPT_MISMATCH`` means a receipt was presented but failed
+    validation. ``REFUSED`` means the receiver permanently refused the
+    lookup. Only ``CONFIRMED`` and ``ABSENT`` verify that resending the
+    unchanged document is safe.
+    """
+
+    state: RemoteState
+    dedup_id: str
+    detail: str
+    receipt: Receipt | None = None
+
+
 def _canonical(document: Mapping[str, object]) -> bytes:
     return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode(
         "utf-8"
@@ -81,7 +131,7 @@ def _receipt_text(parsed: dict[str, object], field: str) -> str:
     value = parsed.get(field)
     if isinstance(value, str) and value.strip():
         return value
-    raise TransientDelivery(f"the purchasing receipt has no usable {field}.")
+    raise ReceiptMismatch(f"the purchasing receipt has no usable {field}.")
 
 
 class PurchasingConnector:
@@ -212,14 +262,53 @@ class PurchasingConnector:
             "the send can be retried unchanged."
         )
 
+    def classify_remote(self, message: OutboxMessage) -> RemoteObservation:
+        """Classify the remote outcome for one committed document by lookup.
+
+        Sends nothing. A validated stored receipt is ``CONFIRMED`` (with
+        that receipt), a confirmed absence is ``ABSENT``, an unusable or
+        foreign receipt is ``RECEIPT_MISMATCH``, a permanent refusal is
+        ``REFUSED`` and anything that leaves the outcome unobserved — the
+        receiver unreachable, a retryable status, a dropped reply — is
+        ``UNKNOWN``, never a guess in either direction.
+        """
+        try:
+            receipt = self.lookup(message)
+        except (ReceiptMismatch, InvalidOutboxMessage) as exc:
+            return RemoteObservation(
+                "RECEIPT_MISMATCH", message.dedup_id, str(exc) or "the receipt is unusable."
+            )
+        except PermanentDelivery as exc:
+            return RemoteObservation(
+                "REFUSED", message.dedup_id, str(exc) or "the receiver refused the lookup."
+            )
+        except TransientDelivery as exc:
+            return RemoteObservation(
+                "UNKNOWN",
+                message.dedup_id,
+                str(exc) or "the receiver could not be asked about this delivery key.",
+            )
+        if receipt is None:
+            return RemoteObservation(
+                "ABSENT",
+                message.dedup_id,
+                "the receiver holds no order under this delivery key.",
+            )
+        return RemoteObservation(
+            "CONFIRMED",
+            message.dedup_id,
+            "the receiver holds this delivery key with a validated receipt.",
+            receipt,
+        )
+
     @staticmethod
     def _validated_receipt(message: OutboxMessage, raw: bytes, expected_hash: str) -> Receipt:
         try:
             parsed: object = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise TransientDelivery("the purchasing receipt is not readable JSON.") from exc
+            raise ReceiptMismatch("the purchasing receipt is not readable JSON.") from exc
         if not isinstance(parsed, dict):
-            raise TransientDelivery("the purchasing receipt is not a JSON object.")
+            raise ReceiptMismatch("the purchasing receipt is not a JSON object.")
         receipt = cast("dict[str, object]", parsed)
         delivery_key = receipt.get("delivery_key")
         if (
@@ -229,17 +318,17 @@ class PurchasingConnector:
         ):
             raise InvalidOutboxMessage("the purchasing receipt acknowledges a different dedup ID.")
         if not isinstance(delivery_key, str) or not delivery_key.strip():
-            raise TransientDelivery("the purchasing receipt has no usable delivery_key.")
+            raise ReceiptMismatch("the purchasing receipt has no usable delivery_key.")
         receipt_id = _receipt_text(receipt, "receipt_id")
         _receipt_text(receipt, "remote_order_id")
         replayed = receipt.get("replayed")
         if type(replayed) is not bool:
-            raise TransientDelivery("the purchasing receipt has no boolean replayed flag.")
+            raise ReceiptMismatch("the purchasing receipt has no boolean replayed flag.")
         payload_hash = receipt.get("payload_hash")
         if not isinstance(payload_hash, str) or not payload_hash.strip():
-            raise TransientDelivery("the purchasing receipt has no usable payload_hash.")
+            raise ReceiptMismatch("the purchasing receipt has no usable payload_hash.")
         if payload_hash != expected_hash:
-            raise TransientDelivery("the purchasing receipt hash does not match the sent document.")
+            raise ReceiptMismatch("the purchasing receipt hash does not match the sent document.")
         return Receipt(message.dedup_id, receipt_id, replayed)
 
 
@@ -262,10 +351,105 @@ def relay_committed_purchases(
     return deliver_committed(SQLiteRelayStore(path), resolved, limit=limit)
 
 
+def reconcile_committed_purchases(
+    database: str | Path,
+    connector: PurchasingConnector | None = None,
+    *,
+    limit: int = 20,
+) -> tuple[Delivery, ...]:
+    """Relay pass that reconciles before resending; never sends blind.
+
+    For each committed intent the pass first classifies the remote
+    outcome by delivery key. Only a verified outcome resends the
+    unchanged document: ``ABSENT`` (the retry's first send) or
+    ``CONFIRMED`` (a replay against the same stored remote order, whose
+    receipt must again validate and name the observed receipt before
+    anything is recorded delivered). ``UNKNOWN`` and ``RECEIPT_MISMATCH``
+    hold the intent as pending-retry beside its committed row with the
+    classification in the recorded detail — not delivered, not failed,
+    not resent — and ``REFUSED`` records the intent permanently failed
+    with the refusal in its detail. Held intents stay in the committed
+    outbox for a later authorized pass once the receiver answers clearly;
+    no new delivery key is ever minted here.
+    """
+    resolved = connector if connector is not None else PurchasingConnector.from_env()
+    path = Path(database)
+    create_relay_schema(path)
+    store = SQLiteRelayStore(path)
+    deliveries: list[Delivery] = []
+    for message in store.committed_messages(limit):
+        observation = resolved.classify_remote(message)
+        if observation.state in {"UNKNOWN", "RECEIPT_MISMATCH"}:
+            label = "unknown" if observation.state == "UNKNOWN" else "receipt mismatch"
+            detail = f"remote {label}; delivery held, not resent: {observation.detail}"
+            recorded = store.record_attempt(message, "PENDING_RETRY", detail)
+            deliveries.append(
+                Delivery(
+                    message.id,
+                    message.dedup_id,
+                    "PENDING_RETRY",
+                    recorded=recorded,
+                    detail=detail,
+                )
+            )
+            continue
+        if observation.state == "REFUSED":
+            detail = f"remote lookup refused: {observation.detail}"
+            recorded = store.record_attempt(message, "FAILED", detail)
+            deliveries.append(
+                Delivery(message.id, message.dedup_id, "FAILED", recorded=recorded, detail=detail)
+            )
+            continue
+        try:
+            receipt = resolved.receive(message)
+            if receipt.dedup_id != message.dedup_id:
+                raise InvalidOutboxMessage("the receiver acknowledged a different dedup ID.")
+            if (
+                observation.state == "CONFIRMED"
+                and observation.receipt is not None
+                and receipt.notification_id != observation.receipt.notification_id
+            ):
+                raise ReceiptMismatch(
+                    "the replayed receipt does not name the observed remote order."
+                )
+            status: DeliveryStatus = "DELIVERED"
+            detail = receipt.notification_id
+            replayed = receipt.replayed
+        except InvalidOutboxMessage as exc:
+            status = "PENDING_RETRY"
+            detail = f"remote receipt mismatch; delivery held, not resent: {exc}"
+            replayed = False
+        except PermanentDelivery as exc:
+            status = "FAILED"
+            detail = str(exc) or "the receiver rejected the notification permanently."
+            replayed = False
+        except TransientDelivery as exc:
+            label = "receipt mismatch" if isinstance(exc, ReceiptMismatch) else "unknown"
+            status = "PENDING_RETRY"
+            detail = f"remote {label}; delivery held: {exc}"
+            replayed = False
+        recorded = store.record_attempt(message, status, detail)
+        deliveries.append(
+            Delivery(
+                message.id,
+                message.dedup_id,
+                status,
+                replayed=replayed,
+                recorded=recorded,
+                detail=detail,
+            )
+        )
+    return tuple(deliveries)
+
+
 __all__ = [
     "PURCHASING_TOKEN_ENV",
     "PURCHASING_URL_ENV",
     "ConnectorConfigError",
     "PurchasingConnector",
+    "ReceiptMismatch",
+    "RemoteObservation",
+    "RemoteState",
+    "reconcile_committed_purchases",
     "relay_committed_purchases",
 ]
