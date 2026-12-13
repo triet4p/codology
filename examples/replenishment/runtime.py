@@ -91,12 +91,21 @@ if TYPE_CHECKING:
 
 
 class OrderRefused(RuntimeError):
-    """The engine did not commit the order; no row was reported as placed."""
+    """The engine did not commit the order; no row was reported as placed.
+
+    ``reason`` carries the engine's coarse reason when it gave one, so a
+    caller can tell a provider-confirmed ``NOT_COMMITTED`` outcome (no
+    commit frame was attempted; retrying the same key and intent is the
+    safe path) from an ``UNKNOWN`` outcome whose commit may already have
+    landed and must be reconciled first.
+    """
 
     code: str
+    reason: str | None
 
-    def __init__(self, code: str, detail: str | None) -> None:
+    def __init__(self, code: str, detail: str | None, reason: str | None = None) -> None:
         self.code = code
+        self.reason = reason
         super().__init__(f"{code}: {detail}" if detail else code)
 
 
@@ -383,7 +392,7 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     )
     execution = result.execution
     if result.attempt.code != "COMMITTED" or execution is None:
-        raise OrderRefused(result.attempt.code, result.attempt.detail)
+        raise OrderRefused(result.attempt.code, result.attempt.detail, result.attempt.reason)
     created = next(
         (
             change.key
@@ -446,7 +455,7 @@ def place_composed_order(
     )
     execution = result.execution
     if result.attempt.code != "COMMITTED" or execution is None:
-        raise OrderRefused(result.attempt.code, result.attempt.detail)
+        raise OrderRefused(result.attempt.code, result.attempt.detail, result.attempt.reason)
     created = next(
         (
             change.key
@@ -619,7 +628,7 @@ def place_postgres_order(request_key: str) -> PostgresOrderOutcome:
         )
         execution = result.execution
         if result.attempt.code != "COMMITTED" or execution is None:
-            raise OrderRefused(result.attempt.code, result.attempt.detail)
+            raise OrderRefused(result.attempt.code, result.attempt.detail, result.attempt.reason)
         created = next(
             (
                 change.key

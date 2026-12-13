@@ -171,13 +171,21 @@ def _run_order_with_readback(database: Path, request_key: str) -> int:
     except OrderRefused as exc:
         if exc.code == "UNKNOWN":
             print(f"error: order outcome UNKNOWN for {target}: {exc}", file=sys.stderr)
-            print(
-                "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
-                "do not retry with a new key — reconcile the original key, intent and "
-                "scope against the stored ledger and purchase orders first, and only "
-                "then retry with that same key and intent",
-                file=sys.stderr,
-            )
+            if exc.reason == "NOT_COMMITTED":
+                print(
+                    "hint: the provider confirmed no commit was attempted, so nothing "
+                    "was committed by this attempt; retry explicitly with the same "
+                    "key and intent — never mint a new key to retry",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
+                    "do not retry with a new key — reconcile the original key, intent and "
+                    "scope against the stored ledger and purchase orders first, and only "
+                    "then retry with that same key and intent",
+                    file=sys.stderr,
+                )
             return 1
         print(f"error: order write refused for {target}: {exc}", file=sys.stderr)
         if exc.code == "DENIED" and KEY_MISUSE_DETAIL in str(exc):
@@ -475,13 +483,21 @@ def _run_order_profile(profile: str, request_key: str) -> int:
     except OrderRefused as exc:
         if exc.code == "UNKNOWN":
             print(f"error: order outcome UNKNOWN for profile {profile!r}: {exc}", file=sys.stderr)
-            print(
-                "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
-                "do not retry with a new key — reconcile the original key, intent and "
-                "scope against the stored ledger and purchase orders first, and only "
-                "then retry with that same key and intent",
-                file=sys.stderr,
-            )
+            if exc.reason == "NOT_COMMITTED":
+                print(
+                    "hint: the provider confirmed no commit was attempted, so nothing "
+                    "was committed by this attempt; retry explicitly with the same "
+                    "key and intent — never mint a new key to retry",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
+                    "do not retry with a new key — reconcile the original key, intent and "
+                    "scope against the stored ledger and purchase orders first, and only "
+                    "then retry with that same key and intent",
+                    file=sys.stderr,
+                )
             return 1
         print(f"error: order write refused for profile {profile!r}: {exc}", file=sys.stderr)
         if exc.code == "DENIED" and KEY_MISUSE_DETAIL in str(exc):
