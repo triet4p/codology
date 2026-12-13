@@ -123,7 +123,7 @@ def _required_int(values: Mapping[str, object], field: str, owner: str) -> int:
     return value
 
 
-def _guarded_quantity(product: QueryRow[Product]) -> int:
+def guarded_quantity(product: QueryRow[Product]) -> int:
     """Units still needed, decided through the declared Function gate.
 
     The derived available stock (on hand minus reserved) and the target
@@ -141,7 +141,7 @@ def _guarded_quantity(product: QueryRow[Product]) -> int:
     return shortage_for_projection(bind_available_shortage_gate(), projection)
 
 
-def _guarded_snapshot(
+def guarded_snapshot(
     context: OrderContext, product_id: str
 ) -> tuple[
     ProductReport,
@@ -190,7 +190,7 @@ def _guarded_snapshot(
         product.as_ref(),
         warehouse.as_ref(),
         supplier.as_ref(),
-        _guarded_quantity(product),
+        guarded_quantity(product),
     )
 
 
@@ -229,7 +229,7 @@ def _guarded_shortage(
         raise LookupError("no product needs a replenishment order.")
     if context is None:
         context = create_order_context(database)
-    guarded_product, product_ref, warehouse_ref, supplier_ref, quantity = _guarded_snapshot(
+    guarded_product, product_ref, warehouse_ref, supplier_ref, quantity = guarded_snapshot(
         context, proposal.product.id
     )
     guarded = ReplenishmentProposal(
@@ -707,6 +707,8 @@ __all__ = [
     "PostgresOrderOutcome",
     "create_composed_order_context",
     "create_order_context",
+    "guarded_quantity",
+    "guarded_snapshot",
     "invoke_composed_order",
     "invoke_create_order",
     "place_composed_order",
