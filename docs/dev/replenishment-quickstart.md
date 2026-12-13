@@ -2,7 +2,7 @@
 
 [← Tài liệu developer](README.md) · [Cài đặt và môi trường](setup.md) · [Khai báo cấu trúc và hành vi](declarations.md)
 
-Bài này đi trọn một lát cắt nhỏ từ checkout này: tạo một file SQLite mẫu, đọc các `Product` có kiểu qua khai báo Python, traverse hai Link `warehouse`/`supplier` tới đối tượng liên quan, gọi Function đã khai báo trên đúng hai số `on_hand`/`target_stock` vừa đọc để in một đề xuất bổ sung cho từng product — đề xuất chỉ hiển thị, không ghi đơn (mục 5) — rồi tạo đúng một đơn từ đề xuất dương qua Action và gửi lại an toàn bằng `request_key` (mục 6). Mọi lệnh chạy từ gốc repo và đều tái lập được trên một file scratch mới.
+Bài này đi trọn một lát cắt nhỏ từ checkout này: tạo một file SQLite mẫu, đọc các `Product` có kiểu qua khai báo Python, traverse hai Link `warehouse`/`supplier` tới đối tượng liên quan, gọi Function đã khai báo trên đúng hai số `on_hand`/`target_stock` vừa đọc để in một đề xuất bổ sung cho từng product — đề xuất chỉ hiển thị, không ghi đơn (mục 5) — rồi preview không ghi, tạo đúng một đơn từ đề xuất dương qua Action và gửi lại an toàn bằng `request_key` (mục 6); đường tích hợp tiếp nối bằng commit đơn composed kèm outbox intent, relay tới receiver purchasing lab và đọc trạng thái pending/delivered/unknown với retry theo từng ranh giới (mục 7). Mọi lệnh chạy từ gốc repo và đều tái lập được trên một file scratch mới.
 
 ## Các lớp tách riêng
 
@@ -14,6 +14,9 @@ Bài này đi trọn một lát cắt nhỏ từ checkout này: tạo một file
 | Query (read) | `examples/replenishment/__main__.py`, `examples/replenishment/read.py` | `bind()` file đã có, đọc typed product qua governed read rồi traverse Link, in JSON object `products` | Không chạy SQL nghiệp vụ, không hardcode kết quả từ fixture |
 | Đề xuất (decide) | `examples/replenishment/__main__.py`, `examples/replenishment/decision.py`; Function `ReplenishmentQuantity` khai báo trong `model.py` | Đọc typed product như `read`, truyền `on_hand`/`target_stock` vào Function qua cổng gọi có quyền `...invoke`, in JSON object `proposals` | Không ghi DB, không tạo đơn trong `purchase_orders`; công thức nằm trong khai báo Function, không tính lại ở lệnh |
 | Ghi đơn (order) | `examples/replenishment/__main__.py`, `examples/replenishment/runtime.py`; Action `CreatePurchaseOrder` khai báo trong `action.py` | Lấy đề xuất dương đầu tiên, gọi Action qua engine trong một giao dịch guarded kèm scoped ledger theo `request_key`, rồi đọc lại đơn bằng reader mới và in JSON đã đọc | Không `INSERT` trực tiếp từ CLI, không tự suy ra/đổi authority; chạy lại cùng key + intent chỉ trả kết quả đã lưu |
+| Xem trước (preview) | `examples/replenishment/__main__.py`, `examples/replenishment/runtime.py` | Lập kế hoạch đơn sẽ tạo từ cùng proposal/intent mà bước thực thi dùng, in `committed: false` kèm đúng lệnh invoke tách riêng | Không ghi DB, không tiêu thụ `request_key`, không invoke Action |
+| Giao hàng tích hợp (host) | `examples/replenishment/runtime.py` (`place_composed_order`), `examples/replenishment/purchasing_connector.py`, `examples/replenishment/recovery.py` | Commit đơn + scoped ledger + outbox intent trong một transaction composed; relay gửi nguyên văn document đã commit qua connector tới receiver và ghi receipt đã kiểm chứng cạnh intent | Không dispatch lại Action khi retry delivery, không mint delivery key mới, không coi commit cục bộ là đã giao |
+| Receiver purchasing lab | `examples/replenishment/purchasing_receiver.py` | Process HTTP loopback riêng với store SQLite riêng, nhận submission theo delivery key và trả receipt | Không import vào process gửi, không dùng chung store; token chỉ nằm trong env của process |
 
 Đổi dữ liệu trong file (vd gán một supplier hợp lệ khác cho một product trên bản sao scratch) sẽ đổi đúng link được báo cáo, vì traverse đi theo cột FK đã bind chứ không theo hằng số trong lệnh đọc.
 
@@ -28,9 +31,11 @@ uv sync --locked --no-dev
 
 Trên bash/zsh tương đương là `export UV_PROJECT_ENVIRONMENT=.tmp/quickstart/venv` rồi chạy cùng lệnh `uv sync --locked --no-dev`. Cờ `--locked` khóa dependency đúng `uv.lock`; `--no-dev` bỏ nhóm công cụ phát triển (pytest, Pyright, Ruff), chỉ cài phần runtime của ví dụ. Đường runtime của ví dụ không đi qua `codology.host.read` nên các lệnh dưới đây không cần `--extra host`; extra đó trước đây được dùng vì ví dụ từng import `argon2-cffi` qua đường host read, còn đường hiện tại chỉ dùng các module lõi và adapter SQLite của `codology`.
 
+Một entry duy nhất, một selector cho mỗi lệnh. Mọi lệnh CLI trong bài đều qua cùng một entry `python -m examples.replenishment` với subcommand (`read`, `decide`, `propose`, `preview`, `order`, `read-order`); phía tích hợp ở mục 7 dùng tiếp các hàm host trong cùng package `examples.replenishment` (`place_composed_order`, `relay_committed_purchases`, `reconcile_committed_purchases`) gọi từ chính process của bạn — không có runner/CLI song song thứ hai. Các lệnh `read`/`decide`/`propose`/`preview`/`order` chọn đúng một đích bằng selector: `--db <file>` cho file SQLite local (đường P0, không thêm extra nào) **hoặc** `--profile <tên>` cho wiring lab đã đặt tên (`postgres-lab`, `databricks-lab` ở mục 4; riêng `postgres-lab` cần thêm `--extra postgres` và biến môi trường của lab đó). Truyền cả hai hoặc không truyền cái nào thì bị từ chối ngay ở lựa chọn tham số (exit 2, `error: <lệnh> needs exactly one of --db or --profile`); chọn profile không có đường cho lệnh đó thì lệnh từ chối tại chỗ (exit 1) chứ không fallback âm thầm sang đường `--db`.
+
 ## 2. Seed DB mẫu
 
-`fixture` chỉ tạo file mới — đường dẫn đích chưa được tồn tại; từ chối ghi đè/reset là có chủ ý, nên mỗi lần làm lại dùng tên file mới (mục 7):
+`fixture` chỉ tạo file mới — đường dẫn đích chưa được tồn tại; từ chối ghi đè/reset là có chủ ý, nên mỗi lần làm lại dùng tên file mới (mục 8):
 
 ```powershell
 uv run --locked --no-dev python -m examples.replenishment.fixture --db .tmp/quickstart/replenishment.sqlite
@@ -212,7 +217,7 @@ Checklist đối chiếu: từng đề xuất mang theo đúng `on_hand`/`target
 
 Trên profile có reservation tường minh, lệnh `propose` dùng chung selector với `read`/`decide` để chọn tập, rồi tính tồn khả dụng (`available_stock = on_hand − reserved_stock`, chỉ đọc) và đề xuất shortage cho từng product qua cùng một Function chung — không nhân bản công thức trong CLI. Mỗi proposal mang operands đã dùng, rule `replenishment.available_stock_shortage@1.0.0`, refs product/warehouse/supplier và dấu vết đầu vào (fingerprint) để planner nhận biết khi reservation/target đổi. Profile không có reservation source bị từ chối đóng, không ước lượng thay thế:
 
-`propose` cần fixture có reservation tường minh (file ở mục 2 không có cột này, nên chạy trên đó sẽ bị từ chối đúng với `mapping_drift`). Seed riêng rồi chạy trên file đó:
+`propose` chạy được trên file ở mục 2 (seed đã có cột `reserved_stock` mặc định 0, tức không giữ hàng). Seed riêng một file có reservation tường minh rồi chạy trên file đó để thấy tồn khả dụng trừ giữ hàng:
 
 ```powershell
 uv run --locked --no-dev python -m examples.replenishment.reserved_fixture --db .tmp/quickstart/replenishment-reserved.sqlite
@@ -223,7 +228,45 @@ uv run --locked --no-dev python -m examples.replenishment propose --db .tmp/quic
 
 ## 6. Tạo đơn và gửi lại an toàn — `order` (request key là đường retry)
 
-`order` lấy đề xuất dương đầu tiên — với file mẫu là `product-1`, `quantity` 7 như mục 5 — rồi gọi Action `replenishment.create_purchase_order@1.0.0` qua engine: business row và scoped ledger được ghi trong cùng một giao dịch guarded, identity của đơn suy ra từ chính lượt gửi có `request_key`. Xong, lệnh mở reader mới trên cùng file, đọc lại đúng đơn vừa commit qua typed binding và chỉ in dữ liệu đã đọc lại đó (exit 0). `id` là chuỗi hex engine suy ra từ scope + intent + `request_key`: cùng bộ ba đó thì cùng `id` (kể cả trên file khác — lúc đó vẫn là đơn mới trên file đó, xem mục 7), đổi key hay intent thì `id` khác. Vì vậy đừng đối chiếu theo một giá trị `id` cố định trong bài này; hãy đối chiếu bằng cách chạy lại (dưới đây) và bằng `read-order`:
+`order` lấy đề xuất dương đầu tiên — với file mẫu là `product-1`, `quantity` 7 như mục 5 — rồi gọi Action `replenishment.create_purchase_order@1.0.0` qua engine: business row và scoped ledger được ghi trong cùng một giao dịch guarded, identity của đơn suy ra từ chính lượt gửi có `request_key`. Xong, lệnh mở reader mới trên cùng file, đọc lại đúng đơn vừa commit qua typed binding và chỉ in dữ liệu đã đọc lại đó (exit 0). `id` là chuỗi hex engine suy ra từ scope + intent + `request_key`: cùng bộ ba đó thì cùng `id` (kể cả trên file khác — lúc đó vẫn là đơn mới trên file đó, xem mục 8), đổi key hay intent thì `id` khác. Vì vậy đừng đối chiếu theo một giá trị `id` cố định trong bài này; hãy đối chiếu bằng cách chạy lại (dưới đây) và bằng `read-order`:
+
+### Xem trước không ghi — `preview` (bước riêng, trước khi thực thi)
+
+Trước khi thực thi thật, xem trước đúng đơn sẽ tạo bằng cùng file và cùng `--request-key` định dùng cho `order`:
+
+```powershell
+uv run --locked --no-dev python -m examples.replenishment preview --db .tmp/quickstart/replenishment.sqlite --request-key quickstart-order-1
+```
+
+Output kỳ vọng (exit 0; dấu phân cách đường dẫn trong `invoke_separately` tùy hệ điều hành):
+
+```json
+{
+  "preview": true,
+  "committed": false,
+  "status": "would_create",
+  "kind": "planned",
+  "action": "replenishment.create_purchase_order@1.0.0",
+  "creates": [
+    {
+      "resource": "replenishment.purchase_order",
+      "values": {
+        "product_id": "product-1",
+        "warehouse_id": "warehouse-1",
+        "supplier_id": "supplier-1",
+        "quantity": 7,
+        "request_key": "quickstart-order-1"
+      }
+    }
+  ],
+  "writes": [],
+  "invoke_separately": "python -m examples.replenishment order --db .tmp/quickstart/replenishment.sqlite --request-key quickstart-order-1"
+}
+```
+
+`preview` chỉ lập kế hoạch: nó không ghi DB, không tạo đơn/ledger và không tiêu thụ `--request-key` — chạy lại bao nhiêu lần cũng cho cùng output, và lệnh đếm ở dưới đây (chạy trước `order`) phải cho `purchase_orders: 0` và `request_ledger: 0`. Output mang đủ ba dấu để không đọc nhầm thành kết quả commit: `preview: true`, `committed: false`, và không có `id` của đơn. Thực thi là một lệnh riêng ở ngay dưới: `invoke_separately` in đúng lệnh `order` (thêm tiền tố `uv run --locked --no-dev`) với cùng `--db`/`--request-key`, và bạn tự chạy nó khi đã chấp nhận kế hoạch — `preview` không tự invoke thay bạn.
+
+Trên profile lab không có đường preview: `preview --profile postgres-lab --request-key quickstart-order-1` bị từ chối tại chỗ (exit 1, `error: profile 'postgres-lab' carries no preview path for the order Action; no preview was computed and no fallback backend is tried`) mà không fallback sang `--db`; muốn preview thì dùng `--db` như trên rồi invoke tách riêng bằng `order` trên cùng file/key, còn `read`/`decide` vẫn dùng được trên profile đó như mục 4.
 
 ```powershell
 uv run --locked --no-dev python -m examples.replenishment order --db .tmp/quickstart/replenishment.sqlite --request-key quickstart-order-1
@@ -258,9 +301,96 @@ Ba tình huống phải phân biệt rõ khi gửi lại:
 
 Intent ở lệnh này không phải cờ bạn truyền tay: CLI tự suy nó từ đề xuất dương đầu tiên trên đúng file đó (product, warehouse, supplier, `quantity`, `reason` như mục 5) cùng Action revision đang bind. Vì vậy "giữ nguyên intent" nghĩa là giữ nguyên cả file dữ liệu lẫn `--request-key` và `--db`; đổi tồn kho trên file rồi chạy lại cùng key chính là cách vô ý tạo mismatch ở trên. Key mới cho cùng một nhu cầu thật (`quantity` 7 của `product-1`) là một đơn mới thật — engine sẽ tạo dòng thứ hai — nên chỉ chọn key mới khi thực sự muốn thêm một đơn khác.
 
-Tách lượt bằng đúng hai thứ này, đừng trộn: **cùng file + key mới = lượt gửi mới thật** (trên file mẫu đã có một đơn, đặt thêm bằng key mới thì lệnh đếm ở trên cho `purchase_orders: 2` và `request_ledger: 2`); **file mới = ledger mới** nên cùng key trên file khác không phải replay mà là lượt đầu trên file đó (mục 7). Muốn làm lại từ đầu thì luôn seed file mới theo mục 7, không reset file cũ.
+Tách lượt bằng đúng hai thứ này, đừng trộn: **cùng file + key mới = lượt gửi mới thật** (trên file mẫu đã có một đơn, đặt thêm bằng key mới thì lệnh đếm ở trên cho `purchase_orders: 2` và `request_ledger: 2`); **file mới = ledger mới** nên cùng key trên file khác không phải replay mà là lượt đầu trên file đó (mục 8). Muốn làm lại từ đầu thì luôn seed file mới theo mục 8, không reset file cũ.
 
-## 7. Làm lại từ đầu trên file khác
+## 7. Tích hợp giao hàng: composed order, relay và receipt — đọc `pending`/`delivered`/`unknown`
+
+Mục 6 dừng ở commit cục bộ: `order` ghi đơn + scoped ledger. Đường tích hợp này đi tiếp một ranh giới nữa — giao đơn **đã commit** đó tới hệ thống mua hàng phía đối tác — bằng đúng các hàm host trong cùng package `examples.replenishment`, gọi từ process của bạn (không có CLI/runner song song thứ hai; xem mục 1). Receiver purchasing là phía đối tác lab: process HTTP riêng, store SQLite riêng, gặp phía gửi chỉ qua socket. Ba ranh giới có ba cách retry khác nhau (bảng ở mục 7.4); trộn chúng là cách tạo đơn trùng hoặc báo delivered giả.
+
+### 7.1 Cấu hình tích hợp (chỉ qua env của host)
+
+Phía gửi lấy cấu hình receiver duy nhất từ env của process gửi. Thiếu một trong hai biến thì connector từ chối khởi tạo (`ConnectorConfigError: purchasing receiver configuration is incomplete; set REPL_LAB_PURCHASING_URL and REPL_LAB_PURCHASING_TOKEN in the host environment.`), không có endpoint mặc định nào khác và không gửi gì cả:
+
+| Biến | Nghĩa |
+| --- | --- |
+| `REPL_LAB_PURCHASING_URL` | Base URL của receiver do host cấp (vd `http://127.0.0.1:<port>` đọc từ ready-file ở dưới) |
+| `REPL_LAB_PURCHASING_TOKEN` | Bearer token của tài khoản lab phía nhận; chỉ nằm trong env của cả hai process, không ghi vào file/store/log — receiver cũng từ chối khởi động khi thiếu biến này (`error: REPL_LAB_PURCHASING_TOKEN must be set to the lab account token`, exit 2) |
+
+Chạy receiver lab ở terminal riêng (nó chạy nền cho tới khi dừng; `--port 0` chọn cổng ephemeral và `--ready-file` công bố JSON `{"port": ..., "base_url": ...}`):
+
+```powershell
+$env:REPL_LAB_PURCHASING_TOKEN = "<token-lab>"
+uv run --locked --no-dev python -m examples.replenishment.purchasing_receiver --database .tmp/quickstart/purchasing-store.sqlite --ready-file .tmp/quickstart/receiver-ready.json
+```
+
+Đặt cùng token đó và `base_url` đọc từ `.tmp/quickstart/receiver-ready.json` vào env của terminal gửi hàng. Đường này không cần extra nào (`--no-dev` là đủ): connector và receiver đều chỉ dùng thư viện chuẩn.
+
+### 7.2 Commit composed: preview tách riêng, rồi thực thi một lần
+
+Seed một file local mới (đừng dùng file đã có đơn ở mục 6), preview qua composed root rồi mới commit:
+
+```powershell
+uv run --locked --no-dev python -m examples.replenishment.fixture --db .tmp/quickstart/replenishment-composed.sqlite
+uv run --locked --no-dev python -c "from pathlib import Path; from examples.replenishment.runtime import preview_composed_order; r = preview_composed_order(Path('.tmp/quickstart/replenishment-composed.sqlite'), 'quickstart-composed-1'); print(r.kind, r.would_create)"
+```
+
+Kỳ vọng: dòng cuối in `planned True`, và lệnh đếm ở mục 6 (đổi đường dẫn file) vẫn cho `purchase_orders: 0` và `request_ledger: 0` — preview composed cũng không ghi và không tiêu thụ key; commit là bước riêng ngay dưới đây. Thực thi bằng một lần gọi:
+
+```powershell
+uv run --locked --no-dev python -c "from pathlib import Path; from codology.adapters.sqlite.relay import create_relay_schema; from examples.replenishment.runtime import place_composed_order; db = Path('.tmp/quickstart/replenishment-composed.sqlite'); print(place_composed_order(db, 'quickstart-composed-1')); create_relay_schema(db)"
+```
+
+Kỳ vọng: một `OrderReport(order_id='<id>', request_key='quickstart-composed-1', product_id='product-1', quantity=7)`. Khác `order` ở mục 6, transaction composed commit **bộ ba** cạnh nhau: dòng đơn trong `purchase_orders`, scoped ledger theo `request_key`, và outbox intent mang document sẽ gửi. Delivery key (`dedup_id`) của intent được suy từ chính intent đã commit và **khác** `request_key` — đừng dùng request key thay delivery key khi đối soát phía nhận.
+
+### 7.3 Đọc trạng thái giao hàng: pending → delivered (hoặc failed)
+
+Chưa chạy relay pass nào, intent nằm chờ. Observer SQL thuần (một kết nối chỉ-đọc tùy bạn) cho thấy `outbox` còn `PENDING` và `effect_delivery` trống:
+
+```powershell
+uv run --locked --no-dev python -c "import sqlite3; c = sqlite3.connect('.tmp/quickstart/replenishment-composed.sqlite'); print('outbox:', c.execute('select dedup_id, status from outbox').fetchall()); print('effect_delivery:', c.execute('select dedup_id, status, attempts, detail from effect_delivery').fetchall())"
+```
+
+Chạy một relay pass (env ở mục 7.1 đã đặt trong terminal này): pass chỉ đọc intent **đã commit**, gửi nguyên văn document kèm delivery key của nó, và chỉ ghi `DELIVERED` khi receipt phía nhận validate khớp document đã gửi:
+
+```powershell
+uv run --locked --no-dev python -c "from examples.replenishment.purchasing_connector import relay_committed_purchases; print(relay_committed_purchases('.tmp/quickstart/replenishment-composed.sqlite'))"
+```
+
+Kỳ vọng: đúng một `Delivery(..., status='DELIVERED', replayed=False, recorded=True, detail='<receipt_id>')` — `detail` chính là receipt id phía nhận cấp. Chạy lại lệnh observer ở trên lúc này phải cho `outbox` và `effect_delivery` cùng `DELIVERED` (attempts `1`, detail = receipt id đó); chạy relay pass nữa trả `()` vì delivered là terminal. Đối chiếu phía nhận bằng store riêng của receiver (observer độc lập, không suy từ local):
+
+```powershell
+uv run --locked --no-dev python -c "import sqlite3; c = sqlite3.connect('.tmp/quickstart/purchasing-store.sqlite'); print('remote purchase_orders:', c.execute('select count(*) from purchase_orders').fetchone()[0])"
+```
+
+Phải in `1`, với `delivery_key` trùng `dedup_id` ở local và cùng `quantity`/`request_key`. Thiếu receipt hợp lệ thì không có trạng thái `DELIVERED` nào để đọc — commit cục bộ một mình không bao giờ là delivered. Các trạng thái đọc được ở hai bảng trên:
+
+| Trạng thái | Nghĩa | Việc cần làm |
+| --- | --- | --- |
+| `PENDING` | Intent đã commit cục bộ, chưa attempt gửi nào | Chạy relay pass như trên |
+| `PENDING_RETRY` | Attempt cuối transient (receiver không đáp được/5xx) hoặc intent đang được giữ chờ đối soát (mục 7.4) | Chạy relay/reconcile pass sau; không invoke lại Action |
+| `DELIVERED` | Receipt đã validate và ghi cạnh intent; terminal | Không gửi nữa |
+| `FAILED` | Receiver từ chối vĩnh viễn (4xx, gồm 409 cùng key khác payload); terminal | Xử lý nghiệp vụ phía đối tác; không resend mù |
+
+### 7.4 Retry theo từng ranh giới — đừng trộn ba ranh giới
+
+| Ranh giới | Dấu hiệu | Retry đúng | Tuyệt đối không |
+| --- | --- | --- | --- |
+| 1. Commit cục bộ (kết quả invoke của `place_composed_order`; `order` CLI ở mục 6 cùng nguyên tắc) | `COMMITTED`; `UNKNOWN` mang reason `NOT_COMMITTED` (tức `CONFIRMED_NOT_COMMITTED`); `UNKNOWN` mơ hồ; `INTENT_CONFLICT` (cùng key, intent khác); `REFUSED` | `CONFIRMED_NOT_COMMITTED`: chạy lại nguyên invoke cùng key + intent. `UNKNOWN` mơ hồ: sau restart, đối soát scoped bằng host function `reconcile_composed_order(Path('<file>'), '<request_key gốc>')` trong `examples/replenishment/recovery.py` — hàm này không invoke, không ghi, không mint key; chỉ khi nó trả `COMMITTED` kèm `OrderReport` mới kết luận lượt gửi gốc đã commit, các trạng thái khác giữ nguyên chờ xử lý có quyền | Mint `request_key` mới để retry; suy `UNKNOWN` thành rollback; đổi intent/scope rồi gọi là retry |
+| 2. Delivery document đã commit | Intent `PENDING`/`PENDING_RETRY`, chưa có receipt | Relay pass gửi lại **nguyên văn document đã commit dưới cùng delivery key** (`dedup_id`); phía nhận dedup theo key đó nên resend sau mất ACK là replay cùng một remote order, không tạo đơn thứ hai | Dispatch/invoke Action lại; tạo intent hay delivery key mới; suy dedup từ việc trùng request key |
+| 3. Chưa đối soát được remote (`unknown`/mismatch) | `classify_remote(...)` = `UNKNOWN` hoặc `RECEIPT_MISMATCH`; `REFUSED` là từ chối vĩnh viễn | Dùng host function `reconcile_committed_purchases('<file>')`: chỉ resend khi phân loại xác minh an toàn (`CONFIRMED`/`ABSENT`); `UNKNOWN`/`RECEIPT_MISMATCH` giữ intent ở `PENDING_RETRY` với phân loại trong detail — không delivered, không failed, không gửi — cho pass có quyền sau khi receiver trả lời rõ; `REFUSED` ghi `FAILED` | Gửi mù khi chưa rõ; coi receipt thiếu/sai là delivered; để lookup tự ghi `DELIVERED` (receipt cục bộ chỉ ghi khi relay gửi lại nguyên văn và validate reply) |
+
+Để thấy trạng thái giữ khi chưa đối soát được, commit một intent thứ hai trên file mới (lặp hai lệnh seed/place của mục 7.2 trên `.tmp/quickstart/replenishment-composed-2.sqlite` với request key `quickstart-composed-2`) rồi trỏ URL vào một cổng không có receiver và đọc phân loại trước khi gửi:
+
+```powershell
+$env:REPL_LAB_PURCHASING_URL = "http://127.0.0.1:9"
+$env:REPL_LAB_PURCHASING_TOKEN = "<token-lab>"
+uv run --locked --no-dev python -c "from codology.adapters.sqlite.relay import SQLiteRelayStore; from examples.replenishment.purchasing_connector import PurchasingConnector; m = SQLiteRelayStore('.tmp/quickstart/replenishment-composed-2.sqlite').committed_messages()[0]; o = PurchasingConnector.from_env().classify_remote(m); print(o.state, '|', o.detail)"
+uv run --locked --no-dev python -c "from examples.replenishment.purchasing_connector import reconcile_committed_purchases; print(reconcile_committed_purchases('.tmp/quickstart/replenishment-composed-2.sqlite'))"
+```
+
+Kỳ vọng: phân loại in `UNKNOWN | the purchasing receiver could not be reached (ConnectionRefusedError).` — outcome remote *chưa được quan sát*, không phải absent lẫn present. Pass đối soát trả `Delivery(status='PENDING_RETRY', ..., detail='remote unknown; delivery held, not resent: ...')`, không gửi POST nào, và trio cục bộ (đơn/ledger/intent) không đổi. Khi receiver lên lại và trả lời rõ, pass có quyền sau mới resend nguyên văn: xác nhận `ABSENT` là lần gửi đầu thật, xác nhận `CONFIRMED` là replay cùng remote order/receipt đầu tiên (receipt replay phải validate và khớp đúng receipt đã quan sát mới được ghi delivered). Năm phân loại remote đầy đủ: `CONFIRMED` (receiver giữ đúng delivery key với receipt đã validate theo document), `ABSENT` (receiver xác nhận không có gì dưới key), `UNKNOWN` (không hỏi được), `RECEIPT_MISMATCH` (receipt đưa ra không validate được hoặc xa lạ key), `REFUSED` (từ chối vĩnh viễn) — chỉ hai trạng thái đầu xác minh resend an toàn. Sau ca demo này, đặt lại `REPL_LAB_PURCHASING_URL` từ ready-file thật (mục 7.1) thì intent thứ hai sẽ được giao ở relay pass tiếp theo mà không cần commit gì mới.
+
+## 8. Làm lại từ đầu trên file khác
 
 Vì `fixture` từ chối ghi đè, cách làm lại là chọn đường dẫn mới (thư mục scratch `.tmp/` đã được git-ignore):
 
@@ -289,18 +419,22 @@ File thứ hai phải cho output `read` giống hệt mục 4 và output `decide
 | Đơn đã commit nhưng đọc lại hỏng: exit 1, `error: order <id> was committed but could not be read back from ...: ...` kèm hint đơn đã committed | Lỗi ở readback sau commit, không phải lỗi ghi — đơn thật vẫn nằm trong file | Sửa file/link data rồi dùng `read-order` với cùng `<id>`; không đặt đơn mới cho lỗi readback |
 | `read-order` với id không tồn tại hoặc link hỏng: exit 1, `error: purchase order '<id>' could not be read from ...: ...` (vd `the link edge state is inconsistent.` khi link hỏng, `... is not readable in this fixture.` khi id không có) | Không đọc được đơn đó ở bước readback | Kiểm tra lại `<id>` từ output `order` ở mục 6 và bảo đảm file/link còn nguyên; đây là lỗi đọc, không phải lỗi ghi |
 | `decide`: exit 1, `error: function call refused: ...` | Cổng gọi Function từ chối lời gọi (thiếu quyền invoke hoặc contract lệch) | Dùng đúng checkout này — permission và contract nằm sẵn trong wiring lab; khi bị từ chối, `decide` không ghi gì cả |
-| `fixture`: exit 2, `refusing to overwrite existing database ... (choose a new file)` | Đường dẫn đích đã tồn tại; file cũ không bị đụng tới | Chọn tên file mới như mục 7 |
+| `fixture`: exit 2, `refusing to overwrite existing database ... (choose a new file)` | Đường dẫn đích đã tồn tại; file cũ không bị đụng tới | Chọn tên file mới như mục 8 |
 | `order --profile postgres-lab` khi binding thiếu prerequisite (vd thiếu bảng ledger hoặc quyền ghi của `repl_writer`): exit 1, `error: profile 'postgres-lab' binding refused for order: ...`, stdout rỗng | Binding đường ghi bị từ chối trước khi Action handler hoặc write unit nào chạy; không có đơn/ledger mới, không fallback SQLite | Bổ sung prerequisite ở tầng host/lab (bảng/cấp quyền) rồi chạy lại đúng lệnh; `read`/`decide --profile postgres-lab` không bị ảnh hưởng bởi lỗi này |
 | `order --profile databricks-lab`: exit 1, `error: profile 'databricks-lab' binding refused for order: guarded-create prerequisites are not proven (... selects no write capability ...; logical order authority is absent ...). No order was attempted, no handler or write unit ran ...`, stdout rỗng | Binding proof chỉ chọn capability đọc và thiếu các prerequisite còn lại (resource đơn, scoped ledger, authority tạo đơn logic) nên đường ghi bị từ chối tại bind trước handler, kể cả khi danh tính CLI có quyền dữ liệu Unity Catalog | Dùng `order --profile postgres-lab` khi binding của nó đủ điều kiện, hoặc đường `--db` ở mục 6; `read`/`decide --profile databricks-lab` vẫn dùng được |
-| Thiếu cả `--db` lẫn `--profile` ở `read`/`decide`/`order` | exit 2, `error: <lệnh> needs exactly one of --db or --profile` từ argparse | Truyền đúng một trong hai: `--db <path>` như các lệnh ở trên, hoặc `--profile postgres-lab` |
+| Thiếu cả `--db` lẫn `--profile` ở `read`/`decide`/`propose`/`preview`/`order` | exit 2, `error: <lệnh> needs exactly one of --db or --profile` từ argparse | Truyền đúng một trong hai: `--db <path>` như các lệnh ở trên, hoặc `--profile postgres-lab` |
+| `preview --profile postgres-lab` (hoặc `databricks-lab`): exit 1, `error: profile '...' carries no preview path for the order Action; no preview was computed and no fallback backend is tried` kèm hint dùng `--db` | Profile lab không có đường preview cho order Action; lệnh từ chối tại lựa chọn, không tính toán preview, không fallback sang `--db` | Preview bằng `--db` như mục 6 rồi invoke tách riêng bằng `order` trên cùng file/key; `read`/`decide` trên profile không bị ảnh hưởng |
+| Relay pass khi thiếu `REPL_LAB_PURCHASING_URL`/`REPL_LAB_PURCHASING_TOKEN`: exit 1, traceback kết thúc bằng `ConnectorConfigError: purchasing receiver configuration is incomplete; set REPL_LAB_PURCHASING_URL and REPL_LAB_PURCHASING_TOKEN in the host environment.` | Connector từ chối khởi tạo vì env của process gửi chưa đủ; không có endpoint mặc định nào, không gửi gì cả | Đặt đủ hai biến env như mục 7.1 rồi chạy lại relay pass — không cần commit lại đơn |
+| Receiver lab khởi động khi thiếu `REPL_LAB_PURCHASING_TOKEN`: exit 2, `error: REPL_LAB_PURCHASING_TOKEN must be set to the lab account token` | Receiver từ chối start khi chưa có token tài khoản lab trong env; token không bao giờ được ghi vào store/log | Đặt biến token trong terminal chạy receiver rồi chạy lại lệnh ở mục 7.1 |
+| Intent còn `PENDING_RETRY` với detail `remote unknown; delivery held, not resent: ...` sau reconcile pass | Receiver không hỏi được (dừng/chưa lên/lỗi transport) nên outcome remote chưa quan sát được; intent được giữ nguyên cạnh row đã commit, không gửi, không phải delivered hay failed | Chờ receiver trả lời rõ rồi chạy lại reconcile pass có quyền như mục 7.4; không commit đơn mới, không mint key mới để né chờ |
 
 ## Giới hạn lab — không phải host thật
 
 Lát cắt này là governed-lab để chứng minh declare/bind/read/đề xuất trên adapter hiện có, không phải một hệ thống chạy thật. Phạm vi được hỗ trợ chỉ là profile lab này: tenant/scope `lab` trên một file SQLite scratch, chạy qua các lệnh của ví dụ. Ngoài profile đó, lát cắt này không có và không chứng minh: host service chạy nền, login/IAM hay cấp quyền động, approval/pending/resume, backend SDK, hay môi trường production:
 
 - Tenant/scope cố định là `lab`. Hai principal demo nằm sẵn trong wiring tin cậy: `lab-reader` cho đường đọc — `READER_IDENTITY` tại `binding.py`, kèm các grant đọc — và `lab-orderer` cho đường ghi — `ORDERER_IDENTITY` tại `binding.py`, kèm create permission `replenishment.create_purchase_order.invoke` (`action.py`, được cấp trong wiring của `runtime.py` và `read_profile.py`). Không có login/IAM/bootstrap, không cấp/thu hồi quyền động, không nhiều tenant.
-- Đường ghi là lệnh `order`: qua `--db` ở mục 6 và qua `--profile postgres-lab` khi binding PostgreSQL chọn guarded create đã kiểm (mục 4) — cùng một Action đã khai báo gọi qua engine, ghi business row + scoped ledger trong một giao dịch guarded. Ngoài đường đó không có approval/pending/resume, outbox hay host service; đặc biệt resumed-unit create không phải đường đã kiểm và không được suy ra từ replay của `order`. Lệnh `read` chỉ đọc; `decide` bind Function `ReplenishmentQuantity` chỉ để tính `quantity` thuần từ hai số đã đọc typed rồi in đề xuất — không ghi DB và không tạo đơn. Các quyền invoke nằm sẵn trong wiring lab như các grant đọc (xem `decision.py`, `runtime.py`, `read_profile.py`).
-- `bind`/`read`/`decide` không seed, reset hay migrate nguồn; `fixture` chỉ tạo file mới từ SQL xác định. Bảng `purchase_orders` có trong seed nhưng trống cho đến khi chạy `order`; chỉ `order` ghi vào bảng này (và `request_ledger` đi kèm), qua đường guarded ở mục 6.
+- Đường ghi là lệnh `order`: qua `--db` ở mục 6 và qua `--profile postgres-lab` khi binding PostgreSQL chọn guarded create đã kiểm (mục 4) — cùng một Action đã khai báo gọi qua engine, ghi business row + scoped ledger trong một giao dịch guarded. Đường tích hợp ở mục 7 (host gọi `place_composed_order` rồi relay qua connector tới receiver lab) commit thêm outbox intent cạnh đơn/ledger và ghi receipt khi đã giao — nhưng vẫn không có host service chạy relay nền thay bạn, không có approval/pending/resume hay IAM; đặc biệt resumed-unit create không phải đường đã kiểm và không được suy ra từ replay của `order`. Lệnh `read` chỉ đọc; `decide` bind Function `ReplenishmentQuantity` chỉ để tính `quantity` thuần từ hai số đã đọc typed rồi in đề xuất — không ghi DB và không tạo đơn. Các quyền invoke nằm sẵn trong wiring lab như các grant đọc (xem `decision.py`, `runtime.py`, `read_profile.py`).
+- `bind`/`read`/`decide` không seed, reset hay migrate nguồn; `fixture` chỉ tạo file mới từ SQL xác định. Bảng `purchase_orders` có trong seed nhưng trống cho đến khi chạy `order`; chỉ `order` (và, ở đường tích hợp mục 7, `place_composed_order`) ghi vào bảng này cùng `request_ledger` đi kèm, qua đường guarded ở mục 6/mục 7.
 - Định danh/version là cố định trong ví dụ (`replenishment.*@1.0.0`, row `version = 1`); đổi khai báo hay mapping là đổi ví dụ, không tự suy ra tương thích với schema sản phẩm khác.
 
 Muốn đi tiếp: [khai báo](declarations.md) để hiểu `ObjectType`/`Link`/`Module`, [luồng thực thi và engine](engine.md) cho snapshot/binding/đọc có policy ở tầng lõi, và [host authority và vận hành](host-operations.md) cho phần host/IAM/approval mà lab này cố ý không dựng.
