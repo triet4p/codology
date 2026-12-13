@@ -5,8 +5,12 @@ carries the quantities a replenishment decision needs: how much is on hand
 and how much should be on hand. A read-only Function derives how many units
 are still needed from those two quantities. A purchase order records the
 product, warehouse and supplier one replenishment covers, and the quantity
-ordered. These declarations are pure metadata; how they map onto any stored
-schema is a separate binding concern.
+ordered. The warehouse and supplier are the two named heads behind a
+product: both declare the same pinned name contract, and one exact
+composition pins precisely those two concrete types as its members. Neither
+head's concrete link becomes the interface, and membership is never inferred
+from field shape alone. These declarations are pure metadata; how they map
+onto any stored schema is a separate binding concern.
 """
 
 from __future__ import annotations
@@ -22,7 +26,16 @@ from codology import (
     snapshot,
 )
 from codology.actions.function_call import FunctionContext
-from codology.declarations import Declaration, Function, Link, Module, ObjectType
+from codology.declarations import (
+    Composition,
+    Declaration,
+    Field,
+    Function,
+    Interface,
+    Link,
+    Module,
+    ObjectType,
+)
 
 WAREHOUSE = DefinitionKey("replenishment.warehouse", "1.0.0")
 SUPPLIER = DefinitionKey("replenishment.supplier", "1.0.0")
@@ -30,6 +43,17 @@ PRODUCT = DefinitionKey("replenishment.product", "1.0.0")
 PURCHASE_ORDER = DefinitionKey("replenishment.purchase_order", "1.0.0")
 REPLENISHMENT_QUANTITY = DefinitionKey("replenishment.replenishment_quantity", "1.0.0")
 REPLENISHMENT_QUANTITY_PERMISSION = f"{REPLENISHMENT_QUANTITY.identity}.invoke"
+SUPPLY_HEAD = DefinitionKey("replenishment.supply_head", "1.0.0")
+SUPPLY_HEADS = DefinitionKey("replenishment.supply_heads", "1.0.0")
+HEAD_NAME = Field(str, required=True, nullable=False)
+
+
+class SupplyHead(Interface):
+    """The shared name contract of the two heads behind a product."""
+
+    identity = SUPPLY_HEAD.identity
+    version = SUPPLY_HEAD.version
+    name = HEAD_NAME
 
 
 class Warehouse(ObjectType):
@@ -37,7 +61,8 @@ class Warehouse(ObjectType):
 
     identity = WAREHOUSE.identity
     version = WAREHOUSE.version
-    name: str
+    implements = (SupplyHead,)
+    name = HEAD_NAME
 
 
 class Supplier(ObjectType):
@@ -45,7 +70,17 @@ class Supplier(ObjectType):
 
     identity = SUPPLIER.identity
     version = SUPPLIER.version
-    name: str
+    implements = ("replenishment.supply_head@1.0.0",)
+    name = HEAD_NAME
+
+
+class SupplyHeads(Composition):
+    """The exact two concrete heads a replenishment product stocks from."""
+
+    identity = SUPPLY_HEADS.identity
+    version = SUPPLY_HEADS.version
+    contract = SupplyHead
+    members = (Warehouse, Supplier)
 
 
 class Product(ObjectType):
@@ -90,7 +125,7 @@ class Replenishment(Module):
 
     identity = "replenishment.catalog"
     version = "1.0.0"
-    exports = (Warehouse, Supplier, Product, ReplenishmentQuantity)
+    exports = (Warehouse, Supplier, Product, ReplenishmentQuantity, SupplyHead, SupplyHeads)
 
 
 DEFINITIONS: tuple[type[Declaration], ...] = (
@@ -98,6 +133,8 @@ DEFINITIONS: tuple[type[Declaration], ...] = (
     Supplier,
     Product,
     ReplenishmentQuantity,
+    SupplyHead,
+    SupplyHeads,
 )
 REPLENISHMENT_GROUP = ModuleDeclarations(Replenishment, DEFINITIONS)
 
@@ -130,6 +167,7 @@ def build_snapshot() -> Snapshot:
 
 __all__ = [
     "DEFINITIONS",
+    "HEAD_NAME",
     "PRODUCT",
     "PURCHASE_ORDER",
     "PURCHASE_ORDER_GROUP",
@@ -137,6 +175,8 @@ __all__ = [
     "REPLENISHMENT_QUANTITY",
     "REPLENISHMENT_QUANTITY_PERMISSION",
     "SUPPLIER",
+    "SUPPLY_HEAD",
+    "SUPPLY_HEADS",
     "WAREHOUSE",
     "Product",
     "PurchaseOrder",
@@ -144,6 +184,8 @@ __all__ = [
     "Replenishment",
     "ReplenishmentQuantity",
     "Supplier",
+    "SupplyHead",
+    "SupplyHeads",
     "Warehouse",
     "build_snapshot",
     "link_model",
