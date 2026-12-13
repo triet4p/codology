@@ -26,6 +26,12 @@ Receipt validation and status mapping follow the purchasing profile:
 - 5xx responses, timeouts, refused or dropped connections and unreadable
   responses raise ``TransientDelivery``; the relay records
   ``PENDING_RETRY`` and a later pass resends the same key and document.
+- ``lookup`` reconciles one committed document by its delivery key without
+  sending anything: a found order validated against the document returns
+  its receipt, an absent order returns ``None``, and the same status
+  mapping as the submit path applies otherwise. A lookup never marks an
+  effect delivered by itself; the local receipt is recorded only when a
+  relay pass resends the unchanged document and validates the reply.
 
 The connector never invents a receipt: ``DELIVERED`` exists only after the
 relay records the validated receipt this connector returns.
@@ -41,7 +47,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from codology.actions.relay import (
     Delivery,
@@ -142,35 +148,40 @@ class PurchasingConnector:
             )
         return cls(base_url, token, timeout=timeout)
 
-    def receive(self, message: OutboxMessage) -> Receipt:
-        """POST the committed document unchanged and validate its receipt."""
-        body = _canonical(message.document)
-        expected_hash = "sha256:" + hashlib.sha256(body).hexdigest()
+    def _exchange(
+        self, method: str, path: str, *, body: bytes | None, headers: dict[str, str]
+    ) -> tuple[int, bytes]:
+        """Run one HTTP round trip; transport failures are transient."""
         connection: http.client.HTTPConnection
         if self._scheme == "https":
             connection = http.client.HTTPSConnection(self._host, self._port, timeout=self._timeout)
         else:
             connection = http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
         try:
-            connection.request(
-                "POST",
-                f"{self._prefix}{_SUBMIT_PATH}",
-                body=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": message.dedup_id,
-                    "Authorization": f"Bearer {self._token}",
-                },
-            )
+            connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
-            status = response.status
-            raw = response.read()
+            return response.status, response.read()
         except (OSError, http.client.HTTPException) as exc:
             raise TransientDelivery(
                 f"the purchasing receiver could not be reached ({type(exc).__name__})."
             ) from exc
         finally:
             connection.close()
+
+    def receive(self, message: OutboxMessage) -> Receipt:
+        """POST the committed document unchanged and validate its receipt."""
+        body = _canonical(message.document)
+        expected_hash = "sha256:" + hashlib.sha256(body).hexdigest()
+        status, raw = self._exchange(
+            "POST",
+            f"{self._prefix}{_SUBMIT_PATH}",
+            body=body,
+            headers={
+                "Content-Type": "application/json",
+                "Idempotency-Key": message.dedup_id,
+                "Authorization": f"Bearer {self._token}",
+            },
+        )
         if status in _SUCCESS_STATUSES:
             return self._validated_receipt(message, raw, expected_hash)
         if status in _PERMANENT_STATUSES or 400 <= status < 500:
@@ -179,6 +190,26 @@ class PurchasingConnector:
             )
         raise TransientDelivery(
             f"the purchasing receiver answered with status {status}; the send can be retried."
+        )
+
+    def lookup(self, message: OutboxMessage) -> Receipt | None:
+        """Reconcile by delivery key without sending; ``None`` means absent."""
+        expected_hash = "sha256:" + hashlib.sha256(_canonical(message.document)).hexdigest()
+        path = f"{self._prefix}{_SUBMIT_PATH}/by-delivery-key/{quote(message.dedup_id, safe='')}"
+        status, raw = self._exchange(
+            "GET", path, body=None, headers={"Authorization": f"Bearer {self._token}"}
+        )
+        if status == 404:
+            return None
+        if status in _SUCCESS_STATUSES:
+            return self._validated_receipt(message, raw, expected_hash)
+        if status in _PERMANENT_STATUSES or 400 <= status < 500:
+            raise PermanentDelivery(
+                f"the purchasing receiver refused the lookup with status {status}."
+            )
+        raise TransientDelivery(
+            f"the purchasing receiver answered the lookup with status {status}; "
+            "the send can be retried unchanged."
         )
 
     @staticmethod
