@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "codology-host-tool-consumer"
+version = "0.1.0"
+description = "Reference typed client for host-published tools, built on the published tool surface only."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.optional-dependencies]
+integration = [
+    "pydantic>=2,<3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/host_tool_consumer"]
