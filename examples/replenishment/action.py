@@ -40,6 +40,12 @@ from examples.replenishment.model import (
 
 CREATE_PURCHASE_ORDER = DefinitionKey("replenishment.create_purchase_order", "1.0.0")
 CREATE_PURCHASE_ORDER_PERMISSION = f"{CREATE_PURCHASE_ORDER.identity}.invoke"
+PLACE_PURCHASE_ORDER_FROM_PROPOSAL = DefinitionKey(
+    "replenishment.place_purchase_order_from_proposal", "1.0.0"
+)
+PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION = (
+    f"{PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity}.invoke"
+)
 
 
 class CreatePurchaseOrder(Action):
@@ -97,15 +103,65 @@ class CreatePurchaseOrder(Action):
         )
 
 
+class PlacePurchaseOrderFromProposal(Action):
+    """Coordinate one typed proposal into the declared child order creation.
+
+    The root receives the same proposal the child consumes and dispatches
+    the exact linked ``CreatePurchaseOrder`` revision through the handler
+    context — never a direct handler call and never a nested invoke, so the
+    child's guarded create is planned, authorized and committed inside the
+    root's single unit of work. The root declares no write of its own: the
+    child is the only writer of ``PurchaseOrder``, and binding reaches that
+    write transitively through this declared call.
+    """
+
+    identity = PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity
+    version = PLACE_PURCHASE_ORDER_FROM_PROPOSAL.version
+    product: ObjectRef[Product]
+    warehouse: ObjectRef[Warehouse]
+    supplier: ObjectRef[Supplier]
+    quantity: int
+    reason: str
+    request_key: str
+
+    reads = (Product, Warehouse, Supplier)
+    writes = ()
+    calls = (CREATE_PURCHASE_ORDER.identity,)
+    permission = PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION
+    commitRequirement = CommitRequirement.ATOMIC
+
+    def handler(
+        self,
+        ctx: HandlerCtx,
+        product: Product,
+        warehouse: Warehouse,
+        supplier: Supplier,
+        quantity: int,
+        reason: str,
+        request_key: str,
+    ) -> None:
+        ctx.call(
+            CREATE_PURCHASE_ORDER.identity,
+            product=product,
+            warehouse=warehouse,
+            supplier=supplier,
+            quantity=quantity,
+            reason=reason,
+            request_key=request_key,
+        )
+
+
 class ReplenishmentOrder(Module):
     """Ownership boundary for the purchase-order creation Action."""
 
     identity = "replenishment.order_actions"
     version = "1.0.0"
-    exports = (CreatePurchaseOrder,)
+    exports = (CreatePurchaseOrder, PlacePurchaseOrderFromProposal)
 
 
-ORDER_GROUP = ModuleDeclarations(ReplenishmentOrder, (CreatePurchaseOrder,))
+ORDER_GROUP = ModuleDeclarations(
+    ReplenishmentOrder, (CreatePurchaseOrder, PlacePurchaseOrderFromProposal)
+)
 
 
 def load_order_model() -> LoadedDeclarations:
@@ -127,7 +183,10 @@ __all__ = [
     "CREATE_PURCHASE_ORDER",
     "CREATE_PURCHASE_ORDER_PERMISSION",
     "ORDER_GROUP",
+    "PLACE_PURCHASE_ORDER_FROM_PROPOSAL",
+    "PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION",
     "CreatePurchaseOrder",
+    "PlacePurchaseOrderFromProposal",
     "ReplenishmentOrder",
     "build_order_snapshot",
     "link_order_model",

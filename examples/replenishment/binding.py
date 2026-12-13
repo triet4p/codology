@@ -32,6 +32,8 @@ from codology import LinkedDeclarations, Snapshot, snapshot
 from codology.actions.binding import (
     BoundAction,
     Capability,
+    DelegationGrant,
+    DelegationPrincipal,
     Deployment,
     Enlistment,
     Provider,
@@ -71,7 +73,9 @@ from codology.read.query import (
 )
 from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER,
+    CREATE_PURCHASE_ORDER_PERMISSION,
     ORDER_GROUP,
+    PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
     link_order_model,
 )
 from examples.replenishment.model import (
@@ -676,6 +680,29 @@ def order_deployment() -> Deployment:
     )
 
 
+def composed_order_deployment() -> Deployment:
+    """The composed-root deployment: one ATOMIC session plus a checked delegation.
+
+    The child's purchase-order write (reached transitively through the
+    root's declared call) is enlisted in the same session the provider
+    serves, and the sole delegation grant repeats the child's declared
+    permission exactly under the requester principal. No capability is
+    claimed beyond the atomic transaction the plan requires.
+    """
+    return Deployment(
+        providers=(Provider(PROVIDER_NAME, "sqlite", frozenset({Capability.ATOMIC_TRANSACTION})),),
+        enlistments=(Enlistment(PURCHASE_ORDER.identity, PROVIDER_NAME, SESSION),),
+        delegations=(
+            DelegationGrant(
+                PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity,
+                CREATE_PURCHASE_ORDER.identity,
+                CREATE_PURCHASE_ORDER_PERMISSION,
+                DelegationPrincipal.REQUESTER,
+            ),
+        ),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class OrderWiring:
     """Assembled write authority over one preflighted file for ``order``.
@@ -713,6 +740,28 @@ def bind_order(database: Path) -> OrderWiring:
     )
 
 
+def bind_composed_order(database: Path) -> OrderWiring:
+    """Preflight ``database`` and bind the composed root over the same file.
+
+    The wiring shape is the order wiring's; only the bound action differs —
+    the root, whose deployment carries the checked delegation to the child.
+    """
+    report = check_order_binding(database)
+    if not report.ok or report.graph is None or report.proof is None:
+        raise BindingRefused(report.diagnostics)
+    linked = link_order_model()
+    published = snapshot(linked)
+    return OrderWiring(
+        database=Path(database),
+        provider=SQLiteProvider(database, SESSION, ORDER_BINDINGS),
+        linked=linked,
+        published=published,
+        bound=bind_action(
+            published, composed_order_deployment(), PLACE_PURCHASE_ORDER_FROM_PROPOSAL
+        ),
+    )
+
+
 __all__ = [
     "BINDINGS",
     "LAB_DEFINITIONS",
@@ -734,11 +783,13 @@ __all__ = [
     "ProductLinkSet",
     "PurchaseOrderWiring",
     "bind",
+    "bind_composed_order",
     "bind_order",
     "bind_purchase_order",
     "check_binding",
     "check_order_binding",
     "check_purchase_order_binding",
+    "composed_order_deployment",
     "order_deployment",
     "read_permission",
 ]
