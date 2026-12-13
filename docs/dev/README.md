@@ -20,6 +20,8 @@
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 
+- [Adapter SDK cho tác giả adapter ngoài](adapter-sdk.md) — tuyến từ developer index tới SDK: cài package adapter riêng non-editable (không sửa core, SQLite baseline không cần extra) → host chọn factory tường minh qua `codology.adapter_sdk` với capability đọc hẹp → chạy conformance harness theo capability × profile (phân biệt `verified`/`refused`/`not evaluated`) → đối chiếu ba loại claim declared/conformance/runtime proof; không registry, không capability ghi.
+
 ## Vận hành và bằng chứng
 
 - [Host authority và vận hành](host-operations.md) — authority/local host, login/bootstrap/grant/fixture/recovery, phiên, policy, launcher/RPC và entry point operator.

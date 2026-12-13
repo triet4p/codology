@@ -105,7 +105,10 @@ Host có thể cấp grant metadata riêng (`HostMetadataGrant`) trên đúng id
 
 
 
+Author adapter ngoài có thể đi theo tuyến Adapter SDK (Developer Preview): host chọn factory tường minh qua `codology.adapter_sdk` với capability đọc hẹp `{query, link}`, cài package adapter riêng non-editable (ví dụ [package tham chiếu](adapter_packages/replenishment_reference_adapter/README.md)) mà không sửa core hay declaration, chạy conformance harness để đối chiếu capability theo từng profile và phân biệt claim declared/conformance/runtime proof; không có registry, không có capability ghi và SQLite baseline không cần bật extra. Xem [Adapter SDK cho tác giả adapter ngoài](docs/dev/adapter-sdk.md).
+
 **Đi tiếp**
+- [Adapter SDK cho tác giả adapter ngoài](docs/dev/adapter-sdk.md) — tuyến author adapter ngoài: cài package riêng → bind tường minh qua SDK Preview → conformance capability × profile → đối chiếu declared/conformance/runtime proof.
 
 - [Quickstart replenishment](docs/dev/replenishment-quickstart.md) — đường onboarding trọn trong một lát cắt nhỏ: cài môi trường (`uv sync`) → seed DB mẫu → khai báo/bind → `read` → `decide` → `preview` tách riêng (không ghi) → `order`/`read-order` → replay bằng request key, rồi đường tích hợp composed + relay tới receiver purchasing lab với cấu hình qua env, cách đọc pending/delivered/unknown và retry theo từng ranh giới, kèm giới hạn profile governed-lab.
 - [Tài liệu developer](docs/dev/README.md) — cài đặt, sử dụng, kiến trúc, ví dụ, kiểm thử/đối chứng, vận hành và giới hạn (toàn bộ chi tiết trước đây trong README).
