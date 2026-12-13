@@ -10,12 +10,14 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 
 ## Active sprints
 
-**P1 — Data Platform Independence** là mốc triển khai hiện tại; các sprint dưới đây đã lên kế hoạch, chưa thực thi. S36–S44 đã đóng; **P0 — Developer Experience** giữ nguyên kết quả nghiệm thu.
+**P2 — Rich Operational Ontology** là mốc kế tiếp; S49–S54 đã lên kế hoạch, chưa thực thi.
 
-- [S45 — Đối chứng P0 và đọc trên PostgreSQL](sprint-plans/sprint-45.md): HOÀN TẤT 5/5 tại `9d3b416` (T01 r2, T02 r2, T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane 276 xanh, Supabase lab).
-- [S46 — Đọc trên Databricks với Unity Catalog](sprint-plans/sprint-46.md): HOÀN TẤT 4/4 tại `5210fe9` (T01 r1, T02 Main-verified, T03 r1 + checkpoint, T04 r2 PASS; default lane xanh, warehouse lab + catalog codology_lab).
-- [S47 — Ghi có guard hoặc từ chối trên PostgreSQL](sprint-plans/sprint-47.md): HOÀN TẤT 6/6 tại `9741a19` (T01 r1, T02 r2 + checkpoint, T03 r2 + checkpoint, T04 r1, T05 r1 + checkpoint refusal-only, T06 r2 + checkpoint; default lane xanh, Supabase lab).
-- [S48 — Quyết định ghi Databricks và nghiệm thu P1](sprint-plans/sprint-48.md): HOÀN TẤT 4/4 tại `2839008` (T01 r1, T02 r1 + checkpoint, T03 r1, T04 r2 PASS; default lane xanh; Databricks read-only bind-refusal, PG guarded write, replay dedup, ma trận 3 backend) — **P1 HOÀN TẤT**.
+- [S49 — Truy vấn tập đối tượng và quan hệ](sprint-plans/sprint-49.md): 0/6 — Object/Interface, bộ lọc tổ hợp, traversal và quyền trên toàn tập.
+- [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): 0/5 — tồn khả dụng, Function trên object/tập và đề xuất có căn cứ.
+- [S51 — Xem trước Action không ghi](sprint-plans/sprint-51.md): 0/5 — dùng chung planning, không tạo business state, ledger hay effect.
+- [S52 — Kết hợp Action trong một giao dịch](sprint-plans/sprint-52.md): 0/5 — child Action được cấp quyền đúng scope, có guard và áp dụng nguyên tử.
+- [S53 — Gửi đơn tới hệ thống mua hàng](sprint-plans/sprint-53.md): 0/5 — connector lab được cấu hình, outbox cùng commit, receipt riêng.
+- [S54 — Phục hồi và nghiệm thu P2](sprint-plans/sprint-54.md): 0/5 — phân biệt retry Action và retry delivery, cutover quickstart, bằng chứng trên một candidate.
 
 ## Backlog / future work
 
@@ -26,8 +28,8 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 | Mốc · Trạng thái | Phụ thuộc | Kết quả và điều kiện qua mốc |
 | --- | --- | --- |
 | **P0 · Developer Experience — HOÀN TẤT (S41–S44, tip `1bd573b`)** | Tái dùng SQLite file-backed, đọc typed/Link, engine invoke và replay theo `request_key` từ nền M2/M3; kiểm lại trên demo và candidate P0. Mở rộng scope theo 4 owner direction (governed-lab schema, CREATE seam, portable Function gate, stale fix). | Từ bản cài sạch không extra, chạy quickstart SQLite: khai báo/bind/query/traverse, Function tính và giải thích lượng nhập, `order` guarded create + đọc lại + replay giữ ID, diagnostics phân bước, 2 lượt cài sạch (checkout + wheel non-editable) đạt. Không host riêng/IAM/approval. Bằng chứng: reviews R-* PASS, checkpoints C1, deep-review P0-DR1 findings đóng, CI default 276 xanh. | phê duyệt; PostgreSQL/Databricks thuộc P1. |
-| **P1 · Data Platform Independence — đang triển khai theo kế hoạch S45–S48** | Dùng hành trình P0 làm chuẩn. Mở binding PostgreSQL trước; đọc Databricks ngay khi có mapping và quyền lab, không chờ hoàn thiện đường ghi PostgreSQL. | Chạy cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding/adapter riêng. Đối chiếu trên dữ liệu tương đương bằng observer độc lập từng backend; chỉ rõ cách ánh xạ identity, quan hệ, nguồn dữ liệu và pushdown. Với mỗi backend, chứng minh đường ghi đã công bố hoặc từ chối bind action nếu thiếu bảo đảm. Đọc được không đồng nghĩa ghi được; nghiệm thu chỉ áp dụng cho profile lab đã kiểm. |
-| **P2 · Rich Operational Ontology — dự kiến** | Mô hình P0 và các khả năng đọc/ghi đã xác minh ở P1. | Developer truy vấn tập sản phẩm qua quan hệ, tính tồn khả dụng, giải thích đề xuất nhập và xem trước tác động mà không ghi dữ liệu. Khi thực thi, kết hợp các action để tạo đơn hoặc gửi yêu cầu tới hệ thống mua hàng đã cấu hình; kiểm tra trường hợp vi phạm luật, lỗi và retry để không báo thành công sai hoặc tạo đơn trùng. |
+| **P1 · Data Platform Independence — HOÀN TẤT (S45–S48)** | Dùng hành trình P0 làm chuẩn. | Cùng quy tắc bổ sung hàng trên SQLite, PostgreSQL và Databricks với binding riêng; PostgreSQL guarded create, Databricks đọc và từ chối bind ghi, replay cùng target. [P1-DR1 F1](../artifacts/sprint-48/deep-review/P1-DR1.md#reassessed-findings) còn chờ owner/host cấp đối chứng UC bị từ chối thật; không được tính là đã kiểm và không chặn P2. |
+| **P2 · Rich Operational Ontology — đã lên kế hoạch (S49–S54)** | Hành trình P0, ngữ nghĩa và binding đã kiểm ở P1, các seam query/traversal/Function/Action/outbox của M2/M3. Kiểm end-to-end trên profile SQLite file-backed và một hệ thống mua hàng lab tách process; khả năng trên binding khác được báo theo từng profile, không suy từ parity P1. | Từ một quickstart, developer lọc và duyệt tập đối tượng theo quan hệ, tính tồn khả dụng và giải thích lượng cần nhập, xem trước Action không ghi, rồi chạy Action kết hợp có quyền để tạo đơn và gửi đến hệ thống đã cấu hình. Oracle độc lập phân biệt business commit, intent và receipt; kiểm stale/vi phạm luật/từ chối, rollback, mất ACK và retry sau restart để không báo thành công sai hoặc tạo trùng. [S54](sprint-plans/sprint-54.md) giữ ma trận theo candidate; không mở Databricks write hoặc các cổng P3/P4/M4–M6. |
 | **P3 · Extensibility — dự kiến** | Chuẩn hóa các điểm mở rộng đã dùng ở P1–P2. | Developer ngoài nhóm dùng SDK và ví dụ để thêm adapter hoặc plugin chính sách mà không sửa core. Chứng minh cùng action chạy cục bộ và qua host có chính sách; khi thiếu quyền bắt buộc, action bị từ chối trước khi ghi. Công bố cách kết nối lifecycle hooks, chiến lược thực thi và công cụ AI. |
 | **P4 · Enterprise Readiness — hoãn theo nhu cầu triển khai** | Tái sử dụng bằng chứng S36–S40 và các cổng M4–M6 bên dưới. | Với môi trường được chọn, chỉ rõ phần security, governance, audit và compliance do nền tảng đảm nhận và phần cần plugin. Kiểm chứng tích hợp, phục hồi, vận hành và pilot theo từng cổng; không buộc người thử P0 dựng lại hệ thống quản trị của nền tảng. |
 
@@ -47,6 +49,10 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 - **S42 — Tính và giải thích đề xuất nhập hàng** ([plan](sprint-plans/sprint-42.md)): hoàn tất 2/2 (T01 R-S42-T01 r1 PASS).
 - **S43 — Tạo đơn, đọc lại và gửi lại an toàn** ([plan](sprint-plans/sprint-43.md)): hoàn tất 6/6 incl. T02a seam CREATE (r2 PASS + checkpoint) và T02 wiring (r1 PASS + checkpoint), T04 replay (r2 PASS).
 - **S44 — Hoàn thiện quickstart và chạy từ bản cài sạch** ([plan](sprint-plans/sprint-44.md)): hoàn tất 7/7 incl. T03b portable gate + T03a decouple (r1 PASS + checkpoint), T03 accept (r2 PASS), T04 stale fix (r1 PASS + checkpoint), T05 lanes; deep-review P0-DR1 (MAJOR stale + MINOR lanes) đã đóng.
+- [S45 — Đối chứng P0 và đọc trên PostgreSQL](sprint-plans/sprint-45.md): HOÀN TẤT 5/5 tại `9d3b416` (T01 r2, T02 r2, T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane 276 xanh, Supabase lab).
+- [S46 — Đọc trên Databricks với Unity Catalog](sprint-plans/sprint-46.md): HOÀN TẤT 4/4 tại `5210fe9` (T01 r1, T02 Main-verified, T03 r1 + checkpoint, T04 r2 PASS; default lane xanh, warehouse lab + catalog codology_lab).
+- [S47 — Ghi có guard hoặc từ chối trên PostgreSQL](sprint-plans/sprint-47.md): HOÀN TẤT 6/6 tại `9741a19` (T01 r1, T02 r2 + checkpoint, T03 r2 + checkpoint, T04 r1, T05 r1 + checkpoint, T06 r2 + checkpoint; default lane xanh, Supabase lab).
+- [S48 — Quyết định ghi Databricks và nghiệm thu P1](sprint-plans/sprint-48.md): HOÀN TẤT 4/4 tại `2839008` (T01 r1, T02 r1 + checkpoint, T03 r1, T04 r2 PASS; default lane xanh; Databricks read-only bind-refusal, PG guarded write, replay dedup, ma trận 3 backend) — **P1 HOÀN TẤT**, giới hạn F1 như trên.
 
 <a id="lich-su-s1-s6"></a>
 

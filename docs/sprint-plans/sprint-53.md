@@ -1,0 +1,28 @@
+# Sprint 53 — Gửi đơn tới hệ thống mua hàng
+
+## Mục tiêu
+
+Action tổ hợp được cấu hình gửi yêu cầu mua hàng qua hệ thống ngoài process: core commit đơn và ý định gửi nguyên tử; connector chuyển intent đã commit và ghi nhận receipt thực.
+
+**Phụ thuộc:** [S52](sprint-52.md), `src/codology/actions/outbox.py`, [O1/ranh giới intent–delivery của M2/M3](../m2-closure-matrix.md#workflow), [ROADMAP §1/§P2](../ROADMAP.md). Profile nghiệm thu SQLite file-backed cộng receiver mua hàng lab tách process; không dùng hệ thống production. Quy ước worker: [`AGENTS.md`](../../AGENTS.md).
+
+## Tiêu chí nghiệm thu
+
+1. Có connector qua endpoint được cấu hình; dùng sandbox được phép hoặc service mua hàng tham chiếu chạy riêng, có hợp đồng nhận đơn, lưu order/receipt bền vững và observer không qua Codology. Không in-process fake, counter/stub trả thành công hay gọi dịch vụ production. Thiếu integration config/quyền/outbox cùng session → từ chối bind/run đúng ranh giới, không ghi hoặc đổi backend để giả thành công.
+2. Root đã được phép tạo đúng một local order, một scoped request ledger và một typed outbox intent trong cùng commit. Vi phạm luật, deny hoặc rollback không để lại intent gửi được. Preview chỉ mô tả effect dự kiến được phép xem, không enqueue bền vững, gọi connector hay phát ra receipt/dedup credential.
+3. Relay chỉ gửi intent đã commit, dùng khóa gửi ổn định và payload bất biến; host/connector sở hữu transport/credentials, core giữ execution semantics. Quan sát được hai trạng thái khác nhau: `local committed / delivery pending` và `delivered` chỉ sau receipt có thể đối chiếu với order thật bên nhận. Không có giao dịch nguyên tử xuyên DB và hệ thống ngoài; S54 kiểm retry/lỗi của từng ranh giới.
+
+## Atomic tasks
+
+`[ ]` pending / `[~]` đang làm / `[x]` xong. **L**: xác minh tập trung. **L+R**: review độc lập, không checkpoint. **F**: review độc lập PASS rồi operator checkpoint đúng snapshot trước task phụ thuộc; worker F không commit. Quyền Git cấp riêng, không push. Mặc định hai vòng review; Main chỉ cấp vòng ba có tiến triển và kiểm tra giới hạn, nếu không PASS thì dừng xin owner quyết.
+
+- [ ] **S53-T01 · Chốt profile và hợp đồng mua hàng lab — L+R.** **Vào:** roadmap, S52 và seam outbox/relay/receipt M2/M3. **Ra:** `artifacts/sprint-53/purchasing-profile.md` xác định endpoint/protocol, quyền của action/relay, payload và receipt, miền dedup (receiver/store/account), cách kiểm đúng remote order, xử lý key/payload conflict, cửa sổ mất ACK và cơ chế retry an toàn hoặc đối soát trước khi gửi lại. **Bằng chứng:** căn cứ từ contract/receiver đã chọn, quyền lab và khả năng lấy observer độc lập; ghi rõ phần chưa xác minh cho T02/T05, không chứa bí mật.
+- [ ] **S53-T02 · Receiver mua hàng quan sát độc lập — L+R.** **Vào:** T01. **Ra:** provision sandbox được phép hoặc cung cấp receiver tham chiếu qua transport thật với remote order/receipt lưu độc lập; xác lập cách đọc bên nhận không dựa vào output của connector. **Bằng chứng:** gửi payload lab đã biết đến endpoint; đọc order và receipt sau restart; cùng delivery key/payload không tạo thêm hoặc có đối soát xác nhận đã nhận trước lần gửi lại, khác payload không mượn receipt cũ. Có phương thức tạo ca nhận xong nhưng không trả ACK cho S54.
+- [ ] **S53-T03 · Ghi outbox intent cùng đơn và ledger — F.** **Vào:** T01/T02, root S52, `Effect`/outbox ports. **Ra:** declare effect typed của root và bind đúng outbox session/capability; payload snapshot chứa identity/quantity đúng của đơn và chỉ ra đích mua hàng được ủy quyền; business row + ledger + intent cùng commit, không có network call trong handler. **Bằng chứng:** observer SQLite chứng minh đúng một bộ row, lỗi trước commit hoặc policy deny làm cả ba không xuất hiện; outbox session/config thiếu bị từ chối, không âm thầm chạy local-only.
+- [ ] **S53-T04 · Preview của effect dự kiến — F.** **Vào:** T03, S51 và S52-T04. **Ra:** preview tổ hợp trả planned create và mô tả effect đã được phép (loại, đích logic, phần payload nhìn thấy), không cấp giao dịch, receipt hay delivery token. **Bằng chứng:** đối chiếu outline với intent khi invoke riêng trên cùng input; observer local, remote và transport không đổi sau preview; nếu integration cấu hình không phù hợp, preview không hứa gửi được.
+- [ ] **S53-T05 · Relay qua connector và ghi nhận receipt — F.** **Vào:** T02/T03 và delivery contract T01. **Ra:** nối relay/connector hiện có hoặc mở rộng đúng seam portable, nạp cấu hình từ host, gửi committed intent và ghi nhận trạng thái delivery theo receipt; trả trạng thái pending rõ ràng trước khi có receipt. **Bằng chứng:** journey thật qua endpoint, oracle độc lập đối chiếu identity, supplier, quantity, delivery key/receipt giữa hai store; local commit không cần giả receipt; uncommitted intent không tới transport; core import không cần SDK mua hàng.
+
+## Quyết định và blocker
+
+- **Worker check:** chọn receiver có thật sự lưu đơn và đảm bảo dedup hoặc có lookup authoritative phân biệt đã nhận/chưa nhận; kiểm tính ổn định của key/payload qua restart, liên kết exact local order với receipt, shared transaction của outbox và cách thử lost ACK. Nếu sandbox không được cấp, dùng service lab tham chiếu đủ hợp đồng; nếu không có cả hai hoặc không thể lấy oracle riêng thì chưa đạt external-system acceptance. Không yêu cầu ERP production hay public connector SDK.
+- **Cutover:** dùng root/preview từ S52 và một connector cấu hình qua entry chung; bỏ publisher/transport probe tạm khi T05 có đường thật. Đường `order` local-only không gọi connector, Databricks không bypass bind-refusal bằng gửi mua hàng; giữ các harness receiver/restore M2/M3 như đối chứng riêng, không trộn vào journey công bố.
