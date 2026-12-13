@@ -2,7 +2,7 @@
 
 [← Tài liệu developer](README.md) · [Cài đặt và môi trường](setup.md) · [Khai báo cấu trúc và hành vi](declarations.md)
 
-Bài này đi trọn một lát cắt nhỏ từ checkout này: tạo một file SQLite mẫu, đọc các `Product` có kiểu qua khai báo Python, traverse hai Link `warehouse`/`supplier` tới đối tượng liên quan, gọi Function đã khai báo trên đúng hai số `on_hand`/`target_stock` vừa đọc để in một đề xuất bổ sung cho từng product — đề xuất chỉ hiển thị, không ghi đơn (mục 5) — rồi preview không ghi, tạo đúng một đơn từ đề xuất dương qua Action và gửi lại an toàn bằng `request_key` (mục 6); đường tích hợp tiếp nối bằng commit đơn composed kèm outbox intent, relay tới receiver purchasing lab và đọc trạng thái pending/delivered/unknown với retry theo từng ranh giới (mục 7). Mọi lệnh chạy từ gốc repo và đều tái lập được trên một file scratch mới.
+Bài này đi trọn một lát cắt nhỏ từ checkout này: tạo một file SQLite mẫu, đọc các `Product` có kiểu qua khai báo Python, traverse hai Link `warehouse`/`supplier` tới đối tượng liên quan, gọi Function đã khai báo trên đúng hai số `on_hand`/`target_stock` vừa đọc để in một đề xuất bổ sung cho từng product — đề xuất chỉ hiển thị, không ghi đơn (mục 5) — rồi preview không ghi, tạo đúng một đơn từ đề xuất dương qua Action và gửi lại an toàn bằng `request_key` (mục 6); đường tích hợp tiếp nối bằng commit đơn composed kèm outbox intent, relay tới receiver purchasing lab và đọc trạng thái pending/delivered/unknown với retry theo từng ranh giới (mục 7). Mục 9 nối journey này tới tuyến extension do host chọn tường minh — adapter riêng, plugin/hook/strategy và tool Python/AI chạy từ môi trường cài ngoài checkout. Mọi lệnh chạy từ gốc repo và đều tái lập được trên một file scratch mới.
 
 ## Các lớp tách riêng
 
@@ -402,6 +402,109 @@ uv run --locked --no-dev python -m examples.replenishment decide --db .tmp/quick
 
 File thứ hai phải cho output `read` giống hệt mục 4 và output `decide` giống hệt mục 5; chạy `order` trên file thứ hai với cùng `--request-key` cũng tạo đúng một đơn trên file đó — không có dòng `replay:` lần đầu, vì ledger nằm trong từng file nên key giống nhau trên file khác không phải replay, dù `id` suy ra từ cùng bộ ba scope/intent/key vẫn trùng với file đầu. Chạy lại `fixture` trên đường dẫn đã có sẽ bị từ chối (`refusing to overwrite existing database ... (choose a new file)`, exit 2) và không chạm file cũ.
 
+## 9. Tuyến extension từ journey này: adapter riêng, plugin/hook/strategy và tool Python/AI
+
+Các mục 1–8 chạy trong checkout (`uv run` trên cây nguồn). Mục này nối cùng journey tới bốn lựa chọn mà host — không phải lệnh ví dụ — sở hữu tường minh. Bốn lớp độc lập nhau và không lớp nào tự cấp quyền cho lớp khác: *cài đặt* chỉ đưa distribution vào môi trường; *chọn* là pin/allowlist do host khai; *active* chỉ có sau activate tường minh; quyền nghiệp vụ vẫn do session/policy live của host quyết định từng lần gọi (mục 9.3).
+
+| Lớp | Bề mặt/distribution | Host chọn bằng | Trang chi tiết |
+| --- | --- | --- | --- |
+| Adapter đọc ngoài | `codology-replenishment-reference-adapter` cạnh `codology` (`codology.adapter_sdk`) | `AdapterBindingRequest` + factory tường minh vào `bind_external_adapter`; hoặc descriptor plugin `replenishment.reference-read` qua registry (mục 9.2) | [Adapter SDK](adapter-sdk.md) |
+| Plugin + lifecycle hook | `codology.plugins` (`PluginRegistry`/`PluginSelection`) | Pin đúng plugin/version/distribution → `register_installed()` từ metadata → `activate` tường minh; hook `on_activate`/`on_deactivate` chỉ chạy qua registry | [Host cài policy plugin](host-plugins.md) |
+| Execution strategy | Cùng registry, cặp `(registry, selection)` truyền vào dispatch | Không truyền cặp = inline mặc định; có cặp đã activate = executor do host quản lý, kiểm quyền live tại nơi thực thi; không fallback khi resolve/handoff bị từ chối | [Host cài policy plugin](host-plugins.md) (mục 7) |
+| Tool Python/AI | `codology.host.tool_catalog.ToolCatalog` + distribution client riêng `codology-host-tool-consumer` | Host allowlist + pin lúc dựng catalog; consumer chỉ nhận `publication()` (JSON thuần) và dispatcher do host tiêm | [README của consumer](../../consumer_packages/host_tool_consumer/README.md) |
+
+### 9.1 Cài ngoài checkout: ba wheel, base không kéo dependency tích hợp
+
+Từ gốc repo, build ba wheel rồi cài `--no-deps` vào venv riêng (trên POSIX, đường interpreter tương đương là `.tmp/quickstart-ext/venv/bin/python`):
+
+```powershell
+uv build --wheel --out-dir .tmp/quickstart-ext/dist .
+uv build --wheel --out-dir .tmp/quickstart-ext/dist adapter_packages/replenishment_reference_adapter
+uv build --wheel --out-dir .tmp/quickstart-ext/dist consumer_packages/host_tool_consumer
+uv venv .tmp/quickstart-ext/venv
+uv pip install --python .tmp/quickstart-ext/venv/Scripts/python.exe --no-deps (Get-ChildItem .tmp/quickstart-ext/dist/*.whl)
+```
+
+Từ index hoặc wheel đã publish, thay các bước build bằng cài đúng ba distribution trên vào cùng một môi trường. Các lệnh smoke dưới đây chạy bằng interpreter của venv đó và không cần cây nguồn trên đường tìm module:
+
+```powershell
+.tmp/quickstart-ext/venv/Scripts/python.exe -c "import codology.adapter_sdk as sdk, host_tool_consumer; print(len(sdk.__all__), host_tool_consumer.INVOKE_TOOL_NAME)"
+.tmp/quickstart-ext/venv/Scripts/python.exe -c "import importlib.util; print(importlib.util.find_spec('pydantic') is not None)"
+```
+
+Kỳ vọng: dòng đầu in `11 host_business_invoke`; dòng thứ hai in `False` — cài base không kéo pydantic hay dependency tích hợp nào, và SDK Preview đúng 11 tên công bố.
+
+Muốn dùng model pydantic thay cho input dataclass thuần, cài thêm extra `integration` của chính wheel consumer (host cài từ index của mình thì giữ nguyên tên distribution + extra):
+
+```powershell
+uv pip install --python .tmp/quickstart-ext/venv/Scripts/python.exe ".tmp/quickstart-ext/dist/codology_host_tool_consumer-0.1.0-py3-none-any.whl[integration]"
+.tmp/quickstart-ext/venv/Scripts/python.exe -c "import pydantic; from host_tool_consumer.pydantic_inputs import InvokeRequest; print(pydantic.VERSION, InvokeRequest(order_handle='h', budget_handle='h', reason='r', request_key='k').to_input().request_key)"
+```
+
+Kỳ vọng: in version pydantic 2.x rồi tới `k` — đây là kiểm chuyển đổi client-side thuần (handle giả chỉ nằm trong lần gọi tại chỗ này, không dispatch đi đâu). Base install và extra là hai lựa chọn riêng: extra không được cài thì client stdlib vẫn chạy đủ bốn thao tác ở mục 9.3.
+
+### 9.2 Adapter, plugin/hook và strategy: chọn tường minh, không discovery mặc định
+
+Ba đường chọn này đi qua đúng các trang chi tiết đã kiểm; mục này chỉ nối chúng vào journey. Điểm chung: không registry mặc định cho đường bind trực tiếp, không tra cứu môi trường, không version-range và không fallback khi chọn sai.
+
+- **Adapter.** Host bind package tham chiếu theo hai cách: trực tiếp bằng `AdapterBindingRequest` + `sqlite_readonly_factory(source_path)` qua `bind_external_adapter` (không registry, không env), hoặc pin descriptor `replenishment.reference-read` qua plugin registry như probe dưới đây rồi activate với binding request và source path của chính host. Adapter tham chiếu chỉ đọc (`QUERY`/`LINK`, `LINK` phải kèm `QUERY`): không có capability ghi để chọn, nên bind đường ghi qua deployment của nó bị từ chối vì thiếu atomic capability — trước handler, ledger hay outbox intent, không thử backend built-in thay thế. Cách chạy conformance và đối chiếu ba loại claim nằm ở [Adapter SDK](adapter-sdk.md).
+- **Plugin và hook.** Đăng ký từ metadata không bao giờ gọi factory, và trạng thái *registered* không phải *active*. Probe chạy trong venv mục 9.1:
+
+```powershell
+.tmp/quickstart-ext/venv/Scripts/python.exe -c "import sys; from codology.plugins import PluginRegistry, PluginSelection; before = 'replenishment_reference_adapter' not in sys.modules; r = PluginRegistry(supported_api_versions={'1'}, selections=[PluginSelection('replenishment.reference-read', '0.1.0', distribution='codology-replenishment-reference-adapter')]); print(before, r.register_installed(), r.is_active('replenishment.reference-read'))"
+```
+
+Kỳ vọng: `True ('replenishment.reference-read',) False` — ứng viên chưa bị import trước lần đăng ký, đăng ký xong vẫn chưa active; chỉ `activate` tường minh mới lộ route và mới chạy factory/hook. Sai version đã pin (vd `9.9.9`) bị `PluginNotAllowed` ngay ở `register_installed()` với không gì được đăng ký. Hook `on_activate`/`on_deactivate` chỉ chạy qua `activate`/`deactivate` của registry, không nằm trong handler hay transaction, và không lặp lại khi request nghiệp vụ replay. Plugin là code tin cậy chạy in-process, không phải sandbox. Nếu host nối plugin đã chọn vào vai trò security provider thì nó tham gia qua cửa `HostPolicyAuthority` hiện hành (chỉ đúng `True` mới qua, hỏi live từng lần, lỗi/deny chặn cả khi host đủ quyền) — lifecycle hook không thay vai trò đó; xem [Host cài policy plugin](host-plugins.md) mục 4–6.
+
+- **Execution strategy.** Không truyền cặp `(registry, selection)` thì lượt gọi chạy inline và `resolve_execution_strategy()` trả `None` (probe dưới đây, in `None`):
+
+```powershell
+.tmp/quickstart-ext/venv/Scripts/python.exe -c "from codology.host.dispatch import resolve_execution_strategy; print(resolve_execution_strategy())"
+```
+
+Đã chọn thì host pin selection trong chính registry của mình, đăng ký descriptor và activate như plugin ở trên, rồi mới truyền cặp vào dispatch: strategy chỉ quyết định nơi callback chạy, kiểm tra quyền live vẫn diễn ra tại nơi thực thi, và selection chưa đăng ký/chưa active hay handoff bị từ chối là `DISPATCH_REFUSED` trước khi execution bắt đầu — không lặng lẽ quay về inline. Bản executor tham chiếu `examples/replenishment/execution_strategy.py` là code ví dụ của checkout, không nằm trong wheel `codology`, nên proof của nó có precondition gốc repo như ghi ở [Host cài policy plugin](host-plugins.md) mục 7.
+
+### 9.3 Quyền host và tool Python/AI: catalog không cấp quyền
+
+Host dựng `ToolCatalog` từ allowlist tường minh và đúng pin cấu hình cho từng tool được allowlist (factory `for_read`/`for_invoke`/`for_preview`/`for_business` suy pin thật từ toolset đã ghép). Pin trên tool đã allowlist mà lệch pin thật bị từ chối lúc dựng — không có publication dở dang nào được phát ra; tool ngoài allowlist thì không xuất hiện trong publication và không có route qua catalog. Mỗi entry công bố đúng bốn phần: `name`, `description`, `parameters` (schema `additionalProperties: false` chỉ gồm business input và opaque handle như `*_handle`/`request_key` — property mang tên authority/wiring như tenant/principal/token bị từ chối ngay lúc dựng entry) và `definitions` đã pin gồm cả revision; `publication()` trả bản sao JSON mới mỗi lần gọi, sửa bản sao không ảnh hưởng catalog.
+
+Bên consumer, distribution riêng `codology-host-tool-consumer` nhận đúng publication đó và một dispatcher do host tiêm (grants, session và wiring không bao giờ qua seam này). Client có bốn thao tác typed trên bốn tên tool đã công bố — `host_read_query`, `host_read_resolve`, `host_business_preview`, `host_business_invoke` — và validate input theo schema đã công bố trước khi dispatch: field bắt buộc, không field ngoài schema, đúng kiểu JSON (bool không phải integer) và đúng enum đã khai. Input hỏng bị `ClientInputRefused` chặn ngay trong client (message chỉ nêu tên field, không echo giá trị) với đúng 0 lần dispatch; `PreviewInput` cố ý không có `request_key`, còn `InvokeInput` mang `request_key` do caller cấp. Model pydantic của extra `integration` chuyển về đúng các input typed này.
+
+Validation của client không thay enforcement của host, và catalog không cấp thêm quyền nào: mỗi callback đã catalog vẫn qua toàn bộ cửa live của toolset gốc — session còn hiệu lực, policy hiện hành (gồm security provider nếu host đã nối), quyền riêng của operation và cửa đọc kết quả. Cụ thể trên đường business: đọc/resolve cần quyền đọc trên definition và handle còn đúng route; preview cần quyền đọc cộng quyền lập kế hoạch của invoke — và không ghi gì; invoke cần quyền invoke của root và child, query claims cho từng definition liên quan và một write claim riêng cho từng field của create; quyền đọc kết quả (`record`) là cửa riêng *sau* commit. Thu hồi bất kỳ quyền nào trong số này đều cho refusal đồng nhất trước ghi với zero delta trên order/ledger/intent — kể cả khi argument được gửi thẳng vào dispatcher host, bỏ qua client. Handle giả mạo, handle hoán đổi hay tự dựng ref cũng bị từ chối như vậy; discovery, preview thành công hay schema hợp lệ không tự cấp quyền ghi.
+
+### 9.4 Thứ tự đúng: preview → invoke → readback → receipt
+
+Trên bề mặt tool, thứ tự một lượt gửi tuân thủ đúng thứ tự journey ở các mục 6–7. Đảo bước, gộp bước hay đọc kết quả thay cho receipt đều là lỗi đọc, không phải tối ưu:
+
+1. **Query/resolve lấy handle.** Chỉ dùng opaque handle do host cấp từ lượt đọc đã được ủy quyền; không tự dựng ref hay truyền authority kèm theo.
+2. **Preview tách riêng.** Gửi đúng các handle sẽ invoke bằng `PreviewInput` (không `request_key`): nhận outline typed đã lập kế hoạch và xác nhận observer không đổi — preview không ghi, không gửi và không claim key nào, nên sửa input rồi preview lại vẫn là cùng một lượt gửi chưa bắt đầu.
+3. **Invoke một lần** bằng `InvokeInput` với cùng intent đã preview và `request_key` gốc: đây là bước ghi duy nhất, qua đúng đường host (strategy nếu host đã chọn chỉ đổi nơi chạy; cửa quyền live được kiểm lại tại nơi thực thi). Gửi lại cùng key + cùng intent là replay trả kết quả đã lưu, không ghi thêm; cùng key khác intent bị từ chối.
+4. **Readback bằng lượt đọc mới.** Resolve/query lại (hoặc `read-order` ở đường CLI mục 6) để thấy order/budget/ledger đã commit. Commit đứng nguyên kể cả khi caller thiếu quyền đọc kết quả: kết quả bị giấu đúng contract đọc kết quả, không phải rollback và không có order identity nào bị lộ.
+5. **Receipt chỉ sau khi đã giao.** Trên đường composed (mục 7), `DELIVERED` chỉ xuất hiện khi relay gửi nguyên văn document đã commit và receipt phía nhận validate khớp; invoke commit một mình không bao giờ là delivered. Ba ranh giới và cách retry từng ranh giới nằm ở bảng mục 7.4.
+
+### 9.5 Phân biệt lỗi cấu hình, refusal và pending/unknown
+
+Ba loại kết quả này trông giống nhau ở chỗ đều là "chưa xong", nhưng nguyên nhân, dấu hiệu và việc đúng khác hẳn nhau. Đọc lẫn chúng là cách tạo đơn trùng, báo delivered giả hay mint key mới để né chờ:
+
+| Loại | Dấu hiệu | Ví dụ | Việc đúng |
+| --- | --- | --- | --- |
+| Lỗi cấu hình | Xảy ra trước publication/dispatch, phía host tin cậy lúc cài/chọn/dựng; qua seam đó không có gì được dispatch hay ghi | Pin plugin sai version (`PluginNotAllowed`), chưa cài distribution đã pin (`PluginNotInstalled`), pin catalog lệch toolset thật (`ToolCatalogRefused` lúc dựng, `reason` chỉ cho host audit), cặp strategy thiếu một nửa hoặc chưa activate (`DISPATCH_REFUSED` với `selection_incomplete`/`strategy_not_registered`/`strategy_not_active`/`strategy_invalid`/`handoff_refused`) | Sửa pin/selection/cấu hình rồi dựng/đăng ký lại; gửi lại đúng identified call bằng `request_key` gốc nếu call đã định danh. Không fallback sang backend/inline khác, không nới pin ngầm |
+| Refusal | Input bị chặn ở client trước dispatch, hoặc host từ chối tại cửa live sau khi đã dispatch; cả hai đều là trả lời dứt khoát, không phải kết quả chưa rõ | `ClientInputRefused` (0 lần dispatch, chỉ nêu tên field); refusal đồng nhất của host cho tên ngoài catalog (`tool refused`) và refusal riêng của tool đã catalog khi thiếu/thu hồi quyền, handle sai, session đóng hay business rejection — observer thấy zero delta | Sửa input (ở client) hoặc cấp/khôi phục đúng quyền hay handle (ở host) rồi thử lại. Refusal của client không có nghĩa host đã thấy gì; refusal của host không được đọc thành lỗi cấu hình hay `UNKNOWN` |
+| Pending/unknown | Lượt gọi đã định danh nhưng outcome chưa authoritative: chưa biết đã commit/giao tới đâu | Engine `UNKNOWN` sau khi execution bắt đầu; delivery `PENDING`/`PENDING_RETRY`; phân loại remote `UNKNOWN`/`RECEIPT_MISMATCH` (mục 7.4) | Đối soát cùng scope + `request_key` gốc (hoặc relay lại nguyên document dưới cùng delivery key); chỉ `CONFIRMED_NOT_COMMITTED` đã xác nhận mới cho chạy lại cùng key + intent. Không suy rollback/delivered/absent, không mint key mới, không invoke lại Action để "gửi tiếp" delivery |
+
+### 9.6 Proof của tuyến extension
+
+Hai khối lệnh dưới chạy trong môi trường repo sau `uv sync` (precondition gốc checkout) trên cùng candidate. Hai suite cài-sạch trong khối đầu mỗi suite tự build đúng cặp wheel của mình vào venv riêng và chạy với cwd ngoài checkout: suite consumer build `codology` + consumer, suite adapter build `codology` + adapter tham chiếu — không có block nào trong hai khối này build cả ba wheel vào một venv như mục 9.1. Chúng là proof của từng cặp wheel riêng lẻ đó và của flow phía trên chúng; còn khối cài chung ba wheel ở mục 9.1 được kiểm bằng chính các lệnh smoke/probe trong mục 9.1–9.2 chứ không phải trên cây nguồn:
+
+```bash
+uv run pytest tests/test_tool_catalog.py tests/test_tool_preview.py tests/test_tool_invoke.py tests/test_external_tool_consumer.py tests/test_external_replenishment_adapter.py -q
+uv run pytest tests/test_replenishment_host_dispatch.py tests/test_replenishment_executor_strategy.py tests/test_replenishment_strategy_invariants.py tests/test_plugin_registry.py tests/test_plugin_lifecycle.py tests/test_security_provider.py -q
+```
+
+Khối đầu kiểm catalog allowlist/pin và refusal đồng nhất, preview zero-delta từ handle host cấp, invoke qua strategy đã chọn với từng quyền bị thu hồi riêng và cửa result-read riêng sau commit, consumer cài ngoài checkout đi trọn query/resolve/preview/invoke/replay với observer độc lập khớp, cùng adapter tham chiếu ngoài core. Khối hai kiểm đường strategy inline/executor, registry/lifecycle và security provider. Host wiring cho luồng consumer (session, grants, catalog và dispatcher phía host) là phần host tự sở hữu như runner trong `tests/test_external_tool_consumer.py` mô hình — consumer package không chứa phần đó và tài liệu này không dựng host giả thay thế.
+
+Giới hạn giữ nguyên như mọi mục trên: tuyến này là governed-lab trên profile đã ghi, không phải hosted model tự chọn tool, không có transport công khai hay wire format ổn định mới, và adapter tham chiếu vẫn chỉ đọc. Muốn host chạy nền, login/IAM thật hay approval/resume nằm ngoài trang này.
+
 ## Lỗi thường gặp
 
 | Triệu chứng | Nghĩa | Xử lý |
@@ -427,6 +530,12 @@ File thứ hai phải cho output `read` giống hệt mục 4 và output `decide
 | Relay pass khi thiếu `REPL_LAB_PURCHASING_URL`/`REPL_LAB_PURCHASING_TOKEN`: exit 1, traceback kết thúc bằng `ConnectorConfigError: purchasing receiver configuration is incomplete; set REPL_LAB_PURCHASING_URL and REPL_LAB_PURCHASING_TOKEN in the host environment.` | Connector từ chối khởi tạo vì env của process gửi chưa đủ; không có endpoint mặc định nào, không gửi gì cả | Đặt đủ hai biến env như mục 7.1 rồi chạy lại relay pass — không cần commit lại đơn |
 | Receiver lab khởi động khi thiếu `REPL_LAB_PURCHASING_TOKEN`: exit 2, `error: REPL_LAB_PURCHASING_TOKEN must be set to the lab account token` | Receiver từ chối start khi chưa có token tài khoản lab trong env; token không bao giờ được ghi vào store/log | Đặt biến token trong terminal chạy receiver rồi chạy lại lệnh ở mục 7.1 |
 | Intent còn `PENDING_RETRY` với detail `remote unknown; delivery held, not resent: ...` sau reconcile pass | Receiver không hỏi được (dừng/chưa lên/lỗi transport) nên outcome remote chưa quan sát được; intent được giữ nguyên cạnh row đã commit, không gửi, không phải delivered hay failed | Chờ receiver trả lời rõ rồi chạy lại reconcile pass có quyền như mục 7.4; không commit đơn mới, không mint key mới để né chờ |
+| `register_installed()` với selection sai version/distribution: `PluginNotAllowed: plugin ... is installed but its distribution or version does not match the host selection (...)` | Lỗi cấu hình phía host: distribution đã cài nhưng không khớp pin; không gì được đăng ký, factory/hook không chạy, candidate chưa chọn không bị import | Sửa selection cho khớp đúng bản đã kiểm duyệt rồi gọi lại `register_installed()`; không có nâng cấp ngầm hay khớp tạm |
+| Dựng `ToolCatalog` với pin lệch toolset, allowlist rỗng/trùng hay schema mang tên authority: `ToolCatalogRefused` (`reason` = `pin`/`config`/`schema` chỉ host thấy) | Lỗi cấu hình lúc dựng catalog; không có publication dở dang nào được phát cho consumer | Sửa allowlist/pin/schema phía host rồi dựng lại; consumer không sửa được phần này từ phía client |
+| Consumer gọi với input sai shape (thiếu field, field ngoài schema như tự thêm `tenant`, sai kiểu JSON, enum chưa công bố): `ClientInputRefused` chỉ nêu tên field | Refusal ở client trước dispatch — host chưa thấy lời gọi nào, không có dispatch, không có ghi | Sửa input theo schema trong publication rồi gọi lại; đừng gửi thẳng vào host để "thử cho qua" |
+| Tool đã catalog nhưng thiếu/thu hồi quyền, handle giả/hoán đổi, session đóng: reply refusal đồng nhất của host (`invoke refused`/`preview refused`/`read refused`, tên ngoài catalog là `tool refused`) với zero delta | Refusal live tại host sau dispatch; catalog và client validation không cấp quyền thay thế | Cấp/khôi phục đúng quyền riêng của operation (hoặc lấy handle mới bằng lượt đọc hợp lệ) rồi thử lại cùng intent; đây không phải lỗi cấu hình pin |
+| Strategy đã pin nhưng chưa đăng ký/activate, hoặc cặp thiếu một nửa: `DISPATCH_REFUSED` (`strategy_not_registered`/`strategy_not_active`/`selection_incomplete`), không chạy inline thay thế | Lỗi cấu hình ở tầng dispatch, trước execution; không phải denial của engine và không có outcome commit nào | Đăng ký + activate selection trong registry của host (hoặc bỏ cả cặp để chạy inline có chủ ý) rồi gửi lại đúng identified call với `request_key` gốc |
+| Invoke commit khi caller thiếu quyền đọc kết quả: outcome vẫn `COMMITTED` nhưng kết quả/receipt bị giấu | Cửa result-read riêng sau commit; commit cục bộ đứng nguyên, không phải rollback | Đọc lại bằng lượt resolve/query có quyền đọc kết quả; không đặt đơn mới cho "lỗi" này |
 
 ## Giới hạn lab — không phải host thật
 
