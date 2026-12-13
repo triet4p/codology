@@ -1,0 +1,377 @@
+"""Preview planning: shared plan core, read port only, no commit surface.
+
+A preview must plan exactly what an invoke of the same inputs would commit
+(same handler rules, same guard registration), while touching nothing
+durable: no writer transaction, no ledger claim, no approval record.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+from collections.abc import Mapping
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from codology import (
+    Capability,
+    DefinitionKey,
+    Deployment,
+    Enlistment,
+    ModuleDeclarations,
+    Principal,
+    Provider,
+    bind_action,
+    link,
+    load,
+    snapshot,
+)
+from codology.actions.binding import SessionPlan
+from codology.actions.engine import BusinessRejected, HandlerCtx, InvokeDenied
+from codology.actions.ledger import LedgerEntry, RequestScope
+from codology.actions.planning import preview_action
+from codology.actions.ports import GuardedCreate, ResourceSpec
+from codology.adapters.sqlite.provider import SQLiteProvider
+from codology.declarations import (
+    Action,
+    Effect,
+    Module,
+    ObjectRef,
+    ObjectType,
+    Param,
+    Value,
+)
+from codology.declarations.behavior import Approval
+from codology.model.linking import LinkedDeclarations
+from codology.read.query import QueryRow, ReadGrant, VersionedRef
+from examples.replenishment.action import (
+    CREATE_PURCHASE_ORDER,
+    CREATE_PURCHASE_ORDER_PERMISSION,
+)
+from examples.replenishment.fixture import create_fixture_database
+from examples.replenishment.model import PRODUCT, SUPPLIER, WAREHOUSE, Product, Supplier, Warehouse
+from examples.replenishment.runtime import OrderContext, create_order_context, invoke_create_order
+
+_PRODUCT_ID = "product-1"
+
+
+class _ReadOnlyProvider:
+    """Delegates reads; any writer or ledger entry point fails the test."""
+
+    def __init__(self, inner: SQLiteProvider) -> None:
+        self._inner = inner
+
+    @property
+    def resources(self) -> Mapping[str, ResourceSpec]:
+        return self._inner.resources
+
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        return self._inner.resolve(ref, grant)
+
+    def begin(self, plan: SessionPlan) -> None:
+        raise AssertionError("preview must not open a writer transaction")
+
+    def lookup(self, scope: RequestScope, request_key: str) -> LedgerEntry | None:
+        raise AssertionError("preview must not claim or look up a ledger key")
+
+
+def _context(tmp_path: Path, name: str = "orders.sqlite") -> tuple[OrderContext, Path]:
+    database = create_fixture_database(tmp_path / name)
+    return create_order_context(database), database
+
+
+def _parameters(
+    context: OrderContext, *, quantity: int, request_key: str = "attempt-1"
+) -> dict[str, object]:
+    product = context.read_row(PRODUCT, Product, _PRODUCT_ID)
+    return {
+        "product": product.as_ref(),
+        "warehouse": context.read_ref(
+            WAREHOUSE, Warehouse, cast(str, product.values["warehouse_id"])
+        ),
+        "supplier": context.read_ref(SUPPLIER, Supplier, cast(str, product.values["supplier_id"])),
+        "quantity": quantity,
+        "reason": "shortage",
+        "request_key": request_key,
+    }
+
+
+def _preview(context: OrderContext, parameters: Mapping[str, object]):
+    return preview_action(
+        linked=context.wiring.linked,
+        action=CREATE_PURCHASE_ORDER,
+        bound=context.wiring.bound,
+        provider=_ReadOnlyProvider(context.wiring.provider),
+        principal=context.principal,
+        grants=context.grants,
+        parameters=parameters,
+    )
+
+
+def _create_values(create: GuardedCreate) -> dict[str, object]:
+    return {assignment.column: assignment.value for assignment in create.values}
+
+
+def _orders(database: Path) -> list[tuple[str, str, str, str, int, str]]:
+    connection = sqlite3.connect(database)
+    try:
+        rows = connection.execute(
+            "SELECT id, product_id, warehouse_id, supplier_id, quantity, request_key "
+            "FROM purchase_orders ORDER BY id"
+        ).fetchall()
+        return [(str(r[0]), str(r[1]), str(r[2]), str(r[3]), int(r[4]), str(r[5])) for r in rows]
+    finally:
+        connection.close()
+
+
+def _ledger_count(database: Path) -> int:
+    connection = sqlite3.connect(database)
+    try:
+        found = connection.execute("SELECT COUNT(*) FROM request_ledger").fetchone()
+        assert found is not None
+        return int(found[0])
+    finally:
+        connection.close()
+
+
+def _digest(database: Path) -> str:
+    return hashlib.sha256(database.read_bytes()).hexdigest()
+
+
+def test_preview_plans_the_create_invoke_commits_and_leaves_no_trace(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+
+    plan = _preview(context, parameters)
+
+    assert len(plan.creates) == 1
+    planned = _create_values(plan.creates[0])
+    assert planned == {
+        "product_id": "product-1",
+        "warehouse_id": "warehouse-1",
+        "supplier_id": "supplier-1",
+        "quantity": 5,
+        "request_key": "attempt-1",
+    }
+    # The handler pins all three proposal rows for the commit-time recheck.
+    assert {guard.resource for guard in plan.guards} == {
+        "replenishment.product",
+        "replenishment.warehouse",
+        "replenishment.supplier",
+    }
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+    result = invoke_create_order(
+        context,
+        product=cast(VersionedRef[Product], parameters["product"]),
+        warehouse=cast(VersionedRef[Warehouse], parameters["warehouse"]),
+        supplier=cast(VersionedRef[Supplier], parameters["supplier"]),
+        quantity=5,
+        reason="shortage",
+        request_key="attempt-1",
+    )
+
+    assert result.attempt.code == "COMMITTED"
+    committed = _orders(database)
+    assert len(committed) == 1
+    order_id, product_id, warehouse_id, supplier_id, quantity, request_key = committed[0]
+    assert (product_id, warehouse_id, supplier_id, quantity, request_key) == (
+        "product-1",
+        "warehouse-1",
+        "supplier-1",
+        5,
+        "attempt-1",
+    )
+    # The preview's derived identity is domain-separated from the commit's:
+    # a preview never reveals the official order identity.
+    assert plan.creates[0].key != order_id
+
+
+def test_shared_rule_moves_preview_and_invoke_together(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+
+    rejected_params = _parameters(context, quantity=0, request_key="zero-attempt")
+    with pytest.raises(BusinessRejected, match="quantity_must_be_positive"):
+        _preview(context, rejected_params)
+    rejected = invoke_create_order(
+        context,
+        product=cast(VersionedRef[Product], rejected_params["product"]),
+        warehouse=cast(VersionedRef[Warehouse], rejected_params["warehouse"]),
+        supplier=cast(VersionedRef[Supplier], rejected_params["supplier"]),
+        quantity=0,
+        reason="shortage",
+        request_key="zero-attempt",
+    )
+    assert rejected.attempt.code == "REJECTED"
+    assert _orders(database) == []
+
+    seven_params = _parameters(context, quantity=7, request_key="seven-attempt")
+    plan = _preview(context, seven_params)
+    assert _create_values(plan.creates[0])["quantity"] == 7
+    result = invoke_create_order(
+        context,
+        product=cast(VersionedRef[Product], seven_params["product"]),
+        warehouse=cast(VersionedRef[Warehouse], seven_params["warehouse"]),
+        supplier=cast(VersionedRef[Supplier], seven_params["supplier"]),
+        quantity=7,
+        reason="shortage",
+        request_key="seven-attempt",
+    )
+    assert result.attempt.code == "COMMITTED"
+    assert _orders(database)[0][4] == 7
+
+
+def test_preview_runs_when_the_data_file_is_read_only(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    database.chmod(0o444)
+    try:
+        plan = preview_action(
+            linked=context.wiring.linked,
+            action=CREATE_PURCHASE_ORDER,
+            bound=context.wiring.bound,
+            provider=context.wiring.provider,
+            principal=context.principal,
+            grants=context.grants,
+            parameters=parameters,
+        )
+    finally:
+        database.chmod(0o644)
+
+    assert _create_values(plan.creates[0])["quantity"] == 5
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+
+
+def test_preview_without_invoke_permission_is_refused(tmp_path: Path) -> None:
+    context, _database = _context(tmp_path)
+    stranger = Principal(
+        context.principal.identity,
+        context.principal.tenant,
+        frozenset(
+            permission
+            for permission in context.principal.permissions
+            if permission != CREATE_PURCHASE_ORDER_PERMISSION
+        ),
+    )
+    with pytest.raises(InvokeDenied):
+        preview_action(
+            linked=context.wiring.linked,
+            action=CREATE_PURCHASE_ORDER,
+            bound=context.wiring.bound,
+            provider=_ReadOnlyProvider(context.wiring.provider),
+            principal=stranger,
+            grants=context.grants,
+            parameters=_parameters(context, quantity=5),
+        )
+
+
+_NOTE = DefinitionKey("previewplan.note", "1.0.0")
+_APPROVE_NOTE = DefinitionKey("previewplan.approve_note", "1.0.0")
+_NOTIFY_NOTE = DefinitionKey("previewplan.notify_note", "1.0.0")
+_PERM = "previewplan.invoke"
+
+
+class _Note(ObjectType):
+    identity = _NOTE.identity
+    version = _NOTE.version
+    keyType = "N"
+
+    status: str
+    amount: int
+
+
+class _Notice(Value):
+    identity = "previewplan.notice"
+    version = "1.0.0"
+
+    note: str
+
+
+class _Notify(Effect):
+    identity = "previewplan.notify"
+    version = "1.0.0"
+    payload = _Notice
+    dedupKey = ("note",)
+
+
+class _ApproveNote(Action):
+    identity = _APPROVE_NOTE.identity
+    version = _APPROVE_NOTE.version
+
+    note: ObjectRef[_Note]
+
+    reads = (_Note,)
+    writes = (_Note,)
+    permission = _PERM
+    approval = Approval.conditional(
+        when=Param("note").amount >= 100,
+        role="previewplan.director",
+        self_approval=False,
+    )
+
+    def handler(self, ctx: HandlerCtx, note: _Note) -> None:
+        raise AssertionError("an approval action must never be planned by preview")
+
+
+class _NotifyNote(Action):
+    identity = _NOTIFY_NOTE.identity
+    version = _NOTIFY_NOTE.version
+
+    note: ObjectRef[_Note]
+
+    reads = (_Note,)
+    writes = (_Note,)
+    permission = _PERM
+    effects = (_Notify,)
+
+    def handler(self, ctx: HandlerCtx, note: _Note) -> None:
+        raise AssertionError("an effect action must never be planned by preview")
+
+
+class _PreviewLab(Module):
+    identity = "previewplan.lab"
+    version = "1.0.0"
+    exports = (_Note, _ApproveNote, _NotifyNote, _Notice, _Notify)
+
+
+def _lab_linked() -> LinkedDeclarations:
+    return link(
+        load(ModuleDeclarations(_PreviewLab, (_Note, _ApproveNote, _NotifyNote, _Notice, _Notify)))
+    )
+
+
+def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -> None:
+    context, _database = _context(tmp_path)
+    linked = _lab_linked()
+    deployment = Deployment(
+        providers=(
+            Provider(
+                "lab-db",
+                "sqlite",
+                frozenset({Capability.ATOMIC_TRANSACTION, Capability.OUTBOX}),
+                "sqlite:outbox",
+            ),
+        ),
+        enlistments=(
+            Enlistment(_NOTE.identity, "lab-db", "sqlite:main"),
+            Enlistment("codology.outbox", "lab-db", "sqlite:main"),
+        ),
+    )
+    principal = Principal("alice", "lab", frozenset({_PERM}))
+    for action in (_APPROVE_NOTE, _NOTIFY_NOTE):
+        with pytest.raises(InvokeDenied):
+            preview_action(
+                linked=linked,
+                action=action,
+                bound=bind_action(snapshot(linked), deployment, action),
+                provider=_ReadOnlyProvider(context.wiring.provider),
+                principal=principal,
+                grants={},
+                parameters={},
+            )

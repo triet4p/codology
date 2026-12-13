@@ -75,6 +75,7 @@ from codology.actions.ports import (
     CommitOutcomeUnknown,
     GuardedCreate,
     GuardedWrite,
+    ReadEngineProvider,
     ScopedEngineProvider,
     StalePlan,
     TransactionUnavailable,
@@ -153,7 +154,7 @@ class _Execution:
 
     linked: LinkedDeclarations
     bound: BoundAction
-    provider: ScopedEngineProvider
+    provider: ReadEngineProvider
     grants: Mapping[DefinitionKey, ReadGrant]
     columns: Mapping[str, tuple[str, ...]]
     registrations: list[_Registration]
@@ -279,7 +280,15 @@ class HandlerCtx:
         if declaration.permission not in self._principal.permissions:
             raise InvokeDenied("the requester has no live delegated permission for this call.")
 
-        arguments = _child_arguments(entry, params, self._execution, self._principal)
+        arguments = _arguments(
+            entry,
+            target.callee,
+            params,
+            self._execution.provider,
+            self._principal,
+            self._execution.grants,
+            child=True,
+        )
         child = HandlerCtx(
             principal=self._principal,
             reads=defined_keys(self._execution.linked, declaration.reads),
@@ -306,6 +315,68 @@ def _effects_for(
     specs = declared_effects(declaration, linked)
     require_outbox_binding(bound, specs)
     return specs
+
+
+def _plan_execution(
+    *,
+    entry: LinkedDefinition,
+    declaration: type[Action],
+    linked: LinkedDeclarations,
+    bound: BoundAction,
+    provider: ReadEngineProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    parameters: Mapping[str, object],
+    execution_id: str,
+    effects: tuple[DeclaredEffect, ...],
+    create_batch: _CreateBatch | None = None,
+    write_authorizer: Callable[[DefinitionKey, frozenset[str]], None] | None = None,
+    allow_version_change: bool = False,
+    action: DefinitionKey,
+) -> tuple[_Execution, dict[str, object]]:
+    """Run one handler and its declared children into an in-memory collector.
+
+    The single planning core shared by invoke, preview and recompute, against
+    the read port only; nothing here opens a transaction or writes.
+    """
+    arguments = _arguments(
+        entry,
+        action,
+        parameters,
+        provider,
+        principal,
+        grants,
+        allow_version_change=allow_version_change,
+    )
+    columns = {identity: tuple(spec.columns) for identity, spec in provider.resources.items()}
+    allowed_writes = declared_writes(linked, declaration.writes)
+    require_writes(bound, allowed_writes)
+    execution = _Execution(
+        linked=linked,
+        bound=bound,
+        provider=provider,
+        grants=grants,
+        columns=columns,
+        registrations=[],
+        children=[],
+        effects=effects,
+        bound_effects=bound.effects,
+        execution_id=execution_id,
+        write_authorizer=write_authorizer,
+        create_batch=create_batch,
+    )
+    ctx = HandlerCtx(
+        principal=principal,
+        reads=defined_keys(linked, declaration.reads),
+        writes=allowed_writes,
+        calls=bound.calls,
+        delegations=bound.delegations,
+        execution=execution,
+        effects=effects,
+    )
+    handler = cast(Callable[..., object], vars(declaration)["handler"])
+    handler(declaration(), ctx, **arguments)
+    return execution, arguments
 
 
 def invoke(
@@ -396,35 +467,21 @@ def invoke(
         entry: LinkedDefinition, declaration: type[Action], effects: tuple[DeclaredEffect, ...]
     ) -> tuple[_Execution, dict[str, object]]:
         nonlocal execution
-        arguments = _arguments(entry, action, parameters, provider, principal, grants)
-        columns = {identity: tuple(spec.columns) for identity, spec in provider.resources.items()}
-        allowed_writes = declared_writes(linked, declaration.writes)
-        require_writes(bound, allowed_writes)
-        execution = _Execution(
-            linked,
-            bound,
-            provider,
-            grants,
-            columns,
-            [],
-            [],
-            effects=effects,
-            bound_effects=bound.effects,
-            execution_id=execution_id,
-            write_authorizer=write_authorizer,
-            create_batch=create_batch_for(scope, request_key, fingerprint, action.version),
-        )
-        ctx = HandlerCtx(
+        execution, arguments = _plan_execution(
+            entry=entry,
+            declaration=declaration,
+            linked=linked,
+            bound=bound,
+            provider=provider,
             principal=principal,
-            reads=defined_keys(linked, declaration.reads),
-            writes=allowed_writes,
-            calls=bound.calls,
-            delegations=bound.delegations,
-            execution=execution,
+            grants=grants,
+            parameters=parameters,
+            execution_id=execution_id,
             effects=effects,
+            create_batch=create_batch_for(scope, request_key, fingerprint, action.version),
+            write_authorizer=write_authorizer,
+            action=action,
         )
-        handler = cast(Callable[..., object], vars(declaration)["handler"])
-        handler(declaration(), ctx, **arguments)
         return execution, arguments
 
     def _awaiting(
@@ -617,78 +674,44 @@ def _arguments(
     entry: LinkedDefinition,
     action: DefinitionKey,
     parameters: Mapping[str, object],
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
     *,
     allow_version_change: bool = False,
+    child: bool = False,
 ) -> dict[str, object]:
+    """Resolve declared parameters; a child may pass a handle from its parent."""
     declaration = cast(type[Action], entry.definition.declaration)
+    noun = "child " if child else ""
     if set(parameters) != set(declaration.properties):
-        raise InvokeDenied("parameters must match the declared parameter names exactly.")
+        raise InvokeDenied(f"{noun}parameters must match the declared parameter names exactly.")
     arguments: dict[str, object] = {}
     for name in declaration.properties:
         hint = entry.hints[name]
         value = parameters[name]
         if isinstance(hint, type) and issubclass(hint, ObjectRef):
+            if child and isinstance(value, ResolvedObject):
+                value = cast(ResolvedObject[object], value).ref
             expected = ref_target(hint)
             if not is_issued_ref(value):
-                raise InvokeDenied(
-                    "a typed ref parameter needs a ref issued by an authorized query."
+                detail = (
+                    "a typed child ref needs a ref issued by an authorized query."
+                    if child
+                    else "a typed ref parameter needs a ref issued by an authorized query."
                 )
+                raise InvokeDenied(detail)
             typed = cast(VersionedRef[object], value)
             if typed.definition != expected:
-                raise InvokeDenied("the ref does not match the declared parameter type.")
+                raise InvokeDenied(f"the {noun}ref does not match the declared parameter type.")
             arguments[name] = resolve_scoped(
                 provider, principal, grants, typed, allow_version_change=allow_version_change
             )
             continue
         if isinstance(hint, type) and not isinstance(value, hint):
-            raise InvokeDenied("a parameter has the wrong declared type.")
+            raise InvokeDenied(f"a {noun}parameter has the wrong declared type.")
         if hint is int and isinstance(value, bool):
-            raise InvokeDenied("a boolean is not an integer parameter.")
-        arguments[name] = value
-    return arguments
-
-
-def _child_arguments(
-    entry: LinkedDefinition,
-    parameters: Mapping[str, object],
-    execution: _Execution,
-    principal: Principal,
-    *,
-    allow_version_change: bool = False,
-) -> dict[str, object]:
-    """Resolve child parameters against the child's own linked contract and live scope."""
-    declaration = cast(type[Action], entry.definition.declaration)
-    if set(parameters) != set(declaration.properties):
-        raise InvokeDenied("child parameters must match the declared parameter names exactly.")
-    arguments: dict[str, object] = {}
-    for name in declaration.properties:
-        hint = entry.hints[name]
-        value = parameters[name]
-        if isinstance(hint, type) and issubclass(hint, ObjectRef):
-            if isinstance(value, ResolvedObject):
-                handle = cast(ResolvedObject[object], value)
-                value = handle.ref
-            expected = ref_target(hint)
-            if not is_issued_ref(value):
-                raise InvokeDenied("a typed child ref needs a ref issued by an authorized query.")
-            typed = cast(VersionedRef[object], value)
-            if typed.definition != expected:
-                raise InvokeDenied("the child ref does not match the declared parameter type.")
-            arguments[name] = resolve_scoped(
-                execution.provider,
-                principal,
-                execution.grants,
-                typed,
-                allow_version_change=allow_version_change,
-            )
-            continue
-        if isinstance(hint, type) and not isinstance(value, hint):
-            raise InvokeDenied("a child parameter has the wrong declared type.")
-        if hint is int and isinstance(value, bool):
-            raise InvokeDenied("a boolean is not an integer child parameter.")
+            raise InvokeDenied(f"a boolean is not an integer {noun}parameter.")
         arguments[name] = value
     return arguments
 
@@ -698,7 +721,7 @@ def recompute_action(
     linked: LinkedDeclarations,
     action: DefinitionKey,
     bound: BoundAction,
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
     parameters: Mapping[str, object],
@@ -713,42 +736,20 @@ def recompute_action(
     if declaration.approval is None:
         raise InvokeDenied("only an approval-declared action can be resumed.")
     effects = _effects_for(declaration, linked, bound)
-
-    arguments = _arguments(
-        entry,
-        action,
-        parameters,
-        provider,
-        principal,
-        grants,
-        allow_version_change=allow_version_change,
-    )
-    columns = {identity: tuple(spec.columns) for identity, spec in provider.resources.items()}
-    allowed_writes = declared_writes(linked, declaration.writes)
-    require_writes(bound, allowed_writes)
-    execution = _Execution(
-        linked,
-        bound,
-        provider,
-        grants,
-        columns,
-        [],
-        [],
-        effects=effects,
-        bound_effects=bound.effects,
-        execution_id=execution_id or uuid.uuid4().hex,
-    )
-    ctx = HandlerCtx(
+    execution, arguments = _plan_execution(
+        entry=entry,
+        declaration=declaration,
+        linked=linked,
+        bound=bound,
+        provider=provider,
         principal=principal,
-        reads=defined_keys(linked, declaration.reads),
-        writes=allowed_writes,
-        calls=bound.calls,
-        delegations=bound.delegations,
-        execution=execution,
+        grants=grants,
+        parameters=parameters,
+        execution_id=execution_id or uuid.uuid4().hex,
         effects=effects,
+        allow_version_change=allow_version_change,
+        action=action,
     )
-    handler = cast(Callable[..., object], vars(declaration)["handler"])
-    handler(declaration(), ctx, **arguments)
     return RecomputedPlan(
         tuple(execution.registrations),
         tuple(execution.children),
@@ -762,7 +763,7 @@ def recompute_action(
 def guard_recomputed(
     registrations: tuple[_Registration, ...],
     bound: BoundAction,
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
 ) -> tuple[GuardedWrite, ...]:

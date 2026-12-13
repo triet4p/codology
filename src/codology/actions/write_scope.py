@@ -20,7 +20,7 @@ from codology.actions.ports import (
     Condition,
     GuardedCreate,
     GuardedWrite,
-    ScopedEngineProvider,
+    ReadEngineProvider,
 )
 from codology.actions.uow_context import (
     _SEAL,  # pyright: ignore[reportPrivateUsage]
@@ -114,7 +114,7 @@ def create_batch_for(
 def plan_creates(
     batch: _CreateBatch | None,
     bound: BoundAction,
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
 ) -> tuple[GuardedCreate, ...]:
@@ -137,7 +137,7 @@ def plan_creates(
 
 
 def resolve_scoped(
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
     ref: VersionedRef[object],
@@ -167,7 +167,7 @@ def resolve_scoped(
 def guarded_writes(
     registrations: tuple[_Registration, ...],
     bound: BoundAction,
-    provider: ScopedEngineProvider,
+    provider: ReadEngineProvider,
     principal: Principal,
     grants: Mapping[DefinitionKey, ReadGrant],
 ) -> tuple[GuardedWrite, ...]:

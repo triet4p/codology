@@ -308,13 +308,23 @@ class ResourceSpec(Protocol):
     def columns(self) -> tuple[str, ...]: ...
 
 
-class ScopedEngineProvider(Protocol):
-    """Read-port resolution plus the bound transaction port, owned by an adapter."""
+class ReadEngineProvider(Protocol):
+    """Read-port resolution only: the surface planning a preview may use.
+
+    A preview receives exactly this port — mapped resources and scoped
+    resolution — so it structurally cannot open a writer transaction, claim
+    a ledger key, or reach a transport adapter. The full engine provider
+    below satisfies it by structure.
+    """
 
     @property
     def resources(self) -> Mapping[str, ResourceSpec]: ...
 
     def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None: ...
+
+
+class ScopedEngineProvider(ReadEngineProvider, Protocol):
+    """Read-port resolution plus the bound transaction port, owned by an adapter."""
 
     def begin(self, plan: SessionPlan) -> UnitOfWork: ...
 
