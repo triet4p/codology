@@ -23,10 +23,41 @@ descriptor's ID and version must agree with the selection and its plugin
 API version must be one the host supports, all before the factory runs.
 There is no environment lookup, no default selection and no fallback: a
 refusal at any stage leaves nothing registered or active from that call.
+
+Lifecycle hooks, published here, run only when the host calls
+:meth:`PluginRegistry.activate` or a deactivate method — never on their
+own, and never inside a handler or transaction:
+
+- The factory builds the handle from the host's activation config. The
+  optional ``on_activate`` hook then runs with that handle, before the
+  plugin is exposed as active. If the hook raises, the registry calls
+  ``on_deactivate`` exactly once to clean up the handle the factory
+  built (a cleanup failure never masks the activation refusal), exposes
+  nothing, and keeps the registration so the host may retry. A factory
+  that raises before returning a handle owns cleanup of its own partial
+  construction: no handle exists for a hook to receive.
+- ``on_deactivate`` runs when the host deactivates, or as the cleanup
+  above. The registry withdraws the handle from the active set before
+  the hook runs, so a teardown failure still leaves the plugin inactive
+  and the hook is never run twice for one activation; the registration
+  stays held for a fresh activation later. ``deactivate_all`` stops
+  plugins in the reverse of their activation order, attempts every one
+  even when a hook fails, and only then refuses, naming the failures.
+- A hook receives the handle and a :class:`PluginLifecycleContext`
+  carrying exactly the plugin ID, plugin version, plugin API version and
+  the phase (``"activate"`` or ``"deactivate"``). It never receives the
+  activation config, a grant, a unit of work or any write capability.
+- Repetition never repeats lifecycle side effects: activating an active
+  plugin refuses before the factory runs, and deactivating an inactive
+  one refuses before any hook runs. A business outcome the host already
+  obtained — including a committed result — stands exactly as it was,
+  whatever teardown does afterwards; a teardown failure is reported as
+  its own refusal, never folded into that outcome.
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -85,6 +116,14 @@ class PluginActivationRefused(PluginRegistryError):
     """A plugin factory refused to build a handle for this activation."""
 
 
+class PluginNotActive(PluginRegistryError):
+    """Deactivation was requested for a plugin that is not active."""
+
+
+class PluginDeactivationRefused(PluginRegistryError):
+    """A plugin deactivation hook refused; the plugin is inactive regardless."""
+
+
 def _plugin_id(value: object, error: type[PluginRegistryError]) -> str:
     if not isinstance(value, str) or not _PLUGIN_ID.fullmatch(value):
         raise error(f"plugin_id must be a dotted identifier-like name; got {value!r}.")
@@ -107,6 +146,50 @@ PluginFactory = Callable[[Mapping[str, object]], object]
 
 
 @dataclass(frozen=True, slots=True)
+class PluginLifecycleContext:
+    """The non-sensitive facts a lifecycle hook may observe about its plugin.
+
+    Exactly the plugin ID, the plugin version, the plugin API version and
+    the hook phase — nothing else. In particular a hook never receives the
+    host's activation config, a grant, a unit of work or any capability to
+    write business data.
+    """
+
+    plugin_id: str
+    version: str
+    api_version: str
+    phase: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "plugin_id", _plugin_id(self.plugin_id, PluginRegistryError))
+        object.__setattr__(
+            self, "version", _version_text(self.version, "version", PluginRegistryError)
+        )
+        object.__setattr__(
+            self,
+            "api_version",
+            _version_text(self.api_version, "api_version", PluginRegistryError),
+        )
+        if self.phase not in ("activate", "deactivate"):
+            raise PluginRegistryError(
+                f"lifecycle phase must be 'activate' or 'deactivate'; got {self.phase!r}."
+            )
+
+
+def _lifecycle_context(descriptor: PluginDescriptor, phase: str) -> PluginLifecycleContext:
+    return PluginLifecycleContext(
+        descriptor.plugin_id, descriptor.version, descriptor.api_version, phase
+    )
+
+
+#: Runs with the factory-built handle after construction, before exposure.
+PluginActivateHook = Callable[[object, PluginLifecycleContext], None]
+
+#: Runs on host deactivation, and once to clean up a failed activation hook.
+PluginDeactivateHook = Callable[[object, PluginLifecycleContext], None]
+
+
+@dataclass(frozen=True, slots=True)
 class PluginDescriptor:
     """One plugin candidate's identity, compatibility claim and factory.
 
@@ -114,13 +197,18 @@ class PluginDescriptor:
     selection. ``api_version`` names the plugin API the candidate targets;
     the registry refuses it unless the host declared support for that exact
     version. The factory runs only on explicit activation, with the host's
-    activation config, and must return the handle activation exposes.
+    activation config, and must return the handle activation exposes. The
+    optional lifecycle hooks run only through the registry, in the order
+    and with the cleanup the module docstring publishes; either may be
+    omitted, in which case activation is exactly the factory's return.
     """
 
     plugin_id: str
     version: str
     api_version: str
     factory: PluginFactory
+    on_activate: PluginActivateHook | None = None
+    on_deactivate: PluginDeactivateHook | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "plugin_id", _plugin_id(self.plugin_id, InvalidPluginDescriptor))
@@ -134,6 +222,10 @@ class PluginDescriptor:
         )
         if not callable(cast(object, self.factory)):
             raise InvalidPluginDescriptor("a plugin descriptor needs a callable factory.")
+        if self.on_activate is not None and not callable(cast(object, self.on_activate)):
+            raise InvalidPluginDescriptor("on_activate must be callable or omitted.")
+        if self.on_deactivate is not None and not callable(cast(object, self.on_deactivate)):
+            raise InvalidPluginDescriptor("on_deactivate must be callable or omitted.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,10 +432,16 @@ class PluginRegistry:
     ) -> object:
         """Activate one registered, allowlisted, compatible plugin.
 
-        The factory runs exactly once here, with the host's config. A
+        The factory runs exactly once here, with the host's config,
+        followed by the descriptor's ``on_activate`` hook if it has one;
+        the plugin is exposed as active only after both succeed. A
         factory that raises or returns no handle refuses the activation
-        and exposes nothing; the registration stays held so the host may
-        retry with corrected config.
+        and exposes nothing. An ``on_activate`` hook that raises likewise
+        refuses, after the registry runs ``on_deactivate`` once to clean
+        up the handle the factory built. Either way the registration
+        stays held so the host may retry with corrected config.
+        Activating an already-active plugin refuses before the factory
+        runs, so a repeated request never repeats lifecycle side effects.
         """
         descriptor = self._descriptors.get(plugin_id)
         if descriptor is None:
@@ -367,8 +465,69 @@ class PluginRegistry:
             ) from None
         if handle is None:
             raise PluginActivationRefused(f"plugin {plugin_id!r} returned no handle on activation.")
+        if descriptor.on_activate is not None:
+            try:
+                descriptor.on_activate(handle, _lifecycle_context(descriptor, "activate"))
+            except Exception:
+                if descriptor.on_deactivate is not None:
+                    with contextlib.suppress(Exception):
+                        descriptor.on_deactivate(
+                            handle, _lifecycle_context(descriptor, "deactivate")
+                        )
+                raise PluginActivationRefused(
+                    f"plugin {plugin_id!r} refused to activate with this config."
+                ) from None
         self._active[plugin_id] = handle
         return handle
+
+    def deactivate(self, plugin_id: str) -> None:
+        """Deactivate one active plugin, withdrawing its route first.
+
+        The handle leaves the active set before the ``on_deactivate``
+        hook runs, so a hook that raises still leaves the plugin
+        inactive, is reported as :class:`PluginDeactivationRefused`,
+        and is never run a second time for that activation. The
+        registration stays held; a later activation builds a fresh
+        handle through the factory. Deactivating a plugin that is not
+        active refuses before any hook runs.
+        """
+        descriptor = self._descriptors.get(plugin_id)
+        if descriptor is None:
+            raise PluginNotRegistered(f"plugin {plugin_id!r} is not registered.")
+        if plugin_id not in self._active:
+            raise PluginNotActive(f"plugin {plugin_id!r} is not active.")
+        handle = self._active.pop(plugin_id)
+        if descriptor.on_deactivate is not None:
+            try:
+                descriptor.on_deactivate(handle, _lifecycle_context(descriptor, "deactivate"))
+            except Exception:
+                raise PluginDeactivationRefused(
+                    f"plugin {plugin_id!r} refused to deactivate cleanly; "
+                    "it is inactive and its route is withdrawn."
+                ) from None
+
+    def deactivate_all(self) -> tuple[str, ...]:
+        """Deactivate every active plugin in reverse activation order.
+
+        Every plugin is attempted and withdrawn even when an earlier
+        teardown hook fails; after all attempts, a failure refuses naming
+        every plugin whose hook failed. Returns the plugin IDs in the
+        order they were deactivated.
+        """
+        order = tuple(reversed(list(self._active)))
+        failed: list[str] = []
+        for plugin_id in order:
+            try:
+                self.deactivate(plugin_id)
+            except PluginDeactivationRefused:
+                failed.append(plugin_id)
+        if failed:
+            raise PluginDeactivationRefused(
+                "plugins refused to deactivate cleanly: "
+                + ", ".join(repr(plugin_id) for plugin_id in failed)
+                + "; all are inactive and their routes are withdrawn."
+            )
+        return order
 
     def active(self, plugin_id: str) -> object | None:
         """Return the activated handle for a plugin, or ``None`` if inactive."""
@@ -385,11 +544,16 @@ __all__ = [
     "IncompatiblePlugin",
     "InvalidPluginDescriptor",
     "InvalidPluginSelection",
+    "PluginActivateHook",
     "PluginActivationRefused",
     "PluginAlreadyActive",
+    "PluginDeactivateHook",
+    "PluginDeactivationRefused",
     "PluginDescriptor",
     "PluginFactory",
+    "PluginLifecycleContext",
     "PluginLoadRefused",
+    "PluginNotActive",
     "PluginNotAllowed",
     "PluginNotInstalled",
     "PluginNotRegistered",

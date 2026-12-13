@@ -7,6 +7,9 @@ explicitly. Installed-but-unselected distributions are never imported;
 selection from installed packages reads Python distribution metadata and
 loads only the candidate the host pinned. Registration, allowance and
 activation are separate host acts — see :mod:`codology.plugins.registry`.
+Lifecycle hooks (``on_activate``/``on_deactivate`` on the descriptor) run
+only through that registry's activate/deactivate calls, in the order and
+with the cleanup the registry module publishes.
 """
 
 from codology.plugins.registry import (
@@ -15,11 +18,16 @@ from codology.plugins.registry import (
     IncompatiblePlugin,
     InvalidPluginDescriptor,
     InvalidPluginSelection,
+    PluginActivateHook,
     PluginActivationRefused,
     PluginAlreadyActive,
+    PluginDeactivateHook,
+    PluginDeactivationRefused,
     PluginDescriptor,
     PluginFactory,
+    PluginLifecycleContext,
     PluginLoadRefused,
+    PluginNotActive,
     PluginNotAllowed,
     PluginNotInstalled,
     PluginNotRegistered,
@@ -34,11 +42,16 @@ __all__ = [
     "IncompatiblePlugin",
     "InvalidPluginDescriptor",
     "InvalidPluginSelection",
+    "PluginActivateHook",
     "PluginActivationRefused",
     "PluginAlreadyActive",
+    "PluginDeactivateHook",
+    "PluginDeactivationRefused",
     "PluginDescriptor",
     "PluginFactory",
+    "PluginLifecycleContext",
     "PluginLoadRefused",
+    "PluginNotActive",
     "PluginNotAllowed",
     "PluginNotInstalled",
     "PluginNotRegistered",
