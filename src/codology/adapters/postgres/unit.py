@@ -25,6 +25,7 @@ from codology.actions.ports import (
     ApplyResult,
     CommitOutcomeUnknown,
     FreshnessGuard,
+    GuardedCreate,
     GuardedWrite,
     SessionMismatch,
     StalePlan,
@@ -33,6 +34,7 @@ from codology.actions.ports import (
 from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
     ConnectionLike,
+    CreateConflict,
     CursorLike,
     InvalidPostgresRequest,
     MappingDrift,
@@ -338,6 +340,66 @@ class PostgresUnit:
                 self.transaction,
             )
         return ApplyResult(write.resource, write.key, 1, self.transaction)
+
+    def create(self, create: GuardedCreate) -> ApplyResult:
+        """Insert one guarded new row at version 1 on this transaction.
+
+        The row is born under the create's authorized tenant and first
+        scope beside its key; there is no prior row to condition on, so a
+        key or constraint rejection refuses the insert and the caller
+        rolls the whole unit back — never an upsert. Bindings that did
+        not select the create capability refuse before any statement.
+        """
+        self._ensure_open()
+        self._bound.require(PostgresCapability.CREATE)
+        tenant = create.tenant
+        if tenant is None or not create.scopes:
+            raise MappingDrift("a guarded create must carry its authorized tenant and scopes.")
+        self._remember_tenant(tenant)
+        resource = self._bound.resource_named(create.resource)
+        codec = resource.codec
+        system = {
+            resource.key_column,
+            resource.tenant_column,
+            resource.scope_column,
+            resource.revision_column,
+        }
+        columns: list[str] = [
+            resource.key_column,
+            resource.tenant_column,
+            resource.scope_column,
+            resource.revision_column,
+        ]
+        parameters: list[object] = [create.key, tenant, create.scopes[0], 1]
+        for assignment in create.values:
+            column = self._physical(resource, assignment.column)
+            if column in system or column in columns:
+                raise MappingDrift(
+                    "a guarded create cannot assign a structural or repeated column."
+                )
+            value = (
+                codec.encode_value(assignment.column, assignment.value)
+                if assignment.column in codec.fields
+                else _plain(assignment.value)
+            )
+            columns.append(column)
+            parameters.append(value)
+        statement = (
+            f"INSERT INTO {_qualified(self._bound.proof.schema, resource.table)} "
+            f"({', '.join(_quoted(column) for column in columns)}) "
+            f"VALUES ({', '.join('%s' for _ in columns)})"
+        )
+        try:
+            cursor = _execute(self._connection, statement, parameters)
+        except Exception as exc:
+            if _sqlstate(exc) in {"23505", "23503", "23502", "23514"}:
+                raise CreateConflict(
+                    f"a database constraint refused the guarded create to {create.resource!r}."
+                ) from exc
+            raise TransactionUnavailable("the guarded create failed before commit.") from exc
+        if cursor.rowcount != 1:
+            raise StalePlan(create.resource, create.key, 0, cursor.rowcount, self.transaction)
+        return ApplyResult(create.resource, create.key, 1, self.transaction)
 
     def check_guard(self, guard: FreshnessGuard) -> None:
         """Prove one guarded row still matches on this transaction."""

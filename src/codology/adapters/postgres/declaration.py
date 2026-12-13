@@ -48,6 +48,10 @@ class CapabilityUnavailable(PostgresBindingError):
     """The requested operation was not selected in this product binding."""
 
 
+class CreateConflict(PostgresBindingError):
+    """A database constraint refused a guarded create; the unit changes nothing."""
+
+
 def identifier(value: object, label: str) -> str:
     """Return one plain SQL identifier or refuse the declaration."""
     if type(value) is not str or not _IDENTIFIER.fullmatch(value):
@@ -158,6 +162,7 @@ class PostgresAuxiliaries:
 
 __all__ = [
     "CapabilityUnavailable",
+    "CreateConflict",
     "CodecDrift",
     "InvalidPostgresRequest",
     "MappingDrift",

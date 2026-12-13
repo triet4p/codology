@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pytest
 
 from codology.actions.binding import Capability, SessionPlan
-from codology.actions.ports import SessionMismatch
+from codology.actions.ports import Assignment, GuardedCreate, SessionMismatch
 from codology.adapters.postgres.adapter import BoundPostgres
 from codology.adapters.postgres.binding import (
     CapabilityUnavailable,
     InvalidPostgresRequest,
+    MappingDrift,
     PostgresAuxiliaries,
     PostgresAuxTable,
     PostgresBindingRequest,
@@ -17,8 +20,9 @@ from codology.adapters.postgres.binding import (
     PostgresHost,
     PostgresProof,
     PostgresResource,
+    _check_capabilities,  # pyright: ignore[reportPrivateUsage]
 )
-from codology.adapters.postgres.unit import ledger_columns, outbox_columns
+from codology.adapters.postgres.unit import PostgresUnit, ledger_columns, outbox_columns
 from codology.adapters.value_codec import (
     CODEC_REVISION,
     FieldCodec,
@@ -27,6 +31,7 @@ from codology.adapters.value_codec import (
 )
 from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
+from codology.read.query import QueryRow, ReadGrant, VersionedRef
 
 _ITEM = DefinitionKey("inventory.item", "1.0.0")
 _SESSION = "pg:inventory"
@@ -248,3 +253,158 @@ def test_connect_factory_is_never_used_by_a_refused_plan() -> None:
     with pytest.raises(SessionMismatch):
         bound.transaction_provider(_SESSION).begin(_plan(session="pg:other"))
     assert opened == []
+
+
+def test_create_capability_needs_atomic_and_ledger_before_selection() -> None:
+    def request(
+        capabilities: frozenset[PostgresCapability], *, ledger: bool
+    ) -> PostgresBindingRequest:
+        return PostgresBindingRequest(
+            PostgresHost("case_schema", "host-owned", "map-v1", "case_writer"),
+            (_resource(),),
+            capabilities,
+            PostgresAuxiliaries(ledger=_ledger() if ledger else None),
+        )
+
+    with pytest.raises(CapabilityUnavailable):
+        _check_capabilities(
+            request(
+                frozenset({PostgresCapability.CREATE, PostgresCapability.READ_REF}), ledger=True
+            )
+        )
+    with pytest.raises(CapabilityUnavailable):
+        _check_capabilities(
+            request(frozenset({PostgresCapability.CREATE, PostgresCapability.ATOMIC}), ledger=False)
+        )
+    _check_capabilities(
+        request(
+            frozenset(
+                {PostgresCapability.CREATE, PostgresCapability.ATOMIC, PostgresCapability.READ_REF}
+            ),
+            ledger=True,
+        )
+    )
+
+
+class _FakeCursor:
+    def __init__(self, row: tuple[object, ...] | None = None) -> None:
+        self._rowcount = 1
+        self._row = row
+
+    @property
+    def rowcount(self) -> int:
+        return self._rowcount
+
+    @rowcount.setter
+    def rowcount(self, value: int) -> None:
+        self._rowcount = value
+
+    def fetchone(self) -> tuple[object, ...] | None:
+        return self._row
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return [] if self._row is None else [self._row]
+
+
+class _FakeConnection:
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, tuple[object, ...]]] = []
+
+    def execute(self, query: str, params: Sequence[object] = ()) -> _FakeCursor:
+        self.statements.append((query, tuple(params)))
+        if "pg_backend_pid" in query:
+            return _FakeCursor((4242, "99"))
+        return _FakeCursor()
+
+    def rollback(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+class _FakeReader:
+    def resolve(self, ref: VersionedRef[object], grant: ReadGrant) -> QueryRow[object] | None:
+        raise AssertionError("a unit test reader resolves nothing.")
+
+
+class _FakeSession:
+    def __init__(self, connection: _FakeConnection) -> None:
+        self.connection = connection
+        self.role = "case_writer"
+        self.closed = False
+
+    @property
+    def label(self) -> str:
+        return "codology.postgres:case_schema:case_writer:4242"
+
+    def reader(self) -> _FakeReader:
+        raise AssertionError("a unit test session has no reader.")
+
+    def begin(self, plan: SessionPlan, *, session_name: str | None = None) -> PostgresUnit:
+        raise AssertionError("a unit test session does not begin plans.")
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _unit(
+    capabilities: frozenset[PostgresCapability],
+) -> tuple[PostgresUnit, _FakeConnection]:
+    request = _request()
+    bound = _bound(request, capabilities)
+    connection = _FakeConnection()
+    return PostgresUnit(bound, _FakeSession(connection)), connection
+
+
+def _insert_statements(connection: _FakeConnection) -> list[tuple[str, tuple[object, ...]]]:
+    return [item for item in connection.statements if item[0].startswith("INSERT")]
+
+
+def test_create_refuses_when_create_capability_was_not_selected() -> None:
+    unit, connection = _unit(frozenset({PostgresCapability.ATOMIC, PostgresCapability.READ_REF}))
+    create = GuardedCreate(
+        _ITEM.identity,
+        "item-1",
+        (Assignment("state", "set", "new"),),
+        tenant="lab",
+        scopes=("lab",),
+    )
+    with pytest.raises(CapabilityUnavailable):
+        unit.create(create)
+    assert _insert_statements(connection) == []
+
+
+def test_create_inserts_at_version_one_under_tenant_and_first_scope() -> None:
+    unit, connection = _unit(frozenset({PostgresCapability.ATOMIC, PostgresCapability.CREATE}))
+    create = GuardedCreate(
+        _ITEM.identity,
+        "item-1",
+        (Assignment("state", "set", "new"),),
+        tenant="lab",
+        scopes=("lab",),
+    )
+    result = unit.create(create)
+    assert (result.resource, result.key, result.rowcount) == (_ITEM.identity, "item-1", 1)
+    inserts = _insert_statements(connection)
+    assert len(inserts) == 1
+    statement, parameters = inserts[0]
+    assert statement.startswith('INSERT INTO "case_schema"."inventory_item"')
+    assert parameters == ("item-1", "lab", "lab", 1, "new")
+
+
+def test_create_refuses_unscoped_and_structural_assignments() -> None:
+    unit, connection = _unit(frozenset({PostgresCapability.ATOMIC, PostgresCapability.CREATE}))
+    unscoped = GuardedCreate(_ITEM.identity, "item-1", (Assignment("state", "set", "new"),))
+    with pytest.raises(MappingDrift):
+        unit.create(unscoped)
+    structural = GuardedCreate(
+        _ITEM.identity,
+        "item-1",
+        (Assignment("version", "set", 1),),
+        tenant="lab",
+        scopes=("lab",),
+    )
+    with pytest.raises(MappingDrift):
+        unit.create(structural)
+    assert _insert_statements(connection) == []

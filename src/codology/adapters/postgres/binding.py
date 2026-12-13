@@ -21,6 +21,7 @@ from typing import Literal, Protocol, cast
 from codology.adapters.postgres.declaration import (
     CapabilityUnavailable,
     CodecDrift,
+    CreateConflict,
     InvalidPostgresRequest,
     MappingDrift,
     PostgresAuxiliaries,
@@ -84,6 +85,7 @@ class PostgresCapability(StrEnum):
     LINK = "link"
     FUNCTION = "function"
     ATOMIC = "atomic"
+    CREATE = "create"
     OUTBOX = "outbox"
     APPROVAL = "approval"
     RELAY = "relay"
@@ -540,6 +542,15 @@ def _check_capabilities(request: PostgresBindingRequest) -> None:
         raise RelationDrift("the link capability was selected without a declared link mapping.")
     if PostgresCapability.ATOMIC in selected and aux.ledger is None:
         raise CapabilityUnavailable("the atomic capability was selected without a ledger table.")
+    if PostgresCapability.CREATE in selected:
+        if PostgresCapability.ATOMIC not in selected:
+            raise CapabilityUnavailable(
+                "guarded creates need the atomic capability for their ledger write."
+            )
+        if aux.ledger is None:
+            raise CapabilityUnavailable(
+                "guarded creates need a request ledger table beside the inserted row."
+            )
     if PostgresCapability.OUTBOX in selected:
         if PostgresCapability.ATOMIC not in selected:
             raise CapabilityUnavailable("outbox intents need the atomic capability.")
@@ -742,6 +753,7 @@ def recheck(
 __all__ = [
     "CapabilityUnavailable",
     "CodecDrift",
+    "CreateConflict",
     "InvalidPostgresRequest",
     "MappingDrift",
     "PostgresAuxTable",
