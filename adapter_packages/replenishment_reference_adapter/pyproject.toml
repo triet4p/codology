@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "codology-replenishment-reference-adapter"
+version = "0.1.0"
+description = "Reference read-only external adapter for the replenishment model, built on the published adapter SDK surface only."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "codology>=0.1.0,<0.2.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/replenishment_reference_adapter"]
