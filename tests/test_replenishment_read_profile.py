@@ -93,7 +93,12 @@ def test_order_on_databricks_profile_is_refused_at_bind_without_fallback() -> No
     )
     assert completed.returncode == 1
     assert "binding refused for order" in completed.stderr
-    assert "no write capability" in completed.stderr
+    # The order bind proves the read binding first: on a lab host the
+    # refusal names the missing write capability from the proof, while
+    # a host without the lab transport refuses the unprovable binding.
+    # Either way the refusal is at bind, before any order path runs.
+    assert "no write capability" in completed.stderr or "could not be proven" in completed.stderr
+    assert "no fallback backend is tried" in completed.stderr
     assert completed.stdout == ""
 
 

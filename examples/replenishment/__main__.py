@@ -19,6 +19,7 @@ from examples.replenishment.binding import (
     check_order_binding,
     check_purchase_order_binding,
 )
+from examples.replenishment.databricks_profile import bind_databricks_lab_order
 from examples.replenishment.decision import run_decide, run_decide_wiring
 from examples.replenishment.read import (
     read_purchase_order,
@@ -265,8 +266,10 @@ def _run_order_profile(profile: str, request_key: str) -> int:
     """Publish one order over a named profile; never fall back to another backend.
 
     ``postgres-lab`` binds the guarded-create selection or refuses at bind
-    before any handler runs. ``databricks-lab`` selects no write capability,
-    so ordering on it is refused at bind selection with the same
+    before any handler runs. ``databricks-lab`` goes through the same
+    bind-first selection: ``bind_databricks_lab_order`` proves the read
+    binding, derives the guarded-create prerequisites from that proof
+    and refuses at bind while any is unproven, with the same
     no-fallback guarantee. Engine outcomes are reported as classified;
     replay is reported only when the engine returned the stored result.
     """
@@ -275,17 +278,25 @@ def _run_order_profile(profile: str, request_key: str) -> int:
         print("hint: pass a non-empty --request-key", file=sys.stderr)
         return 2
     if profile == DATABRICKS_LAB_PROFILE:
+        try:
+            wiring = bind_databricks_lab_order()
+        except ProfileRefused as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            print(
+                "hint: read/decide remain available on this profile; use --db for the "
+                "SQLite order path or --profile postgres-lab where its binding is "
+                "eligible; no fallback backend is tried",
+                file=sys.stderr,
+            )
+            return 1
+        # A proven binding publishes nothing by itself: this adapter has
+        # no governed publish path, so refuse closed rather than report
+        # an order that was never attempted.
+        wiring.close()
         print(
-            f"error: profile {profile!r} binding refused for order: this profile "
-            "selects no write capability; order is published only on a profile "
-            "whose binding selects guarded create with atomicity and the scoped "
-            "request ledger",
-            file=sys.stderr,
-        )
-        print(
-            "hint: read/decide remain available on this profile; use --db for the "
-            "SQLite order path or --profile postgres-lab where its binding is "
-            "eligible; no fallback backend is tried",
+            f"error: profile {profile!r} binding refused for order: the binding "
+            "selected guarded create but this profile publishes no order path; "
+            "no order was attempted and no fallback backend is tried",
             file=sys.stderr,
         )
         return 1

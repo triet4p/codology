@@ -13,6 +13,13 @@ pinned as the binding's reader principal; the logical reader principal
 and grants are the same demo wiring the other read profiles use. No
 write capability is selected, nothing is seeded or migrated, and a
 refused declaration fails closed with no fallback to another backend.
+
+``bind_databricks_lab_order`` is the order counterpart: it binds that
+read profile, derives the guarded-create prerequisites from the proven
+binding and the logical authority, runs ``bind_action`` as a pure plan
+check, and refuses at bind — before any handler or write unit can run
+— while any prerequisite is unproven. A physical caller holding Unity
+Catalog data rights does not supply the missing logical prerequisites.
 """
 
 from __future__ import annotations
@@ -41,8 +48,10 @@ from codology.read.query import (
     ReadGrant,
     query,
 )
+from examples.replenishment.action import CREATE_PURCHASE_ORDER_PERMISSION
 from examples.replenishment.binding import (
     LAB_DEFINITIONS,
+    ORDERER_IDENTITY,
     READER_IDENTITY,
     SCOPE,
     TENANT,
@@ -51,6 +60,7 @@ from examples.replenishment.binding import (
 )
 from examples.replenishment.model import (
     PRODUCT,
+    PURCHASE_ORDER,
     SUPPLIER,
     WAREHOUSE,
     Product,
@@ -59,6 +69,8 @@ from examples.replenishment.model import (
 )
 
 if TYPE_CHECKING:
+    from codology import LinkedDeclarations
+    from codology.actions.binding import BoundAction
     from codology.adapters.databricks.adapter import (
         BoundDatabricks,
         DatabricksReadProvider,
@@ -71,6 +83,10 @@ _WAREHOUSE_ID = "0ece8c3a3b000035"
 _CATALOG = "codology_lab"
 _SCHEMA = "repl_lab_fixture"
 _MAPPING_VERSION = "lab-read-v1"
+_DATABRICKS_PROVIDER = "codology.databricks"
+# Guarded create may bind only when the proven binding selects both of
+# these write capabilities; the read selections above provide neither.
+_REQUIRED_WRITE_CAPABILITIES = ("create", "atomic")
 
 
 def _text_field(name: str) -> FieldCodec:
@@ -440,9 +456,181 @@ def bind_databricks_lab_read(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class DatabricksOrderWiring:
+    """Assembled lab authority for one governed order attempt on Databricks.
+
+    ``bind_databricks_lab_order`` is the only constructor callers should
+    need: it returns this wiring only when the proven binding selected
+    every guarded-create prerequisite and ``bind_action`` accepted the
+    deployment plan, so a wiring that exists is bindable. The read
+    session that carried the proof is owned here; ``close`` releases it.
+    """
+
+    bound: BoundDatabricks
+    session: DatabricksSession
+    provider: DatabricksReadProvider
+    principal: Principal
+    grants: Mapping[DefinitionKey, ReadGrant]
+    linked: LinkedDeclarations
+    bound_action: BoundAction
+
+    def close(self) -> None:
+        """Release the owned reader session."""
+        self.session.close()
+
+
+def _order_prerequisite_gaps(
+    *,
+    capability_values: frozenset[str],
+    mapped_definitions: frozenset[DefinitionKey],
+    ledger_declared: bool,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+) -> tuple[str, ...]:
+    """Name every guarded-create prerequisite the proven facts do not meet.
+
+    The facts are the binding proof's selected capabilities, the mapped
+    definitions, whether a scoped request-ledger auxiliary is declared,
+    and the logical authority of the assembled wiring. The physical
+    caller identity is deliberately not an input: Unity Catalog data
+    rights of the session identity never supply logical order authority,
+    a mapped write target, a ledger or a write capability.
+    """
+    gaps: list[str] = []
+    missing_capabilities = [
+        name for name in _REQUIRED_WRITE_CAPABILITIES if name not in capability_values
+    ]
+    if missing_capabilities:
+        selected = ", ".join(sorted(capability_values)) or "<none>"
+        gaps.append(
+            "the binding proof selects no write capability for guarded create "
+            f"(missing {', '.join(missing_capabilities)}; selected capabilities: {selected}); "
+            "order is published only on a binding whose proof selects guarded "
+            "create with atomicity"
+        )
+    if PURCHASE_ORDER not in mapped_definitions:
+        gaps.append(
+            "the purchase-order definition has no mapped Databricks resource in this binding"
+        )
+    if not ledger_declared:
+        gaps.append(
+            "no scoped request-ledger auxiliary is declared beside the "
+            "purchase-order mapping in this binding"
+        )
+    purchase_order_grant = grants.get(PURCHASE_ORDER)
+    if not (
+        principal.identity == ORDERER_IDENTITY
+        and CREATE_PURCHASE_ORDER_PERMISSION in principal.permissions
+        and purchase_order_grant is not None
+        and purchase_order_grant.principal == ORDERER_IDENTITY
+        and purchase_order_grant.permission == read_permission(PURCHASE_ORDER)
+    ):
+        gaps.append(
+            "logical order authority is absent (no lab-orderer principal "
+            "carrying the create permission and a purchase_order read grant); "
+            "a physical caller with Unity Catalog data rights does not supply it"
+        )
+    return tuple(gaps)
+
+
+def bind_databricks_lab_order(
+    *,
+    tenant: str = TENANT,
+    scope: str = SCOPE,
+    wiring: DatabricksReadWiring | None = None,
+) -> DatabricksOrderWiring:
+    """Bind ``databricks-lab`` for ``order``, or refuse at bind before any write.
+
+    The read profile is bound first so every prerequisite is judged from
+    the proven binding: the proof's selected capabilities, the mapped
+    definitions, the declared ledger auxiliary and the logical order
+    authority of the wiring. ``bind_action`` then runs as a pure plan
+    check over a deployment derived from that proof — it calls no
+    handler and opens no write unit. Any unproven prerequisite, or a
+    ``bind_action`` refusal, refuses the whole binding here with each
+    gap named, and no fallback backend is tried. When ``wiring`` is
+    supplied this function takes ownership of its session: it closes
+    the session on refusal, and the returned wiring owns it on success.
+
+    Raises:
+        ProfileRefused: If the read binding cannot be proven, any
+            guarded-create prerequisite is unproven, or ``bind_action``
+            refuses the deployment derived from the proof.
+    """
+    from codology import Deployment, Enlistment, bind_action, snapshot
+    from codology import Provider as DeploymentProvider
+    from codology.actions.binding import BindingError, Capability
+    from examples.replenishment.action import CREATE_PURCHASE_ORDER, link_order_model
+
+    if wiring is None:
+        try:
+            wiring = bind_databricks_lab_read(tenant=tenant, scope=scope)
+        except ProfileRefused as exc:
+            raise ProfileRefused(
+                f"profile {DATABRICKS_LAB_PROFILE!r} binding refused for order: "
+                f"the read binding could not be proven ({exc}). "
+                "No order was attempted and no fallback backend is configured."
+            ) from exc
+    capability_values = frozenset(
+        capability.value for capability in wiring.bound.proof.capabilities
+    )
+    gaps = list(
+        _order_prerequisite_gaps(
+            capability_values=capability_values,
+            mapped_definitions=frozenset(
+                resource.definition for resource in wiring.bound.request.resources
+            ),
+            ledger_declared=getattr(wiring.bound.request, "auxiliaries", None) is not None,
+            principal=wiring.principal,
+            grants=wiring.grants,
+        )
+    )
+    deployment = Deployment(
+        providers=(
+            DeploymentProvider(
+                _DATABRICKS_PROVIDER,
+                _DATABRICKS_PROVIDER,
+                frozenset({Capability.ATOMIC_TRANSACTION})
+                if "atomic" in capability_values
+                else frozenset(),
+            ),
+        ),
+        enlistments=(
+            Enlistment(PURCHASE_ORDER.identity, _DATABRICKS_PROVIDER, wiring.session.label),
+        ),
+    )
+    linked = link_order_model()
+    bound_action = None
+    try:
+        bound_action = bind_action(snapshot(linked), deployment, CREATE_PURCHASE_ORDER)
+    except BindingError as exc:
+        gaps.append(f"bind_action refused the deployment: {exc}")
+    if gaps:
+        wiring.close()
+        raise ProfileRefused(
+            f"profile {DATABRICKS_LAB_PROFILE!r} binding refused for order: "
+            "guarded-create prerequisites are not proven "
+            f"({'; '.join(gaps)}). No order was attempted, no handler or "
+            "write unit ran, and no fallback backend is configured."
+        )
+    assert bound_action is not None
+    return DatabricksOrderWiring(
+        bound=wiring.bound,
+        session=wiring.session,
+        provider=wiring.provider,
+        principal=wiring.principal,
+        grants=wiring.grants,
+        linked=linked,
+        bound_action=bound_action,
+    )
+
+
 __all__ = [
     "DATABRICKS_LAB_PROFILE",
     "DatabricksCliExecutor",
+    "DatabricksOrderWiring",
     "DatabricksReadWiring",
+    "bind_databricks_lab_order",
     "bind_databricks_lab_read",
 ]
