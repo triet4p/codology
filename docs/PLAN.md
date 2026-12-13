@@ -13,7 +13,7 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 **P2 — Rich Operational Ontology** là mốc kế tiếp; S49–S54 đã lên kế hoạch, chưa thực thi.
 
 - [S49 — Truy vấn tập đối tượng và quan hệ](sprint-plans/sprint-49.md): HOÀN TẤT 6/6 tại `a3f6685` (T01 r1, T02 r1 + checkpoint, T03 r2 + checkpoint, T04 r1 + checkpoint, T05 r1, T06 r3 PASS; default lane xanh; SQLite + PG/Databricks capability matrix).
-- [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): 0/5 — tồn khả dụng, Function trên object/tập và đề xuất có căn cứ.
+- [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): HOÀN TẤT 5/5 tại `ff0bf00` (T01–T04 r1 + checkpoint, T05 r3 PASS; default lane xanh; derived + Functions + journey `propose`).
 - [S51 — Xem trước Action không ghi](sprint-plans/sprint-51.md): 0/5 — dùng chung planning, không tạo business state, ledger hay effect.
 - [S52 — Kết hợp Action trong một giao dịch](sprint-plans/sprint-52.md): 0/5 — child Action được cấp quyền đúng scope, có guard và áp dụng nguyên tử.
 - [S53 — Gửi đơn tới hệ thống mua hàng](sprint-plans/sprint-53.md): 0/5 — connector lab được cấu hình, outbox cùng commit, receipt riêng.
