@@ -11,6 +11,17 @@ consults that plugin's active handle on every check; this module neither
 registers nor activates plugins — selection and activation stay host acts
 on the registry the authority was built with.
 
+The same separation applies to how the identified call reaches execution.
+With no strategy selection the call runs inline, as before. When the host
+names a strategy selection in a plugin registry it owns, the call crosses
+dispatch carrying only its pinned action, parameters, request key and
+caller names — no grant minted above crosses with it — and the execution
+place re-authorizes every claim live and rebuilds the principal and read
+grants there before the engine runs. A selection that does not resolve, or
+a strategy that refuses the handoff, raises ``DispatchRefused`` and never
+falls back to inline. The separate result-read check after a commit is
+unchanged.
+
 No demo principal is assembled anywhere on this path. The product whose
 shortage selects the attempt is listed under the host-minted product read
 grant, and the quantity, links and refs the engine receives are re-read
@@ -36,6 +47,7 @@ from types import MappingProxyType
 
 from codology.actions.engine import invoke
 from codology.actions.ledger import EXECUTION_READ_PERMISSION
+from codology.actions.results import ActionResult
 from codology.host.authority.policy import (
     HostAuthorityDecision,
     HostPolicyAuthority,
@@ -44,7 +56,9 @@ from codology.host.authority.policy import (
     PolicyRefused,
 )
 from codology.host.authority.session import HostSession
+from codology.host.dispatch import DispatchCall, dispatch_identified_call
 from codology.model.snapshot import DefinitionKey
+from codology.plugins.registry import PluginRegistry, PluginSelection
 from codology.read.query import OrderBy, Principal, ReadGrant, query
 from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER,
@@ -130,6 +144,8 @@ def place_composed_order_via_host(
     ticket: HostSession,
     child: str,
     channel: str,
+    strategy_registry: PluginRegistry | None = None,
+    strategy_selection: PluginSelection | None = None,
 ) -> HostOrderOutcome:
     """Invoke the pinned root through host authority over one exact file.
 
@@ -145,6 +161,9 @@ def place_composed_order_via_host(
         ValueError: If ``request_key`` is empty.
         HostOrderRefused: If any live check refuses before the handler tree
             runs; nothing is written.
+        DispatchRefused: If a named execution strategy selection does not
+            resolve, or the strategy refuses the handoff, before execution
+            starts; nothing is written and there is no inline fallback.
         OrderRefused: If the engine ran but did not commit the attempt.
         LookupError: If no product needs an order under the host grants.
     """
@@ -158,45 +177,50 @@ def place_composed_order_via_host(
         except PolicyRefused:
             raise HostOrderRefused() from None
 
-    invoke_decision = authorize(
-        OperationTarget(
-            operation="invoke",
-            definition=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
-            claims=_INVOKE_CLAIMS,
-            scopes=HOST_ORDER_SCOPES,
-        )
-    )
-    read_decisions = {
-        definition: authorize(
+    def authorize_all() -> tuple[HostAuthorityDecision, Principal, dict[DefinitionKey, ReadGrant]]:
+        """Authorize every claim live and build the caller's principal and grants."""
+        invoke_decision = authorize(
             OperationTarget(
-                operation="query",
-                definition=definition,
-                claims=(_read_claim(definition),),
+                operation="invoke",
+                definition=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+                claims=_INVOKE_CLAIMS,
                 scopes=HOST_ORDER_SCOPES,
             )
         )
-        for definition in _READ_DEFINITIONS
-    }
-    for field in _WRITE_FIELDS:
-        authorize(
-            OperationTarget(
-                operation="write",
-                definition=PURCHASE_ORDER,
-                claims=(_write_claim(field),),
-                scopes=HOST_ORDER_SCOPES,
+        read_decisions = {
+            definition: authorize(
+                OperationTarget(
+                    operation="query",
+                    definition=definition,
+                    claims=(_read_claim(definition),),
+                    scopes=HOST_ORDER_SCOPES,
+                )
             )
-        )
+            for definition in _READ_DEFINITIONS
+        }
+        for field in _WRITE_FIELDS:
+            authorize(
+                OperationTarget(
+                    operation="write",
+                    definition=PURCHASE_ORDER,
+                    claims=(_write_claim(field),),
+                    scopes=HOST_ORDER_SCOPES,
+                )
+            )
+        identity = invoke_decision.principal.identity
+        tenant = invoke_decision.principal.tenant
+        permissions = set(invoke_decision.principal.permissions)
+        grants: dict[DefinitionKey, ReadGrant] = {}
+        for definition, decision in read_decisions.items():
+            if decision.principal.identity != identity or decision.principal.tenant != tenant:
+                raise HostOrderRefused()
+            permissions |= decision.principal.permissions
+            grants[definition] = decision.read_grant
+        return invoke_decision, Principal(identity, tenant, frozenset(permissions)), grants
 
-    identity = invoke_decision.principal.identity
-    tenant = invoke_decision.principal.tenant
-    permissions = set(invoke_decision.principal.permissions)
-    grants: dict[DefinitionKey, ReadGrant] = {}
-    for definition, decision in read_decisions.items():
-        if decision.principal.identity != identity or decision.principal.tenant != tenant:
-            raise HostOrderRefused()
-        permissions |= decision.principal.permissions
-        grants[definition] = decision.read_grant
-    principal = Principal(identity, tenant, frozenset(permissions))
+    _invoke_decision, principal, grants = authorize_all()
+    identity = principal.identity
+    tenant = principal.tenant
     context = OrderContext(wiring=wiring, principal=principal, grants=MappingProxyType(grants))
 
     products = query(
@@ -237,24 +261,46 @@ def place_composed_order_via_host(
             except PolicyRefused:
                 raise PermissionError("field write denied.") from None
 
-    result = invoke(
-        linked=wiring.linked,
+    parameters: dict[str, object] = {
+        "product": product_ref,
+        "warehouse": warehouse_ref,
+        "supplier": supplier_ref,
+        "quantity": quantity,
+        "reason": reason,
+        "request_key": request_key,
+    }
+    # The identified call crosses dispatch without any grant minted above;
+    # the execution callback re-authorizes live and rebuilds authority there.
+    call = DispatchCall(
         action=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
-        bound=wiring.bound,
-        provider=wiring.provider,
-        principal=principal,
-        grants=grants,
-        parameters={
-            "product": product_ref,
-            "warehouse": warehouse_ref,
-            "supplier": supplier_ref,
-            "quantity": quantity,
-            "reason": reason,
-            "request_key": request_key,
-        },
+        parameters=parameters,
         request_key=request_key,
-        write_authorizer=authorize_write,
-        policy_revision=invoke_decision.revision,
+        principal_id=principal.identity,
+        tenant_id=principal.tenant,
+    )
+
+    def execute() -> ActionResult:
+        live_decision, live_principal, live_grants = authorize_all()
+        if live_principal.identity != call.principal_id or live_principal.tenant != call.tenant_id:
+            raise HostOrderRefused()
+        return invoke(
+            linked=wiring.linked,
+            action=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+            bound=wiring.bound,
+            provider=wiring.provider,
+            principal=live_principal,
+            grants=live_grants,
+            parameters=parameters,
+            request_key=request_key,
+            write_authorizer=authorize_write,
+            policy_revision=live_decision.revision,
+        )
+
+    result = dispatch_identified_call(
+        call,
+        execute=execute,
+        strategy_registry=strategy_registry,
+        strategy_selection=strategy_selection,
     )
     execution = result.execution
     if result.attempt.code != "COMMITTED" or execution is None:
