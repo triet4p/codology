@@ -31,8 +31,14 @@ from codology import (
 from codology.actions.binding import SessionPlan
 from codology.actions.engine import BusinessRejected, HandlerCtx, InvokeDenied
 from codology.actions.ledger import LedgerEntry, RequestScope
-from codology.actions.planning import preview_action
-from codology.actions.ports import GuardedCreate, GuardedWrite, ResourceSpec
+from codology.actions.planning import (
+    PlannedCreate,
+    PreviewResult,
+    preview_action,
+    preview_result,
+)
+from codology.actions.ports import Assignment, GuardedCreate, GuardedWrite, ResourceSpec
+from codology.actions.results import ActionResult
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import (
     Action,
@@ -567,3 +573,173 @@ def test_preview_refuses_actions_outside_the_planning_contract(tmp_path: Path) -
         )
     assert "approval" not in str(refused.value)
     assert provider.resolve_calls == 0
+
+
+def _typed_preview(
+    context: OrderContext,
+    parameters: Mapping[str, object],
+    *,
+    principal: Principal | None = None,
+    provider: _ReadOnlyProvider | None = None,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
+) -> PreviewResult:
+    return preview_result(
+        linked=context.wiring.linked,
+        action=CREATE_PURCHASE_ORDER,
+        bound=context.wiring.bound,
+        provider=provider or _ReadOnlyProvider(context.wiring.provider),
+        principal=principal or context.principal,
+        grants=context.grants,
+        parameters=parameters,
+        authorize_plan=authorize_plan,
+    )
+
+
+def _planned_fields(create: PlannedCreate) -> dict[str, object]:
+    return {assignment.column: assignment.value for assignment in create.values}
+
+
+def test_typed_preview_would_create_matches_the_committed_create(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+    preview_key = _preview(context, parameters).creates[0].key
+
+    result = _typed_preview(context, parameters)
+
+    assert result.kind == "planned"
+    assert result.would_create
+    assert result.detail is None
+    assert result.writes == ()
+    assert len(result.creates) == 1
+    planned = result.creates[0]
+    assert planned.resource == PURCHASE_ORDER.identity
+    fields = _planned_fields(planned)
+    assert fields == {
+        "product_id": "product-1",
+        "warehouse_id": "warehouse-1",
+        "supplier_id": "supplier-1",
+        "quantity": 5,
+        "request_key": "attempt-1",
+    }
+    # The consumer view is separate from a committed result and carries no
+    # writer-facing handle: no key (preview-derived or committed), tenant,
+    # scopes, execution or request identity to feed a writer.
+    assert not isinstance(result, ActionResult)
+    for owner in (result, planned):
+        for attr in ("key", "tenant", "scopes", "version", "execution", "attempt"):
+            assert not hasattr(owner, attr)
+    assert preview_key not in repr(result)
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+    committed = invoke_create_order(
+        context,
+        product=cast(VersionedRef[Product], parameters["product"]),
+        warehouse=cast(VersionedRef[Warehouse], parameters["warehouse"]),
+        supplier=cast(VersionedRef[Supplier], parameters["supplier"]),
+        quantity=5,
+        reason="shortage",
+        request_key="attempt-1",
+    )
+    assert committed.attempt.code == "COMMITTED"
+    # Independent observer: the committed row carries the planned destination
+    # and quantity, while its official order id stays out of the preview.
+    observed = _orders(database)
+    assert len(observed) == 1
+    order_id, product_id, warehouse_id, supplier_id, quantity, request_key = observed[0]
+    assert (product_id, warehouse_id, supplier_id, quantity, request_key) == (
+        fields["product_id"],
+        fields["warehouse_id"],
+        fields["supplier_id"],
+        fields["quantity"],
+        fields["request_key"],
+    )
+    assert order_id not in repr(result)
+
+
+def test_typed_preview_reports_a_business_violation_for_non_positive_quantity(
+    tmp_path: Path,
+) -> None:
+    context, database = _context(tmp_path)
+    before = _digest(database)
+    for quantity in (0, -3):
+        result = _typed_preview(
+            context,
+            _parameters(context, quantity=quantity, request_key=f"bad-{quantity}"),
+        )
+        assert result.kind == "rejected"
+        assert not result.would_create
+        assert result.detail == "quantity_must_be_positive"
+        assert result.creates == () and result.writes == ()
+        assert not isinstance(result, ActionResult)
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+
+def test_typed_preview_reports_stale_when_the_world_moves(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("UPDATE products SET version = version + 1 WHERE id = ?", (_PRODUCT_ID,))
+        connection.commit()
+    finally:
+        connection.close()
+    before = _digest(database)
+
+    result = _typed_preview(context, parameters)
+
+    assert result.kind == "stale"
+    assert not result.would_create
+    assert result.detail == "the resolved world changed during planning; re-read and recompute."
+    assert result.creates == () and result.writes == ()
+    assert _PRODUCT_ID not in repr(result)
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+
+def test_typed_preview_reports_denied_without_a_plan(tmp_path: Path) -> None:
+    context, database = _context(tmp_path)
+    parameters = _parameters(context, quantity=5)
+    before = _digest(database)
+    stranger = Principal(
+        context.principal.identity,
+        context.principal.tenant,
+        frozenset(
+            permission
+            for permission in context.principal.permissions
+            if permission != CREATE_PURCHASE_ORDER_PERMISSION
+        ),
+    )
+    provider = _ReadOnlyProvider(context.wiring.provider)
+    refused = _typed_preview(context, parameters, principal=stranger, provider=provider)
+    assert refused.kind == "denied"
+    assert not refused.would_create
+    assert refused.detail == "the requester lacks the action's invoke permission."
+    assert refused.creates == () and refused.writes == ()
+    assert provider.resolve_calls == 0
+
+    def deny(writes: tuple[GuardedWrite, ...], creates: tuple[GuardedCreate, ...]) -> None:
+        raise PermissionError("field write denied.")
+
+    denied_plan = _typed_preview(context, parameters, authorize_plan=deny)
+    assert denied_plan.kind == "denied"
+    assert denied_plan.detail == "the plan authority refused this plan."
+    assert denied_plan.creates == () and denied_plan.writes == ()
+    assert _PRODUCT_ID not in repr(denied_plan)
+    assert _orders(database) == []
+    assert _ledger_count(database) == 0
+    assert _digest(database) == before
+
+
+def test_a_refused_preview_result_cannot_carry_a_plan() -> None:
+    create = PlannedCreate("replenishment.purchase_order", (Assignment("quantity", "set", 5),))
+    with pytest.raises(ValueError, match="no planned mutations"):
+        PreviewResult(kind="denied", creates=(create,), detail="refused.")
+    with pytest.raises(ValueError, match="no refusal detail"):
+        PreviewResult(kind="planned", creates=(create,), detail="refused.")
