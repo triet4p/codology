@@ -37,7 +37,13 @@ from codology.actions.binding import (
     Provider,
     bind_action,
 )
-from codology.adapters.sqlite.link_execution import LinkMappingProof, execute_link_edge
+from codology.adapters.sqlite.link_execution import (
+    LinkEdgeResult,
+    LinkExecutionRejected,
+    LinkMappingProof,
+    LinkStateCorruption,
+    execute_link_edge,
+)
 from codology.adapters.sqlite.preflight import (
     HostPreflight,
     PreflightReport,
@@ -47,7 +53,7 @@ from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.value_codec import StorageProfile
 from codology.model.snapshot import DefinitionKey
 from codology.model.validation import ValidationDiagnostic, validate_modules
-from codology.read.link_graph import BoundLinkGraph
+from codology.read.link_graph import BoundLink, BoundLinkGraph
 from codology.read.link_plan import LinkRoutePlan, plan_link_route
 from codology.read.mapping import ResourceBinding
 from codology.read.query import (
@@ -60,6 +66,7 @@ from codology.read.query import (
     QueryPredicate,
     QueryRow,
     ReadGrant,
+    issued_provenance,
     query,
 )
 from examples.replenishment.action import (
@@ -208,6 +215,60 @@ class _LabCapabilities:
         return plan.hops == 1 and bool(plan.edges) and plan.edges[0].name in names
 
 
+_LINK_EDGE_REJECTED = "the link edge cannot be executed."
+_LINK_EDGE_CORRUPT = "the link edge state is inconsistent."
+
+
+def _plan_link_edge(
+    graph: BoundLinkGraph,
+    source_definition: DefinitionKey,
+    link_name: str,
+    target: DefinitionKey,
+) -> tuple[BoundLink, LinkRoutePlan]:
+    """Resolve one declared edge by name and plan its single governed hop."""
+    edge = next(
+        (item for item in graph.outgoing(source_definition) if item.name == link_name),
+        None,
+    )
+    if edge is None or edge.target != target:
+        raise ValueError(f"link {link_name!r} is not mapped for {source_definition.identity!r}.")
+    plan = plan_link_route(
+        graph,
+        source_definition,
+        (edge,),
+        authority=_LabAuthority(),
+        capabilities=_LabCapabilities(),
+        max_hops=1,
+    )
+    return plan.edges[0], plan
+
+
+def _execute_bound_link[S, T](
+    proof: LinkMappingProof,
+    provider: SQLiteProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    source_definition: DefinitionKey,
+    source: QueryRow[S],
+    plan: LinkRoutePlan,
+    target_type: type[T],
+    target: DefinitionKey,
+) -> LinkEdgeResult[T]:
+    """Execute one planned edge; every gate is rechecked before any read."""
+    return execute_link_edge(
+        provider=provider,
+        plan=plan,
+        proof=proof,
+        source=cast(QueryRow[object], source),
+        principal=principal,
+        source_grant=grants[source_definition],
+        target_grant=grants[target],
+        target_type=target_type,
+        authority=_LabAuthority(),
+        capabilities=_LabCapabilities(),
+    )
+
+
 def _traverse_link[S, T](
     graph: BoundLinkGraph,
     proof: LinkMappingProof,
@@ -221,37 +282,85 @@ def _traverse_link[S, T](
     target: DefinitionKey,
 ) -> QueryRow[T]:
     """Traverse one bound link from ``source`` to its single readable target."""
-    edge = next(
-        (item for item in graph.outgoing(source_definition) if item.name == link_name),
-        None,
-    )
-    if edge is None or edge.target != target:
-        raise ValueError(f"link {link_name!r} is not mapped for {source_definition.identity!r}.")
-    authority = _LabAuthority()
-    capabilities = _LabCapabilities()
-    plan = plan_link_route(
-        graph,
-        source_definition,
-        (edge,),
-        authority=authority,
-        capabilities=capabilities,
-        max_hops=1,
-    )
-    result = execute_link_edge(
-        provider=provider,
-        plan=plan,
-        proof=proof,
-        source=cast(QueryRow[object], source),
-        principal=principal,
-        source_grant=grants[source_definition],
-        target_grant=grants[target],
-        target_type=target_type,
-        authority=authority,
-        capabilities=capabilities,
+    _, plan = _plan_link_edge(graph, source_definition, link_name, target)
+    result = _execute_bound_link(
+        proof, provider, principal, grants, source_definition, source, plan, target_type, target
     )
     if not result.present or len(result.targets) != 1:
         raise LookupError(f"link {link_name!r} has no readable target in this fixture.")
     return result.targets[0]
+
+
+@dataclass(frozen=True, slots=True)
+class ProductLinkSet[T]:
+    """Distinct targets of one declared Product link over a whole source set.
+
+    ``by_product`` maps each source product key, in source order, to its one
+    target row (the same shared row object when several products reach the
+    same target). ``targets`` holds those rows deduplicated by exact identity
+    (definition, tenant, key) in first-seen order.
+    """
+
+    by_product: Mapping[str, QueryRow[T]]
+    targets: tuple[QueryRow[T], ...]
+
+
+def _traverse_link_set[S, T](
+    graph: BoundLinkGraph,
+    proof: LinkMappingProof,
+    provider: SQLiteProvider,
+    principal: Principal,
+    grants: Mapping[DefinitionKey, ReadGrant],
+    source_definition: DefinitionKey,
+    sources: Sequence[QueryRow[S]],
+    link_name: str,
+    target_type: type[T],
+    target: DefinitionKey,
+) -> ProductLinkSet[T]:
+    """Traverse one declared ``one`` link from a whole source set atomically.
+
+    Each source goes through the same governed edge execution as a single
+    traversal, so authority, grants, mapping proof and cardinality are
+    rechecked at every step. The result is built locally and returned only
+    when every source has a readable target: a blocked edge or target, or a
+    broken required link, raises and no partial mapping escapes. A
+    legitimate optional absence contributes no entry; a duplicate source key
+    refuses the whole set before its second traversal.
+    """
+    edge, plan = _plan_link_edge(graph, source_definition, link_name, target)
+    if edge.cardinality != "one":
+        raise LinkExecutionRejected(_LINK_EDGE_REJECTED)
+    by_product: dict[str, QueryRow[T]] = {}
+    distinct: dict[tuple[DefinitionKey, str, str], QueryRow[T]] = {}
+    seen_sources: set[str] = set()
+    for source in sources:
+        if source.key in seen_sources:
+            raise ValueError(f"duplicate source product {source.key!r} in traversal set.")
+        seen_sources.add(source.key)
+        result = _execute_bound_link(
+            proof,
+            provider,
+            principal,
+            grants,
+            source_definition,
+            source,
+            plan,
+            target_type,
+            target,
+        )
+        if not result.present:
+            if edge.optionality == "required":
+                raise LinkStateCorruption(_LINK_EDGE_CORRUPT)
+            continue
+        if len(result.targets) != 1:
+            raise LinkStateCorruption(_LINK_EDGE_CORRUPT)
+        target_row = result.targets[0]
+        provenance = issued_provenance(target_row)
+        if provenance is None:
+            raise LinkStateCorruption(_LINK_EDGE_CORRUPT)
+        identity = (target_row.definition, provenance.tenant, target_row.key)
+        by_product[source.key] = distinct.setdefault(identity, target_row)
+    return ProductLinkSet(MappingProxyType(by_product), tuple(distinct.values()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,6 +443,45 @@ class FixtureWiring:
     def supplier_of(self, source: QueryRow[Product]) -> QueryRow[Supplier]:
         """Traverse the product ``supplier`` link to its supplier row."""
         return self._traverse_product_link(source, "supplier", Supplier, SUPPLIER)
+
+    def warehouses_of(self, sources: Sequence[QueryRow[Product]]) -> ProductLinkSet[Warehouse]:
+        """Traverse ``warehouse`` from every source product as one whole set.
+
+        ``sources`` are issued rows of one filtered product set (for example
+        a ``query_products`` page). The mapping and the distinct targets are
+        returned only when every step is authorized and every required link
+        resolves; any refusal raises without a partial result.
+        """
+        return self._traverse_product_link_set(sources, "warehouse", Warehouse, WAREHOUSE)
+
+    def suppliers_of(self, sources: Sequence[QueryRow[Product]]) -> ProductLinkSet[Supplier]:
+        """Traverse ``supplier`` from every source product as one whole set.
+
+        Same whole-set contract as ``warehouses_of`` for the ``supplier``
+        link: per-product mapping kept, targets distinct by identity, and a
+        blocked or broken step refuses the entire traversal.
+        """
+        return self._traverse_product_link_set(sources, "supplier", Supplier, SUPPLIER)
+
+    def _traverse_product_link_set[T](
+        self,
+        sources: Sequence[QueryRow[Product]],
+        link_name: str,
+        target_type: type[T],
+        target: DefinitionKey,
+    ) -> ProductLinkSet[T]:
+        return _traverse_link_set(
+            self.graph,
+            self.proof,
+            self.provider,
+            self.principal,
+            self.grants,
+            PRODUCT,
+            sources,
+            link_name,
+            target_type,
+            target,
+        )
 
     def _traverse_product_link[T](
         self,
@@ -583,6 +731,7 @@ __all__ = [
     "BindingRefused",
     "FixtureWiring",
     "LabAuthority",
+    "ProductLinkSet",
     "PurchaseOrderWiring",
     "bind",
     "bind_order",
