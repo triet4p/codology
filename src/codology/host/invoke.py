@@ -80,13 +80,7 @@ from codology.host.rpc import HostToolCall, HostToolDefinition, ToolReply
 from codology.model.linking import LinkedDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.money import MinorMoney
-from codology.read.query import (
-    Principal,
-    ReadDenied,
-    ReadGrant,
-    VersionedRef,
-    is_issued_ref,
-)
+from codology.read.query import Principal, ReadDenied, ReadGrant, VersionedRef, is_issued_ref
 
 INVOKE_TOOL_NAME = "host_business_invoke"
 
@@ -780,6 +774,11 @@ class HostBusinessToolset:
         """Release both toolsets; repeated close is harmless."""
         self._invoke.close()
         self._read.close()
+
+    @property
+    def read_toolset(self) -> HostReadToolset:
+        """The read surface paired with this invoke surface."""
+        return self._read
 
     @property
     def invoke_toolset(self) -> HostInvokeToolset:

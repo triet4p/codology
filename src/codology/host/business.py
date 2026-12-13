@@ -299,6 +299,10 @@ class HostReadToolset:
         """The exact read tool surface registered with the child channel."""
         return self._definitions
 
+    def exact_definitions(self) -> tuple[DefinitionKey, ...]:
+        """The exact pinned resource keys this read surface may name."""
+        return tuple(resource.definition for resource in self._resources.values())
+
     def bind(
         self,
         ticket: HostSession,
