@@ -20,7 +20,12 @@ child's typed create is dispatched, plan-authorized and committed inside
 the root's one unit of work; the root rechecks the proposal inputs against
 the rows the engine resolved before dispatching, so a reservation, target
 or link change landed after the guarded re-read refuses the attempt
-instead of committing the stale quantity or destination.
+instead of committing the stale quantity or destination. The composed
+preview variant plans that same root through the read-only preview
+planner over the composed context, so the child's planned create
+appears in the root preview under the same dispatch authority, with no
+writer transaction, no ledger claim and no authority granted to the
+caller.
 """
 
 from __future__ import annotations
@@ -43,7 +48,10 @@ from codology.read.query import (
     query,
 )
 from codology.read.schema import FieldGrant, ReadRequest, project_row
-from examples.replenishment.action import CREATE_PURCHASE_ORDER
+from examples.replenishment.action import (
+    CREATE_PURCHASE_ORDER,
+    PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+)
 from examples.replenishment.available_shortage import (
     bind_available_shortage_gate,
     shortage_for_projection,
@@ -281,6 +289,57 @@ def preview_order(database: Path, request_key: str) -> PreviewResult:
             "reason": guarded.reason,
             "request_key": request_key,
         },
+    )
+
+
+def preview_composed_order(
+    database: Path,
+    request_key: str,
+    *,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
+) -> PreviewResult:
+    """Preview the first shortage proposal through the composed root.
+
+    Plans the same proposal :func:`place_composed_order` would invoke —
+    same guarded snapshot, quantity and reason — through the coordinating
+    root over a read-port view of the composed provider. The root's
+    dispatch of the declared child creation runs under the same checked
+    delegation and live child permission as an invoke, so the child's
+    planned create is gathered into the root preview; ``authorize_plan``,
+    when given, judges that plan the one time a preview judges it. The
+    preview receives no writer transaction and claims no ledger key: a
+    child, delegation or plan refusal returns a typed denial carrying no
+    child's plan, and the same key stays usable for the real invoke.
+
+    Raises:
+        ValueError: If ``request_key`` is empty, or a guarded row carries a
+            field with an unexpected type.
+        BindingRefused: If ``database`` does not carry the bound schema.
+        LookupError: If no proposal needs an order, or a proposal row is
+            not readable under the context's grants.
+    """
+    if not request_key.strip():
+        raise ValueError("request_key must be a non-empty string.")
+    context, _guarded_product, product_ref, warehouse_ref, supplier_ref, guarded = (
+        _guarded_shortage(Path(database), create_composed_order_context(Path(database)))
+    )
+    return preview_result(
+        linked=context.wiring.linked,
+        action=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+        bound=context.wiring.bound,
+        provider=_ReadOnlyOrderProvider(context.wiring.provider),
+        principal=context.principal,
+        grants=context.grants,
+        parameters={
+            "product": product_ref,
+            "warehouse": warehouse_ref,
+            "supplier": supplier_ref,
+            "quantity": guarded.quantity,
+            "reason": guarded.reason,
+            "request_key": request_key,
+        },
+        authorize_plan=authorize_plan,
     )
 
 
@@ -639,5 +698,6 @@ __all__ = [
     "place_composed_order",
     "place_order",
     "place_postgres_order",
+    "preview_composed_order",
     "preview_order",
 ]
