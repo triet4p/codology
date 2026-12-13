@@ -336,7 +336,197 @@ registry, ticket và plugin registry.
   không order identity/product/quantity. Kết quả bị che đúng contract
   đọc kết quả hiện hành — không tuyên bố rollback một commit đã xong.
 
-## 7. Giới hạn
+## 7. Chọn execution strategy: inline mặc định hay executor do host quản lý
+
+Trên cùng registry đó, host có thể chọn cách một lượt gọi đã định
+danh tới nơi thực thi. Strategy chỉ quyết định khi nào và ở đâu
+callback thực thi chạy; nó không authorize, không mở hay commit giao
+dịch, không phát delivery và không tự retry. Selection strategy đi
+theo đúng hình dạng provider ở mục 5 — cặp `(registry, selection)` do
+host sở hữu, cùng có hoặc cùng vắng — nhưng không nối vào
+`HostPolicyAuthority`: host truyền cặp này vào điểm dispatch
+(`codology.host.dispatch`), hoặc vào profile host_order qua
+`strategy_registry`/`strategy_selection` của
+`place_composed_order_via_host`.
+
+### 7.1 Hai đường cấu hình
+
+Không chọn strategy — không truyền cả hai tham số — thì lượt gọi chạy
+inline trên thread của caller, đúng hành vi trước khi đường này tồn
+tại. Chọn strategy thì host pin selection trong chính registry của
+mình, đăng ký descriptor và activate tường minh như mục 2–3, rồi mới
+truyền cặp đó vào dispatch. Đoạn core này chỉ dùng bề mặt đã đóng
+trong wheel `codology`, nên chạy nguyên vẹn trong môi trường mục 1:
+
+```python
+from codology.host.dispatch import DispatchRefused, resolve_execution_strategy
+from codology.plugins import PluginRegistry, PluginSelection
+
+assert resolve_execution_strategy() is None  # không cặp = inline mặc định
+
+selection = PluginSelection("replenishment.thread-executor-strategy", "1.0.0")
+registry = PluginRegistry(supported_api_versions={"1"}, selections=[selection])
+try:
+    resolve_execution_strategy(registry, selection)
+except DispatchRefused as exc:
+    print(exc.code, exc.reason)  # DISPATCH_REFUSED strategy_not_registered
+```
+
+Bản executor tham chiếu là `ThreadExecutorStrategy` trong
+`examples/replenishment/execution_strategy.py`: code ví dụ của
+checkout repo, không nằm trong wheel `codology`. Đoạn dưới chạy từ
+gốc checkout (interpreter có gốc repo trên đường tìm module, ví dụ
+môi trường `uv sync` của repo). Host dùng executor riêng của mình thì
+đóng gói một class mang đúng `strategy_id`/`version` đã pin và một
+`submit` callable, kèm descriptor như bản tham chiếu, và đăng ký trực
+tiếp bằng đường tin cậy ở mục 2 (selection không pin distribution ở
+đường này):
+
+```python
+from examples.replenishment.execution_strategy import (
+    STRATEGY_ID,
+    STRATEGY_VERSION,
+    executor_strategy_descriptor,
+)
+
+selection = PluginSelection(STRATEGY_ID, STRATEGY_VERSION)
+registry = PluginRegistry(supported_api_versions={"1"}, selections=[selection])
+registry.register(executor_strategy_descriptor())
+handle = registry.activate(
+    STRATEGY_ID, {"max_workers": 2, "thread_name_prefix": "codology-executor"}
+)
+assert resolve_execution_strategy(registry, selection) is handle
+registry.deactivate(STRATEGY_ID)  # rút route trước, hook đóng pool
+```
+
+Activation config của bản tham chiếu chỉ nhận `max_workers` và
+`thread_name_prefix` do host sở hữu; key lạ, sai kiểu hay `max_workers`
+để 0 đều bị `PluginActivationRefused` từ chối, không lộ handle và
+registration được giữ nguyên để thử lại với config đúng. Deactivate
+rút route khỏi registry trước khi hook chạy và hook đóng pool là
+idempotent; dùng trực tiếp ngoài registry thì host gọi `close()` (hay
+context manager) từ host thread nằm ngoài execution. Tại call site,
+host truyền đúng cặp đã activate — hoặc bỏ cả hai tham số để giữ
+inline mặc định như trước:
+
+```python
+outcome = place_composed_order_via_host(
+    database,
+    request_key,
+    authority=authority,  # biến do host sở hữu, xem mục 6
+    ticket=ticket,
+    child=child,
+    channel=channel,
+    strategy_registry=registry,
+    strategy_selection=selection,
+)
+```
+
+Đặt sai cấu hình không bao giờ lặng lẽ quay về inline. Bằng chứng
+của cả hai đường nằm trong ba suite sau, chạy trên môi trường repo
+sau `uv sync`:
+
+```bash
+uv run pytest tests/test_replenishment_host_dispatch.py tests/test_replenishment_executor_strategy.py tests/test_replenishment_strategy_invariants.py -q
+```
+
+### 7.2 Thời điểm policy check
+
+Dữ liệu qua mặt dispatch cố ý hẹp: action đã pin, parameters đã chụp
+sau mapping chỉ-đọc, `request_key` do caller cấp và tên
+principal/tenant của caller. Không grant, permission set, UoW,
+session, provider hay connection nào qua dispatch, và không service
+identity nào thay caller; một `ReadGrant` nằm trong parameters bị
+`TypeError` từ chối ngay tại chỗ. Callback thực thi do host dựng,
+không tham số và dùng một lần: strategy chỉ dùng call để định tuyến,
+không cấp lại hay thay được parameters/request_key.
+
+Thứ tự kiểm tra quyền vì thế có hai lần authorize khác vai trò:
+
+1. Chuẩn bị (trước dispatch): host authorize live để lấy các grant
+   đọc snapshot phục vụ chuẩn bị lượt gọi. Các grant này không đi
+   qua dispatch.
+2. Nơi thực thi (callback host, trên thread caller nếu inline, trên
+   worker của executor nếu đã chọn): authorize lại toàn bộ claim
+   live tại thời điểm đó — invoke của root và child, query từng
+   definition, một write claim riêng cho từng field — dựng principal
+   và read grant tươi, đối chiếu identity/tenant với call, rồi mới
+   gọi engine; `write_authorizer` của engine ủy quyền lại từng field
+   live lúc staging. Grant thu hồi sau khi đã submit nhưng trước khi
+   execution bắt đầu bị từ chối ở cửa này, trước khi handler chạy:
+   không order row, ledger entry hay outbox intent. Đây là cửa có
+   hiệu lực; provider đã chọn ở mục 5 cũng được hỏi live ở đây.
+3. Sau commit (ngoài dispatch): quyền đọc kết quả (`record` trên
+   root) vẫn là kiểm tra riêng như mục 6; thiếu quyền này cho outcome
+   `COMMITTED` với `result_visible=False`, không phải rollback.
+
+Preview không qua dispatch dù strategy đã chọn và active: nó không
+ghi, không gửi và không claim `request_key` nào.
+
+### 7.3 Outcomes
+
+`code` của mọi refusal ở tầng dispatch là `DISPATCH_REFUSED`, khác
+mọi attempt code của engine: nó không phải denial của engine và không
+phải outcome commit chưa rõ.
+
+| Tình huống | Kết quả | Đã chạy / đã ghi gì | Việc tiếp theo |
+|---|---|---|---|
+| Không truyền cặp strategy | Inline trên caller thread qua guarded path như cũ | Chạy thật | — |
+| Cặp đã truyền, strategy active và nhận call | Outcome của execution truyền nguyên vẹn, đúng một lần | Chạy thật trên nơi thực thi đã chọn | Đọc outcome như đường inline |
+| Thiếu một nửa cặp (`selection_incomplete`), chưa đăng ký (`strategy_not_registered`), chưa active hoặc đã deactivate (`strategy_not_active`), handle lệch id/version hay thiếu `submit` (`strategy_invalid`) | `DispatchRefused` trước khi submit | Chưa dispatch, không fallback inline | Sửa selection/đăng ký/activate rồi gửi lại đúng identified call đó (mục 7.4) |
+| Strategy raise trước khi gọi callback, return mà không gọi callback, hay executor đã đóng (`handoff_refused`) | `DispatchRefused`, không lộ chi tiết backend | Chưa chạy guarded invocation | Sửa strategy hay activate handle mới; gửi lại cùng call |
+| Strategy gọi callback lần hai (`execute_reused`) | `DispatchRefused` cho lần gọi thừa | Lần đầu đã chạy đúng một lần; wrapper từ chối lần hai mà không chạy lại guarded invocation | Outcome lần đầu quyết định kết quả |
+| Thu hồi quyền live tại nơi thực thi | `HostOrderRefused` trên profile host_order | Execution đã bắt đầu, handler chưa chạy, zero delta | Khôi phục đúng quyền rồi gửi lại cùng key + intent |
+| Lỗi sau khi execution đã bắt đầu, kể cả outcome `UNKNOWN` chưa rõ kết quả commit | Trả nguyên vẹn: cùng outcome hay cùng exception, một lần chạy | Có thể đã commit thật | Mục 7.4: reconcile, không chạy lại mù |
+
+### 7.4 Recovery: refusal và UNKNOWN — không thử key mới
+
+- **Refusal trước execution** (`DispatchRefused`, trừ `execute_reused`):
+  chưa có gì được bàn giao hay ghi. Sửa selection, đăng ký, activation
+  config hay strategy, rồi gửi lại đúng identified call với nguyên
+  `request_key` và intent ban đầu. Không mint key mới cho cùng một
+  submission: key mới là một intent nghiệp vụ thứ hai có thể tạo bản
+  ghi trùng thay vì khôi phục lượt gọi đã định danh.
+- **`execute_reused`** là ngoại lệ đã-chạy: đừng dispatch lại để
+  "thử cho đúng"; kết quả của lần chạy đầu — kể cả refusal live hay
+  `UNKNOWN` của nó — là kết quả cần xử lý tiếp theo các mục dưới.
+- **`UNKNOWN` mơ hồ** (lỗi ở biên commit): không báo rollback và
+  không chạy lại mù. Đối soát scoped bằng đúng principal/tenant và
+  đúng `request_key` gốc (trên profile replenishment là
+  `reconcile_composed_order`): `COMMITTED` trả lại stored execution
+  nếu lượt gọi đã commit thật mà không đổi observer; chưa có record
+  đáng tin thì vẫn `UNKNOWN` — vắng ledger không tự thành rollback;
+  scope hay key khác vẫn `UNKNOWN` và không mint thêm gì. Chỉ khi
+  provider xác nhận `NOT_COMMITTED` (chưa thử COMMIT) mới được chạy
+  lại tường minh bằng cùng key + intent.
+- **Replay đã commit**: gửi lại cùng key + intent qua strategy vẫn là
+  một dispatch thật, nhưng trả stored result (`deduplicated`), không
+  chạy lại handler và không thêm order, ledger hay intent.
+- **Delivery tách riêng**: dispatch hay commit thành công không có
+  nghĩa là đã delivered — intent còn ở `PENDING`. Chỉ relay với
+  receipt hợp lệ đúng dedup id mới chuyển sang `DELIVERED`; receipt
+  sai bị từ chối và trạng thái giữ `PENDING`, mất ACK giữ
+  `PENDING_RETRY` mà không gửi lại mù, lượt relay sau cùng dedup id
+  nhận receipt đã lưu (`replayed`) mới delivered. Relay không dispatch
+  lại strategy; xem bảng recovery trong
+  [quickstart replenishment](replenishment-quickstart.md).
+
+### 7.5 Giới hạn của executor tham chiếu
+
+- Không timeout hay cancellation: `submit` chặn tới khi worker xong.
+  Thêm timeout tự chế sẽ tạo vùng "đã bỏ chờ nhưng có thể đã commit"
+  mà guarded path không có ngữ nghĩa cancel tương ứng; host cần ngữ
+  nghĩa bỏ cuộc khác phải tự chọn strategy của mình ngoài bản tham
+  chiếu này.
+- Không durable queue, không bảo đảm exactly-once tổng quát, không
+  chạy khác process: worker thread chỉ đổi nơi execution chạy, đợi
+  outcome thật từ engine.
+- Pool là bounded và do một handle sở hữu; đóng pool là việc của host
+  thread ngoài execution, không làm từ trong một execution đang chạy
+  trên chính pool đó. Executor đã đóng từ chối trước khi callback
+  chạy và thành `handoff_refused` ở tầng dispatch.
+
+## 8. Giới hạn
 
 - Chỉ package do host tin cậy mới được cài và chọn. Registry quyết
   định plugin nào *được chạy*, không biến package lạ thành an toàn —
@@ -350,13 +540,22 @@ registry, ticket và plugin registry.
 - Provider phải tự đọc nguồn live mỗi lần `decide`; host không cache
   verdict. Grant live từ session registry vẫn là nguồn quyền bắt
   buộc — provider chỉ chặn thêm, không cấp thay.
+- Strategy không nằm trong cửa authority: selection của nó không cấp
+  thêm quyền nào, không thay `HostPolicyAuthority`, và mọi kiểm tra
+  live tại nơi thực thi (mục 7.2) vẫn áp nguyên vẹn. Bản executor
+  tham chiếu nằm trong ví dụ của repo, không phải package công bố
+  trong wheel `codology`.
 - Bằng chứng của tuyến này nằm ở `tests/test_plugin_registry.py`,
   `tests/test_plugin_lifecycle.py`, `tests/test_security_provider.py`
   và `tests/test_replenishment_host_order.py` trên fixture lab, cùng
-  kiểm cài sạch non-editable ở mục 1–4. Third-party không tin cậy, IAM
-  thật hay provider cần nới quyền nằm ngoài trang này.
+  kiểm cài sạch non-editable ở mục 1–4; đường strategy ở mục 7 được
+  kiểm bằng `tests/test_replenishment_host_dispatch.py`,
+  `tests/test_replenishment_executor_strategy.py` và
+  `tests/test_replenishment_strategy_invariants.py`. Third-party
+  không tin cậy, IAM thật hay provider cần nới quyền nằm ngoài trang
+  này.
 
-## 8. Lỗi registry thường gặp
+## 9. Lỗi registry thường gặp
 
 | Lỗi | Khi nào | Host đọc / làm gì |
 |---|---|---|
@@ -371,3 +570,6 @@ registry, ticket và plugin registry.
 | `PluginNotActive` | `deactivate` plugin chưa active | Bỏ qua: hook không chạy lại vì lời gọi lặp |
 | `PluginDeactivationRefused` | `on_deactivate` lỗi, hoặc `deactivate_all` có plugin lỗi | Plugin đã rút khỏi active; outcome đã commit đứng nguyên; đọc tên plugin lỗi trong refusal |
 | `PolicyRefused` (`denied` / `authority`) | Provider trả `False`, hoặc thiếu handle/lỗi/giá trị không đúng `True` | Đọc mục 6: kiểm tra lại nguồn provider và grant live; cùng ticket chạy lại được, session không bị hủy |
+| `DispatchRefused` (`selection_incomplete` / `strategy_not_registered` / `strategy_not_active` / `strategy_invalid` / `handoff_refused`) | Cặp strategy thiếu một nửa, chưa đăng ký/activate, handle lệch pin, hay strategy từ chối bàn giao trước execution | Đọc mục 7.3–7.4: sửa selection/config rồi gửi lại cùng identified call và `request_key`; không fallback inline, không thử key mới |
+| `DispatchRefused` (`execute_reused`) | Strategy gọi callback execution lần hai | Outcome của lần chạy đầu quyết định; lần thừa bị từ chối mà không chạy lại guarded invocation |
+| `UNKNOWN` từ engine sau khi execution bắt đầu | Lỗi ở biên commit, chưa biết đã commit thật hay chưa | Đọc mục 7.4: reconcile cùng scope/key gốc; chỉ `NOT_COMMITTED` đã xác nhận mới cho chạy lại cùng key + intent |
