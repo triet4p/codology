@@ -36,6 +36,7 @@ from examples.replenishment.model import (
     PurchaseOrder,
     Supplier,
     Warehouse,
+    shortage_quantity,
 )
 
 CREATE_PURCHASE_ORDER = DefinitionKey("replenishment.create_purchase_order", "1.0.0")
@@ -113,6 +114,16 @@ class PlacePurchaseOrderFromProposal(Action):
     root's single unit of work. The root declares no write of its own: the
     child is the only writer of ``PurchaseOrder``, and binding reaches that
     write transitively through this declared call.
+
+    Before dispatching, the root checks the proposal against the rows the
+    engine resolved for this execution: the quantity must be positive, the
+    stock inputs it was decided from must be present and in invariant, the
+    product's warehouse and supplier links must still name the resolved
+    warehouse and supplier, and the quantity must still be the shortage
+    over the derived available stock of the resolved product row. A
+    reservation, target or link change landed after the proposal was
+    planned therefore refuses here, before the child registers anything;
+    the child's own guards then pin the resolved rows to the commit.
     """
 
     identity = PLACE_PURCHASE_ORDER_FROM_PROPOSAL.identity
@@ -140,6 +151,35 @@ class PlacePurchaseOrderFromProposal(Action):
         reason: str,
         request_key: str,
     ) -> None:
+        resolved_product = cast(ResolvedObject[Product], product)
+        resolved_warehouse = cast(ResolvedObject[Warehouse], warehouse)
+        resolved_supplier = cast(ResolvedObject[Supplier], supplier)
+        ctx.require(quantity > 0, reason="quantity_must_be_positive")
+        on_hand = resolved_product.values.get("on_hand")
+        reserved_stock = resolved_product.values.get("reserved_stock")
+        target_stock = resolved_product.values.get("target_stock")
+        stock_inputs_valid = (
+            type(on_hand) is int
+            and type(reserved_stock) is int
+            and type(target_stock) is int
+            and on_hand >= 0
+            and reserved_stock >= 0
+            and reserved_stock <= on_hand
+            and target_stock >= 0
+        )
+        ctx.require(stock_inputs_valid, reason="proposal_inputs_invalid")
+        ctx.require(
+            resolved_product.values.get("warehouse_id") == resolved_warehouse.key
+            and resolved_product.values.get("supplier_id") == resolved_supplier.key,
+            reason="proposal_links_changed",
+        )
+        ctx.require(
+            quantity
+            == shortage_quantity(
+                cast(int, on_hand) - cast(int, reserved_stock), cast(int, target_stock)
+            ),
+            reason="proposal_quantity_stale",
+        )
         ctx.call(
             CREATE_PURCHASE_ORDER.identity,
             product=product,

@@ -6,17 +6,21 @@ never their own authority, tenant or scopes. The first replenishment
 proposal with a positive quantity selects the product of the attempt; its
 row is then re-read under the context's own grants, and the warehouse and
 supplier links, quantity and reason are taken from that guarded re-read —
-through the declared quantity Function over the values the guard pinned —
-so the committed order always reflects the state at guard time, never the
-earlier decision read. The engine receives the refs it can resolve and
-guard, and the scoped request key travels into the invocation. A committed
-attempt is reported from the engine result itself — the created row identity comes
-from the execution the engine accepted — and any other outcome, refusal or
-exception is reported as a failure, never as a placed order. The composed
-variant selects and re-reads the same proposal, then invokes the
-coordinating root under a composed context, so the declared child's typed
-create is dispatched, plan-authorized and committed inside the root's one
-unit of work.
+through the declared quantity Functions over the values the guard pinned,
+the shortage decided from the derived available stock, reservation
+included — so the committed order always reflects the state at guard time,
+never the earlier decision read. The engine receives the refs it can
+resolve and guard, and the scoped request key travels into the invocation.
+A committed attempt is reported from the engine result itself — the created
+row identity comes from the execution the engine accepted — and any other
+outcome, refusal or exception is reported as a failure, never as a placed
+order. The composed variant selects and re-reads the same proposal, then
+invokes the coordinating root under a composed context, so the declared
+child's typed create is dispatched, plan-authorized and committed inside
+the root's one unit of work; the root rechecks the proposal inputs against
+the rows the engine resolved before dispatching, so a reservation, target
+or link change landed after the guarded re-read refuses the attempt
+instead of committing the stale quantity or destination.
 """
 
 from __future__ import annotations
@@ -24,38 +28,28 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from codology.actions.engine import invoke
 from codology.actions.planning import PreviewResult, preview_result
 from codology.actions.ports import GuardedCreate, GuardedWrite, ResourceSpec
-from codology.actions.results import ActionResult
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
     Comparison,
     OrderBy,
-    Principal,
     QueryRow,
     ReadGrant,
     VersionedRef,
     query,
 )
-from examples.replenishment.action import (
-    CREATE_PURCHASE_ORDER,
-    CREATE_PURCHASE_ORDER_PERMISSION,
-    PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
-    PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION,
+from codology.read.schema import FieldGrant, ReadRequest, project_row
+from examples.replenishment.action import CREATE_PURCHASE_ORDER
+from examples.replenishment.available_shortage import (
+    bind_available_shortage_gate,
+    shortage_for_projection,
 )
-from examples.replenishment.binding import (
-    ORDERER_IDENTITY,
-    SCOPE,
-    TENANT,
-    OrderWiring,
-    bind_composed_order,
-    bind_order,
-    read_permission,
-)
+from examples.replenishment.available_stock import AVAILABLE_STOCK, product_stock_schema
+from examples.replenishment.binding import ORDERER_IDENTITY
 from examples.replenishment.decision import (
     ReplenishmentProposal,
     decide_database,
@@ -71,14 +65,19 @@ from examples.replenishment.model import (
     Supplier,
     Warehouse,
 )
+from examples.replenishment.order_context import (
+    OrderContext,
+    create_composed_order_context,
+    create_order_context,
+    invoke_composed_order,
+    invoke_create_order,
+)
 from examples.replenishment.read import ProductReport, PurchaseOrderReport, RelatedReport
 from examples.replenishment.read_profile import PostgresOrderWiring, bind_postgres_lab_order
 
 if TYPE_CHECKING:
     from codology.adapters.postgres.adapter import PostgresReadProvider
     from codology.adapters.sqlite.provider import SQLiteProvider
-
-_ORDER_DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT, PURCHASE_ORDER)
 
 
 class OrderRefused(RuntimeError):
@@ -89,167 +88,6 @@ class OrderRefused(RuntimeError):
     def __init__(self, code: str, detail: str | None) -> None:
         self.code = code
         super().__init__(f"{code}: {detail}" if detail else code)
-
-
-@dataclass(frozen=True, slots=True)
-class OrderContext:
-    """Demo-owned authority for one order attempt over one exact file."""
-
-    wiring: OrderWiring
-    principal: Principal
-    grants: Mapping[DefinitionKey, ReadGrant]
-
-    def read_row[T](self, definition: DefinitionKey, target_type: type[T], key: str) -> QueryRow[T]:
-        """Read one row under this context's grants, keeping its values."""
-        page = query(
-            provider=self.wiring.provider,
-            principal=self.principal,
-            grant=self.grants[definition],
-            from_=definition,
-            target=target_type,
-            order=OrderBy("id"),
-            predicate=Comparison("id", "==", key),
-        )
-        if len(page.rows) != 1:
-            raise LookupError(f"row {key!r} of {definition.identity!r} is not readable.")
-        return page.rows[0]
-
-    def read_ref[T](
-        self, definition: DefinitionKey, target_type: type[T], key: str
-    ) -> VersionedRef[T]:
-        """Read one row under this context's grants and issue its ref."""
-        return self.read_row(definition, target_type, key).as_ref()
-
-
-def _assemble_order_context(wiring: OrderWiring, permissions: frozenset[str]) -> OrderContext:
-    """Assemble the trusted context over one bound wiring.
-
-    The principal, its permissions and every read grant are owned here;
-    nothing about authority is accepted from the caller.
-    """
-    principal = Principal(ORDERER_IDENTITY, TENANT, permissions)
-    grants = MappingProxyType(
-        {
-            definition: ReadGrant(
-                ORDERER_IDENTITY,
-                definition,
-                TENANT,
-                (SCOPE,),
-                read_permission(definition),
-            )
-            for definition in _ORDER_DEFINITIONS
-        }
-    )
-    return OrderContext(wiring=wiring, principal=principal, grants=grants)
-
-
-def create_order_context(database: Path) -> OrderContext:
-    """Assemble the trusted order context over one preflighted file.
-
-    Raises:
-        BindingRefused: If ``database`` does not carry the bound schema.
-    """
-    return _assemble_order_context(
-        bind_order(Path(database)),
-        frozenset(
-            {
-                *(read_permission(definition) for definition in _ORDER_DEFINITIONS),
-                CREATE_PURCHASE_ORDER_PERMISSION,
-            }
-        ),
-    )
-
-
-def create_composed_order_context(database: Path) -> OrderContext:
-    """Assemble the trusted context for the composed coordinating root.
-
-    The wiring binds the root over the same preflighted file, and the
-    principal carries both the root's invoke permission and the child's —
-    the live child permission the engine requires at dispatch under the
-    checked delegation. The read grants are the order context's own.
-
-    Raises:
-        BindingRefused: If ``database`` does not carry the bound schema.
-    """
-    return _assemble_order_context(
-        bind_composed_order(Path(database)),
-        frozenset(
-            {
-                *(read_permission(definition) for definition in _ORDER_DEFINITIONS),
-                CREATE_PURCHASE_ORDER_PERMISSION,
-                PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION,
-            }
-        ),
-    )
-
-
-def invoke_create_order(
-    context: OrderContext,
-    *,
-    product: VersionedRef[Product],
-    warehouse: VersionedRef[Warehouse],
-    supplier: VersionedRef[Supplier],
-    quantity: int,
-    reason: str,
-    request_key: str,
-) -> ActionResult:
-    """Invoke the declared order Action once under the trusted context."""
-    return invoke(
-        linked=context.wiring.linked,
-        action=CREATE_PURCHASE_ORDER,
-        bound=context.wiring.bound,
-        provider=context.wiring.provider,
-        principal=context.principal,
-        grants=context.grants,
-        parameters={
-            "product": product,
-            "warehouse": warehouse,
-            "supplier": supplier,
-            "quantity": quantity,
-            "reason": reason,
-            "request_key": request_key,
-        },
-        request_key=request_key,
-    )
-
-
-def invoke_composed_order(
-    context: OrderContext,
-    *,
-    product: VersionedRef[Product],
-    warehouse: VersionedRef[Warehouse],
-    supplier: VersionedRef[Supplier],
-    quantity: int,
-    reason: str,
-    request_key: str,
-    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
-    | None = None,
-) -> ActionResult:
-    """Invoke the composed root once under the trusted composed context.
-
-    The root dispatches the declared child creation through the engine, so
-    the child's guarded create is planned inside the root's unit of work;
-    ``authorize_plan``, when given, judges that plan — the child's create
-    included — before staging and again at commit.
-    """
-    return invoke(
-        linked=context.wiring.linked,
-        action=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
-        bound=context.wiring.bound,
-        provider=context.wiring.provider,
-        principal=context.principal,
-        grants=context.grants,
-        parameters={
-            "product": product,
-            "warehouse": warehouse,
-            "supplier": supplier,
-            "quantity": quantity,
-            "reason": reason,
-            "request_key": request_key,
-        },
-        request_key=request_key,
-        authorize_plan=authorize_plan,
-    )
 
 
 def _required_text(values: Mapping[str, object], field: str, owner: str) -> str:
@@ -266,6 +104,24 @@ def _required_int(values: Mapping[str, object], field: str, owner: str) -> int:
     return value
 
 
+def _guarded_quantity(product: QueryRow[Product]) -> int:
+    """Units still needed, decided through the declared Function gate.
+
+    The derived available stock (on hand minus reserved) and the target
+    come from this one guarded row through the typed stock projection;
+    a missing, mistyped or out-of-invariant reservation refuses here,
+    before anything is invoked, instead of defaulting to zero.
+    """
+    fields = (AVAILABLE_STOCK.on_hand_field, AVAILABLE_STOCK.reserved_field, "target_stock")
+    projection = project_row(
+        product_stock_schema(),
+        cast(QueryRow[object], product),
+        ReadRequest(selected=fields),
+        FieldGrant(PRODUCT, frozenset(fields)),
+    )
+    return shortage_for_projection(bind_available_shortage_gate(), projection)
+
+
 def _guarded_snapshot(
     context: OrderContext, product_id: str
 ) -> tuple[
@@ -273,6 +129,7 @@ def _guarded_snapshot(
     VersionedRef[Product],
     VersionedRef[Warehouse],
     VersionedRef[Supplier],
+    int,
 ]:
     """Re-read the chosen product and its links under the order grants.
 
@@ -280,7 +137,8 @@ def _guarded_snapshot(
     the refs issued from the very same rows, so the stock values and
     warehouse/supplier links behind the recomputed decision are exactly
     the rows handed to the engine to guard — one read per row, no second
-    read for the refs to drift from.
+    read for the refs to drift from. The quantity is decided over the
+    guarded product row itself, reservation included.
     """
     product = context.read_row(PRODUCT, Product, product_id)
     owner = f"product {product.key!r}"
@@ -308,7 +166,13 @@ def _guarded_snapshot(
             name=_required_text(supplier.values, "name", "supplier"),
         ),
     )
-    return report, product.as_ref(), warehouse.as_ref(), supplier.as_ref()
+    return (
+        report,
+        product.as_ref(),
+        warehouse.as_ref(),
+        supplier.as_ref(),
+        _guarded_quantity(product),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,10 +210,18 @@ def _guarded_shortage(
         raise LookupError("no product needs a replenishment order.")
     if context is None:
         context = create_order_context(database)
-    guarded_product, product_ref, warehouse_ref, supplier_ref = _guarded_snapshot(
+    guarded_product, product_ref, warehouse_ref, supplier_ref, quantity = _guarded_snapshot(
         context, proposal.product.id
     )
-    guarded = decide_inventory((guarded_product,))[0]
+    guarded = ReplenishmentProposal(
+        product=RelatedReport(id=guarded_product.id, name=guarded_product.name),
+        warehouse=guarded_product.warehouse,
+        supplier=guarded_product.supplier,
+        on_hand=guarded_product.on_hand,
+        target_stock=guarded_product.target_stock,
+        quantity=quantity,
+        reason="thiếu hàng" if quantity > 0 else "đã đủ",
+    )
     return context, guarded_product, product_ref, warehouse_ref, supplier_ref, guarded
 
 

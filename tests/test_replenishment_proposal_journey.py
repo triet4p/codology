@@ -170,10 +170,17 @@ def test_product_selection_chooses_the_same_set_on_both_paths(tmp_path: Path) ->
     assert json.loads(unknown.stdout) == {"proposals": []}
 
 
-def test_propose_refuses_the_base_fixture_without_writing(
+def test_propose_refuses_database_without_reservation_source_without_writing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # The base fixture now carries an explicit reservation source, so the
+    # refusal is exercised on the same file stripped of that column: a
+    # database with no reservation source refuses instead of synthesizing
+    # one, and propose still writes nothing.
     database = create_fixture_database(tmp_path / "inventory.sqlite")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("ALTER TABLE products DROP COLUMN reserved_stock")
+        connection.commit()
     before = _dump(database)
 
     assert cli_main(["propose", "--db", str(database)]) == 1

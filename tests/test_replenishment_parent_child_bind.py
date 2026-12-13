@@ -63,9 +63,6 @@ from examples.replenishment.binding import (
     SCOPE,
     SESSION,
     TENANT,
-    OrderWiring,
-    bind_composed_order,
-    composed_order_deployment,
     read_permission,
 )
 from examples.replenishment.fixture import create_fixture_database
@@ -80,6 +77,11 @@ from examples.replenishment.model import (
     PurchaseOrder,
     Supplier,
     Warehouse,
+)
+from examples.replenishment.order_binding import (
+    OrderWiring,
+    bind_composed_order,
+    composed_order_deployment,
 )
 from examples.replenishment.runtime import OrderContext, create_order_context
 

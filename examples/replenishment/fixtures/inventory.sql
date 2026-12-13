@@ -28,6 +28,7 @@ CREATE TABLE products (
     warehouse_id TEXT NOT NULL,
     supplier_id TEXT NOT NULL,
     on_hand INTEGER NOT NULL CHECK (on_hand >= 0),
+    reserved_stock INTEGER NOT NULL DEFAULT 0 CHECK (reserved_stock >= 0),
     target_stock INTEGER NOT NULL CHECK (target_stock >= 0),
     version INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (tenant, id),
@@ -70,7 +71,7 @@ VALUES ('warehouse-1', 'lab', 'lab', 'Central Warehouse', 1);
 INSERT INTO suppliers (id, tenant, scope, name, version)
 VALUES ('supplier-1', 'lab', 'lab', 'Acme Supply Co.', 1);
 
-INSERT INTO products (id, tenant, scope, name, warehouse_id, supplier_id, on_hand, target_stock, version)
+INSERT INTO products (id, tenant, scope, name, warehouse_id, supplier_id, on_hand, reserved_stock, target_stock, version)
 VALUES (
     'product-1',
     'lab',
@@ -79,6 +80,7 @@ VALUES (
     'warehouse-1',
     'supplier-1',
     3,
+    0,
     10,
     1
 ),
@@ -90,6 +92,7 @@ VALUES (
     'warehouse-1',
     'supplier-1',
     12,
+    0,
     10,
     1
 );

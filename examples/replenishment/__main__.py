@@ -20,12 +20,12 @@ from examples.replenishment.available_stock import check_reserved_binding
 from examples.replenishment.binding import (
     BindingRefused,
     check_binding,
-    check_order_binding,
     check_purchase_order_binding,
 )
 from examples.replenishment.databricks_profile import bind_databricks_lab_order
 from examples.replenishment.decision import run_decide, run_decide_wiring
 from examples.replenishment.explained_proposals import product_selection, run_propose
+from examples.replenishment.order_binding import check_order_binding
 from examples.replenishment.read import (
     read_purchase_order,
     render_purchase_order,
