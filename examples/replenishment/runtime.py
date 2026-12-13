@@ -12,12 +12,16 @@ earlier decision read. The engine receives the refs it can resolve and
 guard, and the scoped request key travels into the invocation. A committed
 attempt is reported from the engine result itself — the created row identity comes
 from the execution the engine accepted — and any other outcome, refusal or
-exception is reported as a failure, never as a placed order.
+exception is reported as a failure, never as a placed order. The composed
+variant selects and re-reads the same proposal, then invokes the
+coordinating root under a composed context, so the declared child's typed
+create is dispatched, plan-authorized and committed inside the root's one
+unit of work.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -25,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from codology.actions.engine import invoke
 from codology.actions.planning import PreviewResult, preview_result
-from codology.actions.ports import ResourceSpec
+from codology.actions.ports import GuardedCreate, GuardedWrite, ResourceSpec
 from codology.actions.results import ActionResult
 from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
@@ -40,12 +44,15 @@ from codology.read.query import (
 from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER,
     CREATE_PURCHASE_ORDER_PERMISSION,
+    PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+    PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION,
 )
 from examples.replenishment.binding import (
     ORDERER_IDENTITY,
     SCOPE,
     TENANT,
     OrderWiring,
+    bind_composed_order,
     bind_order,
     read_permission,
 )
@@ -114,26 +121,13 @@ class OrderContext:
         return self.read_row(definition, target_type, key).as_ref()
 
 
-def create_order_context(database: Path) -> OrderContext:
-    """Assemble the trusted order context over one preflighted file.
+def _assemble_order_context(wiring: OrderWiring, permissions: frozenset[str]) -> OrderContext:
+    """Assemble the trusted context over one bound wiring.
 
     The principal, its permissions and every read grant are owned here;
     nothing about authority is accepted from the caller.
-
-    Raises:
-        BindingRefused: If ``database`` does not carry the bound schema.
     """
-    wiring = bind_order(Path(database))
-    principal = Principal(
-        ORDERER_IDENTITY,
-        TENANT,
-        frozenset(
-            {
-                *(read_permission(definition) for definition in _ORDER_DEFINITIONS),
-                CREATE_PURCHASE_ORDER_PERMISSION,
-            }
-        ),
-    )
+    principal = Principal(ORDERER_IDENTITY, TENANT, permissions)
     grants = MappingProxyType(
         {
             definition: ReadGrant(
@@ -147,6 +141,46 @@ def create_order_context(database: Path) -> OrderContext:
         }
     )
     return OrderContext(wiring=wiring, principal=principal, grants=grants)
+
+
+def create_order_context(database: Path) -> OrderContext:
+    """Assemble the trusted order context over one preflighted file.
+
+    Raises:
+        BindingRefused: If ``database`` does not carry the bound schema.
+    """
+    return _assemble_order_context(
+        bind_order(Path(database)),
+        frozenset(
+            {
+                *(read_permission(definition) for definition in _ORDER_DEFINITIONS),
+                CREATE_PURCHASE_ORDER_PERMISSION,
+            }
+        ),
+    )
+
+
+def create_composed_order_context(database: Path) -> OrderContext:
+    """Assemble the trusted context for the composed coordinating root.
+
+    The wiring binds the root over the same preflighted file, and the
+    principal carries both the root's invoke permission and the child's —
+    the live child permission the engine requires at dispatch under the
+    checked delegation. The read grants are the order context's own.
+
+    Raises:
+        BindingRefused: If ``database`` does not carry the bound schema.
+    """
+    return _assemble_order_context(
+        bind_composed_order(Path(database)),
+        frozenset(
+            {
+                *(read_permission(definition) for definition in _ORDER_DEFINITIONS),
+                CREATE_PURCHASE_ORDER_PERMISSION,
+                PLACE_PURCHASE_ORDER_FROM_PROPOSAL_PERMISSION,
+            }
+        ),
+    )
 
 
 def invoke_create_order(
@@ -176,6 +210,45 @@ def invoke_create_order(
             "request_key": request_key,
         },
         request_key=request_key,
+    )
+
+
+def invoke_composed_order(
+    context: OrderContext,
+    *,
+    product: VersionedRef[Product],
+    warehouse: VersionedRef[Warehouse],
+    supplier: VersionedRef[Supplier],
+    quantity: int,
+    reason: str,
+    request_key: str,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
+) -> ActionResult:
+    """Invoke the composed root once under the trusted composed context.
+
+    The root dispatches the declared child creation through the engine, so
+    the child's guarded create is planned inside the root's unit of work;
+    ``authorize_plan``, when given, judges that plan — the child's create
+    included — before staging and again at commit.
+    """
+    return invoke(
+        linked=context.wiring.linked,
+        action=PLACE_PURCHASE_ORDER_FROM_PROPOSAL,
+        bound=context.wiring.bound,
+        provider=context.wiring.provider,
+        principal=context.principal,
+        grants=context.grants,
+        parameters={
+            "product": product,
+            "warehouse": warehouse,
+            "supplier": supplier,
+            "quantity": quantity,
+            "reason": reason,
+            "request_key": request_key,
+        },
+        request_key=request_key,
+        authorize_plan=authorize_plan,
     )
 
 
@@ -250,6 +323,7 @@ class OrderReport:
 
 def _guarded_shortage(
     database: Path,
+    context: OrderContext | None = None,
 ) -> tuple[
     OrderContext,
     ProductReport,
@@ -270,7 +344,8 @@ def _guarded_shortage(
     )
     if proposal is None:
         raise LookupError("no product needs a replenishment order.")
-    context = create_order_context(database)
+    if context is None:
+        context = create_order_context(database)
     guarded_product, product_ref, warehouse_ref, supplier_ref = _guarded_snapshot(
         context, proposal.product.id
     )
@@ -369,6 +444,69 @@ def place_order(database: Path, request_key: str) -> OrderReport:
         quantity=guarded.quantity,
         reason=guarded.reason,
         request_key=request_key,
+    )
+    execution = result.execution
+    if result.attempt.code != "COMMITTED" or execution is None:
+        raise OrderRefused(result.attempt.code, result.attempt.detail)
+    created = next(
+        (
+            change.key
+            for change in execution.committed
+            if change.resource == PURCHASE_ORDER.identity
+        ),
+        None,
+    )
+    if created is None:
+        raise OrderRefused("COMMITTED", "the committed execution created no purchase order.")
+    return OrderReport(
+        order_id=created,
+        request_key=request_key,
+        product_id=guarded.product.id,
+        quantity=guarded.quantity,
+    )
+
+
+def place_composed_order(
+    database: Path,
+    request_key: str,
+    *,
+    authorize_plan: Callable[[tuple[GuardedWrite, ...], tuple[GuardedCreate, ...]], None]
+    | None = None,
+) -> OrderReport:
+    """Place the first shortage proposal's order through the composed root.
+
+    The proposal selection and guarded re-read are the ones :func:`place_order`
+    uses; the invoke then goes to the coordinating root, which dispatches the
+    declared child creation inside its own unit of work. The child's guarded
+    create therefore appears in the one plan the host authorization judges —
+    before any staging and again at commit — pinned to the writer scope of
+    the live grant for the purchase-order definition, and it commits with
+    the root's ledger entry or not at all: a refusal at either judgment, or
+    any failure before commit, leaves no order row and no ledger entry,
+    because the child create has no transaction of its own to survive in.
+
+    Raises:
+        ValueError: If ``request_key`` is empty, or a guarded row carries a
+            field with an unexpected type.
+        BindingRefused: If ``database`` does not carry the bound schema.
+        LookupError: If no proposal needs an order, or a proposal row is
+            not readable under the context's grants.
+        OrderRefused: If the engine did not commit the attempt.
+    """
+    if not request_key.strip():
+        raise ValueError("request_key must be a non-empty string.")
+    context, _guarded_product, product_ref, warehouse_ref, supplier_ref, guarded = (
+        _guarded_shortage(Path(database), create_composed_order_context(Path(database)))
+    )
+    result = invoke_composed_order(
+        context,
+        product=product_ref,
+        warehouse=warehouse_ref,
+        supplier=supplier_ref,
+        quantity=guarded.quantity,
+        reason=guarded.reason,
+        request_key=request_key,
+        authorize_plan=authorize_plan,
     )
     execution = result.execution
     if result.attempt.code != "COMMITTED" or execution is None:
@@ -622,8 +760,11 @@ __all__ = [
     "OrderRefused",
     "OrderReport",
     "PostgresOrderOutcome",
+    "create_composed_order_context",
     "create_order_context",
+    "invoke_composed_order",
     "invoke_create_order",
+    "place_composed_order",
     "place_order",
     "place_postgres_order",
     "preview_order",
