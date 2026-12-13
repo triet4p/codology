@@ -20,6 +20,7 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 - [S54 — Phục hồi và nghiệm thu P2](sprint-plans/sprint-54.md): HOÀN TẤT 5/5 tại 7c4c780 (T01–T03 r1 + checkpoint, T04/T05 r1 PASS; default lane xanh; recovery/retry/hold, quickstart cutover, conformance wheel non-editable) — P2 ĐÓNG (delta-gate R-P2-DR1 r1 PASS tại 7d2dc6a).
 - [S55 — Adapter SDK](sprint-plans/sprint-55.md): HOÀN TẤT 5/5 tại b84b087 (T01 r1, T02 r1 + checkpoint, T03 r3, T04 r2 PASS, T05 L PASS; default lane xanh; SDK binding hẹp, adapter tham chiếu ngoài core, harness conformance, tuyến docs author).
 - [S56 — Plugin, lifecycle và security provider](sprint-plans/sprint-56.md): HOÀN TẤT 5/5 tại d4b6189 (T01–T04 r1 + checkpoint, T05 L PASS; default lane xanh; registry host-selected, lifecycle cleanup, provider fail-closed, host Action pin, tuyến docs host plugin).
+- [S57 — Chiến lược thực thi](sprint-plans/sprint-57.md): HOÀN TẤT 5/5 tại 39e22ec (T01 r1, T02/T03 r1 + checkpoint, T04 r1, T05 L PASS; default lane xanh; dispatch tách invoke, executor tham chiếu, contrast invariants, tuyến cấu hình strategy).
 
 ## Backlog / future work
 
