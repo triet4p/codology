@@ -12,5 +12,8 @@ dependencies = [
     "codology>=0.1.0,<0.2.0",
 ]
 
+[project.entry-points."codology.plugins.v1"]
+"replenishment.reference-read" = "replenishment_reference_adapter.plugin:REFERENCE_PLUGIN"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/replenishment_reference_adapter"]
