@@ -208,6 +208,19 @@ Checklist đối chiếu: từng đề xuất mang theo đúng `on_hand`/`target
 
 `decide` chỉ in đề xuất ra stdout: nó không ghi DB, không tạo dòng nào trong `purchase_orders` (bảng này vẫn trống nếu chưa chạy mục 6), và chạy lại bao nhiêu lần trên cùng file cũng cho cùng một output. Một đơn đã ghi — một dòng `purchase_orders` thật tạo qua Action có quản trị — là bước tiếp theo ở mục 6, không phải hệ quả của `decide`. Đừng đọc `quantity` 7 như "đã đặt 7 cái": nó là "đề xuất bổ sung 7 cái nếu đặt đơn".
 
+### Đề xuất có căn cứ trên tồn khả dụng — `propose` (profile P2)
+
+Trên profile có reservation tường minh, lệnh `propose` dùng chung selector với `read`/`decide` để chọn tập, rồi tính tồn khả dụng (`available_stock = on_hand − reserved_stock`, chỉ đọc) và đề xuất shortage cho từng product qua cùng một Function chung — không nhân bản công thức trong CLI. Mỗi proposal mang operands đã dùng, rule `replenishment.available_stock_shortage@1.0.0`, refs product/warehouse/supplier và dấu vết đầu vào (fingerprint) để planner nhận biết khi reservation/target đổi. Profile không có reservation source bị từ chối đóng, không ước lượng thay thế:
+
+`propose` cần fixture có reservation tường minh (file ở mục 2 không có cột này, nên chạy trên đó sẽ bị từ chối đúng với `mapping_drift`). Seed riêng rồi chạy trên file đó:
+
+```powershell
+uv run --locked --no-dev python -m examples.replenishment.reserved_fixture --db .tmp/quickstart/replenishment-reserved.sqlite
+uv run --locked --no-dev python -m examples.replenishment propose --db .tmp/quickstart/replenishment-reserved.sqlite
+```
+
+`propose`, như `decide`, chỉ in ra stdout và không ghi DB. Muốn đặt đơn thật từ đề xuất có căn cứ, vẫn đi qua `order` ở mục 6 với đúng `request_key` của mình.
+
 ## 6. Tạo đơn và gửi lại an toàn — `order` (request key là đường retry)
 
 `order` lấy đề xuất dương đầu tiên — với file mẫu là `product-1`, `quantity` 7 như mục 5 — rồi gọi Action `replenishment.create_purchase_order@1.0.0` qua engine: business row và scoped ledger được ghi trong cùng một giao dịch guarded, identity của đơn suy ra từ chính lượt gửi có `request_key`. Xong, lệnh mở reader mới trên cùng file, đọc lại đúng đơn vừa commit qua typed binding và chỉ in dữ liệu đã đọc lại đó (exit 0). `id` là chuỗi hex engine suy ra từ scope + intent + `request_key`: cùng bộ ba đó thì cùng `id` (kể cả trên file khác — lúc đó vẫn là đơn mới trên file đó, xem mục 7), đổi key hay intent thì `id` khác. Vì vậy đừng đối chiếu theo một giá trị `id` cố định trong bài này; hãy đối chiếu bằng cách chạy lại (dưới đây) và bằng `read-order`:

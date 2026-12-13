@@ -13,6 +13,7 @@ from codology.actions.results import KEY_MISUSE_DETAIL
 from codology.adapters.databricks.declaration import DatabricksBindingError
 from codology.adapters.sqlite.preflight import PreflightReport
 from examples.replenishment.action import CREATE_PURCHASE_ORDER
+from examples.replenishment.available_stock import check_reserved_binding
 from examples.replenishment.binding import (
     BindingRefused,
     check_binding,
@@ -21,6 +22,7 @@ from examples.replenishment.binding import (
 )
 from examples.replenishment.databricks_profile import bind_databricks_lab_order
 from examples.replenishment.decision import run_decide, run_decide_wiring
+from examples.replenishment.explained_proposals import product_selection, run_propose
 from examples.replenishment.read import (
     read_purchase_order,
     render_purchase_order,
@@ -45,6 +47,11 @@ from examples.replenishment.runtime import (
 _FIXTURE_HINT = (
     "hint: use a fixture database created with "
     "python -m examples.replenishment.fixture --db <path>; "
+    "existing files are never seeded, reset or migrated"
+)
+_RESERVED_FIXTURE_HINT = (
+    "hint: use a reserved fixture database created with "
+    "python -m examples.replenishment.reserved_fixture --db <path>; "
     "existing files are never seeded, reset or migrated"
 )
 _DATABASE_HINT = (
@@ -73,6 +80,7 @@ def _check_binding(
     target: Path,
     before: str,
     check: Callable[[Path], PreflightReport],
+    hint: str = _FIXTURE_HINT,
 ) -> int | None:
     """Report a binding failure before ``before`` and return 1, else None.
 
@@ -97,7 +105,7 @@ def _check_binding(
             f"error: binding refused for {target} before {before}: {refused}",
             file=sys.stderr,
         )
-        print(_FIXTURE_HINT, file=sys.stderr)
+        print(hint, file=sys.stderr)
         return 1
     return None
 
@@ -260,6 +268,29 @@ def _run_read_profile(command: str, profile: str) -> int:
         return 1
     finally:
         wiring.close()
+
+
+def _run_propose_profile(profile: str) -> int:
+    """Refuse explained proposals on a named lab profile; never fall back.
+
+    The lab profiles carry no reserved-stock source, so there is no
+    derived available stock to decide from: the selection itself refuses
+    before any binding is attempted, and no reservation is synthesized
+    and no other backend is tried.
+    """
+    print(
+        f"error: profile {profile!r} carries no reserved-stock source for "
+        "explained proposals; no proposal was computed and no fallback "
+        "backend is tried",
+        file=sys.stderr,
+    )
+    print(
+        "hint: use --db with a reserved fixture database "
+        "(python -m examples.replenishment.reserved_fixture --db <path>) "
+        "for propose; read/decide remain available on this profile",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _run_order_profile(profile: str, request_key: str) -> int:
@@ -427,6 +458,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
         help="named read profile to bind instead of a database file",
     )
+    propose_parser = subparsers.add_parser(
+        "propose",
+        help=(
+            "explain replenishment proposals from derived available stock "
+            "for a chosen product set (read-only)"
+        ),
+    )
+    propose_parser.add_argument(
+        "--db",
+        type=Path,
+        required=False,
+        help="path of the existing reserved-fixture database file to read",
+    )
+    propose_parser.add_argument(
+        "--profile",
+        choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
+        help="named read profile (refused: lab profiles carry no reserved-stock source)",
+    )
+    propose_parser.add_argument(
+        "--product",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help="choose one product key (repeatable); default is every readable product",
+    )
+    propose_parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="products fetched per page while verifying the selection (default 20)",
+    )
     order_parser = subparsers.add_parser(
         "order",
         help=(
@@ -451,8 +513,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="scoped request key identifying this order attempt",
     )
     args = parser.parse_args(argv)
-    if args.command in {"read", "decide", "order"} and bool(args.db) == bool(args.profile):
+    if args.command in {"read", "decide", "order", "propose"} and bool(args.db) == bool(
+        args.profile
+    ):
         parser.error(f"{args.command} needs exactly one of --db or --profile")
+    if args.command == "propose" and args.limit < 1:
+        parser.error("propose needs a positive --limit")
+    if args.command == "propose" and getattr(args, "profile", None):
+        return _run_propose_profile(args.profile)
     if args.command in {"read", "decide"} and getattr(args, "profile", None):
         return _run_read_profile(args.command, args.profile)
     if args.command == "order" and getattr(args, "profile", None):
@@ -478,6 +546,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             if binding_error is not None:
                 return binding_error
             return run_decide(args.db)
+        if args.command == "propose":
+            binding_error = _check_binding(
+                target, "propose", check_reserved_binding, hint=_RESERVED_FIXTURE_HINT
+            )
+            if binding_error is not None:
+                return binding_error
+            return run_propose(
+                args.db,
+                predicate=product_selection(args.product),
+                limit=args.limit,
+            )
         if args.command == "order":
             return _run_order_with_readback(args.db, args.request_key)
     except BindingRefused as exc:

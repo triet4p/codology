@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- The replenishment example has a new `propose` command: on profiles with an explicit reservation source it selects the candidate set through the shared read selector, computes read-only `available_stock` (`on_hand − reserved_stock`), and prints one evidenced proposal per product (operands used, rule `replenishment.available_stock_shortage@1.0.0`, product/warehouse/supplier refs and an input fingerprint) via the same shared Function — no rule duplicated in the CLI. Profiles without a reservation source are refused instead of estimated; like `decide`, it writes nothing.
 - Typed object-set queries now support `AnyOf` (OR) end-to-end on the SQLite path: recursive validation, parenthesized OR pushdown, and a distinct `any` cursor tag that refuses reuse across changed branches. Policy redaction applies to every OR branch before fetch.
 - `authorize_plan` now also receives the registered creates (`authorize_plan(writes, creates)`), judged by the verifier before any staging and rechecked at `before_commit`; plans containing creates are refused by host verifiers unless explicitly granted. `authorize_commit` carries the same pair on resume. Callers passing custom verifiers must accept the new parameter.
 - PostgreSQL units can now perform a guarded typed `create`: one version-1 INSERT under the pinned tenant/scope beside its scoped ledger entry in the same transaction, with stale-plan and recheck denials rolling back the whole unit. Constraint violations surface as `CreateConflict` (engine `DENIED`); there is no UPSERT fallback.
