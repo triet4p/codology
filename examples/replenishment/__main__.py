@@ -33,7 +33,13 @@ from examples.replenishment.read_profile import (
     ProfileRefused,
     bind_read_profile,
 )
-from examples.replenishment.runtime import OrderRefused, create_order_context, place_order
+from examples.replenishment.runtime import (
+    OrderReadbackError,
+    OrderRefused,
+    create_order_context,
+    place_order,
+    place_postgres_order,
+)
 
 _FIXTURE_HINT = (
     "hint: use a fixture database created with "
@@ -255,6 +261,110 @@ def _run_read_profile(command: str, profile: str) -> int:
         wiring.close()
 
 
+def _run_order_profile(profile: str, request_key: str) -> int:
+    """Publish one order over a named profile; never fall back to another backend.
+
+    ``postgres-lab`` binds the guarded-create selection or refuses at bind
+    before any handler runs. ``databricks-lab`` selects no write capability,
+    so ordering on it is refused at bind selection with the same
+    no-fallback guarantee. Engine outcomes are reported as classified;
+    replay is reported only when the engine returned the stored result.
+    """
+    if not request_key.strip():
+        print("error: request key is empty at the order step", file=sys.stderr)
+        print("hint: pass a non-empty --request-key", file=sys.stderr)
+        return 2
+    if profile == DATABRICKS_LAB_PROFILE:
+        print(
+            f"error: profile {profile!r} binding refused for order: this profile "
+            "selects no write capability; order is published only on a profile "
+            "whose binding selects guarded create with atomicity and the scoped "
+            "request ledger",
+            file=sys.stderr,
+        )
+        print(
+            "hint: read/decide remain available on this profile; use --db for the "
+            "SQLite order path or --profile postgres-lab where its binding is "
+            "eligible; no fallback backend is tried",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        outcome = place_postgres_order(request_key)
+    except ProfileRefused as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(
+            "hint: no order was attempted; read/decide on this profile remain "
+            "available where they bind; no fallback backend is tried",
+            file=sys.stderr,
+        )
+        return 1
+    except OrderReadbackError as exc:
+        print(
+            f"error: order {exc.order_id} was committed but could not be read "
+            f"back from profile {profile!r}: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "hint: the order is committed; do not place a new order for a "
+            "readback failure — reconcile the committed order and ledger on "
+            "the lab schema first",
+            file=sys.stderr,
+        )
+        return 1
+    except OrderRefused as exc:
+        if exc.code == "UNKNOWN":
+            print(f"error: order outcome UNKNOWN for profile {profile!r}: {exc}", file=sys.stderr)
+            print(
+                "hint: UNKNOWN means neither confirmed committed nor confirmed refused; "
+                "do not retry with a new key — reconcile the original key, intent and "
+                "scope against the stored ledger and purchase orders first, and only "
+                "then retry with that same key and intent",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"error: order write refused for profile {profile!r}: {exc}", file=sys.stderr)
+        if exc.code == "DENIED" and KEY_MISUSE_DETAIL in str(exc):
+            print(
+                "hint: this request key is already stored with a different intent; "
+                "reuse the original intent with this key, or use a new key only "
+                "for a genuinely new order",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "hint: no order was reported as placed by this attempt; "
+                "inspect the stored ledger for this request key before retrying",
+                file=sys.stderr,
+            )
+        return 1
+    except LookupError as exc:
+        print(
+            f"error: order could not be placed for profile {profile!r}: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "hint: run decide --profile postgres-lab first; ordering needs a readable "
+            "product with a positive shortage quantity",
+            file=sys.stderr,
+        )
+        return 1
+    except ValueError as exc:
+        print(
+            f"error: order could not be placed for profile {profile!r} at the "
+            f"read/validation step before writing: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    if outcome.deduplicated:
+        print(
+            f"replay: stored result returned for request key {request_key!r} "
+            f"(order {outcome.order_id})"
+        )
+    print(render_purchase_order(outcome.order))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m examples.replenishment",
@@ -316,8 +426,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     order_parser.add_argument(
         "--db",
         type=Path,
-        required=True,
+        required=False,
         help="path of the existing replenishment database file to order against",
+    )
+    order_parser.add_argument(
+        "--profile",
+        choices=[POSTGRES_LAB_PROFILE, DATABRICKS_LAB_PROFILE],
+        help="named profile to publish the order on instead of a database file",
     )
     order_parser.add_argument(
         "--request-key",
@@ -325,10 +440,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="scoped request key identifying this order attempt",
     )
     args = parser.parse_args(argv)
-    if args.command in {"read", "decide"} and bool(args.db) == bool(args.profile):
+    if args.command in {"read", "decide", "order"} and bool(args.db) == bool(args.profile):
         parser.error(f"{args.command} needs exactly one of --db or --profile")
-    if getattr(args, "profile", None):
+    if args.command in {"read", "decide"} and getattr(args, "profile", None):
         return _run_read_profile(args.command, args.profile)
+    if args.command == "order" and getattr(args, "profile", None):
+        return _run_order_profile(args.profile, args.request_key)
     target = Path(args.db)
     file_error = _check_database_file(target)
     if file_error is not None:

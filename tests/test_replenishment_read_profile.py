@@ -2,9 +2,10 @@
 
 Selecting the lab PostgreSQL profile is host configuration, not a silent
 fallback: an unknown profile, a missing or conflicting selector, a write
-command given a profile, or a profile whose connection environment is
-absent must refuse before any backend answers — and never fall back to
-the SQLite file path.
+command given both selectors, the read-only Databricks profile for
+``order``, or a profile whose connection environment is absent must
+refuse before any backend answers — and never fall back to the SQLite
+file path.
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def test_db_and_databricks_profile_together_are_refused() -> None:
     assert completed.stdout == ""
 
 
-def test_order_command_rejects_the_databricks_profile() -> None:
+def test_order_db_and_databricks_profile_together_are_refused() -> None:
     completed = _run_cli(
         "order",
         "--db",
@@ -78,7 +79,41 @@ def test_order_command_rejects_the_databricks_profile() -> None:
         "databricks-lab",
     )
     assert completed.returncode == 2
-    assert "unrecognized arguments" in completed.stderr
+    assert "exactly one of --db or --profile" in completed.stderr
+    assert completed.stdout == ""
+
+
+def test_order_on_databricks_profile_is_refused_at_bind_without_fallback() -> None:
+    completed = _run_cli(
+        "order",
+        "--profile",
+        "databricks-lab",
+        "--request-key",
+        "profile-must-not-write",
+    )
+    assert completed.returncode == 1
+    assert "binding refused for order" in completed.stderr
+    assert "no write capability" in completed.stderr
+    assert completed.stdout == ""
+
+
+def test_order_without_db_or_profile_is_refused() -> None:
+    completed = _run_cli("order", "--request-key", "profile-must-not-write")
+    assert completed.returncode == 2
+    assert "exactly one of --db or --profile" in completed.stderr
+    assert completed.stdout == ""
+
+
+def test_order_postgres_profile_without_lab_connection_env_is_refused_without_fallback() -> None:
+    completed = _run_cli(
+        "order",
+        "--profile",
+        "postgres-lab",
+        "--request-key",
+        "profile-must-not-write",
+    )
+    assert completed.returncode == 1
+    assert "REPL_LAB_PG_URL" in completed.stderr
     assert completed.stdout == ""
 
 
@@ -179,7 +214,7 @@ def test_databricks_profile_without_cli_transport_is_refused_without_fallback() 
         bind_databricks_lab_read(cli_path="codology-no-such-cli-binary")
 
 
-def test_order_command_rejects_the_read_profile() -> None:
+def test_order_db_and_postgres_profile_together_are_refused() -> None:
     completed = _run_cli(
         "order",
         "--db",
@@ -190,5 +225,5 @@ def test_order_command_rejects_the_read_profile() -> None:
         "postgres-lab",
     )
     assert completed.returncode == 2
-    assert "unrecognized arguments" in completed.stderr
+    assert "exactly one of --db or --profile" in completed.stderr
     assert completed.stdout == ""

@@ -83,6 +83,7 @@ SCOPE = "lab"
 SESSION = "sqlite:replenishment-lab"
 PROVIDER_NAME = "replenishment-lab"
 READER_IDENTITY = "lab-reader"
+ORDERER_IDENTITY = "lab-orderer"
 
 _DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT)
 LAB_DEFINITIONS = _DEFINITIONS
@@ -534,6 +535,7 @@ __all__ = [
     "BINDINGS",
     "LAB_DEFINITIONS",
     "ORDER_BINDINGS",
+    "ORDERER_IDENTITY",
     "OrderWiring",
     "PRODUCT_BINDING",
     "PURCHASE_ORDER_BINDING",

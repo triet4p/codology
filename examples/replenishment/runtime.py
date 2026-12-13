@@ -21,6 +21,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from codology.actions.engine import invoke
 from codology.actions.results import ActionResult
@@ -39,6 +40,7 @@ from examples.replenishment.action import (
     CREATE_PURCHASE_ORDER_PERMISSION,
 )
 from examples.replenishment.binding import (
+    ORDERER_IDENTITY,
     SCOPE,
     TENANT,
     OrderWiring,
@@ -52,12 +54,16 @@ from examples.replenishment.model import (
     SUPPLIER,
     WAREHOUSE,
     Product,
+    PurchaseOrder,
     Supplier,
     Warehouse,
 )
-from examples.replenishment.read import ProductReport, RelatedReport
+from examples.replenishment.read import ProductReport, PurchaseOrderReport, RelatedReport
+from examples.replenishment.read_profile import PostgresOrderWiring, bind_postgres_lab_order
 
-ORDERER_IDENTITY = "lab-orderer"
+if TYPE_CHECKING:
+    from codology.adapters.postgres.adapter import PostgresReadProvider
+
 _ORDER_DEFINITIONS = (WAREHOUSE, SUPPLIER, PRODUCT, PURCHASE_ORDER)
 
 
@@ -297,12 +303,239 @@ def place_order(database: Path, request_key: str) -> OrderReport:
     )
 
 
+class OrderReadbackError(RuntimeError):
+    """The engine committed the order, but the readback reader could not present it."""
+
+    order_id: str
+
+    def __init__(self, order_id: str) -> None:
+        self.order_id = order_id
+        super().__init__(f"committed order {order_id!r} could not be read back.")
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresOrderOutcome:
+    """One committed PostgreSQL order attempt plus its fresh-reader readback."""
+
+    order_id: str
+    request_key: str
+    product_id: str
+    quantity: int
+    deduplicated: bool
+    order: PurchaseOrderReport
+
+
+def _pg_read_row[T](
+    provider: PostgresReadProvider,
+    wiring: PostgresOrderWiring,
+    definition: DefinitionKey,
+    target_type: type[T],
+    key: str,
+) -> QueryRow[T]:
+    """Read one row under the PostgreSQL order grants, keeping its values."""
+    page = query(
+        provider=provider,
+        principal=wiring.principal,
+        grant=wiring.grants[definition],
+        from_=definition,
+        target=target_type,
+        order=OrderBy("id"),
+        predicate=Comparison("id", "==", key),
+    )
+    if len(page.rows) != 1:
+        raise LookupError(f"row {key!r} of {definition.identity!r} is not readable.")
+    return page.rows[0]
+
+
+def _pg_guarded_snapshot(
+    provider: PostgresReadProvider,
+    wiring: PostgresOrderWiring,
+    product_id: str,
+) -> tuple[ProductReport, QueryRow[Product], QueryRow[Warehouse], QueryRow[Supplier]]:
+    """Re-read one product and its links under the PostgreSQL order grants.
+
+    Mirrors the SQLite guarded snapshot: the report and the refs handed to
+    the engine come from these very rows, so the decision the Action
+    guards is taken over the state at guard time.
+    """
+    product = _pg_read_row(provider, wiring, PRODUCT, Product, product_id)
+    owner = f"product {product.key!r}"
+    warehouse = _pg_read_row(
+        provider,
+        wiring,
+        WAREHOUSE,
+        Warehouse,
+        _required_text(product.values, "warehouse_id", owner),
+    )
+    supplier = _pg_read_row(
+        provider,
+        wiring,
+        SUPPLIER,
+        Supplier,
+        _required_text(product.values, "supplier_id", owner),
+    )
+    report = ProductReport(
+        id=product.key,
+        name=_required_text(product.values, "name", owner),
+        on_hand=_required_int(product.values, "on_hand", owner),
+        target_stock=_required_int(product.values, "target_stock", owner),
+        warehouse=RelatedReport(
+            id=warehouse.key,
+            name=_required_text(warehouse.values, "name", "warehouse"),
+        ),
+        supplier=RelatedReport(
+            id=supplier.key,
+            name=_required_text(supplier.values, "name", "supplier"),
+        ),
+    )
+    return report, product, warehouse, supplier
+
+
+def place_postgres_order(request_key: str) -> PostgresOrderOutcome:
+    """Create the first shortage proposal's order on the PostgreSQL lab profile.
+
+    Binds the ``postgres-lab`` order profile (guarded-create capability with
+    atomicity and the scoped request ledger selected, or binding refused),
+    selects the first positive proposal from a typed read, re-reads the
+    chosen product and its links under the order grants, and invokes the
+    same ``CreatePurchaseOrder`` Action through the engine on the typed
+    PostgreSQL transaction provider. After a commit, a fresh reader session
+    reads the purchase order back by identity; the returned report carries
+    only fields read back from storage, never the action result.
+
+    Raises:
+        ProfileRefused: If the profile cannot bind for order. No handler or
+            write unit is reachable before that refusal, and no other
+            backend is tried.
+        ValueError: If ``request_key`` is empty, or a guarded row carries a
+            field with an unexpected type before writing.
+        LookupError: If no proposal needs an order, or a proposal row is
+            not readable under the order grants.
+        OrderRefused: If the engine did not commit the attempt.
+        OrderReadbackError: If the order committed but the fresh reader
+            could not present it.
+    """
+    if not request_key.strip():
+        raise ValueError("request_key must be a non-empty string.")
+    wiring = bind_postgres_lab_order()
+    try:
+        page = query(
+            provider=wiring.provider,
+            principal=wiring.principal,
+            grant=wiring.grants[PRODUCT],
+            from_=PRODUCT,
+            target=Product,
+            order=OrderBy("id"),
+        )
+        reports = [_pg_guarded_snapshot(wiring.provider, wiring, row.key)[0] for row in page.rows]
+        proposal = next(
+            (item for item in decide_inventory(reports) if item.quantity > 0),
+            None,
+        )
+        if proposal is None:
+            raise LookupError("no product needs a replenishment order.")
+        guarded_product, product_row, warehouse_row, supplier_row = _pg_guarded_snapshot(
+            wiring.provider, wiring, proposal.product.id
+        )
+        guarded = decide_inventory((guarded_product,))[0]
+        result = invoke(
+            linked=wiring.linked,
+            action=CREATE_PURCHASE_ORDER,
+            bound=wiring.bound_action,
+            provider=wiring.bound.transaction_provider(wiring.session_name),
+            principal=wiring.principal,
+            grants=wiring.grants,
+            parameters={
+                "product": product_row.as_ref(),
+                "warehouse": warehouse_row.as_ref(),
+                "supplier": supplier_row.as_ref(),
+                "quantity": guarded.quantity,
+                "reason": guarded.reason,
+                "request_key": request_key,
+            },
+            request_key=request_key,
+        )
+        execution = result.execution
+        if result.attempt.code != "COMMITTED" or execution is None:
+            raise OrderRefused(result.attempt.code, result.attempt.detail)
+        created = next(
+            (
+                change.key
+                for change in execution.committed
+                if change.resource == PURCHASE_ORDER.identity
+            ),
+            None,
+        )
+        if created is None:
+            raise OrderRefused("COMMITTED", "the committed execution created no purchase order.")
+        deduplicated = bool(execution.deduplicated)
+        session, provider = wiring.open_fresh_reader()
+        try:
+            order_row = _pg_read_row(provider, wiring, PURCHASE_ORDER, PurchaseOrder, created)
+            owner = f"purchase order {order_row.key!r}"
+            product = _pg_read_row(
+                provider,
+                wiring,
+                PRODUCT,
+                Product,
+                _required_text(order_row.values, "product_id", owner),
+            )
+            warehouse = _pg_read_row(
+                provider,
+                wiring,
+                WAREHOUSE,
+                Warehouse,
+                _required_text(order_row.values, "warehouse_id", owner),
+            )
+            supplier = _pg_read_row(
+                provider,
+                wiring,
+                SUPPLIER,
+                Supplier,
+                _required_text(order_row.values, "supplier_id", owner),
+            )
+            report = PurchaseOrderReport(
+                id=order_row.key,
+                quantity=_required_int(order_row.values, "quantity", owner),
+                request_key=_required_text(order_row.values, "request_key", owner),
+                product=RelatedReport(
+                    id=product.key,
+                    name=_required_text(product.values, "name", "product"),
+                ),
+                warehouse=RelatedReport(
+                    id=warehouse.key,
+                    name=_required_text(warehouse.values, "name", "warehouse"),
+                ),
+                supplier=RelatedReport(
+                    id=supplier.key,
+                    name=_required_text(supplier.values, "name", "supplier"),
+                ),
+            )
+        except (LookupError, ValueError) as exc:
+            raise OrderReadbackError(created) from exc
+        finally:
+            session.close()
+        return PostgresOrderOutcome(
+            order_id=created,
+            request_key=request_key,
+            product_id=guarded.product.id,
+            quantity=guarded.quantity,
+            deduplicated=deduplicated,
+            order=report,
+        )
+    finally:
+        wiring.close()
+
+
 __all__ = [
     "ORDERER_IDENTITY",
     "OrderContext",
+    "OrderReadbackError",
     "OrderRefused",
     "OrderReport",
+    "PostgresOrderOutcome",
     "create_order_context",
     "invoke_create_order",
     "place_order",
+    "place_postgres_order",
 ]
