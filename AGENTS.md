@@ -14,10 +14,14 @@ Codology provides declarative, typed, versioned static modeling primitives for o
 
 ## Key Directories
 
-- `src/codology/` — library, declarations, model, actions, host, and adapters.
-- `tests/` — pytest tests, including import-boundary checks.
-- `examples/` — runnable scenarios and conformance examples.
-- `docs/dev/` — setup, testing, source layout, and operational guidance; start at `docs/dev/README.md`.
+- `src/codology/` — library (the only wheel content): declarations, model, read, actions, host, built-in adapters, `adapter_sdk`, author, `artifacts` (module), plugins.
+- `tests/` — pytest regression, incl. import-boundary checks and `typing/`.
+- `examples/` — runnable learning scenarios, one directory per scenario.
+- `conformance/` — contract/capability harness (`python -m conformance`); not a product support claim.
+- `consumer_packages/`, `adapter_packages/` — independently installable consumer/reference-adapter distributions with their own `pyproject.toml`; not in the core wheel.
+- `docs/dev/` — developer docs (start at `docs/dev/README.md`); `docs/official/` design canon; `docs/sprint-plans/` plans.
+- `.github/workflows/` — CI. `skills/` — published agentic skills (when created).
+- Repo map: `docs/dev/source-layout.md` is the single directory map — consult it before adding/moving directories. Repo-root `artifacts/` is local worker evidence (gitignored), unlike the `src/codology/artifacts/` library module.
 
 ## Development Commands
 

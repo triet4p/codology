@@ -24,6 +24,8 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 - [S58 — AI, Python và nghiệm thu P3](sprint-plans/sprint-58.md): HOÀN TẤT 6/6 tại d89e6c6 (T01–T03 r1 + checkpoint, T04/T06 r1, T05 r2 PASS; default lane xanh; tool catalog, callbacks đọc/invoke, consumer Python, quickstart extension, conformance P3) — P3 ĐÓNG (delta-gate R-P3-DR1 r1 PASS tại bae6dbc).
 - [S59 — Software Engineering Intelligence](sprint-plans/sprint-59.md): HOÀN TẤT 10/10 — dogfood sau P3, không phải P4. App [Evidence Graph](https://github.com/triet4p/evidence-graph) độc lập cài wheel Codology 0.1.0 đã pin (`4861ce9c`, SHA-256 `0b9c9363…ef20d8`), bundle offline snapshot `df2547ee` (19/19), projection SQLite rebuild-identical, ontology typed + Function chỉ đọc + CLI giải thích cùng kết quả, oracle độc lập 6/6 khớp. Không thay review, checkpoint hay đóng sprint. Xem [bài toán](software-engineering-intelligence.md).
 
+- [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): ĐỀ XUẤT.
+
 ## Backlog / future work
 
 **Ưu tiên Developer Preview.** Thay vì chờ hoàn tất M4–M6 mới đưa sản phẩm tới developer, trước hết chứng minh một hành trình có ích từ dữ liệu đến hành động. Dùng cùng bài toán bổ sung tồn kho xuyên suốt P0–P3 để thấy rõ phần nào dùng lại được khi đổi nền tảng. Các mốc dưới đây tương ứng trực tiếp với [ROADMAP §4](ROADMAP.md#4-trọng-tâm-roadmap-đề-xuất), không phải số sprint.

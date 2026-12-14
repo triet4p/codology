@@ -4,18 +4,16 @@
 
 Đây là điểm vào cho chi tiết kỹ thuật trước đây nằm trong README. README gốc chỉ giữ phần giới thiệu sản phẩm và đường dẫn; mọi nội dung cài đặt, sử dụng, triển khai, kiểm thử/đối chứng và vận hành nằm ở các trang dưới đây. `codology` là package Python; OaC (Ontology as Code) là tên khái niệm, không phải tên package.
 
-**Đọc theo mức bằng chứng:** *đã kiểm* = có lệnh/fixture/artifact tái lập được trên profile ghi rõ; *chưa kiểm* = có thiết kế hoặc declaration nhưng chưa có bằng chứng chạy tương ứng; *không hỗ trợ* = bị từ chối an toàn tại cửa hoặc nằm ngoài profile. PostgreSQL trong `conformance/` là **đối chứng conformance, không phải adapter sản phẩm hay cam kết support**. Xem [bằng chứng, quyết định và giới hạn](evidence-and-limits.md), [đối chiếu S9/T21](../product-readiness.md#truy-vết-sprint-9-và-quyết-định-hoãn) và [kết quả T20](../../artifacts/sprint-9/workers/S9-T20-A1.md).
+**Đọc theo mức bằng chứng:** *đã kiểm* = có lệnh/fixture/artifact tái lập được trên profile ghi rõ; *chưa kiểm* = có thiết kế hoặc declaration nhưng chưa có bằng chứng chạy tương ứng; *không hỗ trợ* = bị từ chối an toàn tại cửa hoặc nằm ngoài profile. PostgreSQL trong `conformance/` là **đối chứng conformance, không phải adapter sản phẩm hay cam kết support**. Xem [bằng chứng, quyết định và giới hạn](evidence-and-limits.md), [đối chiếu S9/T21](../product-readiness.md#truy-vết-sprint-9-và-quyết-định-hoãn).
 
 ## Bắt đầu
 
 - [Quickstart replenishment](replenishment-quickstart.md) — **bắt đầu tại đây** cho một đường trọn từ checkout: cài môi trường (`uv sync`) → seed DB governed-lab → khai báo Python/mapping (declare/bind) → đọc/traverse typed `Product` (`read`) → đề xuất nhập hàng (`decide`) → xem trước không ghi (`preview`) rồi tạo đơn qua đường ghi có guard, đọc lại (`order`/`read-order`) và gửi lại an toàn bằng request key (replay), kèm đường tích hợp composed + relay tới receiver purchasing lab (cấu hình env, đọc pending/delivered/unknown, retry theo từng ranh giới), tuyến extension ở mục 9 (cài/chọn adapter riêng, plugin/hook/strategy, quyền host và tool Python/AI qua catalog do host allowlist; thứ tự preview → invoke → readback → receipt; phân biệt lỗi cấu hình, refusal và pending/unknown), bảng lỗi theo từng bước và giới hạn profile lab.
 - [Cài đặt và môi trường](setup.md) — Python/uv, `uv sync`, môi trường tách biệt để tái lập (môi trường tách biệt của quickstart nằm ở mục 1 của guide).
 - [Chạy kiểm tra và đối chứng](testing.md) — lệnh ví dụ, pytest, Pyright/Ruff, [check ranh giới import](testing.md#kiểm-tra-ranh-giới-import), conformance và PostgreSQL.
-- [Cấu trúc nguồn](source-layout.md) — cây mã nguồn, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
+- [Cấu trúc nguồn](source-layout.md) — bản đồ thư mục cấp repo, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 
 ## Hiểu hệ thống
-
-- [Cấu trúc nguồn](source-layout.md) — cây `src/codology/`, ví dụ, conformance và test.
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
@@ -47,5 +45,4 @@
 - [Hướng dẫn author mở rộng](../author-extension-guide.md) — điểm vào cho developer không viết lõi, có CLI link ở §7.
 - [CLI consumer độc lập](../../examples/purchase_order_cli/README.md) — lệnh, envelope và non-claims.
 - [Author/host/consumer dùng hợp đồng đọc có quản trị](../../examples/governed_read/README.md) — luồng tái lập, discovery/ambiguity/no-path, inspect và limits.
-- [Bằng chứng bàn giao S6-T5](../../artifacts/sprint-6/tasks/S6-T5-A1.md) — lệnh, kết quả và môi trường tái lập.
 - [Kế hoạch Sprint 9](../sprint-plans/sprint-9.md) — tiêu chí và truy vết, không thay bằng chứng chạy.
