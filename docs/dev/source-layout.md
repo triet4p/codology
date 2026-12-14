@@ -156,3 +156,35 @@ Không mô tả implementation nội bộ như API được hỗ trợ.
 Root `codology` chỉ re-export nhóm portable và không import host, adapters hay
 driver ở thời điểm import; caller cần symbol của host/adapters/tooling author
 dùng đường canonical tương ứng.
+
+## 5. Đường import cũ → đường canonical (đổi một lần)
+
+Trước phát hành `0.1.0`, các module sau từng nằm ở root `codology` (hoặc ở
+package phẳng tương ứng) và đã chuyển sang đường canonical dưới đây. Đây là
+đổi đường một lần, **không có alias tương thích cho đường cũ**; root
+`codology` chỉ còn re-export nhóm portable (model, read, actions, author
+inspection tĩnh, money, errors) cùng `__version__` và `py.typed`, để import
+base không cần driver hay I/O. Tên trước đây lấy qua `from codology import ...`
+thuộc adapter/host/tooling author nay dùng `codology.adapters.*`,
+`codology.host.read.*`, `codology.author.diff`/`codology.author.testkit`.
+
+| Đường cũ | Đường canonical hiện hành |
+| --- | --- |
+| `codology.value_codec.LogicalType` | `codology.model.value_types.LogicalType` (`from codology import LogicalType` không đổi) |
+| Load/Link/Snapshot, validate tĩnh và manifest ở package gốc | `codology.model.loading` / `linking` / `snapshot` / `validation` / `manifest` / `read_manifest`; `preflight_binding()` từng ở `codology.authoring`, nay `codology.adapters.sqlite.preflight` |
+| `codology.query`, `query_policy`, `schema`, `function_read`, set-read contract/compare, Link graph/plan/discovery/query/traversal | `codology.read.<tên>`; `ResourceBinding`: `codology.adapter` → `codology.read.mapping` (provider SQLite nay là `codology.adapters.sqlite.provider`, không còn định nghĩa record này) |
+| Typed record/key và cổng đọc ở root | `codology.read.typed_object`, `codology.read.exact_read`, `codology.read.durable_locator`; phần SQLite: `codology.adapters.sqlite.typed_provider`, `exact_read`, `durable_store`, `storage` |
+| Runtime Action/workflow ở root | `codology.actions.binding`, `ports`, `engine`, `uow`, `gate_support`, `write_scope`, `ledger`, `results`, `waiting`, `decision`, `resume`, `outbox`, `relay` |
+| Thực thi SQLite ở root | `codology.adapters.sqlite.provider` (`SQLiteProvider`, `SQLiteUnitOfWork`, `SQLiteDecisionUnit`), `guarded_sql`, `link_execution`, `link_routes`, `set_read`, `resume`, `relay`, `preflight`; encoding vật lý dùng chung ở `codology.adapters.value_codec`; `TypedProvider`/`TypedUnit` ở `codology.adapters.sqlite.typed_provider` |
+| `codology.postgres_*` | `codology.adapters.postgres.adapter` (`bind_postgres`), `binding`, `unit`, `approval`, `link_routes`, `relay`, `redrive`, `containment` |
+| `codology.author_diff*`, `codology.author_testkit` | `codology.author.diff`, `diff_model`, `diff_rules`, `diff_types`, `testkit`; `describe_authored_model()` vẫn ở `codology.author.inspection` |
+| `codology.artifact_build`, `artifact_channel`, `revision_resolution` | `codology.artifacts.build`, `channel`, `revision_resolution` |
+| Rehearsal migration SQLite ở root (`codology.schema_migration` và các module gốc tương ứng) | `codology.adapters.sqlite.schema_migration`, `migration_support`, `migration_plan`, `representation` |
+
+Các định dạng `codology.manifest/1` và `codology.manifest/2`, encoding
+durable, ranh giới transaction/commit cùng ngữ nghĩa approval/resume,
+idempotency theo `request_key`, outbox và relay giữ nguyên; tên symbol ở root
+cho phần portable giữ nguyên. Profile PostgreSQL vẫn experimental, không
+export ở root, driver `psycopg` vẫn import lazy và host vẫn cấp
+DSN/role/schema/catalog tường minh. Runner evidence đã ghim trong `artifacts/`
+là bản lịch sử, không phải đường import hiện hành.
