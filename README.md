@@ -52,4 +52,4 @@ This is a Developer Preview: there are no API-stability, parity, or SLA/support 
 
 Before contributing, set up the environment and run the checks as documented in [Setup](docs/dev/setup.md) and [Testing](docs/dev/testing.md).
 
-**License:** MIT is pending — no license file has landed in this repository yet, so no license terms apply to this preview yet. Evidence Graph is a separate application and is licensed separately in its own repository.
+**License:** MIT — see [LICENSE](LICENSE). Evidence Graph is a separate application and is licensed separately in its own repository.
