@@ -153,7 +153,7 @@ def test_version_pin_rejects_other_builds(tmp_path: Path, monkeypatch: pytest.Mo
     def fake_run(*_args: object, **_kwargs: object) -> object:
         return SimpleNamespace(returncode=0, stdout="omp/20.0.0")
 
-    monkeypatch.setattr(host_launcher.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     with pytest.raises(LaunchRefused) as refused:
         host_launcher._probe_version("omp", env, tmp_path)
     assert refused.value.reason == "version"
@@ -161,7 +161,7 @@ def test_version_pin_rejects_other_builds(tmp_path: Path, monkeypatch: pytest.Mo
     def pinned_run(*_args: object, **_kwargs: object) -> object:
         return SimpleNamespace(returncode=0, stdout=PINNED_VERSION + "\n")
 
-    monkeypatch.setattr(host_launcher.subprocess, "run", pinned_run)
+    monkeypatch.setattr(subprocess, "run", pinned_run)
     assert host_launcher._probe_version("omp", env, tmp_path) == PINNED_VERSION
 
 

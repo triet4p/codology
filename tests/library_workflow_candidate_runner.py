@@ -31,6 +31,8 @@ if str(_APP) not in sys.path:
     sys.path.insert(0, str(_APP))
 
 
+from key_lifecycle_support import lifecycle_registry  # noqa: E402
+
 import codology  # noqa: E402
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore  # noqa: E402
 from codology.adapters.sqlite.provider import SQLiteProvider  # noqa: E402
@@ -398,7 +400,7 @@ def _lib_issuer(world: _LibWorld, audience: str) -> LoanLocatorIssuer:
         typed,
         world.host.policy,
         world.ticket,
-        world.host.key_registry,
+        lifecycle_registry(world.host.key_registry),
         generic,
         child=LIBRARIAN_CHILD,
         channel=LIBRARIAN_CHANNEL,
@@ -451,7 +453,7 @@ def _lib_create_draft(world: _LibWorld, key: str = CREATED_LOAN) -> None:
         admission=admission,
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         layout=world.loan_layout,
     )
 
@@ -484,7 +486,7 @@ def _lib_lend(world: _LibWorld) -> None:
         grants=world.grants,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         proof=world.proof,
         loan_ref=_lib_loan_ref(world),
         book_ref=book_ref,
@@ -511,7 +513,7 @@ def _lib_invoker(
     resolver = loan_durable_resolver(
         world.store,
         world.trust,
-        keys=world.host.key_registry,
+        keys=lifecycle_registry(world.host.key_registry),
         reader=cast(LoanExactReader, world.reader),
         pins=pins,
         namespace_id=LIB_NAMESPACE,
@@ -530,7 +532,7 @@ def _lib_invoker(
         channel=LIBRARIAN_CHANNEL,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         proof=world.proof,
         scopes=(LIBRARY_SCOPE,),
     )
@@ -614,7 +616,7 @@ def _library_wrong_type(
     book_contract = DurableResolveContract(
         authority=book_authority,
         reader=cast(ExactRowReader, world.reader),
-        keys=world.host.key_registry,
+        keys=lifecycle_registry(world.host.key_registry),
         resources=(DurableResolveResource(BOOK, model.Book, ("label", "rank")),),
     )
     book_resolver = HostDurableLocatorResolver(

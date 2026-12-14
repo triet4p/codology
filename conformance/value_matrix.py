@@ -42,7 +42,6 @@ from codology.declarations import Function, Module, ObjectType
 from codology.host.read.function_call import (
     FunctionContext,
     FunctionContract,
-    FunctionReads,
     FunctionResult,
     bind_function,
     bind_function_contract,
@@ -50,6 +49,7 @@ from codology.host.read.function_call import (
 )
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
+from codology.read.function_read import FunctionReads
 from codology.read.query import QueryPage, query
 from codology.read.schema import FieldSpec, LogicalSchema
 from conformance.fieldmap import FieldMap, FieldMappedProvider

@@ -265,7 +265,7 @@ def _create_draft(world: _World, key: str = CREATED_LOAN, member: str = CREATED_
         admission=admission,
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=world.host.lifecycle_registry,
         layout=world.loan_layout,
     )
 
@@ -279,7 +279,7 @@ def _lend_created(world: _World) -> None:
         grants=world.grants,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=world.host.lifecycle_registry,
         proof=world.proof,
         loan_ref=_ref(world, LOAN, CREATED_LOAN),
         book_ref=_ref(world, BOOK, CREATED_BOOK),
@@ -305,7 +305,7 @@ def _return(
             grants=world.grants,
             linked=model.LIBRARY.declarations,
             provider=world.raw if provider is None else provider,
-            registry=world.host.key_registry,
+            registry=world.host.lifecycle_registry,
             proof=world.proof,
             loan_ref=loan_ref,
             request_key=request_key,
@@ -362,7 +362,7 @@ def _insert_other_tenant_loan(world: _World) -> None:
         )
         connection.commit()
     for definition, key in ((MEMBER, "M-1"), (BOOK, "B-1"), (LOAN, "L-1")):
-        world.host.key_registry.issue(KeyEntry(definition, OTHER_TENANT, key))
+        world.host.lifecycle_registry.issue(KeyEntry(definition, OTHER_TENANT, key))
 
 
 @pytest.mark.parametrize(("layout_name", "loan_layout", "link_layout", "physical"), LAYOUTS)
@@ -434,7 +434,7 @@ def test_return_created_lent_loan_commits_state_revision_ledger_and_typed_read(
             count_requested=False,
             traverse=None,
             cursor_scope="",
-            active=world.host.key_registry.active_set(LOAN),
+            active=world.host.lifecycle_registry.active_set(LOAN),
         )
     )
     typed_row = next(row for row in typed_page.rows if row.key == CREATED_LOAN)
@@ -495,7 +495,7 @@ def test_retired_book_does_not_block_return_and_history_survives(
     world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
     _create_draft(world)
     _lend_created(world)
-    world.host.key_registry.retire(KeyEntry(BOOK, TENANT, CREATED_BOOK), expected_revision=1)
+    world.host.lifecycle_registry.retire(KeyEntry(BOOK, TENANT, CREATED_BOOK), expected_revision=1)
     before = _snapshot(world.host.database, physical)
     assert (BOOK.identity, TENANT, CREATED_BOOK, "retired") in before
 
@@ -639,7 +639,7 @@ def test_retired_loan_refuses_without_changes(
     world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
     _create_draft(world)
     _lend_created(world)
-    world.host.key_registry.retire(KeyEntry(LOAN, TENANT, CREATED_LOAN), expected_revision=2)
+    world.host.lifecycle_registry.retire(KeyEntry(LOAN, TENANT, CREATED_LOAN), expected_revision=2)
     before = _snapshot(world.host.database, physical)
     assert (LOAN.identity, TENANT, CREATED_LOAN, "retired") in before
 
@@ -775,7 +775,7 @@ def test_retired_loan_refusal_records_denied_attempt_without_business_write(tmp_
     world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
     _create_draft(world)
     _lend_created(world)
-    world.host.key_registry.retire(KeyEntry(LOAN, TENANT, CREATED_LOAN), expected_revision=2)
+    world.host.lifecycle_registry.retire(KeyEntry(LOAN, TENANT, CREATED_LOAN), expected_revision=2)
     before = _snapshot(world.host.database, physical)
 
     assert _return(world, _ref(world, LOAN, CREATED_LOAN)) == "REFUSED"

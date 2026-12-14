@@ -139,7 +139,7 @@ def _seed_rows(host: ExampleHost, layout: str) -> None:
     }
     for definition, keys in definitions.items():
         for key in keys:
-            host.key_registry.issue(KeyEntry(definition, _TENANT, key))
+            host.lifecycle_registry.issue(KeyEntry(definition, _TENANT, key))
 
 
 def _oracle(database: Path, layout: str) -> tuple[_Target, ...]:
@@ -199,7 +199,7 @@ def _read(host: ExampleHost, mode: str, *, cursor: str | None = None, limit: int
 
 
 def _retire(host: ExampleHost, definition: DefinitionKey, key: str) -> None:
-    host.key_registry.retire(KeyEntry(definition, _TENANT, key), expected_revision=1)
+    host.lifecycle_registry.retire(KeyEntry(definition, _TENANT, key), expected_revision=1)
 
 
 def _aggregate(host: ExampleHost) -> int:
@@ -644,7 +644,7 @@ def test_resolve_does_not_fall_back_to_a_new_route_after_saved_path_lost(
             ("R-FALLBACK", _TENANT, _SCOPE, "reservation-fallback", "M-C1", "B-A"),
         )
         connection.commit()
-    host.key_registry.issue(KeyEntry(model.RESERVATION, _TENANT, "R-FALLBACK"))
+    host.lifecycle_registry.issue(KeyEntry(model.RESERVATION, _TENANT, "R-FALLBACK"))
     _retire(host, model.MEMBER, "M-A")
     wiring.grant_alternate(host)
 

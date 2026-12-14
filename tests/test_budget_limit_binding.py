@@ -20,9 +20,10 @@ from codology.actions.engine import invoke
 from codology.actions.ports import Assignment, GuardedWrite, SessionMismatch
 from codology.adapters.sqlite.provider import CurrencyMismatch, SQLiteProvider, UnknownResource
 from codology.adapters.sqlite.typed_provider import TypedProvider, validate_codec_storage
-from codology.adapters.value_codec import CodecBindingError, FieldValueRejected
+from codology.adapters.value_codec import CodecBindingError
 from codology.model.snapshot import UnknownDefinition
 from codology.money import MinorMoney
+from codology.read.schema import FieldValueRejected
 from conformance.field_fixture import (
     FIELD_SCHEMA,
     LIMIT_FIELDS,

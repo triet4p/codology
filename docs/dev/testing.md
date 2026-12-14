@@ -15,12 +15,12 @@ uv run python -m examples.atomic_approval
 uv run python -m examples.conditional_approval
 uv run python -m conformance
 uv run pytest
-uv run pyright
-uv run ruff check .
-uv run ruff format --check .
+uv run --locked pyright
+uv run --locked ruff check .
+uv run --locked ruff format --check .
 ```
 
-`uv run pyright`, `uv run ruff check .` và `uv run ruff format --check .` toàn repo hiện đều đạt 0 lỗi: toàn bộ tồn đọng có sẵn (265 lỗi Ruff, 68 file chưa định dạng, 413 lỗi Pyright toàn repo) đã được sửa và ba lệnh toàn repo ở khối trên là cổng phải xanh cho mọi thay đổi. Các lệnh Pyright giới hạn phía dưới vẫn giữ làm kiểm tra tập trung cho từng gói; cổng Ruff/Pyright của workflow dùng scope tường minh trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
+`uv run --locked pyright`, `uv run --locked ruff check .` và `uv run --locked ruff format --check .` là cổng toàn repo phải xanh cho mọi thay đổi. Phạm vi Python được duy trì gồm `src/`, `tests/`, `examples/`, `conformance/`, `consumer_packages/` và `adapter_packages/` (khai báo trong `[tool.pyright]` của `pyproject.toml`); `artifacts/` và `experiments/` là thư mục cục bộ, ngoài phạm vi này. Tồn đọng cũ (265 lỗi Ruff, 68 file chưa định dạng, 413 lỗi Pyright toàn repo) đã được sửa; đợt rà soát trên toàn bộ phạm vi được duy trì cũng đã sửa các lỗi còn sót trong `conformance/` và các package consumer/adapter, gồm import từ module định nghĩa thay vì module tái xuất và wiring host dùng chung giữa SQLite/PostgreSQL. Các lệnh Pyright giới hạn phía dưới vẫn giữ làm kiểm tra tập trung cho từng gói; cổng Ruff/Pyright của workflow dùng scope tường minh trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 

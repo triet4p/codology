@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from key_lifecycle_support import lifecycle_registry
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.provider import SQLiteProvider
@@ -337,7 +338,7 @@ def build_world(
         typed,
         host.policy,
         ticket,
-        host.key_registry,
+        lifecycle_registry(host.key_registry),
         generic_issuer,
         child=LIBRARIAN_CHILD,
         channel=LIBRARIAN_CHANNEL,
@@ -443,7 +444,7 @@ def create_draft(world: LoanWorld, key: str = CREATED_LOAN) -> None:
         admission=admission,
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         layout=world.loan_layout,
     )
 
@@ -472,7 +473,7 @@ def lend_created(world: LoanWorld) -> None:
         grants=world.grants,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         proof=world.proof,
         loan_ref=loan_ref(world, CREATED_LOAN),
         book_ref=book_ref,
@@ -514,7 +515,7 @@ def build_invoker(
     resolver = loan_durable_resolver(
         world.store if store is None else store,
         world.trust if trust is None else trust,
-        keys=source_host.key_registry,
+        keys=lifecycle_registry(source_host.key_registry),
         reader=world.reader,  # type: ignore[arg-type]
         pins=PinCatalog(trusted_pin()) if pins is None else pins,
         namespace_id=NAMESPACE,
@@ -532,7 +533,7 @@ def build_invoker(
         channel=LIBRARIAN_CHANNEL,
         linked=model.LIBRARY.declarations,
         provider=world.raw if raw is None else raw,
-        registry=source_host.key_registry,
+        registry=lifecycle_registry(source_host.key_registry),
         proof=world.proof if proof is None else proof,
         scopes=(SCOPE,),
     )
@@ -547,7 +548,7 @@ def return_direct(world: LoanWorld) -> str:
         grants=world.grants,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         proof=world.proof,
         loan_ref=loan_ref(world, CREATED_LOAN),
         request_key="direct-return-1",

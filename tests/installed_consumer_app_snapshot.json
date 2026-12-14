@@ -41,7 +41,7 @@
       "path": "examples/conditional_approval/host_acceptance_observer.py"
     },
     {
-      "digest": "sha256:09eb2e8a118ade5788facf5a4ca8fb25751d5ca07aa026869075254365095ede",
+      "digest": "sha256:73389ea9a5dad6f893b1d19d83b8b1ebe25758f5e35db689c5ef163a931af5f1",
       "path": "examples/conditional_approval/host_acceptance_support.py"
     },
     {

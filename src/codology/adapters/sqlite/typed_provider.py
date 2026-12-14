@@ -44,6 +44,7 @@ from codology.adapters.value_codec import (
     StorageProfile,
     ValueCodec,
 )
+from codology.model.snapshot import DefinitionKey
 from codology.model.value_types import LogicalType
 from codology.read.query import (
     ActiveSetFilter,
@@ -51,7 +52,6 @@ from codology.read.query import (
     AllOf,
     AnyOf,
     Comparison,
-    DefinitionKey,
     Issuance,
     OrderBy,
     Principal,

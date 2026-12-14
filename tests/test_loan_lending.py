@@ -263,7 +263,7 @@ def _create_draft(world: _World, key: str = CREATED_DRAFT, member: str = "M-2") 
         admission=admission,
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=world.host.lifecycle_registry,
         layout=world.loan_layout,
     )
 
@@ -290,7 +290,7 @@ def _lend(
             grants=world.grants if grants is None else grants,
             linked=model.LIBRARY.declarations,
             provider=world.raw if provider is None else provider,
-            registry=world.host.key_registry,
+            registry=world.host.lifecycle_registry,
             proof=world.proof if proof is None else proof,
             loan_ref=loan_ref,
             book_ref=book_ref,
@@ -314,7 +314,7 @@ def _insert_book(world: _World, key: str, tenant: str, scope: str, *, issue: boo
         )
         connection.commit()
     if issue:
-        world.host.key_registry.issue(KeyEntry(BOOK, tenant, key))
+        world.host.lifecycle_registry.issue(KeyEntry(BOOK, tenant, key))
 
 
 def _revoke_at_write(world: _World, field: str) -> SQLiteProvider:
@@ -544,7 +544,7 @@ def test_retired_book_refuses_without_changes(
     physical: dict[str, str],
 ) -> None:
     world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
-    world.host.key_registry.retire(KeyEntry(BOOK, TENANT, "B-2"), 1)
+    world.host.lifecycle_registry.retire(KeyEntry(BOOK, TENANT, "B-2"), 1)
     before = _snapshot(world.host.database, physical)
     assert (BOOK.identity, TENANT, "B-2", "retired") in before
 
@@ -564,7 +564,7 @@ def test_retired_loan_refuses_without_changes(
 ) -> None:
     world = _world(tmp_path, layout_name, loan_layout, link_layout, physical)
     _create_draft(world)
-    world.host.key_registry.retire(KeyEntry(LOAN, TENANT, CREATED_DRAFT), 1)
+    world.host.lifecycle_registry.retire(KeyEntry(LOAN, TENANT, CREATED_DRAFT), 1)
     before = _snapshot(world.host.database, physical)
 
     code = _lend(world, _ref(world, LOAN, CREATED_DRAFT), _ref(world, BOOK, "B-2"))

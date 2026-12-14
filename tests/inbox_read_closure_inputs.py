@@ -28,12 +28,12 @@ from codology import (
 from codology import (
     load as load_declarations,
 )
-from codology.host.read.function_call import (
+from codology.host.read.function_call import FunctionResult, call_function
+from codology.host.read.function_set_read import (
     FunctionPageContract,
-    FunctionResult,
-    call_function,
+    FunctionSetPage,
+    FunctionSetReads,
 )
-from codology.host.read.function_set_read import FunctionSetPage, FunctionSetReads
 from codology.host.read.set_read_query import PinnedSetReadQuery, SetReadPage
 from codology.model.linking import LinkedDeclarations
 from codology.model.read_manifest import (

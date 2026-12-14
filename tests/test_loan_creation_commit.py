@@ -215,7 +215,7 @@ def _insert_member(world: _World, key: str, tenant: str, scope: str, *, issue: b
         )
         connection.commit()
     if issue:
-        world.host.key_registry.issue(KeyEntry(MEMBER, tenant, key))
+        world.host.lifecycle_registry.issue(KeyEntry(MEMBER, tenant, key))
 
 
 @pytest.mark.parametrize(("layout_name", "layout", "physical"), LAYOUTS)
@@ -276,7 +276,7 @@ def test_retired_tombstone_refuses_reissue_without_touching_the_row(
 ) -> None:
     world = _world(tmp_path, layout_name, layout, physical)
     entry = _create(world, admission=_admit(world))
-    world.host.key_registry.retire(entry, 1)
+    world.host.lifecycle_registry.retire(entry, 1)
     retired = _snapshot(world.host.database, physical)
 
     with pytest.raises(LoanCreationRefused) as excinfo:
@@ -295,8 +295,8 @@ def test_purged_tombstone_refuses_reissue_without_a_new_row(
 ) -> None:
     world = _world(tmp_path, layout_name, layout, physical)
     entry = _create(world, admission=_admit(world))
-    world.host.key_registry.retire(entry, 1)
-    world.host.key_registry.purge(entry)
+    world.host.lifecycle_registry.retire(entry, 1)
+    world.host.lifecycle_registry.purge(entry)
     purged = _snapshot(world.host.database, physical)
 
     with pytest.raises(LoanCreationRefused) as excinfo:
@@ -339,7 +339,7 @@ def test_registry_without_row_refuses_without_implicit_repair(
     tmp_path: Path, layout_name: str, layout: LoanLayout, physical: dict[str, str]
 ) -> None:
     world = _world(tmp_path, layout_name, layout, physical)
-    world.host.key_registry.issue(KeyEntry(LOAN, TENANT, CREATED_KEY))
+    world.host.lifecycle_registry.issue(KeyEntry(LOAN, TENANT, CREATED_KEY))
     half_state = _snapshot(world.host.database, physical)
 
     with pytest.raises(LoanCreationRefused) as excinfo:
@@ -458,13 +458,13 @@ def test_non_exact_or_inactive_member_refuses_without_writes(
         _insert_member(world, "M-8", TENANT, OTHER_SCOPE, issue=True)
         member_key = "M-8"
     elif case == "retired-member":
-        world.host.key_registry.retire(KeyEntry(MEMBER, TENANT, "M-2"), 1)
+        world.host.lifecycle_registry.retire(KeyEntry(MEMBER, TENANT, "M-2"), 1)
         member_key = "M-2"
     elif case == "member-row-without-registry":
         _insert_member(world, "M-7", TENANT, SCOPE, issue=False)
         member_key = "M-7"
     else:
-        world.host.key_registry.issue(KeyEntry(MEMBER, TENANT, "M-6"))
+        world.host.lifecycle_registry.issue(KeyEntry(MEMBER, TENANT, "M-6"))
         member_key = "M-6"
     baseline = _snapshot(world.host.database, physical)
 

@@ -48,13 +48,13 @@ from codology import (
     payload_of,
     snapshot,
 )
+from codology.actions.binding import SessionPlan
 from codology.actions.decision import approve, reject
 from codology.actions.engine import HandlerCtx, invoke
 from codology.actions.outbox import declared_effects
 from codology.actions.ports import (
     GuardedCreate,
     GuardedWrite,
-    SessionPlan,
     TransactionUnavailable,
 )
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork

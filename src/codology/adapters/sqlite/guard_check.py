@@ -32,10 +32,10 @@ from codology.adapters.sqlite.guarded_sql import (
 )
 from codology.adapters.value_codec import (
     _UNKNOWN_FIELD,  # pyright: ignore[reportPrivateUsage]
-    FieldValueRejected,
     ValueCodec,
 )
 from codology.read.mapping import ResourceBinding
+from codology.read.schema import FieldValueRejected
 
 
 class UnknownResource(ValueError):

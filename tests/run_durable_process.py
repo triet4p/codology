@@ -35,6 +35,7 @@ from host_s9_support import (
     build,
     open_session,
 )
+from key_lifecycle_support import lifecycle_registry
 
 from codology.adapters.sqlite.durable_store import SQLiteDurableLocatorStore
 from codology.adapters.sqlite.exact_read import SQLiteExactReader
@@ -536,10 +537,10 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
         key = cast(str, payload["lifecycle_key"])
         entry = KeyEntry(spec.target, tenant, key)
         lifecycle = cast(str, payload["lifecycle"])
-        if lifecycle == "retired":
-            host.key_registry.retire(entry, expected_revision=1)
-        elif lifecycle == "purged":
-            host.key_registry.retire(entry, expected_revision=1)
+        if lifecycle not in ("retired", "purged"):
+            raise ValueError("unsupported key lifecycle scenario")
+        lifecycle_registry(host.key_registry).retire(entry, expected_revision=1)
+        if lifecycle == "purged":
             if spec.name == "procurement-finance":
                 with closing(sqlite3.connect(host.database)) as connection:
                     connection.execute("PRAGMA foreign_keys = ON")
@@ -556,9 +557,7 @@ def _domain_worker(payload: Mapping[str, object]) -> dict[str, object]:
                         (tenant, scope),
                     )
                     connection.commit()
-            host.key_registry.purge(entry)
-        else:
-            raise ValueError("unsupported key lifecycle scenario")
+            lifecycle_registry(host.key_registry).purge(entry)
         result = {"lifecycle": lifecycle}
         if lifecycle == "retired":
 

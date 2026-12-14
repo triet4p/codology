@@ -35,7 +35,7 @@ from test_host_invoke import (
     state,
 )
 
-from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.session import SessionRegistry

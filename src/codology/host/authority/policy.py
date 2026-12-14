@@ -38,7 +38,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal, Protocol, cast, final
 
-from codology.actions.decision import ApprovalAuthority, RequiredApproval
+from codology.actions.decision import ApprovalAuthority
+from codology.actions.waiting import RequiredApproval
 from codology.host.authority.records import PermissionGrant, RoleGrant
 from codology.host.authority.session import (
     HostSession,

@@ -224,7 +224,7 @@ def test_missing_and_wrong_pins_refuse_before_the_business_read(
         typed,
         world.host.policy,
         world.ticket,
-        world.host.key_registry,
+        world.host.lifecycle_registry,
         wrong_generic,
         child=LIBRARIAN_CHILD,
         channel=LIBRARIAN_CHANNEL,
@@ -420,7 +420,7 @@ def test_wrong_tenant_wrong_scope_and_wrong_type_refuse_before_dispatch(
     book_contract = DurableResolveContract(
         authority=book_authority,
         reader=world.reader,
-        keys=world.host.key_registry,  # type: ignore[arg-type]
+        keys=world.host.lifecycle_registry,  # type: ignore[arg-type]
         resources=(DurableResolveResource(BOOK, model.Book, ("label", "rank")),),
     )
     book_resolver = HostDurableLocatorResolver(

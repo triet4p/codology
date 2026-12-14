@@ -125,6 +125,10 @@ def installed(provisioned: Path) -> Iterator[tuple[Path, Path]]:
             working_directory=inputs.app,
         )
         shutil.copy2(_RUNNER, inputs.app / "loan_runner.py")
+        shutil.copy2(
+            Path(__file__).with_name("key_lifecycle_support.py"),
+            inputs.app / "key_lifecycle_support.py",
+        )
         yield inputs.app, environment.python
     finally:
         shutil.rmtree(root, ignore_errors=True)

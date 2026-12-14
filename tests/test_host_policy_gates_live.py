@@ -80,7 +80,7 @@ from test_host_policy_gates import (
 )
 
 from codology import EXECUTION_READ_PERMISSION
-from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider
 from codology.host.approval import (
     DECIDE_TOOL_NAME,

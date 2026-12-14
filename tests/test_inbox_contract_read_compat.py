@@ -673,7 +673,7 @@ def test_governed_link_route_resolve_and_retirement(tmp_path: Path) -> None:
     )
 
     # Retire the sole loan reaching B-2; the route must drop exactly B-2.
-    host.key_registry.retire(KeyEntry(governed_model.LOAN, GOVERNED_TENANT, "L-3"), 1)
+    host.lifecycle_registry.retire(KeyEntry(governed_model.LOAN, GOVERNED_TENANT, "L-3"), 1)
     expected_after = oracle()
     assert expected_after == ["B-1"]
     after = consumer.read(governed_model.MEMBER, links=governed_model.LIBRARY.links, count=True)

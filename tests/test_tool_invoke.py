@@ -46,7 +46,7 @@ from test_host_invoke import (
 from test_tool_preview import all_handles, preview_catalog, preview_via_catalog, snapshot
 
 from codology.actions.results import ActionResult
-from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority
 from codology.host.authority.session import SessionRegistry

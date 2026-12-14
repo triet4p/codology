@@ -32,7 +32,7 @@ from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION, Comparison, OrderBy, Principal, ReadGrant, query
 from codology.actions.engine import invoke
-from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.host.authority.policy import PermissionClaim
 from codology.host.authority.store import AuthorityStore
 from codology.host.operator import OperatorSession, OperatorSessionRefused, OperatorSessionRequest

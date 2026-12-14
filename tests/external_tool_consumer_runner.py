@@ -39,7 +39,8 @@ from host_tool_consumer import (
 
 import codology
 from codology import EXECUTION_READ_PERMISSION
-from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.authority.session import SessionRegistry

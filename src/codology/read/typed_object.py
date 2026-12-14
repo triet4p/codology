@@ -21,7 +21,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Protocol, cast
 
-from codology.read.query import DefinitionKey, Issuance, VersionedRef
+from codology.model.snapshot import DefinitionKey
+from codology.read.query import Issuance, VersionedRef
 
 _SEAL: object = object()
 

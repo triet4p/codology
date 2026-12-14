@@ -174,6 +174,7 @@ def installed(provisioned: Path) -> Iterator[tuple[Path, Path]]:
         (
             (_RESULT_RUNNER, "traversal_result_runner.py"),
             (_AUTHORITY_RUNNER, "authority_runner.py"),
+            (Path(__file__).with_name("key_lifecycle_support.py"), "key_lifecycle_support.py"),
         ),
     ) as installed_pair:
         yield installed_pair

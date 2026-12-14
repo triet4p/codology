@@ -32,6 +32,7 @@ dev = [
     "ipykernel>=7.4.0",
     "psycopg[binary]==3.3.9",
     "argon2-cffi==25.1.0",
+    "pydantic>=2,<3",
 ]
 
 [tool.pytest.ini_options]
@@ -39,8 +40,19 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.pyright]
-include = ["src", "tests", "examples"]
+include = [
+    "src",
+    "tests",
+    "examples",
+    "conformance",
+    "consumer_packages",
+    "adapter_packages",
+]
 exclude = [".venv", "artifacts", "experiments"]
+extraPaths = [
+    "consumer_packages/host_tool_consumer/src",
+    "adapter_packages/replenishment_reference_adapter/src",
+]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 venvPath = "."

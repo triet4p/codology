@@ -104,7 +104,7 @@ def test_library_witness_returns_on_restored_copy(
         else (LIB_TENANT, "B-2", LIB_SCOPE, "manual-v2", 4, 1)
     )
     assert tuple(book_row) == expected_book_row, book_row
-    world.host.key_registry.retire(KeyEntry(LIB_BOOK, LIB_TENANT, "B-2"), expected_revision=1)
+    world.host.lifecycle_registry.retire(KeyEntry(LIB_BOOK, LIB_TENANT, "B-2"), expected_revision=1)
 
     locator = world.issuer.issue(CREATED_LOAN, "restore-witness-issue")
     before = observe_business(database, physical)
@@ -155,7 +155,7 @@ def test_library_witness_returns_on_restored_copy(
     assert host2.key_registry.permits(LIB_BOOK, LIB_TENANT, "B-2") is False
     assert host2.key_registry.permits(LIB_LOAN, LIB_TENANT, CREATED_LOAN) is True
     try:
-        host2.key_registry.issue(KeyEntry(LIB_BOOK, LIB_TENANT, "B-2"))
+        host2.lifecycle_registry.issue(KeyEntry(LIB_BOOK, LIB_TENANT, "B-2"))
     except HostKeyRegistryError as error:
         assert "cannot be issued again" in str(error), error
     else:

@@ -42,6 +42,7 @@ from codology.host.read.authority import (
 )
 from codology.host.read.function import HostFunctionReadContract, HostFunctionToolset
 from codology.host.read.function_call import bind_function, bind_function_contract
+from codology.host.read.governed_read import GovernedReader
 from codology.host.read.link import HostLinkReadToolset, LinkReadContract, LinkReadResource
 from codology.model.snapshot import DefinitionKey as _DefinitionKey
 from codology.read.link_graph import BoundLinkGraph, bind_link_graph
@@ -480,9 +481,10 @@ def build(root: Path, config: PostgresConfig) -> PostgresHost:
     )
     limits = LinkTraversalLimits(4, 64, 16, 100_000, 10.0)
     discovery_limits = LinkRouteDiscoveryLimits(4, 64, 100_000, 10.0)
+    keys = _ActiveKeys()
     link_contract = LinkReadContract(
         authority=read_authority,
-        keys=_ActiveKeys(),
+        keys=keys,
         provider=provider,
         graph=graph,
         adapter=adapter,
@@ -521,12 +523,14 @@ def build(root: Path, config: PostgresConfig) -> PostgresHost:
         layout=LAYOUT,
         database=case,
         authority=authority,
+        key_registry=keys,
         registry=registry,
         policy=policy,
         session=ticket,
         grants=grants,
         read_authority=read_authority,
         link_tools=link_tools,
+        reader=GovernedReader(link_tools, grants),
         function_tools=function_tools,
         limits=limits,
         discovery_limits=discovery_limits,

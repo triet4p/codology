@@ -29,7 +29,7 @@ import pytest
 from host_operator_support import FAST, ScriptedConsole
 
 from codology import EXECUTION_READ_PERMISSION
-from codology.adapters.sqlite.provider import WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.host.authority.policy import PermissionClaim
 from codology.host.authority.store import AuthorityStore
 from codology.host.business import QUERY_TOOL_NAME, HostReadToolset, ReadResource

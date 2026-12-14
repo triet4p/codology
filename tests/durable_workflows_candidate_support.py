@@ -483,6 +483,10 @@ def installed(provisioned: _Provisioned) -> Iterator[_Installed]:
         shutil.copy2(_PROC_RUNNER, root / "app" / "procurement_workflow_candidate_runner.py")
         shutil.copy2(_PROC_HOST, root / "app" / "durable_workflow_procurement_host.py")
         shutil.copy2(_PORTS, root / "app" / "durable_workflow_field_ports.py")
+        shutil.copy2(
+            Path(__file__).with_name("key_lifecycle_support.py"),
+            root / "app" / "key_lifecycle_support.py",
+        )
         config = _candidate_config(
             root, provisioned.pins, candidate, admitted, root / "wheelhouse" / ROOT_WHEEL
         )

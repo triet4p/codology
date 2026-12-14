@@ -13,9 +13,9 @@ import pytest
 from psycopg import sql
 
 from codology.adapters.sqlite.provider import DuplicateKey
+from codology.model.snapshot import DefinitionKey
 from codology.read.query import (
     Comparison,
-    DefinitionKey,
     InvalidCursor,
     OrderBy,
     Principal,

@@ -48,7 +48,8 @@ from codology import (
     snapshot,
     validate_modules,
 )
-from codology.actions.engine import BoundAction, HandlerCtx
+from codology.actions.binding import BoundAction
+from codology.actions.engine import HandlerCtx
 from codology.actions.results import ActionResult
 from codology.adapters.sqlite.link_execution import LinkMappingProof, issue_link_mapping_proof
 from codology.adapters.sqlite.link_routes import SQLiteLinkRouteAdapter

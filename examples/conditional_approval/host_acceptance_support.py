@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from codology.actions.binding import SessionPlan
 from codology.actions.ledger import EXECUTION_READ_PERMISSION
-from codology.actions.ports import CommitOutcomeUnknown, SessionPlan, UnitOfWork
+from codology.actions.ports import CommitOutcomeUnknown, UnitOfWork
 from codology.adapters.sqlite.audit import recorder_for_provider
 from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.adapters.sqlite.resume import ResumeSQLiteProvider, ResumeSQLiteUnit
@@ -53,11 +54,7 @@ from codology.host.read.function import (
     HostFunctionReadContract,
     HostFunctionToolset,
 )
-from codology.host.read.function_call import (
-    FunctionContext,
-    bind_function,
-    bind_function_contract,
-)
+from codology.host.read.function_call import FunctionContext, bind_function, bind_function_contract
 from codology.host.records import RECORD_TOOL_NAME, HostRecordToolset, RecordContract
 from codology.host.rpc import HostToolCall, ToolReply
 from codology.host.workflow import HostActionWorkflowToolset, HostResumeToolset, ResumeContract

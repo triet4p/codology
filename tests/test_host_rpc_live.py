@@ -17,14 +17,13 @@ from uuid import uuid4
 import pytest
 
 from codology.host.authority.login import HostLogin, PasswordProfile
-from codology.host.authority.session import SessionRegistry
+from codology.host.authority.session import SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.launcher import LaunchProfile, launch_child
 from codology.host.rpc import (
     HostRpcChannel,
     HostToolCall,
     HostToolDefinition,
-    SessionGrantSet,
     ToolReply,
 )
 

@@ -53,7 +53,7 @@ from codology.host.read.link import (
     LinkReadResource,
 )
 from codology.read.mapping import ResourceBinding
-from codology.read.typed_object import KeyEntry
+from codology.read.typed_object import KeyAuthority, KeyEntry
 from conformance.links import prove_link_mapping
 from examples.governed_read import model
 from examples.governed_read.mapping import (
@@ -110,7 +110,7 @@ class ExampleHost:
     layout: str
     database: Path
     authority: AuthorityStore
-    key_registry: HostKeyRegistry
+    key_registry: KeyAuthority
     registry: SessionRegistry
     policy: HostPolicyAuthority
     session: HostSession
@@ -125,6 +125,13 @@ class ExampleHost:
     bound: BoundFunction | None = None
     contract: FunctionContract | None = None
     published: Snapshot | None = None
+
+    @property
+    def lifecycle_registry(self) -> HostKeyRegistry:
+        """The SQLite key lifecycle registry, when this host carries one."""
+        if not isinstance(self.key_registry, HostKeyRegistry):
+            raise TypeError("this host carries no SQLite key lifecycle registry.")
+        return self.key_registry
 
 
 def _grant(

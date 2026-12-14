@@ -24,6 +24,7 @@ _APP = Path(__file__).resolve().parent
 if str(_APP) not in sys.path:
     sys.path.insert(0, str(_APP))
 
+from key_lifecycle_support import lifecycle_registry  # noqa: E402
 from traversal_result_runner import _business_state, _inject_canaries  # noqa: E402  # pyright: ignore[reportPrivateUsage]
 
 from codology import DefinitionKey  # noqa: E402
@@ -134,7 +135,7 @@ def _inject_extra_target(
         (spec.middle, _EXTRA_KEYS[1]),
         (spec.source, _EXTRA_KEYS[2]),
     ):
-        host.key_registry.issue(KeyEntry(definition, tenant, key))
+        lifecycle_registry(host.key_registry).issue(KeyEntry(definition, tenant, key))
 
 
 def _build(

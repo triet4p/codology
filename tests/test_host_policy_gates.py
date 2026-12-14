@@ -64,7 +64,8 @@ from host_s9_support import (
 from codology import EXECUTION_READ_PERMISSION, link, load
 from codology.actions.binding import bind_action
 from codology.actions.engine import HandlerCtx
-from codology.adapters.sqlite.provider import SQLiteProvider, WriteStatement
+from codology.adapters.sqlite.guarded_sql import WriteStatement
+from codology.adapters.sqlite.provider import SQLiteProvider
 from codology.declarations import Action, CommitRequirement, Module, ObjectRef
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim

@@ -32,7 +32,7 @@ from codology import __file__ as codology_file
 from codology.actions.binding import BoundAction
 from codology.actions.waiting import AwaitingExecution
 from codology.adapters.sqlite.preflight import HostPreflight
-from codology.artifacts.build import ArtifactProvenance, digest_path
+from codology.artifacts.build import ONTOLOGY, ArtifactProvenance, digest_path
 from codology.artifacts.candidate import (
     PACKAGE,
     AdmittedWheel,
@@ -40,7 +40,6 @@ from codology.artifacts.candidate import (
 )
 from codology.artifacts.candidate_install import InstalledCandidate, install_candidate
 from codology.artifacts.channel import (
-    ONTOLOGY,
     ArtifactRef,
     ArtifactUnavailable,
     PulledArtifact,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import getpass
 import io
 import shutil
 import sqlite3
@@ -571,7 +572,7 @@ def test_terminal_console_uses_an_interactive_tty_and_getpass_for_the_secret(
         secret_prompts.append(prompt)
         return PASSWORD
 
-    monkeypatch.setattr(host_console.getpass, "getpass", fake_getpass)
+    monkeypatch.setattr(getpass, "getpass", fake_getpass)
     output = TTY()
     terminal = host_console.TerminalConsole(
         input_stream=TTY(f"{BOOTSTRAP_CONFIRMATION}\n"),

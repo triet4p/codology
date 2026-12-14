@@ -20,23 +20,23 @@ from typing import Protocol, cast
 
 from codology.actions.ports import TransactionUnavailable
 from codology.adapters.databricks.binding import (
-    CapabilityUnavailable,
     DatabricksBindingError,
     DatabricksBindingRequest,
     DatabricksCapability,
     DatabricksLink,
     DatabricksProof,
     DatabricksResource,
-    MappingDrift,
-    RelationDrift,
     recheck,
 )
 from codology.adapters.databricks.binding import (
     preflight as preflight_binding,
 )
 from codology.adapters.databricks.declaration import (
+    CapabilityUnavailable,
     InvalidDatabricksRequest,
+    MappingDrift,
     PermissionRefused,
+    RelationDrift,
     StatementExecutor,
     WarehouseUnavailable,
 )

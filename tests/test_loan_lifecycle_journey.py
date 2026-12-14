@@ -219,7 +219,7 @@ def _create_draft(world: _World, key: str = CREATED_LOAN, member: str = "M-2") -
         admission=admission,
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=world.host.lifecycle_registry,
         layout=world.loan_layout,
     )
 
@@ -233,7 +233,7 @@ def _lend_created(world: _World) -> None:
         grants=world.grants,
         linked=model.LIBRARY.declarations,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=world.host.lifecycle_registry,
         proof=world.proof,
         loan_ref=_ref(world, LOAN, CREATED_LOAN),
         book_ref=_ref(world, BOOK, CREATED_BOOK),
@@ -244,7 +244,7 @@ def _lend_created(world: _World) -> None:
 
 
 def _retire(world: _World, definition: DefinitionKey, key: str, expected_revision: int) -> None:
-    world.host.key_registry.retire(
+    world.host.lifecycle_registry.retire(
         KeyEntry(definition, TENANT, key), expected_revision=expected_revision
     )
 
@@ -382,7 +382,7 @@ def _typed_active_loans(world: _World) -> tuple[tuple[str, ...], int | None]:
             count_requested=True,
             traverse=None,
             cursor_scope="",
-            active=world.host.key_registry.active_set(LOAN),
+            active=world.host.lifecycle_registry.active_set(LOAN),
         )
     )
     return tuple(row.key for row in page.rows), page.count
@@ -418,7 +418,7 @@ def _insert_canary(world: _World) -> None:
             (CREATED_BOOK, CANARY_TENANT, SCOPE, "canary-book", 99),
         )
         connection.commit()
-    world.host.key_registry.issue(KeyEntry(BOOK, CANARY_TENANT, CREATED_BOOK))
+    world.host.lifecycle_registry.issue(KeyEntry(BOOK, CANARY_TENANT, CREATED_BOOK))
 
 
 @pytest.mark.parametrize("layout_name,loan_layout,link_layout,physical", LAYOUTS)

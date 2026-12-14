@@ -30,6 +30,7 @@ from installed_audit_runner_common import (  # noqa: E402
     _DownReader,
     _origin,
 )
+from key_lifecycle_support import lifecycle_registry  # noqa: E402
 from library_workflow_candidate_runner import (  # noqa: E402
     LIBRARIAN,
     LIBRARY_SCOPE,
@@ -89,7 +90,7 @@ def _lib_return(
             grants=grants,
             linked=library_model.LIBRARY.declarations,
             provider=world.raw,
-            registry=world.host.key_registry,
+            registry=lifecycle_registry(world.host.key_registry),
             proof=world.proof,
             loan_ref=_lib_loan_ref(world),
             request_key=request_key,
@@ -454,7 +455,7 @@ def _library_vector(
                     grants=world.grants,
                     linked=library_model.LIBRARY.declarations,
                     provider=world.raw,
-                    registry=world.host.key_registry,
+                    registry=lifecycle_registry(world.host.key_registry),
                     proof=world.proof,
                     loan_ref=ref,
                     request_key=request_key,
@@ -528,7 +529,7 @@ def _library_vector(
                 grants=world.grants,
                 linked=library_model.LIBRARY.declarations,
                 provider=world.raw,
-                registry=world.host.key_registry,
+                registry=lifecycle_registry(world.host.key_registry),
                 proof=world.proof,
                 loan_ref=ref,
                 request_key="audit-return-stale-1",

@@ -16,7 +16,7 @@ from uuid import uuid4
 import pytest
 
 from codology.host.authority.login import HostLogin, PasswordProfile
-from codology.host.authority.session import HostSession, SessionRegistry
+from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
 from codology.host.authority.store import AuthorityStore
 from codology.host.launcher import PROBE_TOOL_NAME, LaunchObservation, OmpChild
 from codology.host.rpc import (
@@ -25,7 +25,6 @@ from codology.host.rpc import (
     HostToolCall,
     HostToolDefinition,
     RpcRefused,
-    SessionGrantSet,
     ToolReply,
 )
 

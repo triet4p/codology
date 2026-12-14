@@ -27,6 +27,8 @@ _APP = Path(__file__).resolve().parent
 if str(_APP) not in sys.path:
     sys.path.insert(0, str(_APP))
 
+from key_lifecycle_support import lifecycle_registry  # noqa: E402
+
 import codology  # noqa: E402
 from codology.adapters.sqlite.guarded_sql import WriteStatement  # noqa: E402
 from codology.adapters.sqlite.provider import SQLiteProvider  # noqa: E402
@@ -246,7 +248,7 @@ def _create_draft(world: _World, key: str = CREATED_LOAN, member: str = "M-2") -
         admission=_admit(world, member=member),
         key=key,
         provider=world.raw,
-        registry=world.host.key_registry,
+        registry=lifecycle_registry(world.host.key_registry),
         layout=world.loan_layout,
     )
 
@@ -268,7 +270,7 @@ def _lend(
             grants=world.grants,
             linked=model.LIBRARY.declarations,
             provider=world.raw if provider is None else provider,
-            registry=world.host.key_registry,
+            registry=lifecycle_registry(world.host.key_registry),
             proof=world.proof,
             loan_ref=_ref(world, LOAN, loan_key),
             book_ref=_ref(world, BOOK, book_key),
@@ -281,7 +283,7 @@ def _lend(
 
 
 def _retire(world: _World, definition: DefinitionKey, key: str, expected_revision: int) -> None:
-    world.host.key_registry.retire(
+    lifecycle_registry(world.host.key_registry).retire(
         KeyEntry(definition, TENANT, key), expected_revision=expected_revision
     )
 
@@ -299,7 +301,7 @@ def _typed_loans(world: _World) -> tuple[tuple[str, ...], int | None]:
             count_requested=True,
             traverse=None,
             cursor_scope="",
-            active=world.host.key_registry.active_set(LOAN),
+            active=lifecycle_registry(world.host.key_registry).active_set(LOAN),
         )
     )
     return tuple(row.key for row in page.rows), page.count
@@ -334,7 +336,7 @@ def _insert_canary(world: _World) -> None:
             (CREATED_BOOK, CANARY_TENANT, SCOPE, "canary-book", 99),
         )
         connection.commit()
-    world.host.key_registry.issue(KeyEntry(BOOK, CANARY_TENANT, CREATED_BOOK))
+    lifecycle_registry(world.host.key_registry).issue(KeyEntry(BOOK, CANARY_TENANT, CREATED_BOOK))
 
 
 def _resolve_refused(
@@ -466,7 +468,7 @@ def _create_refused(world: _World, *, key: str, member: str) -> bool:
             admission=_admit(world, member=member),
             key=key,
             provider=world.raw,
-            registry=world.host.key_registry,
+            registry=lifecycle_registry(world.host.key_registry),
             layout=world.loan_layout,
         )
     except LoanCreationRefused as exc:

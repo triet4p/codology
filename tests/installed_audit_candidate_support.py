@@ -305,6 +305,10 @@ def audit_installed(audit_provisioned: _Provisioned) -> Iterator[_Installed]:
         )
         for _name in _RUNNERS:
             shutil.copy2(Path(__file__).with_name(_name), root / "app" / _name)
+        shutil.copy2(
+            Path(__file__).with_name("key_lifecycle_support.py"),
+            root / "app" / "key_lifecycle_support.py",
+        )
         yield _Installed(app=root / "app", python=candidate.python, candidate=candidate)
         provenance = audit_provisioned.pins.provenance
         _REPORT["context"] = {

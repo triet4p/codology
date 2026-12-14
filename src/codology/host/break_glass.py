@@ -28,9 +28,9 @@ from typing import Literal, cast, final
 
 from codology.actions.binding import BoundAction
 from codology.actions.decision import DecisionRecord, ExecutionSnapshot
-from codology.actions.engine import TransactionUnavailable, invoke
+from codology.actions.engine import invoke
 from codology.actions.ledger import EXECUTION_READ_PERMISSION, decode_result
-from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite
+from codology.actions.ports import CommitOutcomeUnknown, GuardedWrite, TransactionUnavailable
 from codology.actions.ports import GuardedCreate as _GC
 from codology.actions.resume import ResumeProvider
 from codology.actions.resume import resume as resume_execution
