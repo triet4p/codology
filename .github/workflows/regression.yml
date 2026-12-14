@@ -1,15 +1,14 @@
-# Cổng regression mặc định: Ruff lint/format theo scope tường minh, Pyright
-# strict theo scope tường minh, và bốn lane kiểm tra của selector versioned
-# tests/test_tiers.json (fast, scoped, import-boundary, conformance-subset)
-# qua tests/run_tiers.py. Mọi bước đều fail-closed: không bước nào được
-# hạ mức lỗi hay bỏ qua khi đỏ; lane rỗng, skip trong lane bắt buộc, hoặc
-# lệch số thu thập đều fail.
+# Cổng regression mặc định: ba cổng toàn repo (uv run --locked ruff check .,
+# uv run --locked ruff format --check ., uv run --locked pyright) và bốn lane
+# kiểm tra của selector versioned tests/test_tiers.json (fast, scoped,
+# import-boundary, conformance-subset) qua tests/run_tiers.py. Mọi bước đều
+# fail-closed: không bước nào được hạ mức lỗi hay bỏ qua khi đỏ; lane rỗng,
+# skip trong lane bắt buộc, hoặc lệch số thu thập đều fail.
 # Lane proof (cài candidate, cross-process, ma trận runner...) không nằm ở
 # đây — xem proof.yml, chỉ chạy khi gọi thủ công theo từng claim.
 # Còn mở cho quyết định của chủ dự án trước khi bật required check: hệ điều
 # hành của runner (đề xuất ubuntu-latest), duyệt SHA của các action đã pin
-# bên dưới, và xử lý các lỗi lint/format/type có sẵn trong scope (hiện tại
-# các bước Ruff/Pyright đỏ vì lỗi có sẵn — xem docs/dev/testing.md).
+# bên dưới, và bật required check trên nhánh bảo vệ (xem docs/dev/testing.md).
 
 name: Regression
 
@@ -50,26 +49,14 @@ jobs:
       - name: Sync locked environment
         run: uv sync --locked --python 3.13
 
-      - name: Ruff lint (scoped)
-        run: >-
-          uv run --locked ruff check
-          src/codology/adapters/sqlite src/codology/actions
-          tests/test_query.py tests/test_transaction.py
+      - name: Ruff lint (repo-wide)
+        run: uv run --locked ruff check .
 
-      - name: Ruff format check (scoped)
-        run: >-
-          uv run --locked ruff format --check
-          src/codology/adapters/sqlite src/codology/actions
-          tests/test_query.py tests/test_transaction.py
+      - name: Ruff format check (repo-wide)
+        run: uv run --locked ruff format --check .
 
-      - name: Pyright strict (scoped)
-        run: >-
-          uv run --locked pyright
-          src/codology/adapters/sqlite/migration_plan.py
-          src/codology/adapters/sqlite/link_routes.py
-          src/codology/adapters/sqlite/provider.py
-          src/codology/actions/engine.py
-          tests/test_query.py tests/test_transaction.py
+      - name: Pyright (repo-wide)
+        run: uv run --locked pyright
 
       - name: Tier selector check
         run: uv run --locked python tests/run_tiers.py --check
