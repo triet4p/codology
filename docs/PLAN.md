@@ -22,6 +22,7 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 - [S56 — Plugin, lifecycle và security provider](sprint-plans/sprint-56.md): HOÀN TẤT 5/5 tại d4b6189 (T01–T04 r1 + checkpoint, T05 L PASS; default lane xanh; registry host-selected, lifecycle cleanup, provider fail-closed, host Action pin, tuyến docs host plugin).
 - [S57 — Chiến lược thực thi](sprint-plans/sprint-57.md): HOÀN TẤT 5/5 tại 39e22ec (T01 r1, T02/T03 r1 + checkpoint, T04 r1, T05 L PASS; default lane xanh; dispatch tách invoke, executor tham chiếu, contrast invariants, tuyến cấu hình strategy).
 - [S58 — AI, Python và nghiệm thu P3](sprint-plans/sprint-58.md): HOÀN TẤT 6/6 tại d89e6c6 (T01–T03 r1 + checkpoint, T04/T06 r1, T05 r2 PASS; default lane xanh; tool catalog, callbacks đọc/invoke, consumer Python, quickstart extension, conformance P3) — P3 ĐÓNG (delta-gate R-P3-DR1 r1 PASS tại bae6dbc).
+- [S59 — Software Engineering Intelligence](sprint-plans/sprint-59.md): ĐỀ XUẤT, CHƯA BẮT ĐẦU — dogfood sau P3, không phải P4. Owner đã khởi tạo [Evidence Graph](https://github.com/triet4p/evidence-graph) làm repo ứng dụng độc lập. [Tiền công việc](sprint-plans/sprint-59.md#tiền-công-việc) còn chờ xác nhận phạm vi/quyền, build và bàn giao wheel core Codology ghim theo revision/version/SHA-256, và chuẩn bị nguồn bằng chứng S58 offline. Ứng dụng giải thích tính nhất quán của bằng chứng, không thay review, checkpoint hay đóng sprint. Xem [bài toán](software-engineering-intelligence.md).
 
 ## Backlog / future work
 
