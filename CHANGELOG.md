@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Changed
 - The integrated consumer candidate example builds (`inbox_app`, `automation_job`, `ai_consumer`) now live under `examples/conditional_approval/` instead of the local-only worker records tree, and the installed-candidate lane stages them from there; the standalone admission-evidence command in the clean-install guide is retired in favour of the durable pytest lane, and guides now mark links and lab commands under the local records tree as worktree-only.
 - The top-level `README.md` is now a short product landing page: Developer Preview label for `0.1.0` (not yet on PyPI), checkout install, a SQLite replenishment quickstart, support/limitations, links to the developer docs and examples, the independent Evidence Graph application, and contributing/license status. Detailed technical material previously carried in the README now lives in (or is linked from) the canonical developer docs under `docs/dev/`, including the former-to-current import path map in `docs/dev/source-layout.md`.

@@ -1,12 +1,12 @@
 # Codology
 
-> **Developer Preview** · `0.1.0` not yet on PyPI — install from a source checkout (see below).
+> **Developer Preview** · `0.1.0` on PyPI — install from the package index (see below).
 
 Codology is a code-first Python framework for defining entities, relations, and business behaviour as a typed, versioned contract (Ontology-as-Code), with an embedded engine that executes that contract on the host's existing infrastructure. The Python package is `codology`; Ontology-as-Code is the concept name, not the package name. It is for developers and business authors who want one checked definition to serve applications, automation, and AI consumers, and for hosts that need tenant/scope policy, approval, and durable transactions at the execution boundary.
 
-## Install from source
+## Install
 
-**Checkout install.** Codology `0.1.0` is not published to PyPI yet, so there is no package-index install; clone the repository and sync the locked environment instead.
+**Package-index install.** Codology `0.1.0` is published on PyPI, so install it with `uv add codology==0.1.0` (or `pip install codology==0.1.0`). To work from source instead — for development or the examples in this checkout — clone the repository and sync the locked environment.
 
 Requirements: Python 3.13 and [uv](https://docs.astral.sh/uv/).
 
