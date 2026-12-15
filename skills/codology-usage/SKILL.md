@@ -1,6 +1,6 @@
 ---
 name: codology-usage
-description: Use Codology correctly end to end — install it, declare a typed ontology-as-code model, run load/link/snapshot, and use the public read/action APIs without internal-API or host-authority confusion. Use when setting up Codology, writing declarations (ObjectType, Link, Module, Function, Action), choosing import paths, or diagnosing import-boundary and declaration-vs-authority errors. Developer Preview 0.1.0 from a source checkout; not on PyPI.
+description: Use Codology correctly end to end — install it, declare a typed ontology-as-code model, run load/link/snapshot, and use the public read/action APIs without internal-API or host-authority confusion. Use when setting up Codology, writing declarations (ObjectType, Link, Module, Function, Action), choosing import paths, or diagnosing import-boundary and declaration-vs-authority errors. Developer Preview 0.1.0 published on PyPI — `pip install codology==0.1.0`.
 ---
 
 # Codology Usage
@@ -40,7 +40,7 @@ Gather these before writing code; ask for only what is missing:
 | Input | Why |
 |---|---|
 | Python 3.13 and [`uv`](https://docs.astral.sh/uv/) available | Pinned toolchain for the checkout install |
-| A Codology checkout (or an environment where `import codology` succeeds) | `0.1.0` is a Developer Preview and is **not published to PyPI** — there is no package-index install |
+| A Codology checkout (or an environment where `import codology` succeeds) | `0.1.0` is a Developer Preview, **published on PyPI** — install with `pip install codology==0.1.0` |
 | Domain identities and versions to declare | Identity/version are explicit strings, never inferred from class or file names |
 | Intended surface: declare-only, bind+read, or action write | Determines whether a binding/store and host authority are in scope at all |
 | Backend/profile actually claimed | SQLite is the initial profile; PostgreSQL is optional/experimental; Databricks is an experimental read-only binding. Never claim parity beyond the stated profile |
@@ -184,7 +184,8 @@ overwrite an existing file — use a fresh `--db` path when repeating.
 ## Boundaries and limits
 
 - Developer Preview: no API-stability, parity, or SLA commitments; APIs
-  may change before a stable release. `0.1.0` is not on PyPI.
+  may change before a stable release. `0.1.0` is published on PyPI
+  (`pip install codology==0.1.0`).
 - Determine whether a symbol is public, internal, or experimental from the
   profile-compatibility matrix in the repository docs — not from its mere
   presence in `codology.__all__` or in a submodule.

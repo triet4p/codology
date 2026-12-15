@@ -2,9 +2,9 @@
 
 ## Install and environment
 
-- Install from a source checkout with `uv sync --locked --no-dev`
-  (Python 3.13). `0.1.0` is a Developer Preview and is not on PyPI; do not
-  write `pip install codology` instructions.
+- Install the published release with `pip install codology==0.1.0`, or
+  from a source checkout with `uv sync --locked --no-dev` (Python 3.13).
+  `0.1.0` is a Developer Preview published on PyPI.
 - Keep extras opt-in: `--extra host` / `--extra postgres` only when the
   task actually uses host verification or the experimental PostgreSQL
   profile. The base install has no runtime dependencies.

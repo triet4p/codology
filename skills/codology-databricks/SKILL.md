@@ -61,7 +61,7 @@ Gather these before writing code; ask for only what is missing:
 | Input | Why |
 |---|---|
 | Python 3.13 and [`uv`](https://docs.astral.sh/uv/) available | Pinned toolchain for the checkout install |
-| A Codology source checkout (`import codology` prints `0.1.0`) | `0.1.0` is a Developer Preview and is **not published to PyPI** — there is no package-index install |
+| A Codology source checkout (`import codology` prints `0.1.0`) | `0.1.0` is a Developer Preview, **published on PyPI** — install with `pip install codology==0.1.0` |
 | **No Codology `databricks` extra exists** | `pyproject.toml` declares only `host` and `postgres` extras. Do not invent `--extra databricks`; the lab route needs no Python extra at all, and the product connector route needs a host-installed `databricks-sql-connector` (below) |
 | One valid credential/binding form (next table) | The binding itself never holds a credential; exactly one host transport owns authentication |
 | Unity Catalog grants for the session identity | `USE CATALOG` / `USE SCHEMA` / `SELECT` on every mapped table, granted host-side; a denial surfaces as `PermissionRefused`, never silently degraded |
@@ -254,7 +254,8 @@ never substitutes another identity or backend after either.
 ## Boundaries and limits
 
 - **Experimental, read-only, Developer Preview.** No API-stability,
-  parity, or SLA commitments; `0.1.0` is not on PyPI. Examples and this
+  parity, or SLA commitments; `0.1.0` is published on PyPI
+  (`pip install codology==0.1.0`). Examples and this
   skill directory are repository content, not wheel content; the library
   never imports either.
 - **No write path exists.** `DatabricksCapability` offers only

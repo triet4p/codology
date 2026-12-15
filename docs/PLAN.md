@@ -26,7 +26,7 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 - [S58 — AI, Python và nghiệm thu P3](sprint-plans/sprint-58.md): HOÀN TẤT 6/6 tại d89e6c6 (T01–T03 r1 + checkpoint, T04/T06 r1, T05 r2 PASS; default lane xanh; tool catalog, callbacks đọc/invoke, consumer Python, quickstart extension, conformance P3) — P3 ĐÓNG (delta-gate R-P3-DR1 r1 PASS tại bae6dbc).
 - [S59 — Software Engineering Intelligence](sprint-plans/sprint-59.md): HOÀN TẤT 10/10 — dogfood sau P3, không phải P4. App [Evidence Graph](https://github.com/triet4p/evidence-graph) độc lập cài wheel Codology 0.1.0 đã pin (`4861ce9c`, SHA-256 `0b9c9363…ef20d8`), bundle offline snapshot `df2547ee` (19/19), projection SQLite rebuild-identical, ontology typed + Function chỉ đọc + CLI giải thích cùng kết quả, oracle độc lập 6/6 khớp. Không thay review, checkpoint hay đóng sprint. Xem [bài toán](software-engineering-intelligence.md).
 
-- [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): ĐỀ XUẤT.
+- [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): HOÀN TẤT 15/15 tại `3d028a8` (T01/T02 R2 PASS, T03/T05/T10/T11 R1 PASS, T12 F-R1 PASS + checkpoint, T13 R2 PASS, các task L còn lại PASS; repo ổn định: lint/format/type toàn repo xanh qua CI, `artifacts/` bị loại khỏi Git qua cutover `d23ce158`, MIT LICENSE, 6 skill agentic độc lập; `codology==0.1.0` công bố trên PyPI kèm GitHub Release `v0.1.0` cùng bộ wheel/sdist đã kiểm — workflow fix `--repo` ghi chú cho bản sau, tag/filename còn hardcode `v0.1.0` cần tham số hóa trước 0.1.1).
 
 ## Backlog / future work
 

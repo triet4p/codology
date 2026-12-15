@@ -1,6 +1,6 @@
 ---
 name: codology-postgres
-description: Connect Codology to PostgreSQL end to end — install the postgres extra, pass role-based writer/reader DSNs explicitly through PostgresHost, select the postgres-lab profile fail-closed, and prove a minimal governed read. Use when setting up or checking a --profile postgres-lab workspace, diagnosing profile/binding/session refusals, or distinguishing a connectivity failure from a catalog-proof refusal. Isolated lab environments only; never production credentials. Developer Preview 0.1.0 from a source checkout; not on PyPI.
+description: Connect Codology to PostgreSQL end to end — install the postgres extra, pass role-based writer/reader DSNs explicitly through PostgresHost, select the postgres-lab profile fail-closed, and prove a minimal governed read. Use when setting up or checking a --profile postgres-lab workspace, diagnosing profile/binding/session refusals, or distinguishing a connectivity failure from a catalog-proof refusal. Isolated lab environments only; never production credentials. Developer Preview 0.1.0 published on PyPI — `pip install codology==0.1.0`.
 ---
 
 # Codology PostgreSQL Connection
@@ -50,7 +50,7 @@ Gather these before writing code; ask for only what is missing:
 | Input | Why |
 |---|---|
 | Python 3.13 and [`uv`](https://docs.astral.sh/uv/) available | Pinned toolchain for the checkout install |
-| A Codology source checkout (`import codology` succeeds, prints `0.1.0`) | `0.1.0` is a Developer Preview and is **not published to PyPI** — there is no package-index install |
+| A Codology source checkout (`import codology` succeeds, prints `0.1.0`) | `0.1.0` is a Developer Preview, **published on PyPI** — install with `pip install codology==0.1.0` |
 | The `postgres` extra installed in the environment | The base install has no driver; without the extra the profile refuses before connecting |
 | For the lab profile only: env `REPL_LAB_PG_URL` in the current shell | The lab **owner** connection, from the host secret store — set in the shell, never written to a file, log, or this skill's sample config |
 | An **isolated** lab server (schema `repl_lab`, roles `repl_writer`/`repl_reader`) | The live check is only ever run against a provisioned isolated environment, never production |
@@ -223,7 +223,8 @@ write selection. On the read/check route of this skill, neither is expected.
   not this boundary and never a runtime dependency; their env probes
   (`PGHOST`, conformance DSNs) are not the product profile's recipe.
 - Developer Preview: no API-stability, parity, or SLA commitments.
-  `0.1.0` is not on PyPI. Examples and this skill directory are repository
+  `0.1.0` is published on PyPI (`pip install codology==0.1.0`).
+  Examples and this skill directory are repository
   content, not wheel content; the library never imports either.
 - Keep credentials out of declarations, bindings, sample configs, and logs:
   DSNs live in the host secret store and are passed explicitly; `bound.proof`

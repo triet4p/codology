@@ -1,6 +1,6 @@
 ---
 name: codology-sqlite
-description: Connect Codology to a local SQLite file end to end — seed a fresh sample database, preflight and bind the declared mapping to that exact file, and prove a minimal typed read with Link traversal. Use when setting up or checking a --db SQLite workspace, diagnosing binding/mapping_drift or missing-file errors, or distinguishing SQLite misconfiguration from a read failure. Local file only; no external credentials. Developer Preview 0.1.0 from a source checkout; not on PyPI.
+description: Connect Codology to a local SQLite file end to end — seed a fresh sample database, preflight and bind the declared mapping to that exact file, and prove a minimal typed read with Link traversal. Use when setting up or checking a --db SQLite workspace, diagnosing binding/mapping_drift or missing-file errors, or distinguishing SQLite misconfiguration from a read failure. Local file only; no external credentials. Developer Preview 0.1.0 published on PyPI — `pip install codology==0.1.0`.
 ---
 
 # Codology SQLite Connection
@@ -45,7 +45,7 @@ Gather these before writing code; ask for only what is missing:
 | Input | Why |
 |---|---|
 | Python 3.13 and [`uv`](https://docs.astral.sh/uv/) available | Pinned toolchain for the checkout install |
-| A Codology source checkout (`import codology` succeeds, prints `0.1.0`) | `0.1.0` is a Developer Preview and is **not published to PyPI** — there is no package-index install |
+| A Codology source checkout (`import codology` succeeds, prints `0.1.0`) | `0.1.0` is a Developer Preview, **published on PyPI** — install with `pip install codology==0.1.0` |
 | A `--db` path that does **not** exist yet for seeding | `fixture` creates exactly one new file and refuses to overwrite, reset, or migrate |
 | The declarations already written (or the sample ones in `examples/replenishment/model.py`) | Binding proves a declared mapping against a file; it invents no schema |
 | Nothing else | No username, password, token, host, or environment variable is read on the SQLite `--db` route |
@@ -242,7 +242,8 @@ neither is expected.
   (`databricks-lab`) profiles are separate, credential-bearing routes
   outside this skill.
 - Developer Preview: no API-stability, parity, or SLA commitments.
-  `0.1.0` is not on PyPI. Examples and this skill directory are
+  `0.1.0` is published on PyPI (`pip install codology==0.1.0`).
+  Examples and this skill directory are
   repository content, not wheel content; the library never imports either.
 - Keep credentials, connection strings, and absolute paths out of
   declarations, bindings, and logs. On this route there are none to keep.
