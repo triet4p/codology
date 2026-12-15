@@ -65,6 +65,8 @@ Observer của host phải mở **kết nối read-only riêng**, đọc raw row
 - Preflight đọc DDL và audit row nhưng không chạy handler, không đọc authority/policy live, không chứng minh consumer cũ tương thích và không thay full conformance. Không đo latency/throughput/coverage hay đưa support matrix vào đây.
 - Trang này chỉ mô tả helper migration SQLite. Một rehearsal migration PostgreSQL riêng nằm trong [T19](../../artifacts/sprint-10/workers/S10-T19-A1.md) và [bằng chứng adapter PostgreSQL](postgres-product-adapter.md#7-evidence-and-limits); chúng không chứng minh API migration tổng quát, D5 profile do owner chọn, rollback production hay cam kết hỗ trợ.
 
+Harness, evidence và liên kết trong phần này (kể cả rehearsal được dẫn ở mục Giới hạn) là hồ sơ cục bộ tại worktree này: script không được track và không có trong bản clone mới, nên lệnh chỉ chạy được tại worktree đã có sẵn script; liên kết/path vào `artifacts/` không phải bằng chứng truy cập được công khai.
+
 ## Bằng chứng
 
 Harness tái lập: `.venv/Scripts/python.exe artifacts/sprint-10/artifacts/migration-evidence.py`; evidence tại `artifacts/sprint-10/artifacts/t10/evidence.json`. Kết quả worker: `artifacts/sprint-10/workers/S10-T10-A1.md`.

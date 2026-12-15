@@ -44,7 +44,7 @@ không được dẫn link vào chúng như bằng chứng duy nhất:
 
 | Thư mục | Vai trò thật |
 |---|---|
-| `artifacts/` (gốc repo) | Hồ sơ làm việc cục bộ của agent/worker (state, checkpoint, evidence theo sprint). **Phân biệt với** `src/codology/artifacts/`, module thư viện được đóng vào wheel. File mới viết vào `artifacts/` là cục bộ ngay cả khi thư mục từng chứa file được track trong lịch sử; muốn công bố một kết quả thì viết lại thành tài liệu ở `docs/` với link bền |
+| `artifacts/` (gốc repo) | Hồ sơ làm việc cục bộ của agent/worker (state, checkpoint, evidence theo sprint). **Phân biệt với** `src/codology/artifacts/`, module thư viện được đóng vào wheel. File mới viết vào `artifacts/` là cục bộ ngay cả khi thư mục từng chứa file được track trong lịch sử; muốn công bố một kết quả thì viết lại thành tài liệu ở `docs/` với link bền. Sau cutover lịch sử công khai, thư mục gốc `artifacts/` không được track: liên kết cũ vào đây chỉ vị trí hồ sơ cục bộ, có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai |
 | `experiments/` | Scratch thử nghiệm cục bộ; một thử nghiệm chỉ thành mã nguồn bền khi được chuyển vào `examples/`, `tests/` hoặc `conformance/` đúng vai trò |
 | `.tmp/`, `.venv/`, `dist/`, `build/`, cache (`.pytest_cache/`, `.ruff_cache/`, `__pycache__/`) | Scratch, môi trường và đầu ra build cục bộ; `dist/` là nơi `uv build` ghi wheel/sdist, không phải nguồn |
 

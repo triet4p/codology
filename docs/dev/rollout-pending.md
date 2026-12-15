@@ -44,6 +44,8 @@ Refusal xảy ra trước handler: evidence ghi `runner_launched = false` (trừ
 
 ## 4. Tái lập và giới hạn
 
+Dòng pytest là check bền; harness sprint-10 và các đường evidence/worker trong mục này là cục bộ tại worktree này (script không được track, không có trong bản clone mới).
+
 ```text
 .venv/Scripts/python.exe artifacts/sprint-10/artifacts/rollout-evidence.py
 .venv/Scripts/python.exe -m pytest -q tests/test_revision_resolution.py

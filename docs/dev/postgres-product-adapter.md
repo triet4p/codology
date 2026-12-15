@@ -54,6 +54,8 @@ metadata, dependency closure and inventory are recorded in the
 [installed-artifact evidence](../../artifacts/sprint-10/artifacts/t18/evidence.json);
 that record is not a support matrix or a published-package claim.
 
+Links into `artifacts/` name local working records only; `artifacts/` is not part of the public history, so such a link may not resolve in a fresh clone and is not publicly accessible proof.
+
 ## 2. Host-declared mapping
 
 Each `PostgresResource` pins one exact `(identity, version)` definition to one physical table through a `ValueCodec` with `StorageProfile.POSTGRESQL`, plus explicit tenant, scope, key and revision columns. Codec fields, concrete Python types, scale/unit/currency/epoch pins and physical column names are all host-bound; nothing is inferred from annotations, names or row data. A link declares its exact target version, cardinality, optionality, foreign-key side, the paired physical key columns and whether a unique target is claimed. Ledger, decision and outbox tables are declared separately as capability prerequisites.
@@ -117,6 +119,8 @@ This surface persists approval state; it does not deliver an effect, run a relay
 The host owns physical renames. A new mapping version binds the renamed columns: catalog and proof digests change, while the logical `(definition, key, tenant, instance revision)` and the decoded `Value` stay the same. An issued ref from the old mapping resolves through the new mapping because it carries logical identity, not a column name. A binding with the stale mapping is refused before a read; there is no silent remap, latest mapping, or fallback to SQLite or a fixture. Representation, codec, identity or tenant changes are not renames and need their own migration evidence.
 
 ## 7. Evidence and limits
+
+The worker records and evidence JSON linked from this section live under `artifacts/` as local working evidence at this worktree; they are not part of the public history and may not resolve in a fresh clone.
 
 The live rehearsals use synthetic schemas and writer/reader/observer roles on an isolated local PostgreSQL cluster. The observer uses its own role and connection and compares durable state across positive and refusal cases. See [the binding worker record](../../artifacts/sprint-10/workers/S10-T14-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t14/evidence.json) for binding, rename and guarded-write checks; [the approval worker record](../../artifacts/sprint-10/workers/S10-T17-A1.md) and [evidence JSON](../../artifacts/sprint-10/artifacts/t17/evidence.json) for waiting, callback, resume, reapproval, revocation, cross-tenant, race and commit-fault checks; [the read worker record](../../artifacts/sprint-10/workers/S10-T15-A1.md) with [read evidence](../../artifacts/sprint-10/artifacts/t15/evidence.json) for typed reads, both traversal modes, Function, drift/refusal cases and SQLite parity; [the transaction worker record](../../artifacts/sprint-10/workers/S10-T16-A1.md) with [write evidence](../../artifacts/sprint-10/artifacts/t16/evidence.json) for one physical write+ledger+outbox transaction, replay, stale/concurrent claims, read-only and split-session refusal, lost-acknowledgement `UNKNOWN` and reconcile; and [the migration worker record](../../artifacts/sprint-10/workers/S10-T19-A1.md) with [migration evidence](../../artifacts/sprint-10/artifacts/t19/evidence.json) for one host-owned additive migration, data/tenant-Link audits, fail-closed negatives, pre-migration snapshot, pinned pending B1/B2 and live reauthorization.
 

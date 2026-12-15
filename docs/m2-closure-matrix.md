@@ -2,6 +2,8 @@
 
 **Trạng thái: M2 ĐÃ ĐÓNG; M3 ĐÃ ĐÓNG (owner OPEN-12, 2026-12-11).** Phạm vi gốc là Python nhúng, SQLite file-backed trước (layout chuẩn và FIELD remap theo lane), core/ports portable, host sở hữu dữ liệu và authority. Ma trận này dùng để chọn việc còn thiếu, không phải chứng nhận cho một candidate. [Roadmap](PLAN.md#milestones-tiep-theo) · [Readiness F/C](product-readiness.md#ma-tran-core-ontology) · [Guide M2–M3](dev/m2-m3-implementation-guide.md) · [Sprint 24](sprint-plans/sprint-24.md) · [Sprint 27](sprint-plans/sprint-27.md).
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai. Bằng chứng bền là mã, test và tài liệu trong cây được track.
+
 ## Cách đọc và thứ tự ưu tiên của nguồn
 
 1. Lấy [quyết định owner](../.agents/memory/decisions.md#2026-12-03-adopt-owner-approved-durable-workflow-contracts) và [D12-01–06](sprint-plans/sprint-12.md#owner-decisions) làm chuẩn ngữ nghĩa; áp dụng bổ sung [field-write live](../.agents/memory/decisions.md#2026-12-06-use-live-host-grants-for-logical-write-fields) và [exact pin cho committed replay](../.agents/memory/decisions.md#2026-12-07-preserve-the-authoritative-exact-pin-for-committed-replay) trong phạm vi đã chọn. S12 hoàn tất **thiết kế M1**, không tạo runtime PASS. D15-01 thiết lập đường package canonical, không mở lại API cũ ([S15](sprint-plans/sprint-15.md#s15-owner-decisions), [review](../artifacts/sprint-15/reviews/S15-T14-C1-R2.md)).

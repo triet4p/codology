@@ -19,6 +19,8 @@ Một người tiếp quản dự án thấy sáu công việc đều được �
 
 ## 2. Ca thực tế đầu tiên: đọc lại Sprint 58
 
+Các liên kết `artifacts/` trong bảng và đoạn dưới đây chỉ vị trí hồ sơ làm việc cục bộ tại máy này; chúng không thuộc lịch sử công khai, có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai.
+
 Dùng [kế hoạch S58](sprint-plans/sprint-58.md) để xác định tập công việc, quy trình và trạng thái khai báo. [PLAN](PLAN.md) ghi nhận 6/6 tại `d89e6c6`. Không dùng chính dòng tổng kết đó làm bằng chứng độc lập cho sáu công việc.
 
 | Việc | Điều đáng kiểm tra | Nguồn đối chiếu mẫu |

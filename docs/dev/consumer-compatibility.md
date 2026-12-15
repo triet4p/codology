@@ -55,6 +55,8 @@ Dữ liệu lưu sai (`rate` hoặc `ceiling` âm) bị `FieldValueRejected` v�
 
 ## 5. Tái lập
 
+Dòng pytest là check bền; harness sprint-10 và đường evidence dưới đây là cục bộ tại worktree này (script không được track, không có trong bản clone mới).
+
 ```text
 .venv/Scripts/python.exe -m pytest -q tests/test_consumer_compatibility.py
 .venv/Scripts/python.exe artifacts/sprint-10/artifacts/consumer-evidence.py

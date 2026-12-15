@@ -343,7 +343,7 @@ hành nhưng vẫn từ chối trước khi đọc hàng canary cùng key.
 CODOLOGY_INBOX_INPUTS=<trusted-input-root> CODOLOGY_INBOX_REFUSAL_REPORT=<report-path> uv run pytest -q tests/test_installed_inbox.py -k matrix_refusal
 ```
 
-Report máy đọc được ghi dưới `artifacts/sprint-22/`. Chỉ PASS toàn ma trận khi
+Report máy đọc được ghi dưới `artifacts/sprint-22/` (thư mục hồ sơ cục bộ tại máy chạy; không có trong bản clone công khai). Chỉ PASS toàn ma trận khi
 cả bốn tổ hợp được chạy; subset được ghi `PASS (subset)` kèm danh sách tổ hợp
 không được đánh giá. Đây là bằng chứng A4 cho đúng candidate đó, không phải
 claim delivery, M2/M3 toàn diện hay release.
@@ -753,21 +753,24 @@ The R2 run passed 30 tests with manifest verdict `PASS`, `missing: []` and 37 re
 
 Five manifest cells remain untested, and one further exclusion applies on the wheel: PostgreSQL layouts (SQLite file-backed only, per A4); Procurement approval/resume on the FIELD layout (the conditional graph has no FIELD mapping; the FIELD fast lane is proven); Library durable-locator resolver/pin pre-dispatch refusals record no fact (the direct `ReturnLoan` gate vectors are proven instead); audit export as filesystem bytes (export is one atomic `ToolReply` document, and a refused export emits no bytes); numeric timing behaviour (A2 sets no timing SLA and no timing claim is made); and lost-ACK `UNKNOWN`, which is not re-proven on the wheel (it remains checkout-proven in S16/T02). The T03 subset-scope visibility limit also stands unchanged. This lane is evidence for that one candidate and the reviewed audit seams only, not an M2/M3 closure, generic audit, PostgreSQL, production, support or release claim.
 
-Harness tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD`:
+Harness cục bộ tái lập toàn bộ các bước trên, gồm cả việc tạo checkout cô lập từ `HEAD` (script chỉ có tại worktree này, không được track và không có trong bản clone mới; lệnh dưới đây chỉ chạy tại worktree đã có sẵn script):
 
 ```text
 .venv/Scripts/python.exe artifacts/sprint-10/artifacts/install-evidence.py
 ```
 
-Kết quả ghi tại [evidence cài sạch](../../artifacts/sprint-10/artifacts/t08/evidence.json).
+Kết quả ghi tại [evidence cài sạch](../../artifacts/sprint-10/artifacts/t08/evidence.json) — liên kết này chỉ vị trí hồ sơ cục bộ, có thể không phân giải được ngoài worktree này.
 
 ### Installed integrated consumer candidate lane
 
 `tests/consumer_candidate_inputs.py` provisions one offline `[host]`
-candidate from the reviewed revision `bff84cb2ed57faed58d69b3088188b8da1257adc`
-(root wheel digest `sha256:7abd4b88…07517`, built twice offline with identical
+candidate from the reviewed revision pinned there (`EXPECTED_REVISION`, with
+`EXPECTED_ROOT_DIGEST` for the root wheel built twice offline with identical
 bytes) and stages the integrated consumer application beside it: the app,
-automation job and AI requester builds, plus the conditional-approval graph,
+automation job and AI requester builds
+(`examples/conditional_approval/inbox_app.py`,
+`examples/conditional_approval/automation_job.py` and
+`examples/conditional_approval/ai_consumer.py`), plus the conditional-approval graph,
 schema, fixture and runtime wiring, every file byte-pinned by the separate
 snapshot in `tests/installed_consumer_app_snapshot.json`. The host config also
 pins the consumer contract `m4-consumer/1.0.0`, the exact runtime child build
@@ -785,13 +788,13 @@ wheelhouse is local and is never downloaded):
 uv run --offline --no-sync python tests/consumer_candidate_inputs.py --dependency-wheelhouse <local-wheelhouse> --output <input-root>
 ```
 
-The narrow checks are `uv run pytest -q tests/test_installed_consumer_candidate.py`
-and the runnable admission evidence
-`uv run python artifacts/sprint-38/workers/S38-T01-A1-admission-evidence.py`,
-which recomputes the staged digests independently, installs the admitted
-candidate in a fresh environment outside the checkout import path, probes the
-child for origin, inventory and graph pins, and writes
-`artifacts/sprint-38/workers/S38-T01-A1-admission-manifest.json`. This lane
+The narrow check is `uv run pytest -q tests/test_installed_consumer_candidate.py`:
+it recomputes the staged digests independently, installs the admitted
+candidate in a fresh environment outside the checkout import path, and probes the
+child for origin, inventory and graph pins. (An earlier standalone admission
+evidence script and its manifest lived under `artifacts/sprint-38/workers/` as
+local worker evidence; that command is retired — `artifacts/` is not part of
+the public history, so it is not a runnable check in a fresh clone.) This lane
 proves candidate admission only; it runs no consumer journey and claims no
 upgrade, delivery or pilot result.
 

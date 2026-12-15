@@ -4,6 +4,8 @@
 
 [← Tài liệu developer](README.md) · [Đối chiếu mục tiêu](../product-readiness.md) · [Kế hoạch Sprint 10](../sprint-plans/sprint-10.md)
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai. Bằng chứng bền là mã, test và tài liệu trong cây được track.
+
 ## 1. Cách đọc
 
 Ba trục phải đọc riêng; một trục xanh không kéo trục khác lên:

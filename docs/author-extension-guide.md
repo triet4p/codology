@@ -448,6 +448,6 @@ PY
 - [Ví dụ nấc 2](../examples/atomic_approval/README.md) — regression đường đồng bộ.
 - [Ví dụ đa miền chạy được](../examples/break_glass_access/README.md) — Load/Link/Snapshot, binding một session và các nhánh runtime.
 - [CLI consumer độc lập](../examples/purchase_order_cli/README.md) — hợp đồng `ApprovePurchaseOrder` từ tiến trình riêng.
-- [Bằng chứng bàn giao](../artifacts/sprint-6/tasks/S6-T5-A1.md) — lệnh, kết quả và giới hạn đã kiểm chứng.
+- [Bằng chứng bàn giao](../artifacts/sprint-6/tasks/S6-T5-A1.md) — hồ sơ cục bộ tại worktree này (không thuộc lịch sử công khai): lệnh, kết quả và giới hạn đã kiểm chứng.
 - [Ví dụ tĩnh Procurement/Finance](../examples/procurement_finance/README.md) — Load/Link/snapshot và sáu lỗi tĩnh.
 - [Developer Contract](official/design/developer-contract.md), [Consumer Contract](official/design/consumer-contract.md), [Evolution & Cross-Domain Validation](official/design/evolution-and-cross-domain.md), [Implementation Baseline](official/design/implementation-baseline.md).

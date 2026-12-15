@@ -47,6 +47,8 @@ D4: host sở hữu DDL và dữ liệu; migration đi theo expand → backfill 
 - Compatibility là khai báo của host, không chứng minh hành vi tương đương; artifact khớp không suy ra mapping, codec, dữ liệu, policy hay driver khớp. Không chạy full suite, không đo latency/coverage/SLO.
 - The current `RevisionPin` fixture does not pin a Python/driver dependency closure or public wire/ref outside process. The owner-approved design requires long-lived workflows to retain exact trusted artifact and dependency pins; a versioned runtime pin/API and that dependency-retention integration are not yet implemented. Resolution does not migrate schema, replay or resume; the host uses stored exact pins and the [pending rollout guide](rollout-pending.md).
 
+Harness và evidence trong mục này là hồ sơ cục bộ tại worktree này: script không được track và không có trong bản clone mới, nên lệnh chỉ chạy được tại worktree đã có sẵn script; liên kết/path vào `artifacts/` không phải bằng chứng truy cập được công khai.
+
 ## Bằng chứng
 
 Harness tái lập: `.venv/Scripts/python.exe artifacts/sprint-10/artifacts/resolution-evidence.py`; evidence tại `artifacts/sprint-10/artifacts/t09/evidence.json`. Kết quả worker: `artifacts/sprint-10/workers/S10-T09-A1.md`. Pin bền và rollout/rollback: `artifacts/sprint-10/artifacts/rollout-evidence.py`, `artifacts/sprint-10/artifacts/t13/evidence.json`, `artifacts/sprint-10/workers/S10-T13-A1.md`.

@@ -3,6 +3,8 @@
 [← Tài liệu developer](README.md) · [README sản phẩm](../../README.md)
 Toàn bộ phần trạng thái, ma trận hỗ trợ, quyết định đã chốt và giới hạn từ README trước, kèm đối chiếu S9 (T20/T21) ở cuối.
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai. Bằng chứng bền là mã, test và tài liệu trong cây được track.
+
 ## Trạng thái
 
 Sprint 4 đã hoàn tất với lát cắt thực thi nguyên tử đồng bộ. [Sprint 5](../../docs/sprint-plans/sprint-5.md) đã phủ manifest ghim revision, trạng thái chờ ở cửa `invoke`, cửa quyết định duyệt, resume, ghi outbox cùng transaction, relay local và consumer mẫu nấc 3 chạy trên SQLite thật. Các phần đã có:

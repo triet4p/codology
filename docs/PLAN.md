@@ -8,6 +8,8 @@ Package Python gốc là `codology`; OaC là tên khái niệm. [Implementation 
 
 [Định hướng sản phẩm (ROADMAP)](ROADMAP.md) mô tả giá trị người dùng và các ưu tiên chiến lược. PLAN là nguồn chuẩn cho thứ tự triển khai, phạm vi, trạng thái mốc, lịch sử bàn giao và các cổng phê duyệt; sprint plan giữ tiêu chí và task, [readiness](product-readiness.md) truy vết claim, [closure matrix](m2-closure-matrix.md) giữ ranh giới M2/M3. Điều kiện qua mốc không phải phê duyệt thực thi; profile, vector và ngưỡng mới là đề xuất ở từng sprint.
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai. Bằng chứng bền là mã, test và tài liệu trong cây được track.
+
 ## Active sprints
 
 **P3 — Extensibility** HOÀN TẤT (S55–S58 + deep-review P3: FAIL 2 findings procedural → delta-gate R-P3-DR1 r1 PASS tại bae6dbc; P0–P3 Developer Preview hoàn tất, P4 hoãn theo nhu cầu).

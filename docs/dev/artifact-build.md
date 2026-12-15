@@ -4,6 +4,8 @@
 
 `codology.artifacts.build` dựng và kiểm artifact **tại chỗ** từ một revision nguồn đã ghim. Đây là bề mặt build/verify, không phải kênh publish, không ký và không tuyên bố hỗ trợ sản phẩm. Quyết định phân phối D2 được ghi trong [sổ quyết định](../../.agents/memory/decisions.md#2026-11-30-build-wheel-sdist-and-a-separate-ontology-artifact-with-external-provenance); phần còn lại của D2 (kênh thử, license, signing, quyền publish) vẫn là quyết định riêng.
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ tại worktree này; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai.
+
 ## Đơn vị phân phối
 
 | Artifact | Nguồn đã ghim | Version | Định danh |

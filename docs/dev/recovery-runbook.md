@@ -4,6 +4,8 @@
 
 Đây là checklist cho **lab cô lập**. Bằng chứng hiện có dùng fixture tổng hợp, artifact cài non-editable và PostgreSQL loopback/SQLite cục bộ; không phải quy trình đã chứng nhận cho production, dịch vụ quản lý, HA/PITR hay receiver bên ngoài. Trước mọi pilot phải điền đầy đủ bảng chủ sở hữu ở cuối trang và chạy diễn tập với đúng host, engine, consumer và receiver sẽ dùng. Không có owner/quyền truy cập xác minh được thì không mở pilot.
 
+Các script lab sprint-11 được dẫn trong checklist này là harness chỉ có tại worktree cục bộ (không tracked, không có trong bản clone mới); lệnh lab chỉ chạy được tại worktree đã có sẵn script.
+
 ## Ranh giới chịu trách nhiệm
 
 | Thành phần | Owner quyết định và giữ quyền | Bất biến khi phục hồi |

@@ -81,6 +81,8 @@ Mọi từ chối là `MigrationRejected`/`MigrationPreflight.diagnostics` với
 - Chỉ chuyển scale của field đã map; unit/currency/key/identity/cardinality/visibility phải giữ nguyên hoặc bị từ chối. Không suy diễn từ annotation, tên cột hay dữ liệu.
 - Không có gate định lượng (latency/throughput/coverage/SLO) trong tài liệu này.
 
+Harness và evidence trong mục này là hồ sơ cục bộ tại worktree này: script không được track và không có trong bản clone mới, nên lệnh chỉ chạy được tại worktree đã có sẵn script; liên kết/path vào `artifacts/` không phải bằng chứng truy cập được công khai.
+
 ## Bằng chứng
 
 Harness tái lập: `.venv/Scripts/python.exe artifacts/sprint-10/artifacts/representation-evidence.py`; evidence tại `artifacts/sprint-10/artifacts/t11/evidence.json`. Kết quả worker: `artifacts/sprint-10/workers/S10-T11-A1.md`.

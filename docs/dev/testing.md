@@ -120,6 +120,8 @@ Kết quả vi phạm trong source tree hoặc ca tổng hợp làm test thất 
 Các test đi kèm chứng minh cạnh cho phép (`engine → outbox`, `relay_adapter → relay`, `adapters.postgres.relay → relay`, `adapters.postgres.redrive → adapters.postgres.relay`, `adapters.postgres.containment → adapters.postgres.relay`), cạnh cấm báo nguồn/đích/quy tắc, dynamic import bị chặn và các public import path được liệt kê vẫn khả dụng. Không có miễn trừ package-wide; test không tạo ngoại lệ cho module/path ngoài phạm vi quét.
 
 
+Các script lab sprint-11 dưới đây là harness chỉ có tại worktree cục bộ này: chúng không được track và không có trong bản clone mới, nên các lệnh chỉ chạy được tại worktree đã có sẵn script. Đây không phải check mặc định của repo.
+
 ### Lab relay claim PostgreSQL (thử nghiệm)
 
 Lab dựng cluster PostgreSQL 16 cục bộ với credential tự sinh, cài wheel candidate non-editable và kiểm claim/lease, kill/reclaim cùng fencing trên process thật:

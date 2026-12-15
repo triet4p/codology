@@ -2,6 +2,8 @@
 
 Ma trận đối chiếu sáng kiến gốc với thiết kế và bằng chứng theo từng profile qua Sprint 1–11. Đây là chỉ mục claim và giới hạn bằng chứng, không chứng nhận release hay đổi tiêu chí của các sprint đã đóng. [Roadmap](PLAN.md#milestones-tiep-theo) đặt thứ tự và điều kiện của các mốc tiếp theo; [kế hoạch Sprint 12](sprint-plans/sprint-12.md) thực hiện M1, chưa tạo bằng chứng runtime. Các nhãn S12/S13 trong phần truy vết cũ là dự kiến lịch sử, không chỉ phạm vi Sprint 12 hiện tại.
 
+Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục bộ; `artifacts/` không thuộc lịch sử công khai nên liên kết đó có thể không phân giải được trong bản clone mới và không phải bằng chứng truy cập được công khai. Bằng chứng bền là mã, test và tài liệu trong cây được track.
+
 ## Đọc nguồn theo đúng vai trò
 
 - **Mục tiêu gốc đã thống nhất:** [bản gốc](research/init.md) §§9–12, 67, 86–87 và kết luận; [phạm vi](official/03-scope-and-product-positioning.md#sec-12), [các điểm thống nhất](official/14-research-questions.md#sec-67), [charter](official/18-project-foundation-summary.md#sec-87). Codology là framework code-first để **định nghĩa, ghép, kiểm tra, thực thi và duy trì** một business layer vừa có cấu trúc vừa có hành vi, dùng chung cho ứng dụng, người dùng, automation và AI trên hạ tầng hiện có. Engine nhúng giữ ngữ nghĩa và biên governance; host sở hữu hạ tầng và deploy. DX và khả năng thay đổi nghiệp vụ là mục tiêu, không chỉ số lượng primitive hay connector.
