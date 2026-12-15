@@ -124,9 +124,9 @@ for declaration discipline.
 ### 3. Load → link → snapshot (static pipeline)
 
 ```python
-loaded = load(GROUP)          # collect + identity/field checks; no refs resolved
-linked = link(loaded)         # resolve references, exports, kinds, handler contracts
-snap = snapshot(linked)       # immutable, publishable model
+loaded = load(GROUP)  # collect + identity/field checks; no refs resolved
+linked = link(loaded)  # resolve references, exports, kinds, handler contracts
+snap = snapshot(linked)  # immutable, publishable model
 entry = snap.lookup("inventory.product", "1.0.0")
 ```
 

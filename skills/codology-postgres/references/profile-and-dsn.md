@@ -35,12 +35,12 @@ Below the profile, the product adapter takes one explicit host declaration
 
 ```python
 PostgresHost(
-    schema=...,            # exact schema the mapping binds
-    dsn=...,               # WRITER connection: signs in as writer_role
-    mapping_version=...,   # host-owned mapping version string
-    writer_role=...,       # role the writer DSN must prove to be
-    reader_role=...,       # optional: role the reader DSN must prove to be
-    read_dsn=...,          # optional: READER connection (read-only sessions)
+    schema=...,  # exact schema the mapping binds
+    dsn=...,  # WRITER connection: signs in as writer_role
+    mapping_version=...,  # host-owned mapping version string
+    writer_role=...,  # role the writer DSN must prove to be
+    reader_role=...,  # optional: role the reader DSN must prove to be
+    read_dsn=...,  # optional: READER connection (read-only sessions)
 )
 ```
 

@@ -39,7 +39,9 @@ def fail(message: str) -> None:
     raise SystemExit(f"FAIL: {message}")
 
 
-def run_cli(args: list[str], module: str = "examples.replenishment") -> subprocess.CompletedProcess[str]:
+def run_cli(
+    args: list[str], module: str = "examples.replenishment"
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", module, *args],
         cwd=REPO_ROOT,
@@ -78,7 +80,7 @@ def journey(database: Path) -> None:
     report = check_binding(database)
     if not report.ok or report.graph is None or report.proof is None:
         fail(f"binding preflight refused:\n{report.diagnostics}")
-    wiring = bind(database)
+    bind(database)
     print("observed[binding]: preflight ok, wiring assembled (no write)")
 
     # 3. Read: typed products with warehouse/supplier Links traversed.

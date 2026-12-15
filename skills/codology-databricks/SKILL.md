@@ -190,7 +190,7 @@ real source rights remain Unity Catalog's decision on the CLI identity.
 from codology.adapters.databricks.adapter import bind_databricks
 
 bound = bind_databricks(request, connect=connect)  # refuses closed without a transport
-session = bound.open_session(writable=False)       # writable=True -> CapabilityUnavailable
+session = bound.open_session(writable=False)  # writable=True -> CapabilityUnavailable
 try:
     provider = session.reader()
     ...

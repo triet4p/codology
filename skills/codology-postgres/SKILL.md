@@ -156,12 +156,12 @@ Equivalent in-process form (what the CLI calls):
 ```python
 from examples.replenishment.read_profile import bind_postgres_lab_read
 
-wiring = bind_postgres_lab_read()   # refuses (ProfileRefused) before any fallback
+wiring = bind_postgres_lab_read()  # refuses (ProfileRefused) before any fallback
 try:
     products = wiring.read_products()
     ...
 finally:
-    wiring.close()                  # releases the one physical reader session
+    wiring.close()  # releases the one physical reader session
 ```
 
 ### 5. Verify with the bundled procedure
