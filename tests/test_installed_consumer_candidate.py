@@ -82,9 +82,9 @@ def load_module(name, relative):
     return module
 
 
-app = load_module("staged_inbox_app", "artifacts/sprint-37/workers/inbox_app.py")
-job = load_module("staged_automation_job", "artifacts/sprint-37/workers/automation_job.py")
-ai = load_module("staged_ai_consumer", "artifacts/sprint-37/workers/ai_consumer.py")
+app = load_module("staged_inbox_app", "examples/conditional_approval/inbox_app.py")
+job = load_module("staged_automation_job", "examples/conditional_approval/automation_job.py")
+ai = load_module("staged_ai_consumer", "examples/conditional_approval/ai_consumer.py")
 observed = sorted(
     (distribution.metadata["Name"].lower().replace("_", "-"), distribution.version)
     for distribution in importlib.metadata.distributions()
@@ -313,7 +313,7 @@ def _tamper_root_wheel(root: Path) -> None:
 
 
 def _drift_app_file(root: Path) -> None:
-    staged = root / "app" / "artifacts/sprint-37/workers/inbox_app.py"
+    staged = root / "app" / "examples/conditional_approval/inbox_app.py"
     staged.write_bytes(staged.read_bytes() + b"\n")
 
 

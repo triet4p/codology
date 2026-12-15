@@ -70,9 +70,9 @@ EXPECTED_PAIRED: dict[str, str] = {
     "role": "paired_graph",
 }
 ROLE_FILES: tuple[tuple[str, str], ...] = (
-    ("app", "artifacts/sprint-37/workers/inbox_app.py"),
-    ("ai", "artifacts/sprint-37/workers/ai_consumer.py"),
-    ("automation", "artifacts/sprint-37/workers/automation_job.py"),
+    ("app", "examples/conditional_approval/inbox_app.py"),
+    ("ai", "examples/conditional_approval/ai_consumer.py"),
+    ("automation", "examples/conditional_approval/automation_job.py"),
     ("durable_runtime", "examples/conditional_approval/durable_budget.py"),
     ("example_consumer", "examples/conditional_approval/consumer.py"),
     ("fixture", "examples/conditional_approval/database.py"),
@@ -84,17 +84,17 @@ ROLE_FILES: tuple[tuple[str, str], ...] = (
     ("schema", "examples/conditional_approval/database.py"),
 )
 APP_FILES: tuple[str, ...] = (
-    "artifacts/sprint-37/workers/ai_consumer.py",
-    "artifacts/sprint-37/workers/automation_job.py",
-    "artifacts/sprint-37/workers/inbox_app.py",
     "examples/__init__.py",
     "examples/conditional_approval/__init__.py",
+    "examples/conditional_approval/ai_consumer.py",
+    "examples/conditional_approval/automation_job.py",
     "examples/conditional_approval/consumer.py",
     "examples/conditional_approval/database.py",
     "examples/conditional_approval/declarations.py",
     "examples/conditional_approval/durable_budget.py",
     "examples/conditional_approval/host_acceptance_observer.py",
     "examples/conditional_approval/host_acceptance_support.py",
+    "examples/conditional_approval/inbox_app.py",
     "examples/conditional_approval/wiring.py",
 )
 
