@@ -42,8 +42,8 @@ FORMAT: Literal["codology.consumer-candidate-inputs/1"] = "codology.consumer-can
 CONFIG_NAME = "consumer-candidate-host.json"
 SNAPSHOT_NAME = "installed_consumer_app_snapshot.json"
 LOCK_NAME = "uv.lock"
-EXPECTED_REVISION = "bff84cb2ed57faed58d69b3088188b8da1257adc"
-EXPECTED_ROOT_DIGEST = "sha256:7abd4b882378b2deba097b295e8122708a23b108d69fee91fe14497e57c07517"
+EXPECTED_REVISION = "bfa0534e94880771e82d3d46ffedd82c28a3a700"
+EXPECTED_ROOT_DIGEST = "sha256:4ccb31a2720adaf10cb7a40a402e9e08cb409e9c5ae439e1fbb29775b65a9b29"
 EXPECTED_PACKAGE_INVENTORY: tuple[tuple[str, str], ...] = (
     ("argon2-cffi", "25.1.0"),
     ("argon2-cffi-bindings", "26.2.0"),
