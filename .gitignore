@@ -1,3 +1,7 @@
+# Local-only evidence and generated output must never be tracked or pushed.
+# Root-anchored /artifacts/ only: src/codology/artifacts/ is library code.
+# Ignoring is not untracking: never `git add -f` these paths; if
+# `git ls-files artifacts/` is non-empty, stop and report instead.
 experiments/
 .venv/
 __pycache__/
@@ -5,6 +9,9 @@ __pycache__/
 .pytest_cache/
 .pyright/
 .ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 dist/
 build/
 *.egg-info/

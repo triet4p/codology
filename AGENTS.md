@@ -21,7 +21,7 @@ Codology provides declarative, typed, versioned static modeling primitives for o
 - `consumer_packages/`, `adapter_packages/` — independently installable consumer/reference-adapter distributions with their own `pyproject.toml`; not in the core wheel.
 - `docs/dev/` — developer docs (start at `docs/dev/README.md`); `docs/official/` design canon; `docs/sprint-plans/` plans.
 - `.github/workflows/` — CI. `skills/` — published agentic skills (when created).
-- Repo map: `docs/dev/source-layout.md` is the single directory map — consult it before adding/moving directories. Repo-root `artifacts/` is local worker evidence (gitignored), unlike the `src/codology/artifacts/` library module.
+- Repo map: `docs/dev/source-layout.md` is the single directory map — consult it before adding/moving directories. Repo-root `artifacts/` is local worker evidence (gitignored), unlike the `src/codology/artifacts/` library module. Never re-track repo-root `artifacts/`: do not `git add -f` it, and if `git ls-files artifacts/` shows tracked files or `artifacts/` appears staged, stop and report rather than committing locally-kept records.
 
 ## Development Commands
 
