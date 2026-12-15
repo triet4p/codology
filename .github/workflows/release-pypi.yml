@@ -116,6 +116,7 @@ jobs:
           gh release create v0.1.0 \
             dist/codology-0.1.0-py3-none-any.whl \
             dist/codology-0.1.0.tar.gz \
+            --repo ${{ github.repository }} \
             --verify-tag \
             --title "Codology 0.1.0" \
             --notes-file notes.md
