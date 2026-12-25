@@ -1,8 +1,8 @@
 schema = 1
-aw_swe = "1.0.3"
+aw_swe = "1.0.4"
 
 [catalog]
-digest = "aec74da268de49cdc2d35bc13aeda5ee8134e5d5a7098b823f0a66982078a057"
+digest = "146ce319fed265d902744c50fdbcd96103559633fbf286cc4c40cff8e4f5a902"
 files = 7
 
 [tools.ruff]
