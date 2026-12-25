@@ -1,0 +1,186 @@
+{
+  "handoverFormat": "codology.ir-minimal-handover/1",
+  "irFormat": "codology.ir.minimal/1",
+  "oracle": {
+    "declarations": "examples/replenishment/model.py",
+    "specification": "docs/dev/minimal-ir-specification.md (section 5.1)",
+    "expectations": "docs/dev/oracle-specification.md (O1, O2)",
+    "projection": "codology.model.ir.project_ir",
+    "canonicalEncoder": "codology.model.ir.canonical_ir_bytes",
+    "root": {"identity": "replenishment.product", "version": "1.0.0"}
+  },
+  "samples": [
+    {
+      "path": "samples/valid/replenishment.ir.json",
+      "category": "valid",
+      "provenance": "exporter",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d",
+      "observations": {
+        "root": {"identity": "replenishment.product", "version": "1.0.0", "kind": "ObjectType"},
+        "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+        "exported": true,
+        "fields": [
+          {"name": "name", "logicalType": "str"},
+          {"name": "on_hand", "logicalType": "int"},
+          {"name": "reserved_stock", "logicalType": "int"},
+          {"name": "target_stock", "logicalType": "int"}
+        ],
+        "links": [
+          {
+            "name": "supplier",
+            "target": {
+              "kind": "ObjectType",
+              "identity": "replenishment.supplier",
+              "version": "1.0.0"
+            },
+            "cardinality": "one",
+            "required": true,
+            "navigable": true,
+            "visibility": "exported"
+          },
+          {
+            "name": "warehouse",
+            "target": {
+              "kind": "ObjectType",
+              "identity": "replenishment.warehouse",
+              "version": "1.0.0"
+            },
+            "cardinality": "one",
+            "required": true,
+            "navigable": true,
+            "visibility": "exported"
+          }
+        ]
+      }
+    },
+    {
+      "path": "samples/variant/warehouse-v1.1.0.ir.json",
+      "category": "valid-variant",
+      "provenance": "hand-edited-from-valid",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "d9b33933e6018a5df5933a7783ffb65bdfc5ae54d932be20ac8358c04774278a",
+      "case": "O1.4 revision outside the authoring declarations; well-formed IR document",
+      "diff": {
+        "fact": "Warehouse revision",
+        "from": "1.0.0",
+        "to": "1.1.0",
+        "locations": [
+          "$.compositions[0].members[1].version",
+          "$.modules[0].exports[4].version",
+          "$.objectTypes[0].links[1].target.version",
+          "$.objectTypes[2].version"
+        ]
+      },
+      "observations": {
+        "root": {"identity": "replenishment.product", "version": "1.0.0", "kind": "ObjectType"},
+        "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+        "exported": true,
+        "fields": [
+          {"name": "name", "logicalType": "str"},
+          {"name": "on_hand", "logicalType": "int"},
+          {"name": "reserved_stock", "logicalType": "int"},
+          {"name": "target_stock", "logicalType": "int"}
+        ],
+        "links": [
+          {
+            "name": "supplier",
+            "target": {
+              "kind": "ObjectType",
+              "identity": "replenishment.supplier",
+              "version": "1.0.0"
+            },
+            "cardinality": "one",
+            "required": true,
+            "navigable": true,
+            "visibility": "exported"
+          },
+          {
+            "name": "warehouse",
+            "target": {
+              "kind": "ObjectType",
+              "identity": "replenishment.warehouse",
+              "version": "1.1.0"
+            },
+            "cardinality": "one",
+            "required": true,
+            "navigable": true,
+            "visibility": "exported"
+          }
+        ]
+      }
+    },
+    {
+      "path": "samples/errors/unsupported-format.ir.json",
+      "category": "error",
+      "provenance": "hand-written",
+      "irFormat": "codology.ir.minimal/2",
+      "sha256": "ce5357502e11178aeca333b95f08a397437dfd9220f1ea36ff1c6079c45757bd",
+      "case": "O1 / format version gate",
+      "error": {
+        "group": "unsupported-format",
+        "location": "$.irFormat",
+        "expected": "codology.ir.minimal/1",
+        "actual": "codology.ir.minimal/2"
+      }
+    },
+    {
+      "path": "samples/errors/duplicate-identity.ir.json",
+      "category": "error",
+      "provenance": "hand-written",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "417ac7d39251054efc6164393dbebf77c2f2d02d245e6982592d515e4aed40f7",
+      "case": "O1 / identity uniqueness",
+      "error": {
+        "group": "duplicate-identity",
+        "location": "$.objectTypes[3].identity",
+        "duplicateOf": "$.objectTypes[0]",
+        "identity": "replenishment.product",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "path": "samples/errors/missing-target.ir.json",
+      "category": "error",
+      "provenance": "hand-written",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "6153254f78718e464f68732d5ff784a22836ef9ea7e7bd053a4496cb50086345",
+      "case": "O1.3",
+      "error": {
+        "group": "missing-target",
+        "location": "$.objectTypes[0].links[1].target",
+        "identity": "replenishment.warehouse",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "path": "samples/errors/wrong-kind.ir.json",
+      "category": "error",
+      "provenance": "hand-written",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "8a2635c2c5e2160652a6ae20cfe616c9c499be5a56f5c9862ba0f93bcb437c8c",
+      "case": "O1.2 / O1.3",
+      "error": {
+        "group": "wrong-kind",
+        "location": "$.objectTypes[0].links[1].target.kind",
+        "identity": "replenishment.warehouse",
+        "version": "1.0.0",
+        "expected": "ObjectType",
+        "actual": "Interface"
+      }
+    },
+    {
+      "path": "samples/errors/missing-required-fact.ir.json",
+      "category": "error",
+      "provenance": "hand-written",
+      "irFormat": "codology.ir.minimal/1",
+      "sha256": "780d1e9fe420eb6a1d03218062fc42170afec217f6acca7280d335dd08493ad4",
+      "case": "O1.5",
+      "error": {
+        "group": "missing-required-fact",
+        "location": "$.objectTypes[0].fields",
+        "missingFact": "target_stock"
+      }
+    }
+  ]
+}

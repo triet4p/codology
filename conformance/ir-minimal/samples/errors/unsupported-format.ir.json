@@ -1,0 +1,105 @@
+{
+  "compositions": [
+    {
+      "contract": {"identity": "replenishment.supply_head", "version": "1.0.0"},
+      "exported": true,
+      "identity": "replenishment.supply_heads",
+      "kind": "Composition",
+      "members": [
+        {"identity": "replenishment.supplier", "version": "1.0.0"},
+        {"identity": "replenishment.warehouse", "version": "1.0.0"}
+      ],
+      "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+      "version": "1.0.0"
+    }
+  ],
+  "interfaces": [
+    {
+      "exported": true,
+      "fieldSpecs": [
+        {"logicalType": "str", "name": "name", "nullable": false, "required": true}
+      ],
+      "identity": "replenishment.supply_head",
+      "kind": "Interface",
+      "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+      "version": "1.0.0"
+    }
+  ],
+  "irFormat": "codology.ir.minimal/2",
+  "modules": [
+    {
+      "exports": [
+        {"identity": "replenishment.product", "kind": "ObjectType", "version": "1.0.0"},
+        {"identity": "replenishment.supplier", "kind": "ObjectType", "version": "1.0.0"},
+        {"identity": "replenishment.supply_head", "kind": "Interface", "version": "1.0.0"},
+        {"identity": "replenishment.supply_heads", "kind": "Composition", "version": "1.0.0"},
+        {"identity": "replenishment.warehouse", "kind": "ObjectType", "version": "1.0.0"}
+      ],
+      "identity": "replenishment.catalog",
+      "version": "1.0.0"
+    }
+  ],
+  "objectTypes": [
+    {
+      "exported": true,
+      "fields": [
+        {"logicalType": "str", "name": "name"},
+        {"logicalType": "int", "name": "on_hand"},
+        {"logicalType": "int", "name": "reserved_stock"},
+        {"logicalType": "int", "name": "target_stock"}
+      ],
+      "identity": "replenishment.product",
+      "kind": "ObjectType",
+      "links": [
+        {
+          "cardinality": "one",
+          "name": "supplier",
+          "navigable": true,
+          "required": true,
+          "target": {
+            "identity": "replenishment.supplier",
+            "kind": "ObjectType",
+            "version": "1.0.0"
+          },
+          "visibility": "exported"
+        },
+        {
+          "cardinality": "one",
+          "name": "warehouse",
+          "navigable": true,
+          "required": true,
+          "target": {
+            "identity": "replenishment.warehouse",
+            "kind": "ObjectType",
+            "version": "1.0.0"
+          },
+          "visibility": "exported"
+        }
+      ],
+      "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+      "version": "1.0.0"
+    },
+    {
+      "exported": true,
+      "fields": [
+        {"logicalType": "str", "name": "name", "nullable": false, "required": true}
+      ],
+      "identity": "replenishment.supplier",
+      "implements": [{"identity": "replenishment.supply_head", "version": "1.0.0"}],
+      "kind": "ObjectType",
+      "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+      "version": "1.0.0"
+    },
+    {
+      "exported": true,
+      "fields": [
+        {"logicalType": "str", "name": "name", "nullable": false, "required": true}
+      ],
+      "identity": "replenishment.warehouse",
+      "implements": [{"identity": "replenishment.supply_head", "version": "1.0.0"}],
+      "kind": "ObjectType",
+      "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+      "version": "1.0.0"
+    }
+  ]
+}
