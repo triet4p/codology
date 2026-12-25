@@ -12,7 +12,7 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 
 ## Active sprints
 
-Chưa có sprint nào đang thực hiện. [S61](sprint-plans/sprint-61.md) đã hoàn tất 6/6. [S62](sprint-plans/sprint-62.md) là sprint tiếp theo, chưa bắt đầu. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
+Chưa có sprint nào đang thực hiện. [S62](sprint-plans/sprint-62.md) đã hoàn tất 4/4. [S63](sprint-plans/sprint-63.md) là sprint tiếp theo, chưa bắt đầu. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
 
 ## Từ Developer Preview 0.1.0 tới 1.0.0
 
@@ -22,16 +22,16 @@ Nguồn phạm vi: [Định hướng 1.0.0](next-roadmap/index.md) · [Mô hình
 
 | Mốc · Trạng thái | Phụ thuộc | Điều kiện qua mốc và giới hạn |
 | --- | --- | --- |
-| **A · Lát cắt đa ngôn ngữ — đang thực hiện (S61 hoàn tất 6/6; S62–S66 chưa bắt đầu)** | Developer Preview 0.1.0, baseline S60 và nguồn Replenishment hiện có; S61 chốt lát cắt, môi trường thử và người giữ hợp đồng. | Từ khai báo đã Link tới IR tái lập được, có đối chiếu độc lập cho `Product`, số lượng và Link có kiểu; hai consumer bản địa build/chạy từ đầu ra ghim trong môi trường sạch không Python, đọc động và trao đổi chéo cả ba ngôn ngữ; giữ nguyên baseline và thử sớm thay đổi optional lẫn breaking. Đây không phải độ bao phủ 1.0 hay semantic diff ổn định. |
+| **A · Lát cắt đa ngôn ngữ — đang thực hiện (S61–S62 hoàn tất; S63–S66 chưa bắt đầu)** | Developer Preview 0.1.0, baseline S60 và nguồn Replenishment hiện có; S61 chốt lát cắt, môi trường thử và người giữ hợp đồng. | Từ khai báo đã Link tới IR tái lập được, có đối chiếu độc lập cho `Product`, số lượng và Link có kiểu; hai consumer bản địa build/chạy từ đầu ra ghim trong môi trường sạch không Python, đọc động và trao đổi chéo cả ba ngôn ngữ; giữ nguyên baseline và thử sớm thay đổi optional lẫn breaking. Đây không phải độ bao phủ 1.0 hay semantic diff ổn định. |
 | **B · Hợp đồng portable đầy đủ — chưa bắt đầu (S67–S72)** | IR, codec, reader và baseline lịch sử từ A. | Đối chiếu đủ cấu trúc công khai, gồm hành vi/quản trị dưới dạng metadata; bảo toàn kiểu và trạng thái field; đầu ra Rust/TypeScript tái tạo được; JSON Schema và validator độc lập phân rõ phần kiểm; diff và CI phân biệt tác động, chính sách theo chiều và trường hợp không đánh giá được. Không coi metadata là quyền hoặc cam kết tương đương nghiệp vụ. |
 | **C · Ổn định và phát hành — chưa bắt đầu (S73–S78)** | B hoàn tất; giữ bộ đối chứng lịch sử từ mốc A; S73–S75 cung cấp migration, profile Python/SQLite và gói/tài liệu cho S76; S76 → S77 → S78. | Cùng corpus Replenishment và ca bổ sung, CI kiểm đủ cấu trúc, sáu chiều trao đổi, ca âm, nâng cấp lịch sử đã hoàn tất ánh xạ và nhánh Python/SQLite có quyền/giao dịch/replay/phục hồi. Hướng dẫn tái lập từ bản cài sạch. Chốt hợp đồng hỗ trợ 1.x và go/no-go trên đúng candidate; chỉ công bố 1.0.0 khi có quyền riêng, rồi kiểm độc lập gói đã công bố và khoanh vùng nếu lệch. Không thay các cổng enterprise. |
 
 ### Thứ tự sprint 1.0.0
 
-**S61 đã hoàn tất**; các sprint còn lại đều chưa bắt đầu. Phụ thuộc chi tiết nằm trong từng sprint.
+**S61–S62 đã hoàn tất**; các sprint còn lại đều chưa bắt đầu. Phụ thuộc chi tiết nằm trong từng sprint.
 
 - [S61 — Kiểm kê hợp đồng và chốt lát cắt](sprint-plans/sprint-61.md): HOÀN TẤT 6/6.
-- [S62 — IR tối thiểu và xuất xác định](sprint-plans/sprint-62.md).
+- [S62 — IR tối thiểu và xuất xác định](sprint-plans/sprint-62.md): HOÀN TẤT 4/4.
 - [S63 — Codec Python, API/CLI check và export, baseline dữ liệu](sprint-plans/sprint-63.md).
 - [S64 — Gói domain sinh, bộ đọc IR và codec Rust](sprint-plans/sprint-64.md).
 - [S65 — Gói domain sinh, bộ đọc IR và codec TypeScript](sprint-plans/sprint-65.md).
@@ -109,6 +109,7 @@ Nguồn phạm vi: [Định hướng 1.0.0](next-roadmap/index.md) · [Mô hình
 - [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): HOÀN TẤT 15/15 tại `3d028a8` (T01/T02 R2 PASS, T03/T05/T10/T11 R1 PASS, T12 F-R1 PASS + checkpoint, T13 R2 PASS, các task L còn lại PASS; repo ổn định: lint/format/type toàn repo xanh qua CI, `artifacts/` bị loại khỏi Git qua cutover `d23ce158`, MIT LICENSE, 6 skill agentic độc lập; `codology==0.1.0` công bố trên PyPI kèm GitHub Release `v0.1.0` cùng bộ wheel/sdist đã kiểm — workflow fix `--repo` ghi chú cho bản sau, tag/filename còn hardcode `v0.1.0` cần tham số hóa trước 0.1.1).
 
 - [S61 — Kiểm kê hợp đồng và chốt lát cắt Replenishment](sprint-plans/sprint-61.md): HOÀN TẤT 6/6 tại `b4afe5c` trên main (T01 sổ đối chiếu cấu trúc công khai, T02 baseline tương thích 0.1.0, T03 hồ sơ lát cắt tối thiểu từ `Product` gồm `target_stock` + hai Link bắt buộc, T04 môi trường author/consumer sạch, T05 đầu mối hợp đồng/fixture, T06 oracle độc lập O1–O3 + giá trị tính tay; aw-swe bị owner tạm dừng giữa sprint, các cổng Full chuyển sang kiểm chứng native của Main).
+- [S62 — IR tối thiểu từ mô hình đã liên kết](sprint-plans/sprint-62.md): HOÀN TẤT 4/4 tại `105f293` trên main (T01 đặc tả IR tối thiểu `codology.ir.minimal/1`, T02 `project_ir` chiếu từ mô hình đã Link với bao đóng kín và lỗi fail-closed, T03 `canonical_ir_bytes` xác định sha256 `171c67af…` cho tài liệu Replenishment, T04 bộ đối chiếu `conformance/ir-minimal/` gồm mẫu hợp lệ/biến thể/mẫu lỗi ghim digest cho reader S63–S65; exporter còn nội bộ, chưa API/CLI công khai).
 <a id="lich-su-s1-s6"></a>
 
 ## Milestones đã hoàn tất — nền tảng và MVP
