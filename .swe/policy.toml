@@ -1,12 +1,11 @@
-# aw-swe pilot policy (balanced): Python floor bound to existing regression CI.
-# Absent subsections are disabled; present ones are read only at the base commit.
-[python_floor]
-import_root = "src"
-type_root = "src"
-workflow = ".github/workflows/regression.yml"
-job = "regression"
-step = "pyright"
-
-[python_floor.stage]
-id = "python-floor"
-paths = ["src"]
+# aw-swe pilot policy (balanced): intentionally no subsections yet.
+#
+# A [python_floor] subsection was declared here in the 1.0.3 pilot and
+# removed under 1.0.4: upstream's floor binding expects one fixed command
+# shape (`python -m pytest --doctest-glob=test_*.txt` plus stage paths,
+# swe-policy python_floor.rs `expected_command`) and a
+# `tools/python-floor.lock` pin file at the base. Our stage step is
+# `uv run --locked pyright`, which can never match that shape, so the
+# protected check went incomplete (exit 2) instead of measuring.
+# Re-declare a floor only when upstream accepts generic stage commands
+# or this repo declares a matching stage. Absent subsection = disabled.
