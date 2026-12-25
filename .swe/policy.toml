@@ -1,0 +1,12 @@
+# aw-swe pilot policy (balanced): Python floor bound to existing regression CI.
+# Absent subsections are disabled; present ones are read only at the base commit.
+[python_floor]
+import_root = "src"
+type_root = "src"
+workflow = ".github/workflows/regression.yml"
+job = "regression"
+step = "pyright"
+
+[python_floor.stage]
+id = "python-floor"
+paths = ["src"]

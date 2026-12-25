@@ -1,0 +1,9 @@
+schema = 1
+aw_swe = "1.0.3"
+
+[catalog]
+digest = "aec74da268de49cdc2d35bc13aeda5ee8134e5d5a7098b823f0a66982078a057"
+files = 7
+
+[tools.ruff]
+version = "0.11.13"

@@ -50,12 +50,15 @@ jobs:
         run: uv sync --locked --python 3.13
 
       - name: Ruff lint (repo-wide)
+        id: ruff-lint
         run: uv run --locked ruff check .
 
       - name: Ruff format check (repo-wide)
+        id: ruff-format
         run: uv run --locked ruff format --check .
 
       - name: Pyright (repo-wide)
+        id: pyright
         run: uv run --locked pyright
 
       - name: Tier selector check
