@@ -1,0 +1,23 @@
+task = "codology-s61-t03"
+base = "1f46c2f92595016fb9b877f4f87a6ec17550be3f"
+created_at = "2026-12-25T17:30:54Z"
+plan = "docs/sprint-plans/sprint-61.md"
+section = "Task nguyên tử"
+plan_hash = "fb4b8d8ede0dcbe5309664c494c93da39c29aebf7de61b6d698a911405f0addc"
+allow = [
+    "docs/dev/*slice-profile.md",
+    ".swe/scope/codology-s61-t03.toml",
+]
+forbid = [
+    "src/**",
+    "tests/**",
+    ".github/**",
+    "rules/**",
+    "aw-swe.lock",
+]
+criteria = [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+]
