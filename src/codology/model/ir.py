@@ -14,6 +14,7 @@ module's export boundary. Unsupported or missing facts stop with a typed
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -96,6 +97,10 @@ class IrUnsupportedFact(IrError):
 
 class IrTargetMismatch(IrError):
     """A link's exact target disagrees with the caller's declared expectation."""
+
+
+class IrNonCanonicalValue(IrError):
+    """A document value has no byte-exact canonical JSON representation."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -657,15 +662,71 @@ def _composition(graph: _Graph, key: DefinitionKey) -> dict[str, object]:
     return document
 
 
+def canonical_ir_bytes(document: Mapping[str, object]) -> bytes:
+    """Encode a minimal IR document into deterministic UTF-8 JSON bytes.
+
+    Canonical rules:
+
+    * UTF-8 without BOM, compact separators ``(",", ":")``, ``ensure_ascii=False``,
+      and no trailing newline.
+    * Object keys sorted lexicographically; arrays keep their projected order
+      (the projection sorts meaningful sets before rendering).
+    * Only JSON-native values are accepted: ``None``, ``bool``, ``int``, ``str``,
+      ``list``, and string-keyed ``Mapping``. Floats, bytes, tuples, sets,
+      non-string keys, and custom objects fail closed with
+      :class:`IrNonCanonicalValue`, whose ``path`` locates the offending value in
+      JSON-path notation (e.g. ``$.objectTypes[0].fields[1].logicalType``).
+    * No build timestamp, absolute path, or environment provenance is added to
+      the bytes; the result depends only on the document's facts.
+    """
+    normalized = _canonical_value(document, "$")
+    return json.dumps(normalized, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def _canonical_path(path: str, key: object) -> str:
+    if type(key) is str and key.isidentifier():
+        return f"{path}.{key}"
+    return f"{path}[{key!r}]"
+
+
+def _canonical_value(value: object, path: str) -> object:
+    if value is None or type(value) is bool or type(value) is int or type(value) is str:
+        return value
+    if isinstance(value, Mapping):
+        members = cast(Mapping[object, object], value)
+        entries: dict[str, object] = {}
+        for key in members:
+            if type(key) is not str:
+                raise IrNonCanonicalValue(
+                    "object key is not a string; canonical IR requires string keys.",
+                    path=_canonical_path(path, key),
+                    expected="str",
+                    actual=type(key).__name__,
+                )
+            entries[key] = _canonical_value(members[key], _canonical_path(path, key))
+        return {key: entries[key] for key in sorted(entries)}
+    if type(value) is list:
+        items = cast(list[object], value)
+        return [_canonical_value(item, f"{path}[{index}]") for index, item in enumerate(items)]
+    raise IrNonCanonicalValue(
+        "value has no byte-exact canonical JSON form.",
+        path=path,
+        expected="None, bool, int, str, list or string-keyed Mapping",
+        actual=type(value).__name__,
+    )
+
+
 __all__ = [
     "IR_FORMAT",
     "IrDuplicateIdentity",
     "IrError",
     "IrMissingFact",
+    "IrNonCanonicalValue",
     "IrNotExported",
     "IrTargetMismatch",
     "IrUnknownDefinition",
     "IrUnsupportedFact",
     "IrWrongKind",
+    "canonical_ir_bytes",
     "project_ir",
 ]
