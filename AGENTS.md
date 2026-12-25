@@ -58,7 +58,9 @@ Use Python 3.13 and `uv`; `uv sync` installs the editable package and developmen
 
 Use pytest for behavior changes, preferring affected test files and caller tests. Run relevant scoped Pyright checks and Ruff for changed code. `docs/dev/testing.md` documents broader checks, import boundaries, and conformance; it also notes existing repository-wide Pyright errors. No coverage threshold is specified in the inspected configuration.
 
-## aw-swe Pilot (balanced, project-local)
+## aw-swe (balanced, project-local — all sprints from S61 onward)
+
+This is not a one-off pilot: it applies throughout the upcoming sprints (S61+) and stays in force until the owner revokes it. Prefer the aw-swe lanes at every assigned boundary — scope manifest before Full-route work, `receipt capture/verify` at freeze/review/checkpoint, `aw-swe check` on committed pairs at handoff — as a supplementary gate alongside, never instead of, the repo pytest/Pyright/Ruff gates.
 
 - Tool: `aw-swe` 1.0.3 on PATH; route intent through the `aw-swe-cli` skill to exactly one lane, and treat `<lane> --help` as the authority for flags and exit codes. Skills bundle drift: `aw-swe skills status` (clean at adoption).
 - Vendored catalog: `rules/*.toml` from `aw-swe catalog init --trigger python` plus `aw-swe.lock` (pins Ruff 0.11.13; the repo Ruff is newer, so `check` results reflect the pinned version). Never hand-edit vendored records — re-vendor to update. Bases older than the vendoring commit report incomplete (exit 2); that is expected, not a failure to hide.
@@ -66,4 +68,5 @@ Use pytest for behavior changes, preferring affected test files and caller tests
 - Usage: Full-route tasks freeze candidates with `receipt capture/verify` and judge scope from a committed manifest read at the approved ref, never the candidate copy; a machine verdict is never a reviewer PASS. Run `aw-swe check --changed <B> --head <H> --json` only on deliberately chosen committed pairs, and relay the whole JSON object plus exit code.
 - Exits: `2` means incomplete/not measured — never drop inputs, pins, or required runs to force green; state it in the handoff. `1` means completed runs with blocking findings — report them.
 - Known friction (upstream, do not work around by editing vendored rules): `aw-swe doctor` exits 2 on the vendored subset because replay fixtures are not embedded in the binary; do not gate on `doctor` until fixtures are vendored and committed.
-- Tool friction found while working: open an issue at `triet4p/awesome-swe` with `gh issue create -R triet4p/awesome-swe` (command, exit code, relevant output) and reference the issue URL in the handoff/plan.
+- Tool friction found while working: open an issue at `triet4p/awesome-swe` with `gh issue create -R triet4p/awesome-swe` **in the same session** (command, exit code, relevant output) and reference the issue URL in the handoff/plan. Do not accumulate friction silently; re-check open issue status at sprint boundaries and update this section when upstream resolves or changes behavior.
+- Advisory until the Ruff-pin divergence is resolved upstream: `aw-swe check` runs the lock-pinned Ruff (0.11.13) with catalog rule selection, which diverges from the repo Ruff config (0.17.6) and produced verdict 1 on a historically green commit. Report such findings; the repo CI gates remain the merge gate until pin/config reconciliation lands, after which the owner decides whether `check` becomes blocking.
