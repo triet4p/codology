@@ -12,25 +12,57 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 
 ## Active sprints
 
-**P3 — Extensibility** HOÀN TẤT (S55–S58 + deep-review P3: FAIL 2 findings procedural → delta-gate R-P3-DR1 r1 PASS tại bae6dbc; P0–P3 Developer Preview hoàn tất, P4 hoãn theo nhu cầu).
+Chưa có sprint nào đang thực hiện. [S61](sprint-plans/sprint-61.md) là sprint tiếp theo, chưa bắt đầu. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
 
-- [S49 — Truy vấn tập đối tượng và quan hệ](sprint-plans/sprint-49.md): HOÀN TẤT 6/6 tại `a3f6685` (T01 r1, T02 r1 + checkpoint, T03 r2 + checkpoint, T04 r1 + checkpoint, T05 r1, T06 r3 PASS; default lane xanh; SQLite + PG/Databricks capability matrix).
-- [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): HOÀN TẤT 5/5 tại `ff0bf00` (T01–T04 r1 + checkpoint, T05 r3 PASS; default lane xanh; derived + Functions + journey `propose`).
-- [S51 — Xem trước Action không ghi](sprint-plans/sprint-51.md): HOÀN TẤT 5/5 tại `7cb676b` (T01–T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane xanh; shared planning + typed preview + journey `preview` + zero-delta recheck).
-- [S52 — Kết hợp Action trong một giao dịch](sprint-plans/sprint-52.md): HOÀN TẤT 5/5 tại `d732bd1` (T01–T04 r1 + checkpoint, T05 r1 PASS; default lane xanh; child Action được cấp quyền đúng scope, typed create chung UoW, guard toàn grounds, preview tổ hợp, replay root).
-- [S53 - Gửi đơn mua hàng ra hệ thống ngoài](sprint-plans/sprint-53.md): HOÀN TẤT 5/5 tại 543be72 (T01/T02 r2 PASS, T03/T04/T05 r1 PASS + checkpoint; default lane xanh; profile lab, receiver độc lập, outbox trio, preview effect, relay receipt).
-- [S54 — Phục hồi và nghiệm thu P2](sprint-plans/sprint-54.md): HOÀN TẤT 5/5 tại 7c4c780 (T01–T03 r1 + checkpoint, T04/T05 r1 PASS; default lane xanh; recovery/retry/hold, quickstart cutover, conformance wheel non-editable) — P2 ĐÓNG (delta-gate R-P2-DR1 r1 PASS tại 7d2dc6a).
-- [S55 — Adapter SDK](sprint-plans/sprint-55.md): HOÀN TẤT 5/5 tại b84b087 (T01 r1, T02 r1 + checkpoint, T03 r3, T04 r2 PASS, T05 L PASS; default lane xanh; SDK binding hẹp, adapter tham chiếu ngoài core, harness conformance, tuyến docs author).
-- [S56 — Plugin, lifecycle và security provider](sprint-plans/sprint-56.md): HOÀN TẤT 5/5 tại d4b6189 (T01–T04 r1 + checkpoint, T05 L PASS; default lane xanh; registry host-selected, lifecycle cleanup, provider fail-closed, host Action pin, tuyến docs host plugin).
-- [S57 — Chiến lược thực thi](sprint-plans/sprint-57.md): HOÀN TẤT 5/5 tại 39e22ec (T01 r1, T02/T03 r1 + checkpoint, T04 r1, T05 L PASS; default lane xanh; dispatch tách invoke, executor tham chiếu, contrast invariants, tuyến cấu hình strategy).
-- [S58 — AI, Python và nghiệm thu P3](sprint-plans/sprint-58.md): HOÀN TẤT 6/6 tại d89e6c6 (T01–T03 r1 + checkpoint, T04/T06 r1, T05 r2 PASS; default lane xanh; tool catalog, callbacks đọc/invoke, consumer Python, quickstart extension, conformance P3) — P3 ĐÓNG (delta-gate R-P3-DR1 r1 PASS tại bae6dbc).
-- [S59 — Software Engineering Intelligence](sprint-plans/sprint-59.md): HOÀN TẤT 10/10 — dogfood sau P3, không phải P4. App [Evidence Graph](https://github.com/triet4p/evidence-graph) độc lập cài wheel Codology 0.1.0 đã pin (`4861ce9c`, SHA-256 `0b9c9363…ef20d8`), bundle offline snapshot `df2547ee` (19/19), projection SQLite rebuild-identical, ontology typed + Function chỉ đọc + CLI giải thích cùng kết quả, oracle độc lập 6/6 khớp. Không thay review, checkpoint hay đóng sprint. Xem [bài toán](software-engineering-intelligence.md).
+## Từ Developer Preview 0.1.0 tới 1.0.0
 
-- [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): HOÀN TẤT 15/15 tại `3d028a8` (T01/T02 R2 PASS, T03/T05/T10/T11 R1 PASS, T12 F-R1 PASS + checkpoint, T13 R2 PASS, các task L còn lại PASS; repo ổn định: lint/format/type toàn repo xanh qua CI, `artifacts/` bị loại khỏi Git qua cutover `d23ce158`, MIT LICENSE, 6 skill agentic độc lập; `codology==0.1.0` công bố trên PyPI kèm GitHub Release `v0.1.0` cùng bộ wheel/sdist đã kiểm — workflow fix `--repo` ghi chú cho bản sau, tag/filename còn hardcode `v0.1.0` cần tham số hóa trước 0.1.1).
+Python vẫn là nguồn khai báo chuẩn, nơi chạy compiler và engine tham chiếu. Từ cùng mô hình đã Load/Link, compiler xuất IR công khai, xác định và có version định dạng riêng; engine Python vẫn chạy trong biên binding, quyền và giao dịch của host. Consumer Rust và TypeScript có thể nhận gói đã sinh, build và chạy, đọc metadata, trao đổi và kiểm dữ liệu mà không cần Python. JSON Schema và validator bản địa độc lập có ranh giới kiểm tra được công bố. Semantic diff có chiều và khung migration cho hai target hỗ trợ nâng cấp, không tự suy nghiệp vụ hay sửa database.
+
+Nguồn phạm vi: [Định hướng 1.0.0](next-roadmap/index.md) · [Mô hình và IR](next-roadmap/semantic-model-and-ir.md) · [Hệ kiểu và validation](next-roadmap/types-and-validation.md) · [Native SDK và công cụ](next-roadmap/native-consumption.md) · [Tương thích và migration](next-roadmap/evolution-and-migration.md) · [Replenishment và nghiệm thu](next-roadmap/conformance-and-release.md).
+
+| Mốc · Trạng thái | Phụ thuộc | Điều kiện qua mốc và giới hạn |
+| --- | --- | --- |
+| **A · Lát cắt đa ngôn ngữ — chưa bắt đầu (S61–S66)** | Developer Preview 0.1.0, baseline S60 và nguồn Replenishment hiện có; S61 chốt lát cắt, môi trường thử và người giữ hợp đồng. | Từ khai báo đã Link tới IR tái lập được, có đối chiếu độc lập cho `Product`, số lượng và Link có kiểu; hai consumer bản địa build/chạy từ đầu ra ghim trong môi trường sạch không Python, đọc động và trao đổi chéo cả ba ngôn ngữ; giữ nguyên baseline và thử sớm thay đổi optional lẫn breaking. Đây không phải độ bao phủ 1.0 hay semantic diff ổn định. |
+| **B · Hợp đồng portable đầy đủ — chưa bắt đầu (S67–S72)** | IR, codec, reader và baseline lịch sử từ A. | Đối chiếu đủ cấu trúc công khai, gồm hành vi/quản trị dưới dạng metadata; bảo toàn kiểu và trạng thái field; đầu ra Rust/TypeScript tái tạo được; JSON Schema và validator độc lập phân rõ phần kiểm; diff và CI phân biệt tác động, chính sách theo chiều và trường hợp không đánh giá được. Không coi metadata là quyền hoặc cam kết tương đương nghiệp vụ. |
+| **C · Ổn định và phát hành — chưa bắt đầu (S73–S78)** | B hoàn tất; giữ bộ đối chứng lịch sử từ mốc A; S73–S75 cung cấp migration, profile Python/SQLite và gói/tài liệu cho S76; S76 → S77 → S78. | Cùng corpus Replenishment và ca bổ sung, CI kiểm đủ cấu trúc, sáu chiều trao đổi, ca âm, nâng cấp lịch sử đã hoàn tất ánh xạ và nhánh Python/SQLite có quyền/giao dịch/replay/phục hồi. Hướng dẫn tái lập từ bản cài sạch. Chốt hợp đồng hỗ trợ 1.x và go/no-go trên đúng candidate; chỉ công bố 1.0.0 khi có quyền riêng, rồi kiểm độc lập gói đã công bố và khoanh vùng nếu lệch. Không thay các cổng enterprise. |
+
+### Thứ tự sprint 1.0.0
+
+Tất cả đều **chưa bắt đầu**; phụ thuộc chi tiết nằm trong từng sprint.
+
+- [S61 — Kiểm kê hợp đồng và chốt lát cắt](sprint-plans/sprint-61.md) — tiếp theo.
+- [S62 — IR tối thiểu và xuất xác định](sprint-plans/sprint-62.md).
+- [S63 — Codec Python, API/CLI check và export, baseline dữ liệu](sprint-plans/sprint-63.md).
+- [S64 — Gói domain sinh, bộ đọc IR và codec Rust](sprint-plans/sprint-64.md).
+- [S65 — Gói domain sinh, bộ đọc IR và codec TypeScript](sprint-plans/sprint-65.md).
+- [S66 — Tích hợp không Python, trao đổi chéo và thử tiến hóa sớm](sprint-plans/sprint-66.md).
+- [S67 — Cấu trúc công khai, visibility, interface và composition](sprint-plans/sprint-67.md).
+- [S68 — Metadata hành vi và quản trị, từ chối khi không hiểu](sprint-plans/sprint-68.md).
+- [S69 — Kiểu vô hướng chính xác, đơn vị và trạng thái field](sprint-plans/sprint-69.md).
+- [S70 — Sinh mã Rust/TypeScript đầy đủ và API/CLI generate](sprint-plans/sprint-70.md).
+- [S71 — JSON Schema và validator bản địa độc lập](sprint-plans/sprint-71.md).
+- [S72 — Semantic diff ổn định và chính sách CI có chiều](sprint-plans/sprint-72.md).
+- [S73 — Khung migration Rust/TypeScript và bằng chứng nâng cấp A/B/C](sprint-plans/sprint-73.md).
+- [S74 — Ổn định runtime Python và profile SQLite](sprint-plans/sprint-74.md).
+- [S75 — Ổn định công cụ, giao diện, phân phối và cài sạch](sprint-plans/sprint-75.md).
+- [S76 — Ma trận Replenishment đầy đủ và CI tích hợp](sprint-plans/sprint-76.md).
+- [S77 — Chốt hợp đồng 1.x, candidate và quyết định go/no-go](sprint-plans/sprint-77.md).
+- [S78 — Công bố 1.0.0 có ủy quyền và xác minh sau công bố](sprint-plans/sprint-78.md).
+
+**Điểm chuyển trước khi bàn giao.** IR không thay Snapshot, Manifest hay artifact vốn phục vụ runtime. Dữ liệu và gói lịch sử được ghim rồi giữ nguyên; mỗi mở rộng tạo đầu ra hiện hành riêng, không tái sinh lịch sử. S76 thay harness lát cắt làm chuẩn nghiệm thu 1.0, nhưng giữ các ca hồi quy có ích và không thay harness kiểm backend Developer Preview. S77–S78 không dùng lại mặc định đích/tag/tên gói của workflow phát hành 0.1.0; phải xác nhận đường phát hành đúng candidate, không sửa lịch sử 0.1.0. Không mở P4, pilot, production, parity backend khác, engine Rust/TypeScript hay công việc sau 1.0.
+
+<a id="v1-workflow"></a>
+
+### Quy ước thực hiện S61–S78
+
+- **Light:** kiểm tập trung vào hành vi hoặc đầu ra của task, rồi bàn giao; không tự phát sinh review, checkpoint hay commit. **Full:** dành cho hợp đồng trọng yếu, tương tác giữa thành phần hoặc phát hành; xác minh và đóng băng ứng viên, review bằng chứng độc lập phải PASS trên đúng ứng viên trước checkpoint riêng do operator khác thực hiện, chỉ với quyền được cấp rõ. Thiếu/sai checkpoint sau PASS là `commit_pending`. Kết quả máy không phải reviewer PASS; đổi nội dung sau PASS làm PASS cũ mất hiệu lực.
+- Review mặc định hai lượt trên các ứng viên được đánh giá (không đếm tin nhắn); lượt ba chỉ trên nhánh mặc định khi Main cho phép trước lượt đó theo quy trình: có tiến triển thực chất, phần còn lại hữu hạn với phép kiểm rõ và tiêu chí/phạm vi/quyền không đổi. Tôn trọng giới hạn đã giao; hết lượt không PASS, dừng task ở `[~]` với `blocked: owner_decision_required`. Tiêu chí có nguy cơ không còn phù hợp đưa owner quyết sớm, không tự hạ hoặc dùng lượt ba để chạy theo tiêu chí đang tranh chấp. Chỉ ghi thay đổi tiêu chí được owner duyệt, gồm cũ/mới và lý do.
+- Dùng [AGENTS.md](../AGENTS.md) và quy ước repo. Đồng bộ README/hướng dẫn và tài liệu liên quan với thay đổi; cập nhật `CHANGELOG.md` mục Unreleased bằng ngôn ngữ người dùng nếu có thay đổi họ nhìn thấy. Docs bắt buộc thuộc cùng phạm vi xác minh/review/checkpoint; thiếu docs không PASS. Main giữ trạng thái và liên kết kết quả; chỉ đóng task/sprint khi đủ bằng chứng, docs và các cổng đã giao. Không ghi nhật ký điều phối vào kế hoạch.
+- Kế hoạch không cấp quyền thực thi, Git/ref, push, công bố gói, pilot, production hoặc thao tác khắc phục trên kênh công bố. Quyền cho từng thao tác phải được cấp riêng theo đúng phạm vi, ứng viên và đích; owner chốt go/no-go riêng. Thiếu quyền, sai nhận diện ứng viên hay bằng chứng chưa đủ thì không tiến qua cổng.
 
 ## Backlog / future work
 
-**Ưu tiên Developer Preview.** Thay vì chờ hoàn tất M4–M6 mới đưa sản phẩm tới developer, trước hết chứng minh một hành trình có ích từ dữ liệu đến hành động. Dùng cùng bài toán bổ sung tồn kho xuyên suốt P0–P3 để thấy rõ phần nào dùng lại được khi đổi nền tảng. Các mốc dưới đây tương ứng trực tiếp với [ROADMAP §4](ROADMAP.md#4-trọng-tâm-roadmap-đề-xuất), không phải số sprint.
+**Bối cảnh ưu tiên Developer Preview (P0–P3 đã hoàn tất, P4 hoãn).** Thay vì chờ hoàn tất M4–M6 mới đưa sản phẩm tới developer, Developer Preview chứng minh trước một hành trình có ích từ dữ liệu đến hành động. Dùng cùng bài toán bổ sung tồn kho xuyên suốt P0–P3 để thấy rõ phần nào dùng lại được khi đổi nền tảng. Các mốc dưới đây tương ứng trực tiếp với [ROADMAP §4](ROADMAP.md#4-trọng-tâm-roadmap-đề-xuất), không phải số sprint.
 
 ### Các mốc sản phẩm sắp tới
 
@@ -62,6 +94,19 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 - [S46 — Đọc trên Databricks với Unity Catalog](sprint-plans/sprint-46.md): HOÀN TẤT 4/4 tại `5210fe9` (T01 r1, T02 Main-verified, T03 r1 + checkpoint, T04 r2 PASS; default lane xanh, warehouse lab + catalog codology_lab).
 - [S47 — Ghi có guard hoặc từ chối trên PostgreSQL](sprint-plans/sprint-47.md): HOÀN TẤT 6/6 tại `9741a19` (T01 r1, T02 r2 + checkpoint, T03 r2 + checkpoint, T04 r1, T05 r1 + checkpoint, T06 r2 + checkpoint; default lane xanh, Supabase lab).
 - [S48 — Quyết định ghi Databricks và nghiệm thu P1](sprint-plans/sprint-48.md): HOÀN TẤT 4/4 tại `2839008` (T01 r1, T02 r1 + checkpoint, T03 r1, T04 r2 PASS; default lane xanh; Databricks read-only bind-refusal, PG guarded write, replay dedup, ma trận 3 backend) — **P1 HOÀN TẤT**, giới hạn F1 như trên.
+
+- [S49 — Truy vấn tập đối tượng và quan hệ](sprint-plans/sprint-49.md): HOÀN TẤT 6/6 tại `a3f6685` (T01 r1, T02 r1 + checkpoint, T03 r2 + checkpoint, T04 r1 + checkpoint, T05 r1, T06 r3 PASS; default lane xanh; SQLite + PG/Databricks capability matrix).
+- [S50 — Thuộc tính dẫn xuất và quyết định có giải thích](sprint-plans/sprint-50.md): HOÀN TẤT 5/5 tại `ff0bf00` (T01–T04 r1 + checkpoint, T05 r3 PASS; default lane xanh; derived + Functions + journey `propose`).
+- [S51 — Xem trước Action không ghi](sprint-plans/sprint-51.md): HOÀN TẤT 5/5 tại `7cb676b` (T01–T03 r1 + checkpoint, T04 r1, T05 r1 PASS; default lane xanh; shared planning + typed preview + journey `preview` + zero-delta recheck).
+- [S52 — Kết hợp Action trong một giao dịch](sprint-plans/sprint-52.md): HOÀN TẤT 5/5 tại `d732bd1` (T01–T04 r1 + checkpoint, T05 r1 PASS; default lane xanh; child Action được cấp quyền đúng scope, typed create chung UoW, guard toàn grounds, preview tổ hợp, replay root).
+- [S53 - Gửi đơn mua hàng ra hệ thống ngoài](sprint-plans/sprint-53.md): HOÀN TẤT 5/5 tại 543be72 (T01/T02 r2 PASS, T03/T04/T05 r1 PASS + checkpoint; default lane xanh; profile lab, receiver độc lập, outbox trio, preview effect, relay receipt).
+- [S54 — Phục hồi và nghiệm thu P2](sprint-plans/sprint-54.md): HOÀN TẤT 5/5 tại 7c4c780 (T01–T03 r1 + checkpoint, T04/T05 r1 PASS; default lane xanh; recovery/retry/hold, quickstart cutover, conformance wheel non-editable) — P2 ĐÓNG (delta-gate R-P2-DR1 r1 PASS tại 7d2dc6a).
+- [S55 — Adapter SDK](sprint-plans/sprint-55.md): HOÀN TẤT 5/5 tại b84b087 (T01 r1, T02 r1 + checkpoint, T03 r3, T04 r2 PASS, T05 L PASS; default lane xanh; SDK binding hẹp, adapter tham chiếu ngoài core, harness conformance, tuyến docs author).
+- [S56 — Plugin, lifecycle và security provider](sprint-plans/sprint-56.md): HOÀN TẤT 5/5 tại d4b6189 (T01–T04 r1 + checkpoint, T05 L PASS; default lane xanh; registry host-selected, lifecycle cleanup, provider fail-closed, host Action pin, tuyến docs host plugin).
+- [S57 — Chiến lược thực thi](sprint-plans/sprint-57.md): HOÀN TẤT 5/5 tại 39e22ec (T01 r1, T02/T03 r1 + checkpoint, T04 r1, T05 L PASS; default lane xanh; dispatch tách invoke, executor tham chiếu, contrast invariants, tuyến cấu hình strategy).
+- [S58 — AI, Python và nghiệm thu P3](sprint-plans/sprint-58.md): HOÀN TẤT 6/6 tại d89e6c6 (T01–T03 r1 + checkpoint, T04/T06 r1, T05 r2 PASS; default lane xanh; tool catalog, callbacks đọc/invoke, consumer Python, quickstart extension, conformance P3) — P3 ĐÓNG (deep-review FAIL 2 findings procedural → delta-gate R-P3-DR1 r1 PASS tại bae6dbc); P0–P3 Developer Preview hoàn tất, P4 hoãn theo nhu cầu.
+- [S59 — Software Engineering Intelligence](sprint-plans/sprint-59.md): HOÀN TẤT 10/10 — dogfood sau P3, không phải P4. App [Evidence Graph](https://github.com/triet4p/evidence-graph) độc lập cài wheel Codology 0.1.0 đã pin (`4861ce9c`, SHA-256 `0b9c9363…ef20d8`), bundle offline snapshot `df2547ee` (19/19), projection SQLite rebuild-identical, ontology typed + Function chỉ đọc + CLI giải thích cùng kết quả, oracle độc lập 6/6 khớp. Không thay review, checkpoint hay đóng sprint. Xem [bài toán](software-engineering-intelligence.md).
+- [S60 — Ổn định repo và phát hành Codology 0.1.0](sprint-plans/sprint-60.md): HOÀN TẤT 15/15 tại `3d028a8` (T01/T02 R2 PASS, T03/T05/T10/T11 R1 PASS, T12 F-R1 PASS + checkpoint, T13 R2 PASS, các task L còn lại PASS; repo ổn định: lint/format/type toàn repo xanh qua CI, `artifacts/` bị loại khỏi Git qua cutover `d23ce158`, MIT LICENSE, 6 skill agentic độc lập; `codology==0.1.0` công bố trên PyPI kèm GitHub Release `v0.1.0` cùng bộ wheel/sdist đã kiểm — workflow fix `--repo` ghi chú cho bản sau, tag/filename còn hardcode `v0.1.0` cần tham số hóa trước 0.1.1).
 
 <a id="lich-su-s1-s6"></a>
 

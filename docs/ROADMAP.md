@@ -1,5 +1,9 @@
 # Codology — Định hướng sản phẩm
 
+**Tiếp nối Developer Preview:** [Định hướng Codology 1.0.0](next-roadmap/index.md)
+mở rộng hành trình từ dữ liệu đến hành động dưới đây sang compiler, IR độc lập
+ngôn ngữ và SDK bản địa. [Kế hoạch triển khai](PLAN.md) theo dõi các mốc thực tế.
+
 ## 1. Giá trị đầu tiên: từ dữ liệu có sẵn đến hành động đúng nghiệp vụ
 
 Codology là framework Python nhúng để developer mô hình hóa đối tượng, quan hệ, quyết định và hành động nghiệp vụ trên dữ liệu hiện có. Lý do để dùng Codology trước tiên là bớt phải viết lại cùng một logic trong từng ứng dụng, script tự động hóa hay công cụ AI. Trải nghiệm đầu tiên nên cho developer thấy trọn một vòng: đọc dữ liệu, hiểu đối tượng nghiệp vụ, tính ra quyết định, chạy một hành động và kiểm tra kết quả. Có thể bắt đầu trên dữ liệu mẫu cục bộ mà không phải dựng host riêng, IAM hay luồng phê duyệt. Tích hợp AI và quản trị enterprise mở rộng giá trị đó, không phải điều kiện để thấy nó.

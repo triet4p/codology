@@ -42,7 +42,8 @@ This is a Developer Preview: there are no API-stability, parity, or SLA/support 
 - [Developer documentation](docs/dev/README.md) — setup, usage, architecture, testing, operations, and limits.
 - [Examples](examples/) — runnable checkout scenarios, including the replenishment quickstart above.
 - [Source layout](docs/dev/source-layout.md) — repository map, import boundaries, and the current canonical import paths.
-- [Roadmap](docs/PLAN.md)
+- [Product direction for 1.0.0](docs/next-roadmap/index.md) — proposed contracts and acceptance criteria, not features of the current release.
+- [Implementation plan](docs/PLAN.md)
 
 ## Independent application
 

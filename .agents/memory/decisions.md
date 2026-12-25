@@ -439,3 +439,10 @@ This is a technical proposal for S11-T22, not owner approval of a product, packa
 **Alternatives considered:** Tiếp tục lấy mức sẵn sàng enterprise M4–M6 làm trọng tâm trước khi đưa trải nghiệm cốt lõi tới developer.
 **Reason:** Developer cần thấy giá trị của quyết định và hành động trên dữ liệu sẵn có từ sớm; nền tảng như Databricks đã có cơ chế quản trị dữ liệu mà Codology nên tận dụng.
 **Consequences:** Giữ invariant nghiệp vụ và tính toàn vẹn thực thi trong core. Không vô hiệu hóa kiểm soát hiện có, không mặc nhiên cấp quyền pilot, release hay production; phân biệt định hướng sản phẩm với trạng thái triển khai.
+
+## [2026-12-25] Giữ Python làm ngôn ngữ gốc, tách hợp đồng ontology khỏi runtime
+
+**Decision:** [Định hướng Codology 1.0.0](../../docs/next-roadmap/index.md) giữ Python làm nguồn khai báo, compiler và engine tham chiếu, đồng thời đặt mục tiêu cho Rust và TypeScript dùng mã sinh và metadata từ IR công khai có phiên bản mà không cần Python khi chạy.
+**Alternatives considered:** Chỉ ổn định engine Python; chỉ sinh kiểu tĩnh; yêu cầu consumer nhúng hoặc gọi Python; dịch cả hành vi sang engine bản địa.
+**Reason:** Python thuận tiện để phát triển mô hình. Ứng dụng bản địa cần dùng chung kiểu, quan hệ và ràng buộc mà không phải phân phối Python hoặc duy trì một bản khai báo thứ hai.
+**Consequences:** Cả compiler và runtime Python/SQLite thuộc phạm vi ổn định mục tiêu. SDK mô tả hợp đồng hành vi nhưng không thực thi handler hay cấp quyền. Dùng Replenishment để kiểm chứng độ đầy đủ ngữ nghĩa, trải nghiệm native và tiến hóa dữ liệu. Đây là định hướng sản phẩm, không phải phê duyệt sprint, lựa chọn package, đặc tả wire cuối cùng hay xác nhận đã phát hành.

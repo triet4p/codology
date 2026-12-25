@@ -1,0 +1,29 @@
+# Sprint 73 — Nâng phiên bản dữ liệu Replenishment trên Rust và TypeScript
+
+**Trạng thái: ĐỀ XUẤT.** [Kế hoạch](../PLAN.md) · [Định hướng 1.0.0](../next-roadmap/index.md) · [Tiến hóa và migration](../next-roadmap/evolution-and-migration.md) · [Nghiệm thu §4.4](../next-roadmap/conformance-and-release.md#44-thay-đổi-mô-hình-trên-cùng-consumer)
+
+## Mục tiêu, phạm vi và phụ thuộc
+
+Developer dùng hợp đồng cũ/mới đã ghim để biết khi nào chỉ cần đọc dữ liệu cũ, khi nào phải sửa mã ứng dụng, và khi nào cần ánh xạ nghiệp vụ. Họ có khung migration bản địa cho cả Rust và TypeScript, hoàn tất theo quy tắc đã xác nhận mà không mất nghĩa dữ liệu.
+
+- **Đầu vào:** [S63](sprint-63.md) và [S66](sprint-66.md) cung cấp fixture/pin lịch sử và thử nghiệm tiến hóa sớm; [S69](sprint-69.md)–[S71](sprint-71.md) cung cấp hợp đồng wire, gói sinh và validation; [S72](sprint-72.md) cung cấp diff có chiều và policy CI. Giữ bản gốc từng đầu vào lịch sử; nếu lát cắt sớm không đủ, tạo đường cơ sở A đầy đủ và đóng băng trước các phép thử B/C, ghi rõ xuất xứ khác nhau.
+- **Đầu ra cho S75–S77:** bộ A/B/C có khai báo, IR, gói domain/bộ đọc, nguồn mã gọi, fixture và provenance; hai generator khung migration; ánh xạ do ứng dụng sở hữu; kết quả độc lập cho wire, source, phát hiện breaking và bảo toàn revision. A/B/C là phiên bản **definition**, không phải phiên bản phát hành package.
+- **Không tuyên bố:** không di trú SQLite/DB, không triển khai migration tự động, không suy tương đương handler từ IR, không hứa A đọc mọi payload B. Không mở P4 hay thay bất kỳ quyền host nào.
+
+## Atomic tasks
+
+- [ ] **T01 · Đóng băng đối chứng A — Full.** Ghim model, wire/IR, công cụ, gói domain và bộ đọc nguyên gốc, mã gọi A chưa sửa, payload dương/âm cùng khóa và kiểu đích kho/nhà cung cấp. Chấp nhận khi bộ A giữ nguyên chạy được và oracle nghiệp vụ độc lập phân biệt ví dụ `on_hand=3`, `reserved_stock=1`, `target_stock=10`: khả dụng 2, thiếu 8. Không tái sinh gói A bằng generator hiện hành để thay đối chứng.
+- [ ] **T02 · Đo tương thích wire A/B — Full.** Với B thêm `safety_stock` optional, không nullable, reader B đọc A giữ trường ở trạng thái vắng; đọc B có `0` và có giá trị dương, từ chối `null`. Chạy reader A nguyên gốc trên B có/không có trường mới; ghi nguyên nhân từ chối phiên bản riêng với lỗi field. Nếu được phép bỏ qua khóa lạ, kiểm và báo mất trường khi ghi lại, không diễn giải đọc được thành ghi an toàn.
+- [ ] **T03 · Đo tương thích mã gọi A/B — Full.** Biên dịch lại chính mã gọi A với gói domain B ở cả hai target. Báo kết quả và vị trí/API bị ảnh hưởng riêng với wire, kể cả khởi tạo struct Rust đủ trường; nếu source hỏng dù wire đọc được, chuyển đúng finding sang chính sách public API ở S77, không gộp thành “tương thích”.
+- [ ] **T04 · Đối chiếu breaking change B/C — Full.** C thay `target_stock` bằng `reorder_target`; diff chỉ đúng tên biến mất, tên mới, dependency và các Function/Action cần xem xét. Cùng IR hợp lệ: policy chặn thay đổi nếu áp vào cùng major và phân biệt được breaking change đã dự kiến khi qua major theo policy. Không coi dependency graph là danh mục mọi ứng dụng hoặc bằng chứng phát hiện truy cập field trong mọi handler.
+- [ ] **T05 · Sinh khung migration Rust — Full.** Khung bản địa ghi rõ định danh/phiên bản và kiểu nguồn–đích, dependency đã ghim, phần sao chép an toàn và phần phải quyết định. Sinh lại không ghi đè logic Rust viết tay; không tự chọn `latest`, không trả kết quả thành công khi thiếu ánh xạ bắt buộc.
+- [ ] **T06 · Sinh khung migration TypeScript — Full.** Chứng minh các cam kết tương ứng bằng gói TypeScript: chọn đúng hợp đồng hai đầu, phần mã ứng dụng riêng, tái sinh không mất logic và thiếu ánh xạ thì báo lỗi, không trả giá trị giả.
+- [ ] **T07 · Xác minh ánh xạ nghiệp vụ trên hai implementation — Full.** Chỉ triển khai ca mẫu sau khi chủ domain xác nhận chuyển tên bảo toàn giá trị hoặc cung cấp quy tắc mới cùng đối chứng hai phía ngưỡng. Kiểm theo hợp đồng nguồn trước, đích sau; cùng mẫu phải cho cùng kết quả logic (ví dụ đổi tên thuần túy: `target_stock=10` thành `reorder_target=10`). Giữ `safety_stock` vắng, unit và đích ref; từ chối nguồn thiếu/sai, ref sai loại và ánh xạ bắt buộc chưa có. Khung trống không phải migration đạt.
+- [ ] **T08 · Bảo toàn pin khi nâng definition — Full.** Đối chứng việc đọc và chuyển dữ liệu không tự nâng ref, retarget Link hoặc sửa revision đã ghim cho yêu cầu đang chờ; runtime S74 kiểm riêng việc tiếp tục thực thi theo pin và quyền. Từ chối chọn đích gần nhất hoặc đổi tên/đích chỉ vì khóa bằng nhau.
+
+## Quyết định, cutover và điều kiện thoát
+
+- **Trước T05–T07:** xác nhận quy tắc đổi tên hay đổi nghĩa, biên phần sinh và phần viết tay, cách công cụ báo không có ánh xạ. Quy tắc field lạ phải nhất quán với S72; nếu chưa chốt, ghi từng chiều là chưa đánh giá, không mặc định an toàn. S77 chốt phạm vi cam kết reader cũ và public API.
+- **Cutover trước S76:** A/B/C đầy đủ thay lát cắt S66 làm đối chứng quyết định phát hành; giữ fixture và kết quả S66 như lịch sử, không sửa pin cũ hay ghi đè bản cũ bằng bản mới. S76 dùng lại A/B/C và chạy consumer hiện hành từ gói của ứng viên; không thay reader A lịch sử bằng gói hiện hành.
+- **Thoát:** hai khung dùng được và hai migration mẫu cho kết quả theo oracle; có báo cáo tách wire hai chiều, source và nghĩa nghiệp vụ; CI bắt breaking đúng lý do. Không đóng khi thiếu A nguyên gốc, thiếu quyết định nghiệp vụ, có mặc định `0`/`null` để bù trường mất, hoặc đổi ngầm đích/revision. Bằng chứng gắn với input và gói đã kiểm, chưa cấp quyền phát hành.
+- **Workflow:** Full vì thay hợp đồng và tương tác giữa các phiên bản/target. Cần PASS độc lập trên đúng candidate, rồi operator riêng checkpoint đúng candidate khi được cấp quyền rõ ràng; PASS không phải quyền commit. Mặc định hai lượt đánh giá; lượt ba chỉ khi được phép theo policy; hết lượt hợp lệ mà chưa PASS: `[~]` `blocked: owner_decision_required`.

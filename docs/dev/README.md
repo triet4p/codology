@@ -36,7 +36,9 @@
 
 ## Tài liệu
 
-- [Roadmap](../PLAN.md)
+- [Định hướng Codology 1.0.0](../next-roadmap/index.md) — hợp đồng mục tiêu cho compiler, engine Python và consumer Rust/TypeScript; không phải hướng dẫn sử dụng bản hiện hành.
+
+- [Kế hoạch triển khai](../PLAN.md)
 - [Sprint 4 — lát cắt đồng bộ đã hoàn tất](../sprint-plans/sprint-4.md)
 - [Sprint 5 — kế hoạch chờ duyệt và tiếp tục](../sprint-plans/sprint-5.md)
 - [Implementation baseline](../official/design/implementation-baseline.md)
