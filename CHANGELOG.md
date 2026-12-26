@@ -8,6 +8,7 @@
 - The experimental native Rust workspace now includes `replenishment-consumer`, a binary that decodes Corpus A seed payloads, computes checked stock availability and shortage, prints dynamic IR metadata, and can write validated seed data back through the wire codec without requiring Python at runtime.
 - Added an experimental native TypeScript workspace (`native/typescript/`): `@codology/minimal-ir` loads minimal-IR documents with exact identity/version resolution and graph/export validation, and `@codology/wire-seed` encodes and decodes seed payloads with exact `bigint` Int64 handling, with conformance cases linked to `conformance/corpus-a/`. This is an unpublished development slice, not a published 1.x SDK.
 - The experimental TypeScript workspace also includes `replenishment-domain`, a generated package of TypeScript domain interfaces and typed references; `codology.author.ts_domain_gen` regenerates it from minimal IR. This remains an unpublished development slice, not a published SDK.
+- The experimental TypeScript workspace now includes `replenishment-consumer`, a CLI that decodes Corpus A seed payloads through the generated domain package, computes checked stock availability and shortage with exact `bigint` arithmetic, prints dynamic IR metadata, and can write validated seed data back through the wire codec without requiring Python at runtime; its pinned delivery bundle lives under `conformance/typescript-consumer-a/`.
 
 ## [0.1.0] - 2026-12-15
 
