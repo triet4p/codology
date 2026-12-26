@@ -11,6 +11,9 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = []
 
+[project.scripts]
+codology = "codology.author.cli:main"
+
 [project.optional-dependencies]
 host = [
     "argon2-cffi==25.1.0",
