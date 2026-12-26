@@ -1,0 +1,166 @@
+{
+  "id": "codology.replenishment-evolution/1",
+  "baseline": {
+    "id": "codology.corpus-a/1",
+    "manifest": {
+      "path": "conformance/corpus-a/manifest.json",
+      "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
+    },
+    "source": {
+      "path": "examples/replenishment/model.py",
+      "sha256": "abbd833784bdad3253d51fcc592ff9f182286d0e41aabd4d1ff08ca2d4655dda"
+    },
+    "ir": {
+      "path": "conformance/corpus-a/ir/replenishment.ir.json",
+      "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"
+    },
+    "payload": {
+      "path": "conformance/corpus-a/payloads/valid-product.json",
+      "sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719"
+    }
+  },
+  "tooling": {
+    "python": {
+      "version": "3.13",
+      "observedRuntime": "Python 3.13.17",
+      "observedRunner": "uv 0.13.5",
+      "versionPin": ".python-version",
+      "versionPinSha256": "02e735b3dfe1c32833eb550b7ff8ffa17f5f2bc3fa1e7bae61a8f5a3883ce398",
+      "lock": "uv.lock",
+      "lockSha256": "5f44490d62c54007d85f28a78216f6149f407f45b8c0295a4093a6aed18db5a6"
+    },
+    "codology": "0.1.0",
+    "pythonWireCodec": {
+      "path": "src/codology/model/wire_seed.py",
+      "sha256": "ce0e197b63f69abc870f53b3b4de6fbe172e18ce524f2e5bd9b2c560ef510a4f"
+    },
+    "rust": {
+      "toolchain": "1.100.0",
+      "toolchainFile": "native/rust/rust-toolchain.toml",
+      "toolchainFileSha256": "32afec050fe303bd7f180cb0e0640ad648793a1f0751b33c961b574355c7a6f5",
+      "workspace": "native/rust/Cargo.toml",
+      "workspaceSha256": "1f42cf6817d264514ffa65613fb8b14145656a909917e89e38f94f59abc30ac7",
+      "lockfile": "native/rust/Cargo.lock",
+      "lockfileSha256": "d5db2e492ebcdd549537b73209486b6b6c3ea07722dcf70b1c587a1b678bd5f4",
+      "wireCodec": {
+        "path": "native/rust/wire/src/lib.rs",
+        "sha256": "b7b115ce0ece5e5950a9fd861ad57eb6b7297c37a2fddf811cb352ca6f1c3912"
+      },
+      "consumerSource": {
+        "path": "native/rust/consumer/src/main.rs",
+        "sha256": "23dfc1b49f56c6d4d53e349571c35d6a345ef5cbe14b8ce74fb664c59d540494"
+      }
+    },
+    "consumerBundles": [
+      {
+        "language": "rust",
+        "manifest": {
+          "path": "conformance/rust-consumer-a/manifest.json",
+          "sha256": "4be8022cc4bb1aeab58b6974716e187bec6d0a4d876f626a244bb5d303830ab1"
+        },
+        "generator": "codology.author.rust_domain_gen",
+        "generatorVersion": "0.1.0",
+        "generatorSourceSha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+      },
+      {
+        "language": "typescript",
+        "manifest": {
+          "path": "conformance/typescript-consumer-a/manifest.json",
+          "sha256": "9b5cf1bab80fb7f77f46f6a809010e01707c13a283c9561455e26cc49de346a2"
+        },
+        "generator": "codology.author.ts_domain_gen",
+        "generatorVersion": "0.1.0",
+        "generatorSourceSha256": "199cff671d19e7cd669974547849e836fa1b7de35ce2a5f438b88c415be7f3d1"
+      }
+    ],
+    "typescript": {
+      "node": "22.23.4",
+      "npm": "12.2.1",
+      "typescript": "5.9.3",
+      "workspace": "native/typescript/package.json",
+      "workspaceSha256": "cce04e275c9906fa48807d175817d9393b9f6e6f41355a6773887a6dd8b34cf8",
+      "lockfile": "native/typescript/package-lock.json",
+      "lockfileSha256": "67f580341b8f2877e5653777e6f83434a70c3c99109c89c30548f397eadc4098",
+      "wireCodec": {
+        "path": "native/typescript/wire/src/index.ts",
+        "sha256": "f9aa3fbcf1774502e8105cdab57d5a79ee46f60127cf7e722a4f8846fcc29f02"
+      },
+      "consumerSource": {
+        "path": "native/typescript/consumer/src/main.ts",
+        "sha256": "0aabcc0d4a0a17e106eb52749646095fc28d4ce7a4ffa765ba460e455db26945"
+      }
+    },
+    "cleanConsumerEnvironment": {
+      "runner": "Kiri 0.3.4 / Docker Engine 28.0.0",
+      "platform": "Linux/amd64",
+      "rustImage": "rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33",
+      "nodeImage": "node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d"
+    },
+    "generators": [
+      {
+        "language": "rust",
+        "module": "codology.author.rust_domain_gen",
+        "path": "src/codology/author/rust_domain_gen.py",
+        "sha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+      },
+      {
+        "language": "typescript",
+        "module": "codology.author.ts_domain_gen",
+        "path": "src/codology/author/ts_domain_gen.py",
+        "sha256": "7deb9363d572b737a573c12e4103aff264bd70f172ab7ef19e8ffc6d7531ea9c"
+      }
+    ],
+    "exchangeAdapters": [
+      {
+        "path": "tests/wire_seed_exchange/rust/Cargo.toml",
+        "sha256": "19b50d2a56c3ce7b0cb60063529b5b6d20a072d0eadbbe2c399495c50b8cc96c"
+      },
+      {
+        "path": "tests/wire_seed_exchange/rust/Cargo.lock",
+        "sha256": "76456724bf0b48a95bc69f35a9a10da2542a842cfa9924816e0b5f6be1738dc6"
+      },
+      {
+        "path": "tests/wire_seed_exchange/rust/src/main.rs",
+        "sha256": "eda1e9f2b1c15859fdda48cde334abe88adf89cba9b2fb884ac23f9cd71c9400"
+      },
+      {
+        "path": "tests/wire_seed_exchange/exchange.mjs",
+        "sha256": "962aebe8bcf451000975cef8f9f7e7f266e4d314de86c349e2dd7fa4548f6b70"
+      }
+    ]
+  },
+  "experiments": {
+    "builder": {
+      "path": "conformance/evolution/__init__.py",
+      "sha256": "ef372ac8640be6581fafc99f514de999e08d7b5307639aec36c070bf8db7e2ef"
+    },
+    "cli": {
+      "path": "conformance/evolution/__main__.py",
+      "sha256": "cef1281ab4ed3ef448a17c714f7baa43d046658c9eda2eca42c26953b00ecea5"
+    },
+    "B": {
+      "fieldSetVersion": "1.0.0",
+      "versionOnlyControlVersion": "1.1.0",
+      "change": "optional non-nullable int safety_stock; target_stock remains unchanged",
+      "createdBy": "conformance.evolution.build_experiment_fixtures"
+    },
+    "C": {
+      "version": "2.0.0",
+      "change": "replace required target_stock with required non-nullable int reorder_target",
+      "createdBy": "conformance.evolution.build_experiment_fixtures"
+    },
+    "representation": "Reproducible derived test inputs only; no frozen package or generated SDK package is claimed.",
+    "fixtures": [
+      {"path": "b/ir.json", "sha256": "a6a914f8828e5b92ddfa69b93be366f5be43332a7aeeeef673a65e85531ac642"},
+      {"path": "b/versioned.ir.json", "sha256": "233ab496db9c49adf3744093cc124dba984f6f511affb3e42b1091dec258f468"},
+      {"path": "b/payload-zero.json", "sha256": "e6c4ae5288e820b79bcc6e5877d6152d3c5e63c5a54e16c6bb94ad3e2d6f8f03"},
+      {"path": "b/payload-positive.json", "sha256": "d4e52cd8cf7c6a859df3c5d4c8bfa98762278f896ccbda14169fb67e21c5d224"},
+      {"path": "b/payload-null.json", "sha256": "b43b234cf8a24d774ea9faf7af71d05a249ba1a776c02938e85c9a6557b79c81"},
+      {"path": "b/malformed.payload.json", "sha256": "021fb596db81e6d02bf3d2586ee3981fe519f275c0ac9ca76bbcf2ebb4097d96"},
+      {"path": "c/ir.json", "sha256": "26f6fabb9a1177361bf1195c584687ecfb18004e90bc21f400d23f658dc6d7fb"},
+      {"path": "c/payload-valid.json", "sha256": "e94140396a25753a23518d66142b7d815ece32ab7b63bf57206f2a1fde90c6c7"},
+      {"path": "c/payload-old-name.json", "sha256": "7833e22005ab30792ef5079e8613494fc766fda01c301e7c2f269b2f5d86e507"},
+      {"path": "c/payload-missing-reorder.json", "sha256": "0a28bf1ca05e032638aacb11baf83dcf2e30b2f6adcc6551eb0f361c45822316"}
+    ]
+  }
+}
