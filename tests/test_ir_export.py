@@ -41,6 +41,7 @@ from codology.model.ir import (
     project_ir,
 )
 from codology.model.linking import LinkedDeclarations, LinkedDefinition
+from codology.model.module_projection import IrInvalidExport, project_module_boundaries
 from examples.replenishment import model as replenishment
 
 _CATALOG = {"identity": "replenishment.catalog", "version": "1.0.0"}
@@ -417,3 +418,316 @@ def test_c4_output_is_stable_under_input_order_changes() -> None:
     assert project_ir(reordered, [_PRODUCT_KEY]) == baseline
     assert project_ir(reordered, [_PRODUCT_KEY, _PRODUCT_KEY]) == baseline
     assert json.dumps(project_ir(reversed_linked, [_PRODUCT_KEY])) == json.dumps(baseline)
+
+
+def test_v2_module_projection_uses_export_membership_and_keeps_internal_closure_private() -> None:
+    class PrivateDetail(ObjectType):
+        identity = "boundary.private_detail"
+        version = "1.0.0"
+        text: str
+
+    class RemoteWarehouse(ObjectType):
+        identity = "boundary.remote_warehouse"
+        version = "2.1.0"
+        name: str
+
+    class Product(ObjectType):
+        identity = "boundary.product"
+        version = "1.2.0"
+        detail = Link[PrivateDetail, "one", "navigable", "required"]
+        warehouse = Link[RemoteWarehouse, "one", "navigable", "required"]
+
+    class Catalog(Module):
+        identity = "boundary.catalog"
+        version = "3.0.0"
+        exports = (Product,)
+
+    class Supply(Module):
+        identity = "boundary.supply"
+        version = "4.0.0"
+        exports = (RemoteWarehouse,)
+
+    linked = link(
+        load(
+            ModuleDeclarations(Catalog, (Product, PrivateDetail)),
+            ModuleDeclarations(Supply, (RemoteWarehouse,)),
+        )
+    )
+
+    assert project_module_boundaries(linked, [DefinitionKey("boundary.product", "1.2.0")]) == [
+        {
+            "identity": "boundary.catalog",
+            "version": "3.0.0",
+            "exports": [{"kind": "ObjectType", "identity": "boundary.product", "version": "1.2.0"}],
+        },
+        {
+            "identity": "boundary.supply",
+            "version": "4.0.0",
+            "exports": [
+                {
+                    "kind": "ObjectType",
+                    "identity": "boundary.remote_warehouse",
+                    "version": "2.1.0",
+                }
+            ],
+        },
+    ]
+
+    with pytest.raises(IrNotExported) as raised:
+        project_module_boundaries(linked, [DefinitionKey("boundary.private_detail", "1.0.0")])
+    assert raised.value.identity == "boundary.private_detail"
+    assert raised.value.version == "1.0.0"
+
+    hidden_supply = replace(linked.source.modules["boundary.supply"], exports=())
+    hidden_source = replace(
+        linked.source,
+        modules={**linked.source.modules, "boundary.supply": hidden_supply},
+    )
+    hidden_target = replace(linked, source=hidden_source)
+    with pytest.raises(IrNotExported) as raised:
+        project_module_boundaries(hidden_target, [DefinitionKey("boundary.product", "1.2.0")])
+    assert raised.value.identity == "boundary.remote_warehouse"
+    assert "links.warehouse" in raised.value.path
+
+
+def test_v2_module_projection_distinguishes_equal_source_names_across_owners() -> None:
+    def left_record_type() -> type[ObjectType]:
+        class Record(ObjectType):
+            identity = "namespace.left_record"
+            version = "1.0.0"
+
+        return Record
+
+    def right_record_type() -> type[ObjectType]:
+        class Record(ObjectType):
+            identity = "namespace.right_record"
+            version = "1.0.0"
+
+        return Record
+
+    left_record = left_record_type()
+    right_record = right_record_type()
+
+    class LeftOwner(Module):
+        identity = "namespace.left"
+        version = "1.0.0"
+        exports = (left_record,)
+
+    class RightOwner(Module):
+        identity = "namespace.right"
+        version = "2.0.0"
+        exports = (right_record,)
+
+    linked = link(
+        load(
+            ModuleDeclarations(LeftOwner, (left_record,)),
+            ModuleDeclarations(RightOwner, (right_record,)),
+        )
+    )
+
+    assert left_record.__name__ == right_record.__name__ == "Record"
+    assert project_module_boundaries(
+        linked,
+        [
+            DefinitionKey("namespace.left_record", "1.0.0"),
+            DefinitionKey("namespace.right_record", "1.0.0"),
+        ],
+    ) == [
+        {
+            "identity": "namespace.left",
+            "version": "1.0.0",
+            "exports": [
+                {"kind": "ObjectType", "identity": "namespace.left_record", "version": "1.0.0"}
+            ],
+        },
+        {
+            "identity": "namespace.right",
+            "version": "2.0.0",
+            "exports": [
+                {"kind": "ObjectType", "identity": "namespace.right_record", "version": "1.0.0"}
+            ],
+        },
+    ]
+
+
+def test_v2_module_projection_reports_missing_dependency_context() -> None:
+    class RemoteRecord(ObjectType):
+        identity = "boundary.remote_record"
+        version = "1.0.0"
+        name: str
+
+    class Product(ObjectType):
+        identity = "boundary.product_missing"
+        version = "1.0.0"
+        remote = Link[RemoteRecord, "one", "navigable", "required"]
+
+    class Catalog(Module):
+        identity = "boundary.missing_catalog"
+        version = "1.0.0"
+        exports = (Product,)
+
+    class Supply(Module):
+        identity = "boundary.missing_supply"
+        version = "1.0.0"
+        exports = (RemoteRecord,)
+
+    linked = link(
+        load(
+            ModuleDeclarations(Catalog, (Product,)),
+            ModuleDeclarations(Supply, (RemoteRecord,)),
+        )
+    )
+    broken = replace(
+        linked,
+        all_definitions=tuple(
+            item
+            for item in linked.all_definitions
+            if item.definition.identity != "boundary.remote_record"
+        ),
+    )
+
+    with pytest.raises(IrUnknownDefinition) as raised:
+        project_module_boundaries(broken, [DefinitionKey("boundary.product_missing", "1.0.0")])
+    assert raised.value.identity == "boundary.remote_record"
+    assert "links.remote" in raised.value.path
+    assert isinstance(raised.value.actual, str)
+    assert raised.value.actual.endswith("RemoteRecord")
+
+
+def test_v2_module_projection_rejects_duplicate_definition_identity_namespace() -> None:
+    linked = _linked_replenishment()
+    original = linked.all_definitions[0]
+    duplicate = replace(original, definition=replace(original.definition, version="9.9.9"))
+    duplicated = replace(linked, all_definitions=linked.all_definitions + (duplicate,))
+
+    with pytest.raises(IrDuplicateIdentity) as raised:
+        project_module_boundaries(duplicated, [_PRODUCT_KEY])
+    assert raised.value.identity == original.definition.identity
+    assert raised.value.version == "9.9.9"
+    assert raised.value.path == "definitions"
+
+
+def test_v2_module_projection_rejects_export_owned_by_another_module() -> None:
+    class ForeignRecord(ObjectType):
+        identity = "boundary.foreign_record"
+        version = "1.0.0"
+        name: str
+
+    class Product(ObjectType):
+        identity = "boundary.product_bad_export"
+        version = "1.0.0"
+        name: str
+
+    class Catalog(Module):
+        identity = "boundary.bad_catalog"
+        version = "1.0.0"
+        exports = (Product, ForeignRecord)
+
+    class ForeignOwner(Module):
+        identity = "boundary.foreign_owner"
+        version = "1.0.0"
+        exports = (ForeignRecord,)
+
+    linked = link(
+        load(
+            ModuleDeclarations(Catalog, (Product,)),
+            ModuleDeclarations(ForeignOwner, (ForeignRecord,)),
+        )
+    )
+
+    with pytest.raises(IrInvalidExport) as raised:
+        project_module_boundaries(linked, [DefinitionKey("boundary.product_bad_export", "1.0.0")])
+    assert raised.value.identity == "boundary.foreign_record"
+    assert raised.value.version == "1.0.0"
+    assert raised.value.actual == "boundary.foreign_owner"
+    assert "boundary.bad_catalog" in raised.value.path
+
+
+def test_v2_module_projection_rejects_export_target_absent_from_linked_model() -> None:
+    class Ghost(ObjectType):
+        identity = "boundary.ghost_missing"
+        version = "7.2.0"
+        name: str
+
+    class Product(ObjectType):
+        identity = "boundary.product_ghost_export"
+        version = "1.0.0"
+        name: str
+
+    class Catalog(Module):
+        identity = "boundary.ghost_catalog"
+        version = "1.0.0"
+        exports = (Product, Ghost)
+
+    linked = link(load(ModuleDeclarations(Catalog, (Product,))))
+
+    with pytest.raises(IrInvalidExport) as raised:
+        project_module_boundaries(linked, [DefinitionKey("boundary.product_ghost_export", "1.0.0")])
+    assert raised.value.identity == "boundary.ghost_missing"
+    assert raised.value.version == "7.2.0"
+    assert raised.value.expected == "definition present in linked model"
+    assert isinstance(raised.value.actual, str)
+    assert raised.value.actual.endswith("Ghost")
+    assert raised.value.path == "modules[boundary.ghost_catalog@1.0.0].exports[1]"
+
+
+def test_v2_module_projection_duplicate_export_message_has_complete_context() -> None:
+    class Product(ObjectType):
+        identity = "boundary.product_duplicate_export"
+        version = "1.0.0"
+        name: str
+
+    class Catalog(Module):
+        identity = "boundary.duplicate_export_catalog"
+        version = "1.0.0"
+        exports = (Product, Product)
+
+    linked = link(load(ModuleDeclarations(Catalog, (Product,))))
+
+    with pytest.raises(IrDuplicateIdentity) as raised:
+        project_module_boundaries(
+            linked, [DefinitionKey("boundary.product_duplicate_export", "1.0.0")]
+        )
+    assert raised.value.expected == "one export entry per definition identity"
+    assert isinstance(raised.value.actual, str)
+    assert raised.value.actual.endswith("Product")
+    assert "<object object at" not in str(raised.value)
+
+
+def test_v2_module_projection_orders_exports_by_profile_semantic_key() -> None:
+    class AObject(ObjectType):
+        identity = "ordering.a_object"
+        version = "1.0.0"
+        name: str
+
+    class ZInterface(Interface):
+        identity = "ordering.z_interface"
+        version = "1.0.0"
+
+    class Catalog(Module):
+        identity = "ordering.catalog"
+        version = "1.0.0"
+        exports = (AObject, ZInterface)
+
+    linked = link(
+        load(
+            ModuleDeclarations(Catalog, (AObject, ZInterface)),
+        )
+    )
+
+    assert project_module_boundaries(
+        linked,
+        [
+            DefinitionKey("ordering.a_object", "1.0.0"),
+            DefinitionKey("ordering.z_interface", "1.0.0"),
+        ],
+    ) == [
+        {
+            "identity": "ordering.catalog",
+            "version": "1.0.0",
+            "exports": [
+                {"kind": "Interface", "identity": "ordering.z_interface", "version": "1.0.0"},
+                {"kind": "ObjectType", "identity": "ordering.a_object", "version": "1.0.0"},
+            ],
+        }
+    ]
