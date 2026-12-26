@@ -1,6 +1,6 @@
 # Sprint 63 — Codec Python, check/export và dữ liệu lịch sử
 
-**Trạng thái: chưa bắt đầu.** [Kế hoạch 1.0.0](../PLAN.md) · [Hệ kiểu và validation](../next-roadmap/types-and-validation.md) · [Bề mặt công cụ](../next-roadmap/native-consumption.md) · [Tiến hóa](../next-roadmap/evolution-and-migration.md)
+**Trạng thái: đang thực hiện (T01 hoàn tất).** [Kế hoạch 1.0.0](../PLAN.md) · [Hệ kiểu và validation](../next-roadmap/types-and-validation.md) · [Bề mặt công cụ](../next-roadmap/native-consumption.md) · [Tiến hóa](../next-roadmap/evolution-and-migration.md)
 
 ## Mục tiêu, phụ thuộc và phạm vi
 
@@ -8,7 +8,7 @@ Tác giả có thể kiểm khai báo, xuất IR bằng API Python và CLI, rồ
 
 ## Task nguyên tử
 
-- [ ] **T01 · Đặc tả wire seed cho lát cắt — Full.** Tách version wire, version IR và identity/version definition; ghi kiểu logic, dạng truyền và kiểu bản địa cho field được chọn. **Nghiệm thu:** Int64 biểu diễn bằng chuỗi thập phân, có quy tắc chuẩn và miền, không nhận JSON number hoặc boolean thay chuỗi; ref ghi đúng loại, phiên bản và khóa theo hợp đồng, giữ Link bắt buộc và phân biệt vắng với null theo field. Có phản ví dụ sai loại ref nhưng cùng khóa, tràn hai đầu và vượt `2^53`, không suy ref tồn tại thật hoặc cấp quyền.
+- [x] **T01 · Đặc tả wire seed cho lát cắt — Full.** Đầu ra: `docs/dev/wire-seed-specification.md`. Tách version wire, version IR và identity/version definition; ghi kiểu logic, dạng truyền và kiểu bản địa cho field được chọn. **Nghiệm thu:** Int64 biểu diễn bằng chuỗi thập phân, có quy tắc chuẩn và miền, không nhận JSON number hoặc boolean thay chuỗi; ref ghi đúng loại, phiên bản và khóa theo hợp đồng, giữ Link bắt buộc và phân biệt vắng với null theo field. Có phản ví dụ sai loại ref nhưng cùng khóa, tràn hai đầu và vượt `2^53`, không suy ref tồn tại thật hoặc cấp quyền.
 - [ ] **T02 · Codec Python cho payload seed — Full.** Đọc/ghi giá trị hợp lệ từ hợp đồng, không phụ thuộc process chứa record gốc. **Nghiệm thu:** lượng 0, số vượt miền an toàn JS và hai biên Int64 được bảo toàn; từ chối tràn, dạng số sai, thiếu field/ref bắt buộc, null trái hợp đồng và đích ref sai kiểu/version trước khi sử dụng. Round-trip giữ giá trị và hình dạng chuẩn đã quy định; không bù trường bằng 0/null, retag revision hay truy cập host để chấp nhận dữ liệu.
 - [ ] **T03 · API Python check/export — Full.** Cho tác giả nhận chẩn đoán từ đường Load/Link hiện có và IR chuẩn từ exporter. **Nghiệm thu:** `check` phân biệt khai báo hợp lệ với lỗi biên module/tham chiếu; `export` cho IR xác định với cùng input ghim và không để lại đầu ra thành công khi mô hình lỗi hoặc phần bắt buộc không biểu diễn được. Chẩn đoán nhận diện vị trí, nhóm lỗi và version khi phù hợp; đường compiler không chạy handler.
 - [ ] **T04 · CLI check/export dùng chung hợp đồng API — Full.** Dùng API compiler làm nguồn kết quả logic; chọn cách biểu diễn chẩn đoán và trạng thái CLI cho lát cắt. **Nghiệm thu:** trên cùng mô hình hợp lệ API và CLI cho cùng nghĩa/IR chuẩn; đầu vào thiếu, Link không hợp lệ hoặc export bị chặn phải được báo khác thành công, không phát IR thành công hay mã trạng thái xanh. Kiểm từ giao diện CLI chứ không chỉ gọi lại hàm thư viện.
