@@ -6,7 +6,7 @@ This bundle demonstrates a Rust binary consuming the checked-in Corpus A IR and 
 
 The bundle is pinned to `codology.corpus-a/1` through `conformance/corpus-a/manifest.json`, SHA-256 `a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c`. Later consumers link to this exact corpus digest; they do not regenerate or rewrite Corpus A.
 
-The original consumer bundle is retained as tracked workspace files pinned by digest in this manifest, including the IR, consumer, native IR/wire SDK sources, generated domain source, generator, toolchain, manifests and dependencies. The selected generator accepts no options; its recorded options are `none (generator defaults)`. Re-run uses the checked-in inputs directly and does not invoke Python generation.
+The original consumer bundle is retained as tracked workspace files pinned by digest in this manifest, including the IR, Corpus A and variant test fixtures, consumer, native IR/wire SDK sources, generated domain source, generator, toolchain, manifests and dependencies. The selected generator accepts no options; its recorded options are `none (generator defaults)`. Re-run uses the checked-in inputs directly and does not invoke Python generation.
 
 ## Reproduce
 

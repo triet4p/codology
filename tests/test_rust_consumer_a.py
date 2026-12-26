@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import cast
+
+from codology.model.wire_seed import SeedRef, encode_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_MANIFEST_SHA256 = "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
@@ -36,6 +39,9 @@ def test_rust_consumer_bundle_is_pinned_to_corpus_a() -> None:
         "conformance/corpus-a/payloads/valid-product.json",
         "conformance/corpus-a/payloads/error-wrong-kind-ref.json",
         "conformance/corpus-a/payloads/valid-product-bounds.json",
+        "conformance/corpus-a/payloads/error-wrong-version-ref.json",
+        "conformance/corpus-a/payloads/error-overflow.json",
+        "conformance/corpus-a/payloads/error-missing-link.json",
         "conformance/ir-minimal/samples/variant/warehouse-v1.1.0.ir.json",
     }
     assert required_files <= file_paths
@@ -82,3 +88,57 @@ def test_rust_consumer_bundle_is_pinned_to_corpus_a() -> None:
     assert corpus["id"] == "codology.corpus-a/1"
     assert corpus["irFormat"] == "codology.ir.minimal/1"
     assert corpus["wireFormat"] == "codology.wire.seed/1"
+
+
+def test_python_encoded_payload_runs_through_rust_consumer(tmp_path: Path) -> None:
+    ir_path = ROOT / "conformance" / "corpus-a" / "ir" / "replenishment.ir.json"
+    ir_doc = cast(dict[str, object], json.loads(ir_path.read_text(encoding="utf-8")))
+    payload = encode_payload(
+        ir_doc,
+        "replenishment.product",
+        "1.0.0",
+        {
+            "name": "CrossLang",
+            "on_hand": 42,
+            "reserved_stock": 2,
+            "target_stock": 50,
+            "warehouse": SeedRef(
+                kind="ObjectType",
+                identity="replenishment.warehouse",
+                version="1.0.0",
+                key={"name": "WH-02"},
+            ),
+            "supplier": SeedRef(
+                kind="ObjectType",
+                identity="replenishment.supplier",
+                version="1.0.0",
+                key={"name": "SU-02"},
+            ),
+        },
+    )
+    payload_path = tmp_path / "python-product.json"
+    output_path = tmp_path / "rust-product.json"
+    payload_path.write_text(json.dumps(payload), encoding="utf-8")
+    command = [
+        "cargo",
+        "run",
+        "--quiet",
+        "--manifest-path",
+        "native/rust/Cargo.toml",
+        "-p",
+        "replenishment-consumer",
+        "--",
+        "--ir",
+        str(ir_path),
+        "--payload",
+        str(payload_path),
+        "--out",
+        str(output_path),
+    ]
+
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+
+    # 50 - (42 - 2) = 10.
+    assert result.returncode == 0, result.stderr
+    assert "shortage: 10" in result.stdout
+    assert json.loads(output_path.read_text(encoding="utf-8")) == payload

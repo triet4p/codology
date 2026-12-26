@@ -49,7 +49,7 @@
     },
     {
       "path": "native/rust/ir/src/lib.rs",
-      "sha256": "8184c9b1d0f60b3931a65432ebd979f2a3f0173c6b6087641fb63854bf8d9c88"
+      "sha256": "07012c344af1f36fcb8bbf30b50fd780603680d460de5ec6e7030c2f8100917c"
     },
     {
       "path": "native/rust/wire/Cargo.toml",
@@ -57,11 +57,11 @@
     },
     {
       "path": "native/rust/wire/src/lib.rs",
-      "sha256": "6e9406fcd75de9353f204120d9b3f1e282778aeb8367eb1a73fb1044164d0653"
+      "sha256": "b7b115ce0ece5e5950a9fd861ad57eb6b7297c37a2fddf811cb352ca6f1c3912"
     },
     {
       "path": "native/rust/wire/src/tests.rs",
-      "sha256": "09bec8277363f0006f92423d49bfbf239a2e7e81a0cb48f6163d2e389aab5944"
+      "sha256": "dbf336389b1c18f32cc247249c122110453f3d7b46b8c07861048e1dd17d7a3b"
     },
     {
       "path": "native/rust/generated/replenishment-domain/Cargo.toml",
@@ -77,7 +77,7 @@
     },
     {
       "path": "src/codology/author/rust_domain_gen.py",
-      "sha256": "273bc7b1ae0c4966fa3f9e1b7ab2f34bdc40a6b4dcf5b3c28b9262a037638080"
+      "sha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
     },
     {
       "path": "conformance/corpus-a/manifest.json",
@@ -98,6 +98,18 @@
     {
       "path": "conformance/corpus-a/payloads/valid-product-bounds.json",
       "sha256": "7e4a591c212abf90f2fbb323358b811f6d6efd6ff6ed7e6a306890880b03389c"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/error-wrong-version-ref.json",
+      "sha256": "ac8af5df8e615b099258ec2cf827c1450b03a721c6389adeab1fdea1b00b44c5"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/error-overflow.json",
+      "sha256": "0fd63068ecf0b78f4d720d58042087105475fd2aa13d4422ab2092cd8af81496"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/error-missing-link.json",
+      "sha256": "aaf2579639fa07b757d120be6e98d5f588e1fdb85a2d216e6c2bac7027f9f277"
     },
     {
       "path": "conformance/ir-minimal/samples/variant/warehouse-v1.1.0.ir.json",
