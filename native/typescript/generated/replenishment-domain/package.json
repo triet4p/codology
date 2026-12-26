@@ -1,0 +1,21 @@
+{
+  "name": "@codology/replenishment-domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@codology/minimal-ir": "file:../../ir",
+    "@codology/wire-seed": "file:../../wire"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}
