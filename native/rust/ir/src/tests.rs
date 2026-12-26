@@ -4,6 +4,133 @@ const REPLENISHMENT_IR: &str =
     include_str!("../../../../conformance/corpus-a/ir/replenishment.ir.json");
 const WAREHOUSE_VARIANT_IR: &str =
     include_str!("../../../../conformance/ir-minimal/samples/variant/warehouse-v1.1.0.ir.json");
+const HANDOVER_EXPECTATIONS: &str =
+    include_str!("../../../../conformance/ir-minimal/expected.json");
+
+fn oracle_sample(category: &str) -> serde_json::Value {
+    serde_json::from_str::<serde_json::Value>(HANDOVER_EXPECTATIONS)
+        .expect("independent handover oracle should be valid JSON")["samples"]
+        .as_array()
+        .expect("oracle samples should be an array")
+        .iter()
+        .find(|sample| sample["category"] == category)
+        .cloned()
+        .unwrap_or_else(|| panic!("oracle should contain a {category} sample"))
+}
+
+fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_json::Value) {
+    let root = &observations["root"];
+    let identity = root["identity"].as_str().expect("oracle identity should be a string");
+    let version = root["version"].as_str().expect("oracle version should be a string");
+    let product = document
+        .object_type(identity, version)
+        .expect("oracle Product revision should exist");
+
+    assert_eq!(product.identity, identity);
+    assert_eq!(product.version, version);
+    assert_eq!(product.kind, root["kind"].as_str().expect("oracle kind should be a string"));
+    assert_eq!(
+        product.owner.identity,
+        observations["owner"]["identity"]
+            .as_str()
+            .expect("oracle owner identity should be a string")
+    );
+    assert_eq!(
+        product.owner.version,
+        observations["owner"]["version"]
+            .as_str()
+            .expect("oracle owner version should be a string")
+    );
+    assert_eq!(
+        product.exported,
+        observations["exported"].as_bool().expect("oracle export flag should be boolean")
+    );
+
+    let expected_fields = observations["fields"]
+        .as_array()
+        .expect("oracle fields should be an array");
+    assert_eq!(product.fields.len(), expected_fields.len());
+    for (field, expected) in product.fields.iter().zip(expected_fields) {
+        assert_eq!(field.name, expected["name"].as_str().expect("field name should be a string"));
+        assert_eq!(
+            field.logical_type,
+            expected["logicalType"]
+                .as_str()
+                .expect("logical type should be a string")
+        );
+    }
+
+    let expected_links = observations["links"]
+        .as_array()
+        .expect("oracle links should be an array");
+    assert_eq!(product.links.len(), expected_links.len());
+    for expected in expected_links {
+        let name = expected["name"].as_str().expect("link name should be a string");
+        let link = product
+            .links
+            .iter()
+            .find(|link| link.name == name)
+            .unwrap_or_else(|| panic!("oracle link {name} should exist"));
+        assert_eq!(
+            link.cardinality,
+            expected["cardinality"]
+                .as_str()
+                .expect("link cardinality should be a string")
+        );
+        assert_eq!(
+            link.required,
+            expected["required"].as_bool().expect("link required should be boolean")
+        );
+        assert_eq!(
+            link.navigable,
+            expected["navigable"].as_bool().expect("link navigable should be boolean")
+        );
+        assert_eq!(
+            link.visibility,
+            expected["visibility"]
+                .as_str()
+                .expect("link visibility should be a string")
+        );
+        assert_eq!(
+            link.target.kind,
+            expected["target"]["kind"]
+                .as_str()
+                .expect("target kind should be a string")
+        );
+        assert_eq!(
+            link.target.identity,
+            expected["target"]["identity"]
+                .as_str()
+                .expect("target identity should be a string")
+        );
+        assert_eq!(
+            link.target.version,
+            expected["target"]["version"]
+                .as_str()
+                .expect("target version should be a string")
+        );
+    }
+}
+
+#[test]
+fn loads_canonical_product_facts_from_independent_oracle() {
+    let document = IrDocument::load_str(REPLENISHMENT_IR).expect("canonical IR should load");
+    let valid = oracle_sample("valid");
+    assert_product_matches_oracle(&document, &valid["observations"]);
+}
+
+#[test]
+fn valid_version_variant_changes_exact_reader_lookup() {
+    let document = IrDocument::load_str(WAREHOUSE_VARIANT_IR).expect("version variant should load");
+    let variant = oracle_sample("valid-variant");
+    assert_product_matches_oracle(&document, &variant["observations"]);
+    assert!(document
+        .object_type("replenishment.warehouse", "1.0.0")
+        .is_none());
+    assert!(document
+        .object_type("replenishment.warehouse", "1.1.0")
+        .is_some());
+}
 
 #[test]
 fn loads_corpus_product_facts_and_owner() {
