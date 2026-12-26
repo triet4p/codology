@@ -257,7 +257,7 @@ consumer's separate derived-shortage overflow above remains an application limit
 
 A focused run completed with exit `0` (`3 passed`). The test-only Rust bridge uses its own Cargo lock under `tests/wire_seed_exchange/rust`; the existing Corpus A files and pinned consumer manifests remain unchanged.
 
-For the separate additive-evolution repro, run `uv run --locked pytest tests/test_optional_evolution.py -q`. It derives B from the frozen Corpus A IR without changing A, exercises the production wire codecs with the optional non-nullable field absent, zero, positive, and null, and records the unchanged Rust/TypeScript A reader and generated-package source-compatibility behavior.
+For the additive and breaking evolution repros, run `uv run --locked pytest tests/test_optional_evolution.py -q`. The B case derives an optional non-nullable field from frozen Corpus A without changing A and records production-codec field-state, reader, and source-compatibility behavior. The C case replaces `target_stock` with a required `reorder_target` in a test-only versioned IR, directly probes the original A payload, then uses matching-envelope controls to separate version rejection, the old field name, and the missing required field. It also compiles/typechecks the unchanged Rust/TypeScript A caller against generated C types. C's `reorder_target` value is an independent handwritten fixture; the experiment does not assert that the renamed field has the old field's meaning.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 

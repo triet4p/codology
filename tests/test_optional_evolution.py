@@ -1,4 +1,4 @@
-"""Optional non-nullable field evolution over frozen Corpus A."""
+"""Field evolution over frozen Corpus A."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ NPM = "npm.cmd" if os.name == "nt" else "npm"
 PRODUCT = "replenishment.product"
 A_VERSION = "1.0.0"
 B_VERSION = "1.1.0"
+C_VERSION = "2.0.0"
 LANGUAGES = ("python", "rust", "typescript")
 
 
@@ -501,3 +502,245 @@ def test_optional_nonnullable_evolution_preserves_a_and_observes_compatibility(
         str(ts_config),
     ]
     _assert_succeeded(_run(ts_compat_command, TYPESCRIPT_ROOT), ts_compat_command)
+
+
+def _breaking_ir(a_document: Mapping[str, object]) -> dict[str, object]:
+    document = copy.deepcopy(dict(a_document))
+    product = _product(document)
+    raw_fields = product.get("fields")
+    assert isinstance(raw_fields, list)
+    fields = cast(list[object], raw_fields)
+    indexes: list[int] = []
+    for index, raw_field in enumerate(fields):
+        if isinstance(raw_field, dict):
+            field = cast(dict[str, object], raw_field)
+            if field.get("name") == "target_stock":
+                indexes.append(index)
+    assert len(indexes) == 1, "Corpus A must define target_stock exactly once"
+    fields[indexes[0]] = {
+        "name": "reorder_target",
+        "logicalType": "int",
+        "required": True,
+        "nullable": False,
+    }
+    product["version"] = C_VERSION
+    raw_modules = document.get("modules")
+    assert isinstance(raw_modules, list)
+    updated_exports = 0
+    for raw_module in cast(list[object], raw_modules):
+        if not isinstance(raw_module, dict):
+            continue
+        module = cast(dict[str, object], raw_module)
+        raw_exports = module.get("exports")
+        if not isinstance(raw_exports, list):
+            continue
+        for raw_export in cast(list[object], raw_exports):
+            if not isinstance(raw_export, dict):
+                continue
+            export = cast(dict[str, object], raw_export)
+            if export.get("identity") == PRODUCT:
+                assert export.get("version") == A_VERSION
+                export["version"] = C_VERSION
+                updated_exports += 1
+    assert updated_exports == 1, "the C module must export the changed Product version"
+    return document
+
+
+def test_breaking_evolution_rejects_old_payload_and_old_callers(
+    native_target: Path,
+) -> None:
+    a_ir = _read_object(A_IR_PATH)
+    c_ir = _breaking_ir(a_ir)
+    c_product = _product(c_ir)
+    assert c_product["identity"] == PRODUCT
+    assert c_product["version"] == C_VERSION
+    assert c_product["fields"] == [
+        {"name": "name", "logicalType": "str"},
+        {"name": "on_hand", "logicalType": "int"},
+        {"name": "reserved_stock", "logicalType": "int"},
+        {
+            "name": "reorder_target",
+            "logicalType": "int",
+            "required": True,
+            "nullable": False,
+        },
+    ]
+
+    c_ir_path = native_target / "replenishment-c.ir.json"
+    _write_json(c_ir_path, c_ir)
+    c_payload_path = native_target / "product-c-valid.payload.json"
+    c_payload = {
+        "wireFormat": "codology.wire.seed/1",
+        "identity": PRODUCT,
+        "version": C_VERSION,
+        "fields": {
+            "name": "Atlas",
+            "on_hand": "9007199254740993",
+            "reserved_stock": "3",
+            "reorder_target": "12",
+            "warehouse": {
+                "kind": "ObjectType",
+                "identity": "replenishment.warehouse",
+                "version": A_VERSION,
+                "key": {"name": "WH-01"},
+            },
+            "supplier": {
+                "kind": "ObjectType",
+                "identity": "replenishment.supplier",
+                "version": A_VERSION,
+                "key": {"name": "SU-01"},
+            },
+        },
+    }
+    _write_json(c_payload_path, c_payload)
+    expected_c_record = {
+        "identity": PRODUCT,
+        "version": C_VERSION,
+        "values": {
+            "name": "Atlas",
+            "on_hand": "9007199254740993",
+            "reserved_stock": "3",
+            "reorder_target": "12",
+            "warehouse": {
+                "kind": "ObjectType",
+                "identity": "replenishment.warehouse",
+                "version": A_VERSION,
+                "key": {"name": "WH-01"},
+            },
+            "supplier": {
+                "kind": "ObjectType",
+                "identity": "replenishment.supplier",
+                "version": A_VERSION,
+                "key": {"name": "SU-01"},
+            },
+        },
+    }
+
+    env = os.environ.copy()
+    env["CARGO_TARGET_DIR"] = str(native_target / "cargo-target")
+    for language in LANGUAGES:
+        summary, error = _decode(language, c_ir, c_ir_path, c_payload_path, env=env)
+        assert error is None, f"{language} rejected the handwritten C payload: {error}"
+        assert summary == expected_c_record, (
+            f"{language} did not preserve the handwritten C contract values"
+        )
+
+    # The original A bytes are passed directly to C. Its old version is not
+    # defined by C, so this failure occurs before field-name validation.
+    for language in LANGUAGES:
+        summary, error = _decode(language, c_ir, c_ir_path, A_PAYLOAD_PATH, env=env)
+        assert summary is None
+        assert error == ("UnknownDefinition", "payload.identity/version"), (
+            f"{language} did not distinguish the unsupported old definition version: {error}"
+        )
+
+    # Match the C envelope while retaining the old wire name to reveal that
+    # target_stock itself is unknown under C.
+    old_named_payload = _read_object(A_PAYLOAD_PATH)
+    old_named_payload["version"] = C_VERSION
+    old_named_path = native_target / "product-c-old-name.payload.json"
+    _write_json(old_named_path, old_named_payload)
+
+    # Match the envelope and remove the old name to isolate the new required
+    # field's absence from the version rejection above.
+    missing_reorder_payload = copy.deepcopy(old_named_payload)
+    raw_missing_fields = missing_reorder_payload.get("fields")
+    assert isinstance(raw_missing_fields, dict)
+    missing_fields = cast(dict[str, object], raw_missing_fields)
+    del missing_fields["target_stock"]
+    missing_reorder_path = native_target / "product-c-missing-required.payload.json"
+    _write_json(missing_reorder_path, missing_reorder_payload)
+
+    expected_errors = (
+        (old_named_path, "UnknownField", "fields.target_stock"),
+        (missing_reorder_path, "MissingRequired", "fields.reorder_target"),
+    )
+    for language in LANGUAGES:
+        for payload_path, expected_code, expected_path in expected_errors:
+            summary, error = _decode(language, c_ir, c_ir_path, payload_path, env=env)
+            assert summary is None
+            assert error == (expected_code, expected_path), (
+                f"{language} did not report {expected_code} at {expected_path}: {error}"
+            )
+
+    rust_c = native_target / "rust-c"
+    (rust_c / "src").mkdir(parents=True)
+    (rust_c / "Cargo.toml").write_text(
+        '[package]\nname = "replenishment-domain"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
+    (rust_c / "src" / "lib.rs").write_text(generate_rust(c_ir), encoding="utf-8")
+    rust_compat_manifest = native_target / "rust-source-compat-c" / "Cargo.toml"
+    rust_compat_manifest.parent.mkdir()
+    rust_compat_manifest.write_text(
+        "\n".join(
+            [
+                "[package]",
+                'name = "breaking-evolution-source-compat"',
+                'version = "0.1.0"',
+                'edition = "2021"',
+                "",
+                "[[bin]]",
+                'name = "replenishment-consumer"',
+                f"path = {_toml_string(RUST_CONSUMER_SOURCE)}",
+                "",
+                "[dependencies]",
+                f"codology-ir = {{ path = {_toml_string(RUST_ROOT / 'ir')} }}",
+                f"codology-wire = {{ path = {_toml_string(RUST_ROOT / 'wire')} }}",
+                f"replenishment-domain = {{ path = {_toml_string(rust_c)} }}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rust_compat_command = [
+        "cargo",
+        "check",
+        "--offline",
+        "--manifest-path",
+        str(rust_compat_manifest),
+    ]
+    rust_compat = _run(rust_compat_command, RUST_ROOT, env=env)
+    rust_diagnostics = rust_compat.stdout + rust_compat.stderr
+    assert rust_compat.returncode != 0, "the unchanged Rust A caller compiled against C"
+    assert "target_stock" in rust_diagnostics, rust_diagnostics
+    assert "reorder_target" in rust_diagnostics, rust_diagnostics
+
+    ts_c_source = native_target / "typescript-c" / "index.ts"
+    ts_c_source.parent.mkdir()
+    ts_c_source.write_text(generate_typescript(c_ir), encoding="utf-8")
+    ts_config = native_target / "typescript-source-compat-c.json"
+    ts_config.write_text(
+        json.dumps(
+            {
+                "extends": str(TYPESCRIPT_ROOT / "tsconfig.base.json"),
+                "compilerOptions": {
+                    "noEmit": True,
+                    "baseUrl": str(TYPESCRIPT_ROOT),
+                    "typeRoots": [str(TYPESCRIPT_ROOT / "node_modules" / "@types")],
+                    "paths": {
+                        "@codology/replenishment-domain": [str(ts_c_source)],
+                        "@codology/minimal-ir": [
+                            str(TYPESCRIPT_ROOT / "ir" / "dist" / "index.d.ts")
+                        ],
+                        "@codology/wire-seed": [
+                            str(TYPESCRIPT_ROOT / "wire" / "dist" / "src" / "index.d.ts")
+                        ],
+                    },
+                },
+                "files": [str(TYPESCRIPT_CONSUMER_SOURCE)],
+                "include": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ts_compat_command = [
+        "node",
+        str(TYPESCRIPT_ROOT / "node_modules" / "typescript" / "bin" / "tsc"),
+        "--project",
+        str(ts_config),
+    ]
+    ts_compat = _run(ts_compat_command, TYPESCRIPT_ROOT)
+    ts_diagnostics = ts_compat.stdout + ts_compat.stderr
+    assert ts_compat.returncode != 0, "the unchanged TypeScript A caller typechecked against C"
+    assert "target_stock" in ts_diagnostics, ts_diagnostics
