@@ -227,6 +227,39 @@ Node `v22.23.4` and pinned npm `12.2.1` on Debian `12`. Kiri reported Linux
 dependencies. No Python service was called; this is a command/config audit,
 not packet-capture evidence.
 
+### Trao đổi payload qua các codec Python, Rust và TypeScript
+
+Run from the repository root after installing the pinned TypeScript workspace
+dependencies:
+
+```bash
+(cd native/typescript && npm ci --no-audit --no-fund)
+uv run --locked pytest tests/test_wire_seed_exchange.py -q
+```
+
+The test invokes the production Python, Rust and TypeScript wire codecs through
+their own native APIs. For two independent exact-value records, it checks every
+writer-to-reader direction (Python → Rust/TypeScript, Rust → Python/TypeScript,
+and TypeScript → Python/Rust). Each writer's normalized compact JSON is
+compared with a separately hand-authored wire payload; each reader's logical
+values are checked against the hand-authored record, including ref kind,
+identity, version and key. Handwritten positive payloads are also given directly
+to every reader. Rejections cover wrong ref kind/identity/version, signed-64-bit
+overflow and underflow, a missing required field or Link, and null in a required
+non-nullable field.
+
+The test-only IR adds optional non-nullable, optional nullable, and required
+nullable fields without changing Corpus A. It checks absent versus null and
+present values, including `0`, `-2^63`, `2^63 - 1`, and `9007199254740993`.
+Key sorting and compact JSON are only a comparison normalization for this test;
+the wire contract does not otherwise require object-member byte order. The Rust
+consumer's separate derived-shortage overflow above remains an application
+limitation and is not concealed by this codec test.
+
+A focused run completed with exit `0` (`3 passed`). The test-only Rust bridge
+uses its own Cargo lock under `tests/wire_seed_exchange/rust`; the existing
+Corpus A files and pinned consumer manifests remain unchanged.
+
 ### Tầng kiểm tra: một selector versioned duy nhất
 
 Nguồn duy nhất cho lựa chọn theo tầng là [`tests/test_tiers.json`](../../tests/test_tiers.json) (schema `codology.test-tiers/v1`), thực thi qua `tests/run_tiers.py`. Mọi lane pytest khai báo selector và số node thu thập kỳ vọng theo từng lớp test; runner đối chiếu số thu thập thật với khai báo (đọc báo cáo JUnit của chính lần chạy), nên mất vector, thêm vector chưa đăng ký, lane rỗng hoặc bất kỳ skip nào trong lane bắt buộc đều fail với lý do có tên lane — không lane nào được xanh giả bằng skip/`BLOCKED`. Thêm hoặc bớt test phải cập nhật JSON trong cùng thay đổi.

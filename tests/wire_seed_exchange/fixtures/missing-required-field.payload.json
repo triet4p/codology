@@ -1,0 +1,23 @@
+{
+  "wireFormat": "codology.wire.seed/1",
+  "identity": "replenishment.product",
+  "version": "1.0.0",
+  "fields": {
+    "name": "Atlas",
+    "on_hand": "-9223372036854775808",
+    "reserved_stock": "0",
+    "carrier_id": null,
+    "warehouse": {
+      "kind": "ObjectType",
+      "identity": "replenishment.warehouse",
+      "version": "1.0.0",
+      "key": {"name": "WH-01"}
+    },
+    "supplier": {
+      "kind": "ObjectType",
+      "identity": "replenishment.supplier",
+      "version": "1.0.0",
+      "key": {"name": "SU-01"}
+    }
+  }
+}

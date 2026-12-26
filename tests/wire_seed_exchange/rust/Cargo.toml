@@ -1,0 +1,11 @@
+[package]
+name = "wire-seed-exchange"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+codology-ir = { path = "../../../native/rust/ir" }
+codology-wire = { path = "../../../native/rust/wire" }
+serde_json = "=1.0.157"
+
+[workspace]
