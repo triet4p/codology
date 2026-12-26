@@ -61,13 +61,13 @@ không suy ra từ việc module nằm trong package hay có trong `__all__`.
 | Module | Sở hữu |
 |---|---|
 | `declarations/` | Metadata backend-independent: primitive, behavior, handler convention, annotation thô (resolve ở Link) |
-| `model/` | Pipeline tĩnh thuần: `loading` (thu thập/kiểm identity+field), `linking` (resolve reference/export/kind/chữ ký handler), `snapshot`, `validation`, `manifest` và `read_manifest` (digest/pin revision chính xác); `value_types` là kiểu logic dùng chung; `ir` là chiếu IR tối thiểu nội bộ từ mô hình đã Link + canonical JSON bytes (chưa phải API công khai) |
+| `model/` | Pipeline tĩnh thuần: `loading` (thu thập/kiểm identity+field), `linking` (resolve reference/export/kind/chữ ký handler), `snapshot`, `validation`, `manifest` và `read_manifest` (digest/pin revision chính xác); `value_types` là kiểu logic dùng chung; `ir` là chiếu IR tối thiểu nội bộ từ mô hình đã Link + canonical JSON bytes (chưa phải API công khai); `wire_seed` là codec payload seed theo tài liệu IR |
 | `read/` | Hợp đồng đọc portable: mapping/binding không connection, query có policy, link graph/plan/traversal, typed object, exact-read và durable locator (port, không store) |
 | `actions/` | Runtime ghi: binding/ports/uow, `engine` (invoke/reconcile), `resume`, ledger/waiting/results/decision (hợp đồng và record dùng chung), outbox/relay cục bộ, function call |
 | `host/` | Authority và composition do host sở hữu: `authority/` (account/tenant/grant/credential/session/policy/key/recovery), `read/` (governed read do host phát hành), invoke/preview/approval/break-glass, console/launcher/RPC/operator. Ngoài biên portable: caller cần symbol của host thì dùng đường canonical `codology.host.*` |
 | `adapters/` | Provider tích hợp sẵn *trong wheel core*: `sqlite/`, `postgres/`, `databricks/` và `value_codec` dùng chung không mở connection. **Khác với** `adapter_packages/` — adapter cài ngoài core |
 | `adapter_sdk/` | Hợp đồng cho adapter ngoài: binding request và conformance theo capability để `adapter_packages/` (và adapter của người dùng) cài và kiểm mà không sửa core |
-| `author/` | Tooling tác giả không đọc backend: inspection tĩnh, semantic diff, testkit |
+| `author/` | Tooling tác giả không đọc backend: inspection tĩnh, semantic diff, testkit; `compiler_api` (check/export + chẩn đoán) và `cli` (console script `codology`) |
 | `artifacts/` (module) | Build/verify artefact, kênh phân phối theo digest, candidate/install và resolve revision đã pin — mã thư viện, không phải thư mục hồ sơ ở gốc repo |
 | `plugins/` | Registry plugin của host (đăng ký từ metadata, activate tường minh); package plugin cài độc lập nằm ở `consumer_packages/`/`adapter_packages/` theo vai trò của chúng |
 | `errors.py`, `money.py`, `py.typed` | Lỗi dùng chung của package, `MinorMoney` và marker kiểu cho người dùng type-checker |

@@ -1,0 +1,114 @@
+{
+  "corpus": "codology.corpus-a/1",
+  "axes": {
+    "irFormat": "codology.ir.minimal/1",
+    "wireFormat": "codology.wire.seed/1",
+    "definitions": [
+      {"identity": "replenishment.product", "version": "1.0.0"},
+      {"identity": "replenishment.warehouse", "version": "1.0.0"},
+      {"identity": "replenishment.supplier", "version": "1.0.0"}
+    ]
+  },
+  "tool": {
+    "version": "0.1.0",
+    "canonicalSha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"
+  },
+  "source": {
+    "path": "examples/replenishment/model.py",
+    "sha256": "abbd833784bdad3253d51fcc592ff9f182286d0e41aabd4d1ff08ca2d4655dda"
+  },
+  "ir": {
+    "file": "ir/replenishment.ir.json",
+    "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"
+  },
+  "provenance": {
+    "ir": {
+      "origin": "exporter-frozen",
+      "exporter": "codology.model.ir.project_ir + codology.model.ir.canonical_ir_bytes",
+      "frozenOn": "2026-12-26",
+      "freezeCommit": "073888a3857a640af1d8aa4c68052196f82b93f9"
+    },
+    "payloads": {
+      "origin": "hand-written",
+      "specification": "docs/dev/wire-seed-specification.md section 6"
+    },
+    "source": {
+      "origin": "sha256-pinned",
+      "note": "The test intentionally fails if the pinned model source bytes change."
+    }
+  },
+  "samples": [
+    {
+      "file": "payloads/valid-product.json",
+      "sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719",
+      "kind": "valid",
+      "expected": {
+        "on_hand": 9007199254740993,
+        "reserved_stock": 3,
+        "target_stock": 10,
+        "refs": {
+          "warehouse": {
+            "kind": "ObjectType",
+            "identity": "replenishment.warehouse",
+            "version": "1.0.0",
+            "key": {"name": "WH-01"}
+          },
+          "supplier": {
+            "kind": "ObjectType",
+            "identity": "replenishment.supplier",
+            "version": "1.0.0",
+            "key": {"name": "SU-01"}
+          }
+        }
+      }
+    },
+    {
+      "file": "payloads/valid-product-bounds.json",
+      "sha256": "7e4a591c212abf90f2fbb323358b811f6d6efd6ff6ed7e6a306890880b03389c",
+      "kind": "valid",
+      "expected": {
+        "on_hand": -9223372036854775808,
+        "reserved_stock": 0,
+        "target_stock": 9007199254740993,
+        "refs": {
+          "warehouse": {
+            "kind": "ObjectType",
+            "identity": "replenishment.warehouse",
+            "version": "1.0.0",
+            "key": {"name": "WH-01"}
+          },
+          "supplier": {
+            "kind": "ObjectType",
+            "identity": "replenishment.supplier",
+            "version": "1.0.0",
+            "key": {"name": "SU-01"}
+          }
+        }
+      }
+    },
+    {
+      "file": "payloads/error-wrong-kind-ref.json",
+      "sha256": "2d464df4a3278eb27a488f285010dca9b14a7f5df5694f0fa401a0913a1e846b",
+      "kind": "error",
+      "expected": {"error": "RefMismatch", "at": "fields.warehouse"}
+    },
+    {
+      "file": "payloads/error-wrong-version-ref.json",
+      "sha256": "ac8af5df8e615b099258ec2cf827c1450b03a721c6389adeab1fdea1b00b44c5",
+      "kind": "error",
+      "expected": {"error": "RefMismatch", "at": "fields.supplier"}
+    },
+    {
+      "file": "payloads/error-overflow.json",
+      "sha256": "0fd63068ecf0b78f4d720d58042087105475fd2aa13d4422ab2092cd8af81496",
+      "kind": "error",
+      "expected": {"error": "BadInt64Value", "at": "fields.on_hand"}
+    },
+    {
+      "file": "payloads/error-missing-link.json",
+      "sha256": "aaf2579639fa07b757d120be6e98d5f588e1fdb85a2d216e6c2bac7027f9f277",
+      "kind": "error",
+      "expected": {"error": "MissingRequired", "at": "fields.supplier"}
+    }
+  ]
+}
