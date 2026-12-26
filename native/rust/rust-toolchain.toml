@@ -1,0 +1,4 @@
+[toolchain]
+# This is an evidence/reproducibility pin, not an MSRV declaration.
+channel = "1.100.0"
+profile = "minimal"
