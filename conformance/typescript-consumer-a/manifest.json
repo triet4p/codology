@@ -1,0 +1,137 @@
+{
+  "id": "codology.typescript-consumer-a/1",
+  "corpus": {
+    "id": "codology.corpus-a/1",
+    "manifest": {
+      "path": "conformance/corpus-a/manifest.json",
+      "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
+    },
+    "irFormat": "codology.ir.minimal/1",
+    "wireFormat": "codology.wire.seed/1"
+  },
+  "toolchain": {
+    "node": "22.23.4",
+    "npm": "12.2.1",
+    "typescript": "5.9.3"
+  },
+  "files": [
+    {
+      "path": "conformance/corpus-a/ir/replenishment.ir.json",
+      "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"
+    },
+    {
+      "path": "conformance/corpus-a/manifest.json",
+      "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/error-missing-link.json",
+      "sha256": "aaf2579639fa07b757d120be6e98d5f588e1fdb85a2d216e6c2bac7027f9f277"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/valid-product-bounds.json",
+      "sha256": "7e4a591c212abf90f2fbb323358b811f6d6efd6ff6ed7e6a306890880b03389c"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/valid-product.json",
+      "sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719"
+    },
+    {
+      "path": "native/typescript/consumer/package.json",
+      "sha256": "ced39cdbd616190d4d582f29aeab76e3647319b019af891f8be74e294742b707"
+    },
+    {
+      "path": "native/typescript/consumer/src/main.ts",
+      "sha256": "0aabcc0d4a0a17e106eb52749646095fc28d4ce7a4ffa765ba460e455db26945"
+    },
+    {
+      "path": "native/typescript/consumer/tsconfig.json",
+      "sha256": "260337ec1cc27e2586d1430a831cf4b48c4766b71aff282b9f4a5f0733d8b632"
+    },
+    {
+      "path": "native/typescript/generated/replenishment-domain/package.json",
+      "sha256": "e96c9b1445c2b278ca7800ef436a69c546925718e8e0ed248ba9d46b69733b4f"
+    },
+    {
+      "path": "native/typescript/generated/replenishment-domain/src/index.ts",
+      "sha256": "51756789315ee2bb1736f8be27485a27bb89e08956f4683be05de38d891c5a3c"
+    },
+    {
+      "path": "native/typescript/generated/replenishment-domain/tsconfig.json",
+      "sha256": "6214423f17623ed993f62383ea9e5aa3c4cbe10b7dbbb1c05d971da8216b97bc"
+    },
+    {
+      "path": "native/typescript/ir/package.json",
+      "sha256": "fae3518545a8ee01b39ae7d04517d15be45136d2b6a661642915c27d0421d853"
+    },
+    {
+      "path": "native/typescript/ir/src/index.ts",
+      "sha256": "424fdc3da7db28697e2ab4a31febdbb36e538628324771ff50135b4a7fde3521"
+    },
+    {
+      "path": "native/typescript/ir/tsconfig.json",
+      "sha256": "dade9d84a3397e251da4fa74619f5d8ecc7d55b9ef8ec4b8e5ff25a1704840b9"
+    },
+    {
+      "path": "native/typescript/package-lock.json",
+      "sha256": "67f580341b8f2877e5653777e6f83434a70c3c99109c89c30548f397eadc4098"
+    },
+    {
+      "path": "native/typescript/package.json",
+      "sha256": "cce04e275c9906fa48807d175817d9393b9f6e6f41355a6773887a6dd8b34cf8"
+    },
+    {
+      "path": "native/typescript/tsconfig.base.json",
+      "sha256": "cecb507168dd65489ad7f630d37d08a335b283a43dfedaf2c4b16b1f3ad860aa"
+    },
+    {
+      "path": "native/typescript/wire/package.json",
+      "sha256": "5e75f8c0039f2f929b2ae315e5614b9953221034fa01c5d4395965ab4400e4f9"
+    },
+    {
+      "path": "native/typescript/wire/src/index.ts",
+      "sha256": "f9aa3fbcf1774502e8105cdab57d5a79ee46f60127cf7e722a4f8846fcc29f02"
+    },
+    {
+      "path": "native/typescript/wire/tests/node-builtins.d.ts",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "native/typescript/wire/tests/wire.test.ts",
+      "sha256": "58a74c7a2d80cbbff6904911da274844444f3b82a95315b558434f080cc0017e"
+    },
+    {
+      "path": "native/typescript/wire/tsconfig.json",
+      "sha256": "b069d13fbf932a410696e58ca95bbcd12f15c62e623567da8cd06e2f288382f3"
+    },
+    {
+      "path": "src/codology/model/wire_seed.py",
+      "sha256": "ce0e197b63f69abc870f53b3b4de6fbe172e18ce524f2e5bd9b2c560ef510a4f"
+    }
+  ],
+  "reproduce": [
+    {
+      "cwd": "native/typescript",
+      "command": "npm ci --offline --no-audit --no-fund"
+    },
+    {
+      "cwd": "native/typescript",
+      "command": "npm run build --workspace @codology/minimal-ir"
+    },
+    {
+      "cwd": "native/typescript",
+      "command": "npm run build --workspace @codology/wire-seed"
+    },
+    {
+      "cwd": "native/typescript",
+      "command": "npm run build --workspace @codology/replenishment-domain"
+    },
+    {
+      "cwd": "native/typescript",
+      "command": "npm run build --workspace @codology/replenishment-consumer"
+    },
+    {
+      "cwd": "native/typescript",
+      "command": "node consumer/dist/main.js --ir ../../conformance/corpus-a/ir/replenishment.ir.json --payload ../../conformance/corpus-a/payloads/valid-product.json"
+    }
+  ]
+}

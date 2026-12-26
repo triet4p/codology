@@ -4,7 +4,9 @@
   "type": "module",
   "workspaces": [
     "ir",
-    "wire"
+    "wire",
+    "generated/replenishment-domain",
+    "consumer"
   ],
   "devDependencies": {
     "@types/node": "22.15.30",
