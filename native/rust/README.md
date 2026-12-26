@@ -6,7 +6,17 @@
 | --- | --- | --- |
 | `codology-ir` | `ir/` | Loads a minimal-IR document. |
 | `codology-wire` | `wire/` | Encodes and decodes seed payloads against a loaded IR document. |
-| Future generated / consumer crates | — | Not present in this workspace yet. |
+| `replenishment-domain` | `generated/replenishment-domain/` | Generated, dependency-free Rust types for replenishment domain objects. |
+
+## Regenerating the domain crate
+
+The checked-in crate is generated from `conformance/corpus-a/ir/replenishment.ir.json`. After the source IR changes, run this command from the repository root:
+
+```sh
+uv run python -m codology.author.rust_domain_gen conformance/corpus-a/ir/replenishment.ir.json native/rust/generated/replenishment-domain/src/lib.rs
+```
+
+Generation is deterministic; review the generated diff alongside the IR change.
 
 From `native/rust/`, run the workspace tests with:
 

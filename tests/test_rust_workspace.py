@@ -18,12 +18,12 @@ def test_rust_workspace_is_pinned_and_linked_to_corpus() -> None:
     assert "1.100.0" in toolchain_path.read_text(encoding="utf-8")
 
     workspace = tomllib.loads(workspace_path.read_text(encoding="utf-8"))
-    assert workspace["workspace"]["members"] == ["ir", "wire"]
+    assert workspace["workspace"]["members"] == ["ir", "wire", "generated/replenishment-domain"]
 
     assert lock_path.is_file(), "run cargo build or cargo test to generate the lockfile"
     lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
     locked_packages = {package["name"] for package in lock["package"]}
-    assert {"codology-ir", "codology-wire", "serde_json"} <= locked_packages
+    assert {"codology-ir", "codology-wire", "replenishment-domain", "serde_json"} <= locked_packages
 
     manifest = ROOT / "conformance" / "corpus-a" / "manifest.json"
     actual_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()

@@ -1,0 +1,5 @@
+[package]
+name = "replenishment-domain"
+version = "0.1.0"
+edition = "2021"
+description = "Generated, dependency-free Rust types for replenishment domain objects."
