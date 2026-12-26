@@ -45,7 +45,7 @@ class IrInvalidExport(IrError):
 
 
 @dataclass(frozen=True, slots=True)
-class _BoundaryGraph:
+class ProjectionGraph:
     definitions: dict[DefinitionKey, LinkedDefinition]
     by_loaded: dict[LoadedDefinition, LinkedDefinition]
     by_identity: dict[str, LinkedDefinition]
@@ -68,44 +68,11 @@ def project_module_boundaries(
             "project_module_boundaries() expects the LinkedDeclarations produced by link()."
         )
 
-    graph = _build_graph(linked)
-    root_keys = _root_keys(graph, roots)
-    closure = _collect_closure(graph, root_keys)
-    module_keys = sorted({_owner_key(graph, graph.definitions[key], "owner") for key in closure})
-
-    exports_by_owner = {
-        module_key: _module_export_keys(graph, module_key) for module_key in module_keys
-    }
-    for root in root_keys:
-        owner_key = _owner_key(graph, graph.definitions[root], f"{_label(root)}.owner")
-        if root not in exports_by_owner[owner_key]:
-            item = graph.definitions[root]
-            raise IrNotExported(
-                "a selected root is not exported by its owning module.",
-                path=f"{_label(root)}.owner.exports",
-                identity=root.identity,
-                version=root.version,
-                expected=f"{owner_key.identity}.exports",
-                actual=item.definition.declaration.__qualname__,
-            )
-
-    for key in closure:
-        item = graph.definitions[key]
-        source_owner = _owner_key(graph, item, f"{_label(key)}.owner")
-        for reference in item.references:
-            target_key = _validate_reference(graph, item, key, reference)
-            target = graph.definitions[target_key]
-            target_owner = _owner_key(graph, target, f"{_label(target_key)}.owner")
-            if source_owner != target_owner and target_key not in exports_by_owner[target_owner]:
-                path = f"{_label(key)}.{reference.field}"
-                raise IrNotExported(
-                    "cross-module reference targets a definition its owner does not export.",
-                    path=path,
-                    identity=target_key.identity,
-                    version=target_key.version,
-                    expected=f"{target_owner.identity}.exports",
-                    actual=target.definition.declaration.__qualname__,
-                )
+    graph = build_projection_graph(linked)
+    root_keys = projection_root_keys(graph, roots)
+    closure = collect_projection_closure(graph, root_keys)
+    exports_by_owner = validate_export_closure(graph, root_keys, closure)
+    module_keys = sorted(exports_by_owner)
 
     modules: list[dict[str, object]] = []
     for module_key in module_keys:
@@ -129,12 +96,68 @@ def project_module_boundaries(
     return modules
 
 
-def _build_graph(linked: LinkedDeclarations) -> _BoundaryGraph:
+def validate_export_closure(
+    graph: ProjectionGraph,
+    roots: tuple[DefinitionKey, ...],
+    closure: frozenset[DefinitionKey],
+) -> dict[DefinitionKey, frozenset[DefinitionKey]]:
+    module_keys = sorted(
+        {projection_owner_key(graph, graph.definitions[key], "owner") for key in closure}
+    )
+    exports_by_owner = {
+        module_key: _module_export_keys(graph, module_key) for module_key in module_keys
+    }
+    for root in roots:
+        owner_key = projection_owner_key(
+            graph, graph.definitions[root], f"{projection_label(root)}.owner"
+        )
+        if root not in exports_by_owner[owner_key]:
+            item = graph.definitions[root]
+            raise IrNotExported(
+                "a selected root is not exported by its owning module.",
+                path=f"{projection_label(root)}.owner.exports",
+                identity=root.identity,
+                version=root.version,
+                expected=f"{owner_key.identity}.exports",
+                actual=item.definition.declaration.__qualname__,
+            )
+
+    for key in closure:
+        item = graph.definitions[key]
+        source_owner = projection_owner_key(graph, item, f"{projection_label(key)}.owner")
+        for reference in item.references:
+            if _is_inline_value_reference(reference):
+                continue
+            target_key = _validate_reference(graph, item, key, reference)
+            target = graph.definitions[target_key]
+            target_owner = projection_owner_key(
+                graph, target, f"{projection_label(target_key)}.owner"
+            )
+            if source_owner != target_owner and target_key not in exports_by_owner[target_owner]:
+                raise IrNotExported(
+                    "cross-module reference targets a definition its owner does not export.",
+                    path=f"{projection_label(key)}.{reference.field}",
+                    identity=target_key.identity,
+                    version=target_key.version,
+                    expected=f"{target_owner.identity}.exports",
+                    actual=target.definition.declaration.__qualname__,
+                )
+    return exports_by_owner
+
+
+def build_projection_graph(linked: LinkedDeclarations) -> ProjectionGraph:
     definitions: dict[DefinitionKey, LinkedDefinition] = {}
     by_loaded: dict[LoadedDefinition, LinkedDefinition] = {}
     by_identity: dict[str, LinkedDefinition] = {}
     for item in linked.all_definitions:
-        key = _key_of(item.definition, "definitions")
+        declaration = item.definition.declaration
+        if (
+            issubclass(declaration, Value)
+            and item.definition.identity is None
+            and item.definition.version is None
+        ):
+            continue
+        key = projection_key_of(item.definition, "definitions")
         previous = by_identity.get(key.identity)
         if previous is not None:
             raise IrDuplicateIdentity(
@@ -182,10 +205,12 @@ def _build_graph(linked: LinkedDeclarations) -> _BoundaryGraph:
         module_key = DefinitionKey(module.identity, module.version)
         modules[module_key] = module
         owners[module.identity] = module
-    return _BoundaryGraph(definitions, by_loaded, by_identity, modules, owners)
+    return ProjectionGraph(definitions, by_loaded, by_identity, modules, owners)
 
 
-def _root_keys(graph: _BoundaryGraph, roots: Iterable[DefinitionKey]) -> tuple[DefinitionKey, ...]:
+def projection_root_keys(
+    graph: ProjectionGraph, roots: Iterable[DefinitionKey]
+) -> tuple[DefinitionKey, ...]:
     result: list[DefinitionKey] = []
     for root in roots:
         if not isinstance(cast(object, root), DefinitionKey):
@@ -204,7 +229,7 @@ def _root_keys(graph: _BoundaryGraph, roots: Iterable[DefinitionKey]) -> tuple[D
     return tuple(result)
 
 
-def _key_of(definition: LoadedDefinition, path: str) -> DefinitionKey:
+def projection_key_of(definition: LoadedDefinition, path: str) -> DefinitionKey:
     identity = definition.identity
     version = definition.version
     if (
@@ -224,7 +249,9 @@ def _key_of(definition: LoadedDefinition, path: str) -> DefinitionKey:
     return DefinitionKey(identity, version)
 
 
-def _owner_key(graph: _BoundaryGraph, item: LinkedDefinition, path: str) -> DefinitionKey:
+def projection_owner_key(
+    graph: ProjectionGraph, item: LinkedDefinition, path: str
+) -> DefinitionKey:
     owner = graph.owners.get(item.definition.owner)
     if owner is None or item.definition not in owner.definitions:
         raise IrUnknownDefinition(
@@ -236,6 +263,13 @@ def _owner_key(graph: _BoundaryGraph, item: LinkedDefinition, path: str) -> Defi
             actual=item.definition.declaration.__qualname__,
         )
     return DefinitionKey(owner.identity, owner.version)
+
+
+def _is_inline_value_reference(reference: ResolvedReference) -> bool:
+    target = reference.target
+    return (
+        issubclass(target.declaration, Value) and target.identity is None and target.version is None
+    )
 
 
 def _expected_kinds(field: str) -> tuple[type[Declaration], ...]:
@@ -252,17 +286,17 @@ def _expected_kinds(field: str) -> tuple[type[Declaration], ...]:
     if field == "effects":
         return (Effect,)
     if field.startswith("params."):
-        return (ObjectType, Action, Function)
+        return (ObjectType, Action, Function, Value)
     return (ObjectType,)
 
 
 def _validate_reference(
-    graph: _BoundaryGraph,
+    graph: ProjectionGraph,
     item: LinkedDefinition,
     key: DefinitionKey,
     reference: ResolvedReference,
 ) -> DefinitionKey:
-    path = f"{_label(key)}.{reference.field}"
+    path = f"{projection_label(key)}.{reference.field}"
     if reference.owner != item.definition.owner or reference.identity != item.definition.identity:
         raise IrMissingFact(
             "resolved reference does not belong to this definition.",
@@ -292,11 +326,11 @@ def _validate_reference(
             expected=" or ".join(definition_kind(kind) for kind in kinds),
             actual=definition_kind(linked_target.definition.declaration),
         )
-    return _key_of(linked_target.definition, path)
+    return projection_key_of(linked_target.definition, path)
 
 
-def _collect_closure(
-    graph: _BoundaryGraph, roots: tuple[DefinitionKey, ...]
+def collect_projection_closure(
+    graph: ProjectionGraph, roots: tuple[DefinitionKey, ...]
 ) -> frozenset[DefinitionKey]:
     closure: set[DefinitionKey] = set()
     queue: deque[DefinitionKey] = deque()
@@ -308,8 +342,10 @@ def _collect_closure(
     while queue:
         key = queue.popleft()
         item = graph.definitions[key]
-        _owner_key(graph, item, f"{_label(key)}.owner")
+        projection_owner_key(graph, item, f"{projection_label(key)}.owner")
         for reference in item.references:
+            if _is_inline_value_reference(reference):
+                continue
             target_key = _validate_reference(graph, item, key, reference)
             if target_key not in closure:
                 closure.add(target_key)
@@ -322,7 +358,7 @@ def _collect_closure(
                 ref.field == "member" and (ref.target.identity, ref.target.version) in member_keys
                 for ref in comp.references
             ):
-                _owner_key(graph, comp, f"{_label(comp_key)}.owner")
+                projection_owner_key(graph, comp, f"{projection_label(comp_key)}.owner")
                 for reference in comp.references:
                     target_key = _validate_reference(graph, comp, comp_key, reference)
                     if target_key not in closure:
@@ -337,7 +373,7 @@ def _collect_closure(
             item = graph.definitions[key]
             raise IrUnsupportedFact(
                 f"definition kind {kind!r} has no representation in structural IR v2.",
-                path=_label(key),
+                path=projection_label(key),
                 identity=key.identity,
                 version=key.version,
                 expected=" or ".join(sorted(_SUPPORTED_KINDS)),
@@ -347,7 +383,7 @@ def _collect_closure(
 
 
 def _module_export_keys(
-    graph: _BoundaryGraph, module_key: DefinitionKey
+    graph: ProjectionGraph, module_key: DefinitionKey
 ) -> frozenset[DefinitionKey]:
     module = graph.modules[module_key]
     export_path = f"modules[{module.identity}@{module.version}].exports"
@@ -377,7 +413,7 @@ def _module_export_keys(
                 actual=exported.__qualname__,
             )
         target = linked_target.definition
-        target_key = _key_of(target, path)
+        target_key = projection_key_of(target, path)
         if target.owner != module.identity:
             raise IrInvalidExport(
                 "module export targets a definition owned by another module.",
@@ -410,7 +446,7 @@ def _module_export_keys(
     return frozenset(result)
 
 
-def _label(key: DefinitionKey) -> str:
+def projection_label(key: DefinitionKey) -> str:
     return f"{key.identity}@{key.version}"
 
 
