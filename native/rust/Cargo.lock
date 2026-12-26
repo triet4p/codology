@@ -49,6 +49,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "replenishment-consumer"
+version = "0.1.0"
+dependencies = [
+ "codology-ir",
+ "codology-wire",
+ "replenishment-domain",
+ "serde_json",
+]
+
+[[package]]
 name = "replenishment-domain"
 version = "0.1.0"
 

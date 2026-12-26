@@ -18,7 +18,12 @@ def test_rust_workspace_is_pinned_and_linked_to_corpus() -> None:
     assert "1.100.0" in toolchain_path.read_text(encoding="utf-8")
 
     workspace = tomllib.loads(workspace_path.read_text(encoding="utf-8"))
-    assert workspace["workspace"]["members"] == ["ir", "wire", "generated/replenishment-domain"]
+    assert workspace["workspace"]["members"] == [
+        "ir",
+        "wire",
+        "generated/replenishment-domain",
+        "consumer",
+    ]
 
     assert lock_path.is_file(), "run cargo build or cargo test to generate the lockfile"
     lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
