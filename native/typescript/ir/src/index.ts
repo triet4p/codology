@@ -380,14 +380,13 @@ function findAnyDefinition(
   return undefined;
 }
 
-function validateOwnerExport(
+function validateOwnerModule(
   definition: Definition,
   path: string,
   moduleIndex: ReadonlyMap<string, Module>,
 ): void {
   const ownerKey = definitionKey(definition.owner.identity, definition.owner.version);
-  const owner = moduleIndex.get(ownerKey);
-  if (owner === undefined) {
+  if (!moduleIndex.has(ownerKey)) {
     fail(
       "UNKNOWN_DEFINITION",
       `${path}.owner`,
@@ -395,30 +394,47 @@ function validateOwnerExport(
       { expected: `${definition.owner.identity}@${definition.owner.version}` },
     );
   }
-  const sameKeyExport = owner.exports.find(
-    (item) => item.identity === definition.identity && item.version === definition.version,
-  );
-  const exactExport = owner.exports.find(
-    (item) =>
-      item.identity === definition.identity &&
-      item.version === definition.version &&
-      item.kind === definition.kind,
-  );
-  const modulePath = `$.modules[${[...moduleIndex.values()].indexOf(owner)}].exports`;
-  if (exactExport === undefined && sameKeyExport === undefined) {
+}
+
+function validateTargetVisibility(
+  target: Definition,
+  referencingOwner: Owner,
+  path: string,
+  moduleIndex: ReadonlyMap<string, Module>,
+): void {
+  if (
+    target.owner.identity === referencingOwner.identity &&
+    target.owner.version === referencingOwner.version
+  ) {
+    return;
+  }
+
+  const ownerKey = definitionKey(target.owner.identity, target.owner.version);
+  const owner = moduleIndex.get(ownerKey);
+  if (owner === undefined) {
     fail(
-      "NOT_EXPORTED",
-      modulePath,
-      `${definition.kind} ${definition.identity}@${definition.version} is absent from its owner's exact export list`,
-      { expected: `${definition.identity}@${definition.version}` },
+      "UNKNOWN_DEFINITION",
+      path,
+      `target owning module ${target.owner.identity}@${target.owner.version} is not in this document`,
+      { expected: `${target.owner.identity}@${target.owner.version}` },
     );
   }
-  if (exactExport === undefined) {
+
+  const exactExport = owner.exports.some(
+    (item) =>
+      item.identity === target.identity &&
+      item.version === target.version &&
+      item.kind === target.kind,
+  );
+  if (!target.exported || !exactExport) {
     fail(
-      "WRONG_KIND",
-      modulePath,
-      `export kind for ${definition.identity}@${definition.version} does not match its definition`,
-      { expected: definition.kind, actual: sameKeyExport?.kind ?? "<missing>" },
+      "NOT_EXPORTED",
+      path,
+      `cross-module target ${target.identity}@${target.version} is not exported by its owner`,
+      {
+        expected: `${target.kind} ${target.identity}@${target.version}`,
+        actual: target.exported ? "missing exact owner export" : "exported=false",
+      },
     );
   }
 }
@@ -461,7 +477,7 @@ function validateGraph(document: IrDocumentShape): void {
 
   for (const [itemIndex, objectType] of document.objectTypes.entries()) {
     const path = `$.objectTypes[${itemIndex}]`;
-    validateOwnerExport(objectType, path, moduleIndex);
+    validateOwnerModule(objectType, path, moduleIndex);
     for (const [linkIndex, link] of objectType.links.entries()) {
       const targetPath = `${path}.links[${linkIndex}].target`;
       if (!LINK_KINDS.includes(link.target.kind as DefinitionKind)) {
@@ -478,6 +494,7 @@ function validateGraph(document: IrDocumentShape): void {
         targetPath,
         indexes,
       );
+      validateTargetVisibility(target, objectType.owner, targetPath, moduleIndex);
       if (target.kind !== link.target.kind) {
         fail("WRONG_KIND", targetPath, "declared link target kind does not match the resolved definition", {
           expected: target.kind,
@@ -486,28 +503,38 @@ function validateGraph(document: IrDocumentShape): void {
       }
     }
     for (const [refIndex, implementation] of objectType.implements.entries()) {
-      resolveDefinition(
+      const targetPath = `${path}.implements[${refIndex}]`;
+      const target = resolveDefinition(
         implementation.identity,
         implementation.version,
         ["Interface"],
-        `${path}.implements[${refIndex}]`,
+        targetPath,
         indexes,
       );
+      validateTargetVisibility(target, objectType.owner, targetPath, moduleIndex);
     }
   }
 
   for (const [itemIndex, interfaceFact] of document.interfaces.entries()) {
-    validateOwnerExport(interfaceFact, `$.interfaces[${itemIndex}]`, moduleIndex);
+    validateOwnerModule(interfaceFact, `$.interfaces[${itemIndex}]`, moduleIndex);
   }
 
   for (const [itemIndex, composition] of document.compositions.entries()) {
     const path = `$.compositions[${itemIndex}]`;
-    validateOwnerExport(composition, path, moduleIndex);
-    resolveDefinition(composition.contract.identity, composition.contract.version, ["Interface"], `${path}.contract`, indexes);
+    validateOwnerModule(composition, path, moduleIndex);
+    const contract = resolveDefinition(
+      composition.contract.identity,
+      composition.contract.version,
+      ["Interface"],
+      `${path}.contract`,
+      indexes,
+    );
+    validateTargetVisibility(contract, composition.owner, `${path}.contract`, moduleIndex);
     const contractKey = definitionKey(composition.contract.identity, composition.contract.version);
     for (const [memberIndex, member] of composition.members.entries()) {
       const memberPath = `${path}.members[${memberIndex}]`;
       const objectType = resolveDefinition(member.identity, member.version, ["ObjectType"], memberPath, indexes);
+      validateTargetVisibility(objectType, composition.owner, memberPath, moduleIndex);
       if (objectType.kind !== "ObjectType") {
         fail("WRONG_KIND", memberPath, "composition members must be object types", {
           expected: "ObjectType",

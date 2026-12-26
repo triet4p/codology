@@ -200,6 +200,74 @@ test("rejects identities duplicated across kinds and module definitions", () => 
   );
 });
 
+test("checks owner exports only across owner boundaries", () => {
+  const unexported = copyCorpus();
+  const warehouseModule = {
+    identity: "replenishment.warehouse_owner",
+    version: "1.0.0",
+    exports: [] as Array<MutableReference & { kind: string }>,
+  };
+  unexported.modules.push(warehouseModule);
+  const unexportedWarehouse = unexported.objectTypes.find(
+    (item) => item.identity === "replenishment.warehouse",
+  )!;
+  unexportedWarehouse.owner = {
+    identity: warehouseModule.identity,
+    version: warehouseModule.version,
+  };
+  unexportedWarehouse.exported = false;
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(unexported)),
+    "NOT_EXPORTED",
+    "$.objectTypes[0].links[1].target",
+  );
+
+  const exported = copyCorpus();
+  const exportedModule = {
+    identity: "replenishment.warehouse_owner",
+    version: "1.0.0",
+    exports: [
+      {
+        identity: "replenishment.warehouse",
+        version: "1.0.0",
+        kind: "ObjectType",
+      },
+    ],
+  };
+  exported.modules.push(exportedModule);
+  const exportedWarehouse = exported.objectTypes.find(
+    (item) => item.identity === "replenishment.warehouse",
+  )!;
+  exportedWarehouse.owner = {
+    identity: exportedModule.identity,
+    version: exportedModule.version,
+  };
+  exportedWarehouse.exported = true;
+  assert.equal(
+    IrDocument.parse(JSON.stringify(exported)).objectType("replenishment.warehouse", "1.0.0").exported,
+    true,
+  );
+
+  const missingOwner = copyCorpus();
+  missingOwner.objectTypes.find((item) => item.identity === "replenishment.warehouse")!.owner.identity =
+    "replenishment.missing_module";
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(missingOwner)),
+    "UNKNOWN_DEFINITION",
+    "$.objectTypes[0].links[1].target",
+  );
+
+  const sameOwner = copyCorpus();
+  sameOwner.objectTypes.find((item) => item.identity === "replenishment.warehouse")!.exported = false;
+  sameOwner.modules[0]!.exports = sameOwner.modules[0]!.exports.filter(
+    (item) => item.identity !== "replenishment.warehouse",
+  );
+  assert.equal(
+    IrDocument.parse(JSON.stringify(sameOwner)).objectType("replenishment.warehouse", "1.0.0").exported,
+    false,
+  );
+});
+
 test("rejects missing and wrong-kind link targets", () => {
   const missingTarget = copyCorpus();
   missingTarget.objectTypes[0]!.links![0]!.target.identity = "replenishment.missing";
@@ -245,7 +313,7 @@ test("exact revision lookups fail instead of selecting another version", () => {
   );
 });
 
-test("validates exact owner module and export membership", () => {
+test("validates exact owner modules without requiring same-owner exports", () => {
   const missingModule = copyCorpus();
   missingModule.objectTypes[0]!.owner.version = "9.9.9";
   expectIrError(
@@ -254,14 +322,15 @@ test("validates exact owner module and export membership", () => {
     "$.objectTypes[0].owner",
   );
 
-  const missingExport = copyCorpus();
-  missingExport.modules[0]!.exports = missingExport.modules[0]!.exports.filter(
+  const absentSameOwnerExport = copyCorpus();
+  absentSameOwnerExport.modules[0]!.exports = absentSameOwnerExport.modules[0]!.exports.filter(
     (item) => item.identity !== "replenishment.product",
   );
-  expectIrError(
-    () => IrDocument.parse(JSON.stringify(missingExport)),
-    "NOT_EXPORTED",
-    "$.modules[0].exports",
+  assert.equal(
+    IrDocument.parse(JSON.stringify(absentSameOwnerExport))
+      .objectType("replenishment.product", "1.0.0")
+      .identity,
+    "replenishment.product",
   );
 });
 
