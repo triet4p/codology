@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import cast
@@ -90,7 +92,7 @@ def test_rust_consumer_bundle_is_pinned_to_corpus_a() -> None:
     assert corpus["wireFormat"] == "codology.wire.seed/1"
 
 
-def test_python_encoded_payload_runs_through_rust_consumer(tmp_path: Path) -> None:
+def test_python_encoded_payload_runs_through_rust_consumer() -> None:
     ir_path = ROOT / "conformance" / "corpus-a" / "ir" / "replenishment.ir.json"
     ir_doc = cast(dict[str, object], json.loads(ir_path.read_text(encoding="utf-8")))
     payload = encode_payload(
@@ -116,29 +118,35 @@ def test_python_encoded_payload_runs_through_rust_consumer(tmp_path: Path) -> No
             ),
         },
     )
-    payload_path = tmp_path / "python-product.json"
-    output_path = tmp_path / "rust-product.json"
-    payload_path.write_text(json.dumps(payload), encoding="utf-8")
-    command = [
-        "cargo",
-        "run",
-        "--quiet",
-        "--manifest-path",
-        "native/rust/Cargo.toml",
-        "-p",
-        "replenishment-consumer",
-        "--",
-        "--ir",
-        str(ir_path),
-        "--payload",
-        str(payload_path),
-        "--out",
-        str(output_path),
-    ]
+    scratch_root = ROOT / ".tmp"
+    scratch_root.mkdir(exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix="rust-consumer-a-", dir=scratch_root))
+    try:
+        payload_path = scratch / "python-product.json"
+        output_path = scratch / "rust-product.json"
+        payload_path.write_text(json.dumps(payload), encoding="utf-8")
+        command = [
+            "cargo",
+            "run",
+            "--quiet",
+            "--manifest-path",
+            "native/rust/Cargo.toml",
+            "-p",
+            "replenishment-consumer",
+            "--",
+            "--ir",
+            str(ir_path),
+            "--payload",
+            str(payload_path),
+            "--out",
+            str(output_path),
+        ]
 
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
 
-    # 50 - (42 - 2) = 10.
-    assert result.returncode == 0, result.stderr
-    assert "shortage: 10" in result.stdout
-    assert json.loads(output_path.read_text(encoding="utf-8")) == payload
+        # 50 - (42 - 2) = 10.
+        assert result.returncode == 0, result.stderr
+        assert "shortage: 10" in result.stdout
+        assert json.loads(output_path.read_text(encoding="utf-8")) == payload
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)

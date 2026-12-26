@@ -49,7 +49,7 @@
     },
     {
       "path": "native/rust/ir/src/lib.rs",
-      "sha256": "07012c344af1f36fcb8bbf30b50fd780603680d460de5ec6e7030c2f8100917c"
+      "sha256": "0e04a3b90be85bfb71ac1adc804811deed02c1325a3f1bc458a030fa703318a2"
     },
     {
       "path": "native/rust/wire/Cargo.toml",
