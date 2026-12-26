@@ -144,12 +144,45 @@ def test_generate_rejects_missing_or_wrong_ir_format(format_value: object) -> No
         generate(document)
 
 
-def test_generate_rejects_target_without_required_text_key() -> None:
+def test_generate_rejects_target_without_supported_key_fields() -> None:
     document = _corpus_ir()
     _object_type(document, "replenishment.supplier")["fields"] = []
 
-    with pytest.raises(RustGenError, match="no required text key"):
+    with pytest.raises(RustGenError, match="no supported key fields"):
         generate(document)
+
+
+def test_generate_reference_includes_required_integer_key() -> None:
+    document = _corpus_ir()
+    warehouse = _object_type(document, "replenishment.warehouse")
+    _fields(warehouse).extend(
+        [
+            {"name": "id", "logicalType": "int", "required": True, "nullable": False},
+            {"name": "active", "logicalType": "bool", "required": True, "nullable": False},
+        ]
+    )
+
+    generated = generate(document)
+
+    assert (
+        "pub struct WarehouseRef {\n    pub name: String,\n    pub id: i64,\n    pub active: bool,"
+        in generated
+    )
+
+
+def test_generate_reference_includes_optional_text_key() -> None:
+    document = _corpus_ir()
+    warehouse = _object_type(document, "replenishment.warehouse")
+    _fields(warehouse).append(
+        {"name": "code", "logicalType": "str", "required": False, "nullable": False}
+    )
+
+    generated = generate(document)
+
+    assert (
+        "pub struct WarehouseRef {\n    pub name: String,\n    pub code: Option<String>,"
+        in generated
+    )
 
 
 def test_generate_maps_optional_nonnullable_field_to_option() -> None:

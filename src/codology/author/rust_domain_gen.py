@@ -194,9 +194,10 @@ def generate(ir_doc: Mapping[str, object]) -> str:
         )
 
     for target in referenced.values():
-        if not any(field.logical_type == "str" and field.required for field in target.fields):
+        if not target.fields:
             raise RustGenError(
-                f"reference target {target.identity!r}@{target.version} has no required text key."
+                f"reference target {target.identity!r}@{target.version} "
+                "has no supported key fields."
             )
 
     try:
@@ -223,9 +224,7 @@ def generate(ir_doc: Mapping[str, object]) -> str:
     lines.append("")
 
     for target in sorted(referenced.values(), key=lambda item: item.identity):
-        key_fields = tuple(
-            field for field in target.fields if field.logical_type == "str" and field.required
-        )
+        key_fields = target.fields
         lines.extend(
             [
                 "#[derive(Debug, Clone, PartialEq, Eq)]",
