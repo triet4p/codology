@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import cast
 
@@ -49,14 +51,13 @@ def test_generate_maps_scalars_optional_fields_and_links() -> None:
     _fields(product)[1]["nullable"] = True
     links = cast(list[dict[str, object]], product["links"])
     links[0]["required"] = False
-    links[1]["nullable"] = True
 
     generated = generate(document)
 
     assert "name?: string;" in generated
     assert "on_hand: bigint | null;" in generated
     assert "supplier?: SupplierRef;" in generated
-    assert "warehouse: WarehouseRef | null;" in generated
+    assert "warehouse: WarehouseRef;" in generated
     assert "export interface Product" in generated
     assert "export function decodeProduct" in generated
     assert "export function encodeProduct" in generated
@@ -139,10 +140,75 @@ def test_generate_rejects_invalid_field_identifier() -> None:
         generate(document)
 
 
-def test_generated_package_compiles_when_root_toolchain_is_installed() -> None:
+@pytest.mark.parametrize("name", ["__proto__", "constructor", "prototype"])
+@pytest.mark.parametrize("member", ["field", "link"])
+def test_generate_rejects_dangerous_property_names(name: str, member: str) -> None:
+    document = _corpus_ir()
+    product = _object_type(document, "replenishment.product")
+    if member == "field":
+        _fields(product)[0]["name"] = name
+    else:
+        links = cast(list[dict[str, object]], product["links"])
+        links[0]["name"] = name
+
+    with pytest.raises(TsGenError, match="unsafe for generated object properties"):
+        generate(document)
+
+
+def test_generate_rejects_nullable_link() -> None:
+    document = _corpus_ir()
+    links = cast(list[dict[str, object]], _object_type(document, "replenishment.product")["links"])
+    links[0]["nullable"] = True
+
+    with pytest.raises(TsGenError, match="nullable links are unsupported"):
+        generate(document)
+
+
+def test_generate_maps_non_corpus_identity_segments_to_pascal_case() -> None:
+    document: dict[str, object] = {
+        "irFormat": "codology.ir.minimal/1",
+        "objectTypes": [
+            {
+                "identity": "sales.catalog.stock-item",
+                "version": "1.0.0",
+                "fields": [{"name": "sku", "logicalType": "str"}],
+                "links": [],
+            },
+            {
+                "identity": "sales.catalog.purchase-order",
+                "version": "1.0.0",
+                "fields": [{"name": "order_id", "logicalType": "int"}],
+                "links": [
+                    {
+                        "name": "stock_item",
+                        "target": {
+                            "kind": "ObjectType",
+                            "identity": "sales.catalog.stock-item",
+                            "version": "1.0.0",
+                        },
+                    }
+                ],
+            },
+        ],
+    }
+
+    generated = generate(document)
+
+    assert "export interface StockItemRef" in generated
+    assert "export interface PurchaseOrder" in generated
+    assert "stock_item: StockItemRef;" in generated
+
+
+def test_generated_consumer_compiles_and_round_trips_when_toolchain_is_installed() -> None:
     package_file = TYPESCRIPT_ROOT / "package.json"
     compiler = TYPESCRIPT_ROOT / "node_modules" / "typescript" / "bin" / "tsc"
-    if not package_file.is_file() or not compiler.is_file() or shutil.which("npm") is None:
+    node = shutil.which("node")
+    if (
+        not package_file.is_file()
+        or not compiler.is_file()
+        or shutil.which("npm") is None
+        or node is None
+    ):
         pytest.skip("root TypeScript toolchain is not installed")
 
     result = subprocess.run(
@@ -153,5 +219,91 @@ def test_generated_package_compiles_when_root_toolchain_is_installed() -> None:
         text=True,
         check=False,
     )
-
     assert result.returncode == 0, result.stdout + result.stderr
+
+    scratch_root = ROOT / ".tmp"
+    scratch_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ts-domain-gen-", dir=scratch_root) as scratch:
+        scratch_dir = Path(scratch)
+        module_path = Path(os.path.relpath(DOMAIN_PACKAGE / "dist" / "index.js", scratch_dir))
+        module_specifier = module_path.as_posix()
+        if not module_specifier.startswith("."):
+            module_specifier = f"./{module_specifier}"
+        consumer = scratch_dir / "consumer.mts"
+        consumer.write_text(
+            f'''import {{
+  decodeProduct,
+  encodeProduct,
+  type Product,
+  type WarehouseRef,
+}} from "{module_specifier}";
+
+const warehouse: WarehouseRef = {{ name: "WH-01" }};
+const product: Product = {{
+  name: "Widget",
+  on_hand: 12n,
+  reserved_stock: 3n,
+  target_stock: 10n,
+  supplier: {{ name: "Supplier" }},
+  warehouse,
+}};
+declare const irDoc: Parameters<typeof decodeProduct>[0];
+const encoded: string = encodeProduct(irDoc, product);
+const decoded: Product = decodeProduct(irDoc, encoded);
+void decoded;
+''',
+            encoding="utf-8",
+        )
+        consumer_check = subprocess.run(
+            [
+                node,
+                str(compiler),
+                "--strict",
+                "--noEmit",
+                "--target",
+                "ES2022",
+                "--module",
+                "NodeNext",
+                "--moduleResolution",
+                "NodeNext",
+                "--exactOptionalPropertyTypes",
+                "--noUncheckedIndexedAccess",
+                "--skipLibCheck",
+                str(consumer),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert consumer_check.returncode == 0, consumer_check.stdout + consumer_check.stderr
+
+        runtime = subprocess.run(
+            [
+                node,
+                "--input-type=module",
+                "-e",
+                """import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { IrDocument } from "@codology/minimal-ir";
+import { decodeProduct, encodeProduct } from "./dist/index.js";
+
+const ir = IrDocument.parse(readFileSync(process.env.CORPUS_IR, "utf8"));
+const product = {
+  name: "Widget",
+  on_hand: 12n,
+  reserved_stock: 3n,
+  target_stock: 10n,
+  supplier: { name: "Supplier" },
+  warehouse: { name: "WH-01" },
+};
+assert.deepStrictEqual(decodeProduct(ir, encodeProduct(ir, product)), product);
+""",
+            ],
+            cwd=DOMAIN_PACKAGE,
+            env={**os.environ, "CORPUS_IR": str(CORPUS_IR)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert runtime.returncode == 0, runtime.stdout + runtime.stderr

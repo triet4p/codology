@@ -14,6 +14,7 @@ GENERATOR_VERSION: Final = "0.1.0"
 
 _TYPE_NAME: Final = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _IDENTIFIER: Final = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
+_UNSAFE_PROPERTY_NAMES: Final = frozenset({"__proto__", "constructor", "prototype"})
 _SCALAR_TYPES: Final = {"str": "string", "int": "bigint", "bool": "boolean"}
 
 
@@ -39,7 +40,6 @@ class _Link:
     name: str
     target_identity: str
     target_version: str
-    nullable: bool
     required: bool
 
 
@@ -178,7 +178,7 @@ def generate(document: Mapping[str, object]) -> str:
         lines.extend(_interface_field_lines(object_type.fields))
         for link in object_type.links:
             target = by_key[(link.target_identity, link.target_version)]
-            field_type = f"{target.ts_name}Ref" + (" | null" if link.nullable else "")
+            field_type = f"{target.ts_name}Ref"
             optional = "?" if not link.required else ""
             lines.append(f"  {link.name}{optional}: {field_type};")
         lines.extend(["}", ""])
@@ -282,22 +282,16 @@ def _append_object_codec(
         target = by_key[(link.target_identity, link.target_version)]
         key_name = _ts_string(link.name)
         access = f"decoded.values[{key_name}]"
+        decoded_link = f"decode{target.ts_name}Ref({access} as _SeedValue)"
         if link.required:
-            decoded_link = f"decode{target.ts_name}Ref({access} as _SeedValue)"
-            if link.nullable:
-                decoded_link = (
-                    f"{access} === null ? null : decode{target.ts_name}Ref({access} as _SeedValue)"
-                )
             lines.append(f"    {link.name}: {decoded_link},")
         else:
-            decoded_link = (
-                f"{access} === null ? null : decode{target.ts_name}Ref({access} as _SeedValue)"
-                if link.nullable
-                else f"decode{target.ts_name}Ref({access} as _SeedValue)"
-            )
             lines.extend(
                 [
-                    f"    ...(Object.prototype.hasOwnProperty.call(decoded.values, {key_name})",
+                    "    ...(Object.prototype.hasOwnProperty.call(",
+                    "      decoded.values,",
+                    f"      {key_name},",
+                    "    )",
                     f"      ? {{{link.name}: {decoded_link}}}",
                     "      : {}),",
                 ]
@@ -329,11 +323,7 @@ def _append_object_codec(
     for link in object_type.links:
         target = by_key[(link.target_identity, link.target_version)]
         key_at = f"wireValues[{_ts_string(link.name)}]"
-        encoded_link = (
-            f"values.{link.name} === null ? null : encode{target.ts_name}Ref(values.{link.name})"
-            if link.nullable
-            else f"encode{target.ts_name}Ref(values.{link.name})"
-        )
+        encoded_link = f"encode{target.ts_name}Ref(values.{link.name})"
         if link.required:
             lines.append(f"  {key_at} = {encoded_link};")
         else:
@@ -433,8 +423,10 @@ def _parse_link(value: object, path: str) -> _Link:
     target_identity = _required_text(target, "identity", f"{path}.target")
     target_version = _required_text(target, "version", f"{path}.target")
     nullable = _optional_bool(link, "nullable", False, path)
+    if nullable:
+        raise TsGenError(f"{path}.nullable links are unsupported by the wire-seed codec.")
     required = _optional_bool(link, "required", True, path)
-    return _Link(name, target_identity, target_version, nullable, required)
+    return _Link(name, target_identity, target_version, required)
 
 
 def _string_key_mapping(value: object, path: str) -> Mapping[str, object]:
@@ -472,6 +464,8 @@ def _ts_type_name(identity: str, path: str) -> str:
 
 
 def _validate_identifier(name: str, path: str) -> None:
+    if name in _UNSAFE_PROPERTY_NAMES:
+        raise TsGenError(f"{path}.name {name!r} is unsafe for generated object properties.")
     if not _IDENTIFIER.fullmatch(name):
         raise TsGenError(f"{path}.name {name!r} is not a valid TypeScript identifier.")
 
