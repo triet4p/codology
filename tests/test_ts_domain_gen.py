@@ -288,7 +288,8 @@ import { readFileSync } from "node:fs";
 import { IrDocument } from "@codology/minimal-ir";
 import { decodeProduct, encodeProduct } from "./dist/index.js";
 
-const ir = IrDocument.parse(readFileSync(process.env.CORPUS_IR, "utf8"));
+const source = JSON.parse(readFileSync(process.env.CORPUS_IR, "utf8"));
+const ir = IrDocument.parse(JSON.stringify(source));
 const product = {
   name: "Widget",
   on_hand: 12n,
@@ -297,7 +298,41 @@ const product = {
   supplier: { name: "Supplier" },
   warehouse: { name: "WH-01" },
 };
-assert.deepStrictEqual(decodeProduct(ir, encodeProduct(ir, product)), product);
+const payload = encodeProduct(ir, product);
+assert.deepStrictEqual(decodeProduct(ir, payload), product);
+
+const retargetedSource = structuredClone(source);
+const retargetedProduct = retargetedSource.objectTypes.find(
+  (item) => item.identity === "replenishment.product",
+);
+retargetedProduct.links.find((link) => link.name === "warehouse").target.identity =
+  "replenishment.supplier";
+const retargetedIr = IrDocument.parse(JSON.stringify(retargetedSource));
+assert.throws(
+  () => decodeProduct(retargetedIr, payload),
+  (error) =>
+    error instanceof Error &&
+    error.name === "GeneratedSchemaMismatch" &&
+    error.message.includes(".links.warehouse.target.identity"),
+);
+
+const changedScalarSource = structuredClone(source);
+for (const objectType of changedScalarSource.objectTypes) {
+  const name = objectType.fields.find((field) => field.name === "name");
+  if (name !== undefined) name.logicalType = "int";
+}
+for (const interfaceType of changedScalarSource.interfaces) {
+  const name = interfaceType.fieldSpecs.find((field) => field.name === "name");
+  if (name !== undefined) name.logicalType = "int";
+}
+const changedScalarIr = IrDocument.parse(JSON.stringify(changedScalarSource));
+assert.throws(
+  () => decodeProduct(changedScalarIr, payload),
+  (error) =>
+    error instanceof Error &&
+    error.name === "GeneratedSchemaMismatch" &&
+    error.message.includes(".fields.name.logicalType"),
+);
 """,
             ],
             cwd=DOMAIN_PACKAGE,

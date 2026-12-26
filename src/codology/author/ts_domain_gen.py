@@ -183,6 +183,10 @@ def generate(document: Mapping[str, object]) -> str:
             lines.append(f"  {link.name}{optional}: {field_type};")
         lines.extend(["}", ""])
 
+    lines.extend(_schema_validation_support())
+    for object_type in object_types:
+        _append_schema_validation(lines, object_type, by_key)
+
     for target in sorted(referenced.values(), key=lambda item: item.identity):
         _append_ref_codec(lines, target)
 
@@ -202,13 +206,205 @@ def _interface_field_lines(fields: tuple[_Field, ...]) -> list[str]:
     return lines
 
 
+def _schema_validation_support() -> list[str]:
+    return [
+        "type _GeneratedFieldExpectation = {",
+        "  name: string;",
+        "  logicalType: string;",
+        "  required: boolean;",
+        "  nullable: boolean;",
+        "};",
+        "",
+        "type _GeneratedLinkExpectation = {",
+        "  name: string;",
+        "  required: boolean;",
+        "  targetKind: string;",
+        "  targetIdentity: string;",
+        "  targetVersion: string;",
+        "};",
+        "",
+        "class _GeneratedSchemaMismatch extends Error {",
+        "  constructor(readonly path: string, expected: string, actual: string) {",
+        "    super(`GeneratedSchemaMismatch at ${path}: expected ${expected}; found ${actual}.`);",
+        '    this.name = "GeneratedSchemaMismatch";',
+        "  }",
+        "}",
+        "",
+        "function _assertGeneratedSchema(",
+        "  irDoc: _IrDocument,",
+        "  identity: string,",
+        "  version: string,",
+        "  expectedFields: readonly _GeneratedFieldExpectation[],",
+        "  expectedLinks: readonly _GeneratedLinkExpectation[],",
+        "): void {",
+        "  const definition = irDoc.findObjectType(identity, version);",
+        "  if (definition === undefined) {",
+        "    throw new _GeneratedSchemaMismatch(",
+        "      `${identity}@${version}`,",
+        "      `object type ${identity}@${version}`,",
+        '      "missing",',
+        "    );",
+        "  }",
+        "  const definitionPath = `${identity}@${version}`;",
+        "  if (definition.fields.length !== expectedFields.length) {",
+        "    throw new _GeneratedSchemaMismatch(",
+        "      `${definitionPath}.fields`,",
+        "      `${expectedFields.length} fields`,",
+        "      `${definition.fields.length} fields`,",
+        "    );",
+        "  }",
+        "  for (const expected of expectedFields) {",
+        "    const path = `${definitionPath}.fields.${expected.name}`;",
+        "    const field = definition.fields.find(",
+        "      (candidate) => candidate.name === expected.name,",
+        "    );",
+        "    if (field === undefined) {",
+        "      throw new _GeneratedSchemaMismatch(path, expected.name, `missing`);",
+        "    }",
+        "    if (field.logicalType !== expected.logicalType) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.logicalType`,",
+        "        expected.logicalType,",
+        "        field.logicalType,",
+        "      );",
+        "    }",
+        "    if ((field.required ?? true) !== expected.required) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.required`,",
+        "        String(expected.required),",
+        "        String(field.required ?? true),",
+        "      );",
+        "    }",
+        "    if ((field.nullable ?? false) !== expected.nullable) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.nullable`,",
+        "        String(expected.nullable),",
+        "        String(field.nullable ?? false),",
+        "      );",
+        "    }",
+        "  }",
+        "  if (definition.links.length !== expectedLinks.length) {",
+        "    throw new _GeneratedSchemaMismatch(",
+        "      `${definitionPath}.links`,",
+        "      `${expectedLinks.length} links`,",
+        "      `${definition.links.length} links`,",
+        "    );",
+        "  }",
+        "  for (const expected of expectedLinks) {",
+        "    const path = `${definitionPath}.links.${expected.name}`;",
+        "    const link = definition.links.find(",
+        "      (candidate) => candidate.name === expected.name,",
+        "    );",
+        "    if (link === undefined) {",
+        "      throw new _GeneratedSchemaMismatch(path, expected.name, `missing`);",
+        "    }",
+        "    if (link.required !== expected.required) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.required`,",
+        "        String(expected.required),",
+        "        String(link.required),",
+        "      );",
+        "    }",
+        "    if (link.target.kind !== expected.targetKind) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.target.kind`,",
+        "        expected.targetKind,",
+        "        link.target.kind,",
+        "      );",
+        "    }",
+        "    if (link.target.identity !== expected.targetIdentity) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.target.identity`,",
+        "        expected.targetIdentity,",
+        "        link.target.identity,",
+        "      );",
+        "    }",
+        "    if (link.target.version !== expected.targetVersion) {",
+        "      throw new _GeneratedSchemaMismatch(",
+        "        `${path}.target.version`,",
+        "        expected.targetVersion,",
+        "        link.target.version,",
+        "      );",
+        "    }",
+        "  }",
+        "}",
+        "",
+    ]
+
+
+def _append_schema_validation(
+    lines: list[str],
+    object_type: _ObjectType,
+    by_key: Mapping[tuple[str, str], _ObjectType],
+) -> None:
+    const_prefix = _constant_prefix(object_type.ts_name)
+    lines.extend(
+        [
+            f"function assert{object_type.ts_name}Schema(irDoc: _IrDocument): void {{",
+            "  _assertGeneratedSchema(",
+            "    irDoc,",
+            f"    {const_prefix}_IDENTITY,",
+            f"    {const_prefix}_VERSION,",
+            "    [",
+        ]
+    )
+    for field in object_type.fields:
+        lines.extend(
+            [
+                "      {",
+                f"        name: {_ts_string(field.name)},",
+                f"        logicalType: {_ts_string(field.logical_type)},",
+                f"        required: {_ts_bool(field.required)},",
+                f"        nullable: {_ts_bool(field.nullable)},",
+                "      },",
+            ]
+        )
+    lines.extend(["    ],", "    ["])
+    for link in object_type.links:
+        target = by_key[(link.target_identity, link.target_version)]
+        target_prefix = _constant_prefix(target.ts_name)
+        lines.extend(
+            [
+                "      {",
+                f"        name: {_ts_string(link.name)},",
+                f"        required: {_ts_bool(link.required)},",
+                '        targetKind: "ObjectType",',
+                f"        targetIdentity: {target_prefix}_IDENTITY,",
+                f"        targetVersion: {target_prefix}_VERSION,",
+                "      },",
+            ]
+        )
+    lines.extend(["    ],", "  );", "}", ""])
+
+
 def _append_ref_codec(lines: list[str], target: _ObjectType) -> None:
     const_prefix = _constant_prefix(target.ts_name)
     lines.extend(
         [
-            f"function decode{target.ts_name}Ref(value: _SeedValue): {target.ts_name}Ref {{",
+            f"function decode{target.ts_name}Ref(",
+            "  value: _SeedValue,",
+            "  path: string,",
+            f"): {target.ts_name}Ref {{",
             '  if (value === null || typeof value !== "object") {',
-            f'    throw new Error("Expected a typed {target.ts_name} reference.");',
+            "    throw new _GeneratedSchemaMismatch(path,",
+            '      "typed ObjectType reference",',
+            '      value === null ? "null" : typeof value,',
+            "    );",
+            "  }",
+            "  if (",
+            '    value.kind !== "ObjectType" ||',
+            f"    value.identity !== {const_prefix}_IDENTITY ||",
+            f"    value.version !== {const_prefix}_VERSION",
+            "  ) {",
+            "    throw new _GeneratedSchemaMismatch(",
+            "      `${path}.target`,",
+            "      JSON.stringify([",
+            '        "ObjectType",',
+            f"        {const_prefix}_IDENTITY,",
+            f"        {const_prefix}_VERSION,",
+            "      ]),",
+            "      JSON.stringify([value.kind, value.identity, value.version]),",
+            "    );",
             "  }",
             "  return {",
         ]
@@ -264,6 +460,7 @@ def _append_object_codec(
             "  irDoc: _IrDocument,",
             "  payloadText: string,",
             f"): {object_type.ts_name} {{",
+            f"  assert{object_type.ts_name}Schema(irDoc);",
             "  const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);",
             "  if (",
             f"    decoded.identity !== {const_prefix}_IDENTITY",
@@ -282,7 +479,8 @@ def _append_object_codec(
         target = by_key[(link.target_identity, link.target_version)]
         key_name = _ts_string(link.name)
         access = f"decoded.values[{key_name}]"
-        decoded_link = f"decode{target.ts_name}Ref({access} as _SeedValue)"
+        ref_path = _ts_string(f"links.{link.name}")
+        decoded_link = f"decode{target.ts_name}Ref({access} as _SeedValue, {ref_path})"
         if link.required:
             lines.append(f"    {link.name}: {decoded_link},")
         else:
@@ -305,6 +503,7 @@ def _append_object_codec(
             "  irDoc: _IrDocument,",
             f"  values: {object_type.ts_name},",
             "): string {",
+            f"  assert{object_type.ts_name}Schema(irDoc);",
             "  const wireValues: Record<string, _SeedValue> = {};",
         ]
     )
@@ -482,6 +681,10 @@ def _register_type_name(name: str, origin: str, emitted: dict[str, str]) -> None
 def _constant_prefix(ts_name: str) -> str:
     separated = re.sub(r"(?<=[A-Z0-9])(?=[A-Z][a-z])|(?<=[a-z0-9])(?=[A-Z])", "_", ts_name)
     return separated.upper()
+
+
+def _ts_bool(value: bool) -> str:
+    return "true" if value else "false"
 
 
 def _ts_string(value: str) -> str:

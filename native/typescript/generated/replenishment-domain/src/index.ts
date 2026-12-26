@@ -53,9 +53,237 @@ export interface Warehouse {
   name: string;
 }
 
-function decodeSupplierRef(value: _SeedValue): SupplierRef {
+type _GeneratedFieldExpectation = {
+  name: string;
+  logicalType: string;
+  required: boolean;
+  nullable: boolean;
+};
+
+type _GeneratedLinkExpectation = {
+  name: string;
+  required: boolean;
+  targetKind: string;
+  targetIdentity: string;
+  targetVersion: string;
+};
+
+class _GeneratedSchemaMismatch extends Error {
+  constructor(readonly path: string, expected: string, actual: string) {
+    super(`GeneratedSchemaMismatch at ${path}: expected ${expected}; found ${actual}.`);
+    this.name = "GeneratedSchemaMismatch";
+  }
+}
+
+function _assertGeneratedSchema(
+  irDoc: _IrDocument,
+  identity: string,
+  version: string,
+  expectedFields: readonly _GeneratedFieldExpectation[],
+  expectedLinks: readonly _GeneratedLinkExpectation[],
+): void {
+  const definition = irDoc.findObjectType(identity, version);
+  if (definition === undefined) {
+    throw new _GeneratedSchemaMismatch(
+      `${identity}@${version}`,
+      `object type ${identity}@${version}`,
+      "missing",
+    );
+  }
+  const definitionPath = `${identity}@${version}`;
+  if (definition.fields.length !== expectedFields.length) {
+    throw new _GeneratedSchemaMismatch(
+      `${definitionPath}.fields`,
+      `${expectedFields.length} fields`,
+      `${definition.fields.length} fields`,
+    );
+  }
+  for (const expected of expectedFields) {
+    const path = `${definitionPath}.fields.${expected.name}`;
+    const field = definition.fields.find(
+      (candidate) => candidate.name === expected.name,
+    );
+    if (field === undefined) {
+      throw new _GeneratedSchemaMismatch(path, expected.name, `missing`);
+    }
+    if (field.logicalType !== expected.logicalType) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.logicalType`,
+        expected.logicalType,
+        field.logicalType,
+      );
+    }
+    if ((field.required ?? true) !== expected.required) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.required`,
+        String(expected.required),
+        String(field.required ?? true),
+      );
+    }
+    if ((field.nullable ?? false) !== expected.nullable) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.nullable`,
+        String(expected.nullable),
+        String(field.nullable ?? false),
+      );
+    }
+  }
+  if (definition.links.length !== expectedLinks.length) {
+    throw new _GeneratedSchemaMismatch(
+      `${definitionPath}.links`,
+      `${expectedLinks.length} links`,
+      `${definition.links.length} links`,
+    );
+  }
+  for (const expected of expectedLinks) {
+    const path = `${definitionPath}.links.${expected.name}`;
+    const link = definition.links.find(
+      (candidate) => candidate.name === expected.name,
+    );
+    if (link === undefined) {
+      throw new _GeneratedSchemaMismatch(path, expected.name, `missing`);
+    }
+    if (link.required !== expected.required) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.required`,
+        String(expected.required),
+        String(link.required),
+      );
+    }
+    if (link.target.kind !== expected.targetKind) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.target.kind`,
+        expected.targetKind,
+        link.target.kind,
+      );
+    }
+    if (link.target.identity !== expected.targetIdentity) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.target.identity`,
+        expected.targetIdentity,
+        link.target.identity,
+      );
+    }
+    if (link.target.version !== expected.targetVersion) {
+      throw new _GeneratedSchemaMismatch(
+        `${path}.target.version`,
+        expected.targetVersion,
+        link.target.version,
+      );
+    }
+  }
+}
+
+function assertProductSchema(irDoc: _IrDocument): void {
+  _assertGeneratedSchema(
+    irDoc,
+    PRODUCT_IDENTITY,
+    PRODUCT_VERSION,
+    [
+      {
+        name: "name",
+        logicalType: "str",
+        required: true,
+        nullable: false,
+      },
+      {
+        name: "on_hand",
+        logicalType: "int",
+        required: true,
+        nullable: false,
+      },
+      {
+        name: "reserved_stock",
+        logicalType: "int",
+        required: true,
+        nullable: false,
+      },
+      {
+        name: "target_stock",
+        logicalType: "int",
+        required: true,
+        nullable: false,
+      },
+    ],
+    [
+      {
+        name: "supplier",
+        required: true,
+        targetKind: "ObjectType",
+        targetIdentity: SUPPLIER_IDENTITY,
+        targetVersion: SUPPLIER_VERSION,
+      },
+      {
+        name: "warehouse",
+        required: true,
+        targetKind: "ObjectType",
+        targetIdentity: WAREHOUSE_IDENTITY,
+        targetVersion: WAREHOUSE_VERSION,
+      },
+    ],
+  );
+}
+
+function assertSupplierSchema(irDoc: _IrDocument): void {
+  _assertGeneratedSchema(
+    irDoc,
+    SUPPLIER_IDENTITY,
+    SUPPLIER_VERSION,
+    [
+      {
+        name: "name",
+        logicalType: "str",
+        required: true,
+        nullable: false,
+      },
+    ],
+    [
+    ],
+  );
+}
+
+function assertWarehouseSchema(irDoc: _IrDocument): void {
+  _assertGeneratedSchema(
+    irDoc,
+    WAREHOUSE_IDENTITY,
+    WAREHOUSE_VERSION,
+    [
+      {
+        name: "name",
+        logicalType: "str",
+        required: true,
+        nullable: false,
+      },
+    ],
+    [
+    ],
+  );
+}
+
+function decodeSupplierRef(
+  value: _SeedValue,
+  path: string,
+): SupplierRef {
   if (value === null || typeof value !== "object") {
-    throw new Error("Expected a typed Supplier reference.");
+    throw new _GeneratedSchemaMismatch(path,
+      "typed ObjectType reference",
+      value === null ? "null" : typeof value,
+    );
+  }
+  if (
+    value.kind !== "ObjectType" ||
+    value.identity !== SUPPLIER_IDENTITY ||
+    value.version !== SUPPLIER_VERSION
+  ) {
+    throw new _GeneratedSchemaMismatch(
+      `${path}.target`,
+      JSON.stringify([
+        "ObjectType",
+        SUPPLIER_IDENTITY,
+        SUPPLIER_VERSION,
+      ]),
+      JSON.stringify([value.kind, value.identity, value.version]),
+    );
   }
   return {
     name: value.key["name"] as string,
@@ -73,9 +301,30 @@ function encodeSupplierRef(value: SupplierRef): _SeedRef {
   };
 }
 
-function decodeWarehouseRef(value: _SeedValue): WarehouseRef {
+function decodeWarehouseRef(
+  value: _SeedValue,
+  path: string,
+): WarehouseRef {
   if (value === null || typeof value !== "object") {
-    throw new Error("Expected a typed Warehouse reference.");
+    throw new _GeneratedSchemaMismatch(path,
+      "typed ObjectType reference",
+      value === null ? "null" : typeof value,
+    );
+  }
+  if (
+    value.kind !== "ObjectType" ||
+    value.identity !== WAREHOUSE_IDENTITY ||
+    value.version !== WAREHOUSE_VERSION
+  ) {
+    throw new _GeneratedSchemaMismatch(
+      `${path}.target`,
+      JSON.stringify([
+        "ObjectType",
+        WAREHOUSE_IDENTITY,
+        WAREHOUSE_VERSION,
+      ]),
+      JSON.stringify([value.kind, value.identity, value.version]),
+    );
   }
   return {
     name: value.key["name"] as string,
@@ -97,6 +346,7 @@ export function decodeProduct(
   irDoc: _IrDocument,
   payloadText: string,
 ): Product {
+  assertProductSchema(irDoc);
   const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);
   if (
     decoded.identity !== PRODUCT_IDENTITY
@@ -112,8 +362,8 @@ export function decodeProduct(
     on_hand: decoded.values["on_hand"] as bigint,
     reserved_stock: decoded.values["reserved_stock"] as bigint,
     target_stock: decoded.values["target_stock"] as bigint,
-    supplier: decodeSupplierRef(decoded.values["supplier"] as _SeedValue),
-    warehouse: decodeWarehouseRef(decoded.values["warehouse"] as _SeedValue),
+    supplier: decodeSupplierRef(decoded.values["supplier"] as _SeedValue, "links.supplier"),
+    warehouse: decodeWarehouseRef(decoded.values["warehouse"] as _SeedValue, "links.warehouse"),
   };
 }
 
@@ -121,6 +371,7 @@ export function encodeProduct(
   irDoc: _IrDocument,
   values: Product,
 ): string {
+  assertProductSchema(irDoc);
   const wireValues: Record<string, _SeedValue> = {};
   wireValues["name"] = values.name;
   wireValues["on_hand"] = values.on_hand;
@@ -140,6 +391,7 @@ export function decodeSupplier(
   irDoc: _IrDocument,
   payloadText: string,
 ): Supplier {
+  assertSupplierSchema(irDoc);
   const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);
   if (
     decoded.identity !== SUPPLIER_IDENTITY
@@ -159,6 +411,7 @@ export function encodeSupplier(
   irDoc: _IrDocument,
   values: Supplier,
 ): string {
+  assertSupplierSchema(irDoc);
   const wireValues: Record<string, _SeedValue> = {};
   wireValues["name"] = values.name;
   const instance: _SeedInstance = {
@@ -173,6 +426,7 @@ export function decodeWarehouse(
   irDoc: _IrDocument,
   payloadText: string,
 ): Warehouse {
+  assertWarehouseSchema(irDoc);
   const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);
   if (
     decoded.identity !== WAREHOUSE_IDENTITY
@@ -192,6 +446,7 @@ export function encodeWarehouse(
   irDoc: _IrDocument,
   values: Warehouse,
 ): string {
+  assertWarehouseSchema(irDoc);
   const wireValues: Record<string, _SeedValue> = {};
   wireValues["name"] = values.name;
   const instance: _SeedInstance = {
