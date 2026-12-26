@@ -36,6 +36,7 @@ REQUIRED_INPUTS = {
     "conformance/corpus-a/payloads/valid-product.json",
     "conformance/corpus-a/payloads/valid-product-bounds.json",
     "conformance/corpus-a/payloads/error-missing-link.json",
+    "src/codology/author/ts_domain_gen.py",
     "src/codology/model/wire_seed.py",
 }
 
@@ -76,16 +77,36 @@ def test_typescript_consumer_bundle_clean_copy_and_cross_language_payload() -> N
     pinned_files = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
     assert set(pinned_files) == REQUIRED_INPUTS
     assert manifest["toolchain"] == {
-        "node": "22.23.4",
+        "node": "v22.23.4",
         "npm": "12.2.1",
-        "typescript": "5.9.3",
+        "typescript": "Version 5.9.3",
+    }
+    generator = manifest["generator"]
+    assert generator == {
+        "module": "codology.author.ts_domain_gen",
+        "path": "src/codology/author/ts_domain_gen.py",
+        "version": "0.1.0",
+        "sha256": pinned_files["src/codology/author/ts_domain_gen.py"],
+    }
+    assert manifest["options"] == "none (generator defaults)"
+    assert manifest["generated"] == {
+        "package": "native/typescript/generated/replenishment-domain",
+        "source": {
+            "path": "native/typescript/generated/replenishment-domain/src/index.ts",
+            "sha256": pinned_files["native/typescript/generated/replenishment-domain/src/index.ts"],
+        },
     }
     corpus_manifest_path = REPOSITORY_ROOT / manifest["corpus"]["manifest"]["path"]
-    assert hashlib.sha256(corpus_manifest_path.read_bytes()).hexdigest() == manifest["corpus"]["manifest"]["sha256"]
+    assert (
+        hashlib.sha256(corpus_manifest_path.read_bytes()).hexdigest()
+        == manifest["corpus"]["manifest"]["sha256"]
+    )
 
     scratch_root = REPOSITORY_ROOT / ".tmp"
     scratch_root.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="typescript-consumer-a-", dir=scratch_root) as scratch_name:
+    with tempfile.TemporaryDirectory(
+        prefix="typescript-consumer-a-", dir=scratch_root
+    ) as scratch_name:
         scratch = Path(scratch_name)
         clean_copy = scratch / "clean-copy"
         for relative_path, expected_digest in pinned_files.items():
@@ -96,6 +117,13 @@ def test_typescript_consumer_bundle_clean_copy_and_cross_language_payload() -> N
             shutil.copyfile(source, destination)
 
         typescript_root = clean_copy / "native/typescript"
+        for name, command in (
+            ("node", ["node", "--version"]),
+            ("npm", [NPM, "--version"]),
+        ):
+            version_result = _run(command, typescript_root)
+            _assert_succeeded(version_result, command)
+            assert version_result.stdout.strip() == manifest["toolchain"][name]
         offline_install = [NPM, "ci", "--offline", "--no-audit", "--no-fund"]
         install_result = _run(offline_install, typescript_root)
         if install_result.returncode != 0:
@@ -108,6 +136,15 @@ def test_typescript_consumer_bundle_clean_copy_and_cross_language_payload() -> N
         else:
             install = offline_install
         _assert_succeeded(install_result, install)
+
+        tsc_command = [
+            "node",
+            str(typescript_root / "node_modules/typescript/bin/tsc"),
+            "--version",
+        ]
+        tsc_result = _run(tsc_command, typescript_root)
+        _assert_succeeded(tsc_result, tsc_command)
+        assert tsc_result.stdout.strip() == manifest["toolchain"]["typescript"]
 
         for workspace_name in (
             "@codology/minimal-ir",

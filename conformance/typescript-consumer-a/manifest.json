@@ -9,10 +9,24 @@
     "irFormat": "codology.ir.minimal/1",
     "wireFormat": "codology.wire.seed/1"
   },
+  "generator": {
+    "module": "codology.author.ts_domain_gen",
+    "path": "src/codology/author/ts_domain_gen.py",
+    "version": "0.1.0",
+    "sha256": "6d6ac99bb7605c5f493a5c8686e1798c524b9ae88fb54ea5c3b940f6308beee7"
+  },
+  "options": "none (generator defaults)",
+  "generated": {
+    "package": "native/typescript/generated/replenishment-domain",
+    "source": {
+      "path": "native/typescript/generated/replenishment-domain/src/index.ts",
+      "sha256": "51756789315ee2bb1736f8be27485a27bb89e08956f4683be05de38d891c5a3c"
+    }
+  },
   "toolchain": {
-    "node": "22.23.4",
+    "node": "v22.23.4",
     "npm": "12.2.1",
-    "typescript": "5.9.3"
+    "typescript": "Version 5.9.3"
   },
   "files": [
     {
@@ -102,6 +116,10 @@
     {
       "path": "native/typescript/wire/tsconfig.json",
       "sha256": "b069d13fbf932a410696e58ca95bbcd12f15c62e623567da8cd06e2f288382f3"
+    },
+    {
+      "path": "src/codology/author/ts_domain_gen.py",
+      "sha256": "6d6ac99bb7605c5f493a5c8686e1798c524b9ae88fb54ea5c3b940f6308beee7"
     },
     {
       "path": "src/codology/model/wire_seed.py",
