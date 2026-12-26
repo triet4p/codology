@@ -22,6 +22,211 @@ uv run --locked ruff format --check .
 
 `uv run --locked pyright`, `uv run --locked ruff check .` và `uv run --locked ruff format --check .` là cổng toàn repo phải xanh cho mọi thay đổi. Phạm vi Python được duy trì gồm `src/`, `tests/`, `examples/`, `conformance/`, `consumer_packages/` và `adapter_packages/` (khai báo trong `[tool.pyright]` của `pyproject.toml`); `artifacts/` và `experiments/` là thư mục cục bộ, ngoài phạm vi này. Tồn đọng cũ (265 lỗi Ruff, 68 file chưa định dạng, 413 lỗi Pyright toàn repo) đã được sửa; đợt rà soát trên toàn bộ phạm vi được duy trì cũng đã sửa các lỗi còn sót trong `conformance/` và các package consumer/adapter, gồm import từ module định nghĩa thay vì module tái xuất và wiring host dùng chung giữa SQLite/PostgreSQL. Các lệnh Pyright giới hạn phía dưới vẫn giữ làm kiểm tra tập trung cho từng gói; ba cổng toàn repo này cũng là các bước Ruff/Pyright của workflow trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
 
+### Native consumer trong container sạch
+
+Mục này kiểm tra hai bundle Rust/TypeScript được author ghim tách khỏi checkout
+và generator Python. Chạy từ gốc một checkout sạch trong POSIX shell với Docker
+CLI trỏ tới Linux/amd64 daemon; bản đo dưới đây chạy qua Kiri 0.3.4 / Docker
+Engine 28.0.0. Không có Windows-container mode được quan sát, nên không đưa ra
+kết luận về tương thích Windows container.
+
+Các pin đã kiểm:
+
+| Bundle / input | SHA-256 hoặc version |
+|---|---|
+| Rust consumer manifest `conformance/rust-consumer-a/manifest.json` | `4be8022cc4bb1aeab58b6974716e187bec6d0a4d876f626a244bb5d303830ab1` |
+| Rust `Cargo.lock` | `d5db2e492ebcdd549537b73209486b6b6c3ea07722dcf70b1c587a1b678bd5f4` |
+| TypeScript consumer manifest `conformance/typescript-consumer-a/manifest.json` | `9b5cf1bab80fb7f77f46f6a809010e01707c13a283c9561455e26cc49de346a2` |
+| TypeScript `package-lock.json` | `67f580341b8f2877e5653777e6f83434a70c3c99109c89c30548f397eadc4098` |
+| Corpus A manifest | `a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c` |
+| Rust image | `rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33` |
+| Node image | `node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d` |
+
+Local Rust crates and TypeScript workspaces are version `0.1.0`; Rust pins
+`serde 1.0.230` and `serde_json 1.0.157`. Node is `v22.23.4`; the Node image
+starts with npm `10.9.9`, so the procedure installs manifest-pinned npm
+`12.2.1` inside the disposable container. TypeScript is `5.9.3`.
+
+Stage only the native bundles and their conformance inputs. The tar exclusions
+keep existing build outputs out; `src/codology/`, `.git/`, and any Python
+generator/encoder are not copied into the mounted tree.
+
+```sh
+set -eu
+mkdir -p .tmp
+scratch="$(mktemp -d .tmp/native-consumers.XXXXXX)"
+mkdir -p "$scratch/native" "$scratch/conformance"
+tar -C native --exclude=target -cf - rust | tar -C "$scratch/native" -xf -
+tar -C native --exclude=node_modules --exclude=dist -cf - typescript | tar -C "$scratch/native" -xf -
+tar -C conformance -cf - corpus-a ir-minimal rust-consumer-a/manifest.json \
+  typescript-consumer-a/manifest.json | tar -C "$scratch/conformance" -xf -
+```
+
+Each container mounts only `$scratch`. It fails if an author checkout or Python
+interpreter is present. Rust's static typed consumer and dynamic discovery,
+then malformed cases, run from the pinned Linux image:
+
+```sh
+docker run --rm -v "$PWD/$scratch:/bundle" -w /bundle/native/rust \
+  rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 \
+  sh -c '
+set -eu
+test ! -e /bundle/.git
+test ! -e /bundle/src/codology
+for name in python python2 python3 pypy pypy3; do
+  if command -v "$name" >/dev/null 2>&1; then
+    echo "unexpected Python interpreter: $name" >&2
+    exit 1
+  fi
+done
+rustc --version
+cargo --version
+cargo test --locked --workspace
+valid="$(cargo run --locked -p replenishment-consumer -- \
+  --ir ../../conformance/corpus-a/ir/replenishment.ir.json \
+  --payload ../../conformance/corpus-a/payloads/valid-product.json)"
+printf "%s\n" "$valid"
+printf "%s\n" "$valid" | grep -F "metadata: replenishment.product@1.0.0" >/dev/null
+printf "%s\n" "$valid" | grep -F "link supplier -> replenishment.supplier@1.0.0 required=true" >/dev/null
+printf "%s\n" "$valid" | grep -F "available: 9007199254740990" >/dev/null
+run_bad() {
+  label=$1
+  ir=$2
+  payload=$3
+  fragment=$4
+  if output="$(cargo run --quiet --locked -p replenishment-consumer -- \
+      --ir "$ir" --payload "$payload" 2>&1)"; then
+    echo "$label unexpectedly accepted" >&2
+    exit 1
+  fi
+  printf "%s\n" "$output" | grep -F "$fragment" >/dev/null
+  echo "$label: rejected"
+}
+run_bad unsupported-format \
+  ../../conformance/ir-minimal/samples/errors/unsupported-format.ir.json \
+  ../../conformance/corpus-a/payloads/valid-product.json "invalid IR"
+run_bad wrong-kind-ref \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-wrong-kind-ref.json \
+  "does not match the exact link target"
+run_bad wrong-version-ref \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-wrong-version-ref.json \
+  "does not match the exact link target"
+run_bad overflow \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-overflow.json \
+  "not a canonical signed 64-bit value"
+run_bad missing-link \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-missing-link.json \
+  "required value is absent"
+'
+```
+
+Rust `cargo test --locked --workspace` passed with 24 `codology-ir`, 7
+`codology-wire`, and 5 consumer tests. The valid Product run exited `0` and
+printed IR-derived identity/version, owner, fields, and links plus typed values
+`product: Atlas`, `available: 9007199254740990`, and `shortage: 0`. Each
+malformed case exited nonzero with the expected diagnostic.
+
+TypeScript uses the same isolated staging root, with its own runtime image:
+
+```sh
+docker run --rm -v "$PWD/$scratch:/bundle" -w /bundle/native/typescript \
+  node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d \
+  sh -c '
+set -eu
+test ! -e /bundle/.git
+test ! -e /bundle/src/codology
+for name in python python2 python3 pypy pypy3; do
+  if command -v "$name" >/dev/null 2>&1; then
+    echo "unexpected Python interpreter: $name" >&2
+    exit 1
+  fi
+done
+node --version
+npm install --global npm@12.2.1 --no-audit --no-fund --ignore-scripts
+test "$(npm --version)" = "12.2.1"
+npm ci --no-audit --no-fund
+./node_modules/.bin/tsc --version
+for workspace in @codology/minimal-ir @codology/wire-seed \
+  @codology/replenishment-domain @codology/replenishment-consumer; do
+  npm run build --workspace "$workspace"
+done
+valid="$(node consumer/dist/main.js \
+  --ir ../../conformance/corpus-a/ir/replenishment.ir.json \
+  --payload ../../conformance/corpus-a/payloads/valid-product.json)"
+printf "%s\n" "$valid"
+printf "%s\n" "$valid" | grep -F "metadata: replenishment.product@1.0.0" >/dev/null
+printf "%s\n" "$valid" | grep -F "link supplier -> replenishment.supplier@1.0.0 required=true" >/dev/null
+printf "%s\n" "$valid" | grep -F "available: 9007199254740990" >/dev/null
+boundary="$(node consumer/dist/main.js \
+  --ir ../../conformance/corpus-a/ir/replenishment.ir.json \
+  --payload ../../conformance/corpus-a/payloads/valid-product-bounds.json)"
+printf "%s\n" "$boundary"
+run_bad() {
+  label=$1
+  ir=$2
+  payload=$3
+  expected=$4
+  if output="$(node consumer/dist/main.js --ir "$ir" --payload "$payload" 2>&1)"; then
+    echo "$label unexpectedly accepted" >&2
+    exit 1
+  fi
+  printf "%s\n" "$output" | grep -F "error[$expected]" >/dev/null
+  echo "$label: rejected with $expected"
+}
+run_bad unsupported-format \
+  ../../conformance/ir-minimal/samples/errors/unsupported-format.ir.json \
+  ../../conformance/corpus-a/payloads/valid-product.json INVALID_IR
+run_bad wrong-kind-ref \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-wrong-kind-ref.json INVALID_PAYLOAD
+run_bad wrong-version-ref \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-wrong-version-ref.json INVALID_PAYLOAD
+run_bad overflow \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-overflow.json INVALID_PAYLOAD
+run_bad missing-link \
+  ../../conformance/corpus-a/ir/replenishment.ir.json \
+  ../../conformance/corpus-a/payloads/error-missing-link.json INVALID_PAYLOAD
+'
+```
+
+`npm ci` added 7 packages; all four workspace builds exited `0`. The valid base
+and boundary payloads exited `0`; the boundary output was
+`available: -9223372036854775808`, `shortage: 9232379236109516801`. All five
+malformed cases exited `1` with `INVALID_IR` for unsupported format and
+`INVALID_PAYLOAD` for the four bad payloads. The lockfile contains no
+`hasInstallScript: true` entries or Python install hooks; normal `npm ci` ran
+with no Python interpreter.
+
+**Bounded claim:** this proves the named base-valid and malformed consumer
+scenarios from the pinned bundles, not full Int64 behavior or complete Corpus A
+valid-payload acceptance. Corpus A marks `valid-product-bounds.json` valid;
+Run the following from the staged Rust workspace:
+
+```sh
+cargo run --locked -p replenishment-consumer -- \
+  --ir ../../conformance/corpus-a/ir/replenishment.ir.json \
+  --payload ../../conformance/corpus-a/payloads/valid-product-bounds.json
+```
+
+It exits `1` with `error: shortage arithmetic overflow` because derived
+`target_stock - available`
+exceeds signed Int64. TypeScript computes the wider `bigint` result. This is a
+known Rust consumer arithmetic limitation outside this container-proof
+procedure; cross-language Int64 behavior requires its own explicit assessment.
+No Rust consumer code was changed for this proof.
+
+The Rust image ran Rust/Cargo `1.100.0` on Alpine `3.24.4`; the Node image ran
+Node `v22.23.4` and pinned npm `12.2.1` on Debian `12`. Kiri reported Linux
+`amd64`; only crates.io and npm package registries were used for native
+dependencies. No Python service was called; this is a command/config audit,
+not packet-capture evidence.
+
 ### Tầng kiểm tra: một selector versioned duy nhất
 
 Nguồn duy nhất cho lựa chọn theo tầng là [`tests/test_tiers.json`](../../tests/test_tiers.json) (schema `codology.test-tiers/v1`), thực thi qua `tests/run_tiers.py`. Mọi lane pytest khai báo selector và số node thu thập kỳ vọng theo từng lớp test; runner đối chiếu số thu thập thật với khai báo (đọc báo cáo JUnit của chính lần chạy), nên mất vector, thêm vector chưa đăng ký, lane rỗng hoặc bất kỳ skip nào trong lane bắt buộc đều fail với lý do có tên lane — không lane nào được xanh giả bằng skip/`BLOCKED`. Thêm hoặc bớt test phải cập nhật JSON trong cùng thay đổi.
