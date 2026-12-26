@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Added an experimental native Rust workspace: `codology-ir` loads minimal-IR documents and `codology-wire` encodes and decodes seed payloads against them, with conformance cases linked to `conformance/corpus-a/`. This is an unpublished development slice, not a published 1.x SDK.
+
 ## [0.1.0] - 2026-12-15
 
 ### Changed
