@@ -1,0 +1,117 @@
+{
+  "id": "codology.rust-consumer-a/1",
+  "corpus": {
+    "id": "codology.corpus-a/1",
+    "manifest": {
+      "path": "conformance/corpus-a/manifest.json",
+      "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
+    },
+    "irFormat": "codology.ir.minimal/1",
+    "wireFormat": "codology.wire.seed/1"
+  },
+  "toolchain": {
+    "channel": "1.100.0"
+  },
+  "generator": {
+    "module": "codology.author.rust_domain_gen",
+    "path": "src/codology/author/rust_domain_gen.py",
+    "version": "0.1.0"
+  },
+  "options": "none (generator defaults)",
+  "dependencies": {
+    "serde": "1.0.230",
+    "serde_json": "1.0.157"
+  },
+  "files": [
+    {
+      "path": "native/rust/Cargo.lock",
+      "sha256": "d5db2e492ebcdd549537b73209486b6b6c3ea07722dcf70b1c587a1b678bd5f4"
+    },
+    {
+      "path": "native/rust/Cargo.toml",
+      "sha256": "1f42cf6817d264514ffa65613fb8b14145656a909917e89e38f94f59abc30ac7"
+    },
+    {
+      "path": "native/rust/consumer/Cargo.toml",
+      "sha256": "24876ba45512ef6910873e92de857bf1fddab839400a647911b8e5bcccbf5a74"
+    },
+    {
+      "path": "native/rust/consumer/src/main.rs",
+      "sha256": "23dfc1b49f56c6d4d53e349571c35d6a345ef5cbe14b8ce74fb664c59d540494"
+    },
+    {
+      "path": "native/rust/consumer/tests/consumer.rs",
+      "sha256": "cfee859e8a1fff1e41f323b1e7b9965d07178dbf9bd81d022d30ac3ff70f410a"
+    },
+    {
+      "path": "native/rust/ir/Cargo.toml",
+      "sha256": "560bc9806b2bb723ce1978c274f61158bff169e2056769dd2b7050555267f5d3"
+    },
+    {
+      "path": "native/rust/ir/src/lib.rs",
+      "sha256": "8184c9b1d0f60b3931a65432ebd979f2a3f0173c6b6087641fb63854bf8d9c88"
+    },
+    {
+      "path": "native/rust/wire/Cargo.toml",
+      "sha256": "e6d56b1d97cfcf3764829180a65beb1d608b424ff6e56bc611f33741a71df0b2"
+    },
+    {
+      "path": "native/rust/wire/src/lib.rs",
+      "sha256": "6e9406fcd75de9353f204120d9b3f1e282778aeb8367eb1a73fb1044164d0653"
+    },
+    {
+      "path": "native/rust/wire/src/tests.rs",
+      "sha256": "09bec8277363f0006f92423d49bfbf239a2e7e81a0cb48f6163d2e389aab5944"
+    },
+    {
+      "path": "native/rust/generated/replenishment-domain/Cargo.toml",
+      "sha256": "11740b01627be3c6969e7e11314e89d3c0086c4b49474d00d121f7c2b07da651"
+    },
+    {
+      "path": "native/rust/generated/replenishment-domain/src/lib.rs",
+      "sha256": "216655021788e62904ddf3120ab1a7ad91c88ce0217a0ecc18b01e97fa3dd687"
+    },
+    {
+      "path": "native/rust/rust-toolchain.toml",
+      "sha256": "32afec050fe303bd7f180cb0e0640ad648793a1f0751b33c961b574355c7a6f5"
+    },
+    {
+      "path": "src/codology/author/rust_domain_gen.py",
+      "sha256": "273bc7b1ae0c4966fa3f9e1b7ab2f34bdc40a6b4dcf5b3c28b9262a037638080"
+    },
+    {
+      "path": "conformance/corpus-a/manifest.json",
+      "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"
+    },
+    {
+      "path": "conformance/corpus-a/ir/replenishment.ir.json",
+      "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/valid-product.json",
+      "sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/error-wrong-kind-ref.json",
+      "sha256": "2d464df4a3278eb27a488f285010dca9b14a7f5df5694f0fa401a0913a1e846b"
+    },
+    {
+      "path": "conformance/corpus-a/payloads/valid-product-bounds.json",
+      "sha256": "7e4a591c212abf90f2fbb323358b811f6d6efd6ff6ed7e6a306890880b03389c"
+    },
+    {
+      "path": "conformance/ir-minimal/samples/variant/warehouse-v1.1.0.ir.json",
+      "sha256": "d9b33933e6018a5df5933a7783ffb65bdfc5ae54d932be20ac8358c04774278a"
+    }
+  ],
+  "reproduce": [
+    {
+      "cwd": "native/rust",
+      "command": "cargo test --workspace"
+    },
+    {
+      "cwd": "native/rust",
+      "command": "cargo run -p replenishment-consumer -- --ir ../../conformance/corpus-a/ir/replenishment.ir.json --payload ../../conformance/corpus-a/payloads/valid-product.json"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+[package]
+name = "replenishment-consumer"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+codology-ir = { path = "../ir" }
+codology-wire = { path = "../wire" }
+replenishment-domain = { path = "../generated/replenishment-domain" }
+[dev-dependencies]
+serde_json = "1"
