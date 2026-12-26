@@ -151,11 +151,63 @@ impl IrDocument {
             }
         }
 
+        let mut interface_identities = HashSet::with_capacity(self.interfaces.len());
+        for (index, interface) in self.interfaces.iter().enumerate() {
+            if !interface_identities
+                .insert((interface.identity.as_str(), interface.version.as_str()))
+            {
+                return Err(IrError::DuplicateIdentity {
+                    identity: interface.identity.clone(),
+                    version: interface.version.clone(),
+                    path: format!("$.interfaces[{index}]"),
+                });
+            }
+        }
+
+        let mut composition_identities = HashSet::with_capacity(self.compositions.len());
+        for (index, composition) in self.compositions.iter().enumerate() {
+            if !composition_identities
+                .insert((composition.identity.as_str(), composition.version.as_str()))
+            {
+                return Err(IrError::DuplicateIdentity {
+                    identity: composition.identity.clone(),
+                    version: composition.version.clone(),
+                    path: format!("$.compositions[{index}]"),
+                });
+            }
+        }
+
+        for (index, object_type) in self.object_types.iter().enumerate() {
+            self.validate_owner_export(
+                "ObjectType",
+                &object_type.identity,
+                &object_type.version,
+                &object_type.owner,
+                &format!("$.objectTypes[{index}]"),
+            )?;
+
             for (link_index, link) in object_type.links.iter().enumerate() {
                 self.validate_link(
                     link,
                     &format!("$.objectTypes[{index}].links[{link_index}].target"),
                 )?;
+            }
+
+            for (implementation_index, implementation) in object_type.implements.iter().enumerate()
+            {
+                let implementation_path =
+                    format!("$.objectTypes[{index}].implements[{implementation_index}]");
+                let Some(interface) = self.interfaces.iter().find(|interface| {
+                    interface.identity == implementation.identity
+                        && interface.version == implementation.version
+                }) else {
+                    return Err(IrError::MissingTarget {
+                        path: implementation_path,
+                        identity: implementation.identity.clone(),
+                        version: implementation.version.clone(),
+                    });
+                };
+                self.validate_interface_conformance(object_type, interface, index)?;
             }
         }
 
@@ -623,6 +675,179 @@ mod tests {
             IrDocument::load_str(&input).expect_err("missing composition member should fail");
         assert!(matches!(error, IrError::MissingTarget { .. }));
         assert!(error.to_string().contains("$.compositions[0].members[0]"));
+    }
+
+    #[test]
+    fn rejects_duplicate_interface_identity_and_version() {
+        let input = tampered_corpus(|document| {
+            let duplicate = document["interfaces"][0].clone();
+            document["interfaces"]
+                .as_array_mut()
+                .expect("interfaces should be an array")
+                .push(duplicate);
+        });
+        let error = IrDocument::load_str(&input).expect_err("duplicate interface should fail");
+        assert!(matches!(error, IrError::DuplicateIdentity { .. }));
+        assert!(error.to_string().contains("$.interfaces[1]"));
+    }
+
+    #[test]
+    fn rejects_duplicate_composition_identity_and_version() {
+        let input = tampered_corpus(|document| {
+            let duplicate = document["compositions"][0].clone();
+            document["compositions"]
+                .as_array_mut()
+                .expect("compositions should be an array")
+                .push(duplicate);
+        });
+        let error = IrDocument::load_str(&input).expect_err("duplicate composition should fail");
+        assert!(matches!(error, IrError::DuplicateIdentity { .. }));
+        assert!(error.to_string().contains("$.compositions[1]"));
+    }
+
+    #[test]
+    fn rejects_missing_interface_implementation_target() {
+        let input = tampered_corpus(|document| {
+            document["objectTypes"][0]["implements"] = serde_json::json!([{
+                "identity": "replenishment.supply_head",
+                "version": "9.9.9"
+            }]);
+        });
+        let error =
+            IrDocument::load_str(&input).expect_err("missing implementation target should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.objectTypes[0].implements[0]"));
+    }
+
+    #[test]
+    fn rejects_missing_composition_contract() {
+        let input = tampered_corpus(|document| {
+            document["compositions"][0]["contract"]["version"] = serde_json::json!("9.9.9");
+        });
+        let error =
+            IrDocument::load_str(&input).expect_err("missing composition contract should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.compositions[0].contract"));
+    }
+
+    #[test]
+    fn rejects_missing_owner_module() {
+        let input = tampered_corpus(|document| {
+            document["objectTypes"][0]["owner"]["identity"] =
+                serde_json::json!("replenishment.missing");
+        });
+        let error = IrDocument::load_str(&input).expect_err("missing owner module should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.objectTypes[0].owner"));
+    }
+
+    #[test]
+    fn rejects_definition_missing_from_owner_exports() {
+        let input = tampered_corpus(|document| {
+            document["modules"][0]["exports"]
+                .as_array_mut()
+                .expect("module exports should be an array")
+                .retain(|export| {
+                    export["identity"].as_str() != Some("replenishment.product")
+                        || export["version"].as_str() != Some("1.0.0")
+                });
+        });
+        let error = IrDocument::load_str(&input).expect_err("unexported definition should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.modules[0].exports"));
+    }
+
+    #[test]
+    fn rejects_interface_field_logical_type_mismatch() {
+        let input = tampered_corpus(|document| {
+            document["interfaces"][0]["fieldSpecs"][0]["logicalType"] = serde_json::json!("int");
+        });
+        let error = IrDocument::load_str(&input).expect_err("interface mismatch should fail");
+        assert!(matches!(error, IrError::MissingFact { .. }));
+        assert!(error
+            .to_string()
+            .contains("$.objectTypes[1].fields[0].logicalType"));
+    }
+
+    #[test]
+    fn rejects_composition_member_that_does_not_implement_contract() {
+        let input = tampered_corpus(|document| {
+            document["compositions"][0]["members"][0]["identity"] =
+                serde_json::json!("replenishment.product");
+        });
+        let error =
+            IrDocument::load_str(&input).expect_err("composition member must implement contract");
+        assert!(matches!(error, IrError::MissingFact { .. }));
+        assert!(error.to_string().contains("$.compositions[0].members[0]"));
+    }
+
+    #[test]
+    fn rejects_interface_missing_from_owner_exports() {
+        let input = tampered_corpus(|document| {
+            document["modules"][0]["exports"]
+                .as_array_mut()
+                .expect("module exports should be an array")
+                .retain(|export| export["identity"].as_str() != Some("replenishment.supply_head"));
+        });
+        let error = IrDocument::load_str(&input).expect_err("unexported interface should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.modules[0].exports"));
+    }
+
+    #[test]
+    fn rejects_composition_missing_from_owner_exports() {
+        let input = tampered_corpus(|document| {
+            document["modules"][0]["exports"]
+                .as_array_mut()
+                .expect("module exports should be an array")
+                .retain(|export| export["identity"].as_str() != Some("replenishment.supply_heads"));
+        });
+        let error = IrDocument::load_str(&input).expect_err("unexported composition should fail");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.modules[0].exports"));
+    }
+
+    #[test]
+    fn rejects_owner_module_version_mismatch() {
+        let input = tampered_corpus(|document| {
+            document["objectTypes"][0]["owner"]["version"] = serde_json::json!("9.9.9");
+        });
+        let error = IrDocument::load_str(&input).expect_err("owner version must match exactly");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.objectTypes[0].owner"));
+    }
+
+    #[test]
+    fn rejects_owner_export_version_mismatch() {
+        let input = tampered_corpus(|document| {
+            let product_export = document["modules"][0]["exports"]
+                .as_array_mut()
+                .expect("module exports should be an array")
+                .iter_mut()
+                .find(|export| export["identity"].as_str() == Some("replenishment.product"))
+                .expect("product export should exist");
+            product_export["version"] = serde_json::json!("9.9.9");
+        });
+        let error = IrDocument::load_str(&input).expect_err("export version must match exactly");
+        assert!(matches!(error, IrError::MissingTarget { .. }));
+        assert!(error.to_string().contains("$.modules[0].exports"));
+    }
+
+    #[test]
+    fn rejects_missing_interface_field_on_implementer() {
+        let input = tampered_corpus(|document| {
+            document["objectTypes"][1]["fields"] = serde_json::json!([]);
+        });
+        let error = IrDocument::load_str(&input).expect_err("interface field must be declared");
+        assert!(matches!(error, IrError::MissingFact { .. }));
+        assert!(error.to_string().contains("$.objectTypes[1].fields"));
+    }
+
+    fn tampered_corpus(change: impl FnOnce(&mut serde_json::Value)) -> String {
+        let mut value: serde_json::Value =
+            serde_json::from_str(REPLENISHMENT_IR).expect("corpus IR should be valid JSON");
+        change(&mut value);
+        serde_json::to_string(&value).expect("tampered corpus should remain valid JSON")
     }
 
     fn document(object_types: &str) -> String {
