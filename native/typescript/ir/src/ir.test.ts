@@ -14,6 +14,7 @@ interface MutableField {
   logicalType: string;
   required?: boolean;
   nullable?: boolean;
+  unit?: string;
 }
 
 interface MutableLink {
@@ -162,31 +163,41 @@ test("rejects duplicate identities independently in every definition kind", () =
   );
 });
 
-test("resolves link targets by exact identity, version, and kind", () => {
-  const changed = copyCorpus();
-  const sharedIdentity = "replenishment.supply_head";
-  changed.objectTypes.push({
-    identity: sharedIdentity,
+test("rejects identities duplicated across kinds and module definitions", () => {
+  const crossKind = copyCorpus();
+  crossKind.objectTypes.push({
+    identity: "replenishment.supply_head",
     version: "1.0.0",
     kind: "ObjectType",
     owner: { identity: "replenishment.catalog", version: "1.0.0" },
     exported: true,
     fields: [],
   });
-  changed.modules[0]!.exports.push({
-    identity: sharedIdentity,
-    version: "1.0.0",
-    kind: "ObjectType",
-  });
-  changed.objectTypes[0]!.links![0]!.target = {
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(crossKind)),
+    "DUPLICATE_IDENTITY",
+    "$.interfaces[0]",
+  );
+
+  const moduleCollision = copyCorpus();
+  moduleCollision.modules[0]!.identity = "replenishment.product";
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(moduleCollision)),
+    "DUPLICATE_IDENTITY",
+    "$.objectTypes[0]",
+  );
+
+  const interfaceLink = copyCorpus();
+  interfaceLink.objectTypes[0]!.links![0]!.target = {
     kind: "Interface",
-    identity: sharedIdentity,
+    identity: "replenishment.supply_head",
     version: "1.0.0",
   };
-
-  const document = IrDocument.parse(JSON.stringify(changed));
-  assert.equal(document.objectType(sharedIdentity, "1.0.0").kind, "ObjectType");
-  assert.equal(document.objectTypes[0]?.links[0]?.target.kind, "Interface");
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(interfaceLink)),
+    "WRONG_KIND",
+    "$.objectTypes[0].links[0].target",
+  );
 });
 
 test("rejects missing and wrong-kind link targets", () => {
@@ -277,6 +288,24 @@ test("validates implements, composition contracts, and interface field conforman
     () => IrDocument.parse(JSON.stringify(mismatchedField)),
     "MISSING_FACT",
     "$.objectTypes[1].fields[0].logicalType",
+  );
+});
+
+test("rejects interface field conformance mismatches for required and unit facts", () => {
+  const requiredMismatch = copyCorpus();
+  delete requiredMismatch.objectTypes[1]!.fields[0]!.required;
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(requiredMismatch)),
+    "MISSING_FACT",
+    "$.objectTypes[1].fields[0].required",
+  );
+
+  const unitMismatch = copyCorpus();
+  unitMismatch.interfaces[0]!.fieldSpecs[0]!.unit = "kg";
+  expectIrError(
+    () => IrDocument.parse(JSON.stringify(unitMismatch)),
+    "MISSING_FACT",
+    "$.objectTypes[1].fields[0].unit",
   );
 });
 

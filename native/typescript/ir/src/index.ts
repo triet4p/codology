@@ -45,6 +45,7 @@ export interface FieldFact {
   readonly logicalType: string;
   readonly required?: boolean;
   readonly nullable?: boolean;
+  readonly unit?: string;
 }
 
 export interface LinkTarget extends DefinitionReference {
@@ -113,7 +114,7 @@ type Definition = ObjectType | Interface | Composition;
 type DefinitionKind = Definition["kind"];
 
 const DEFINITION_KINDS: readonly DefinitionKind[] = ["ObjectType", "Interface", "Composition"];
-const LINK_KINDS: readonly DefinitionKind[] = ["ObjectType", "Interface"];
+const LINK_KINDS: readonly DefinitionKind[] = ["ObjectType"];
 
 function fail(
   code: IrErrorCode,
@@ -158,6 +159,15 @@ function optionalBoolean(record: RecordValue, key: string, parentPath: string): 
   return value;
 }
 
+function optionalString(record: RecordValue, key: string, parentPath: string): string | undefined {
+  if (!(key in record)) return undefined;
+  const value = record[key];
+  if (typeof value !== "string") {
+    return fail("MISSING_FACT", `${parentPath}.${key}`, `fact '${key}' must be a string`);
+  }
+  return value;
+}
+
 function requiredArray(record: RecordValue, key: string, parentPath: string): unknown[] {
   const value = record[key];
   if (!Array.isArray(value)) {
@@ -191,11 +201,13 @@ function parseField(value: unknown, path: string): FieldFact {
   const record = asRecord(value, path);
   const required = optionalBoolean(record, "required", path);
   const nullable = optionalBoolean(record, "nullable", path);
+  const unit = optionalString(record, "unit", path);
   return {
     name: requiredString(record, "name", path),
     logicalType: requiredString(record, "logicalType", path),
     ...(required === undefined ? {} : { required }),
     ...(nullable === undefined ? {} : { nullable }),
+    ...(unit === undefined ? {} : { unit }),
   };
 }
 
@@ -315,41 +327,45 @@ function definitionKey(identity: string, version: string): string {
   return JSON.stringify([identity, version]);
 }
 
-function indexDefinitions<T extends Definition>(
-  values: readonly T[],
-  kind: T["kind"],
-  collection: string,
-): Map<string, T> {
-  const index = new Map<string, T>();
-  values.forEach((value, itemIndex) => {
-    const key = definitionKey(value.identity, value.version);
-    if (index.has(key)) {
+function validateGlobalIdentities(document: IrDocumentShape): void {
+  const seen = new Map<string, string>();
+  const check = (identity: string, version: string, kind: string, path: string): void => {
+    const key = definitionKey(identity, version);
+    const previous = seen.get(key);
+    if (previous !== undefined) {
       fail(
         "DUPLICATE_IDENTITY",
-        `$.${collection}[${itemIndex}]`,
-        `duplicate ${kind} identity ${value.identity}@${value.version}`,
-        { actual: `${value.identity}@${value.version}` },
+        path,
+        `identity ${identity}@${version} is already used by ${previous}`,
+        { actual: `${identity}@${version}` },
       );
     }
-    index.set(key, value);
-  });
+    seen.set(key, `${kind} at ${path}`);
+  };
+
+  document.modules.forEach((item, index) =>
+    check(item.identity, item.version, "Module", `$.modules[${index}]`),
+  );
+  document.objectTypes.forEach((item, index) =>
+    check(item.identity, item.version, "ObjectType", `$.objectTypes[${index}]`),
+  );
+  document.interfaces.forEach((item, index) =>
+    check(item.identity, item.version, "Interface", `$.interfaces[${index}]`),
+  );
+  document.compositions.forEach((item, index) =>
+    check(item.identity, item.version, "Composition", `$.compositions[${index}]`),
+  );
+}
+
+function indexDefinitions<T extends Definition>(values: readonly T[]): Map<string, T> {
+  const index = new Map<string, T>();
+  for (const value of values) index.set(definitionKey(value.identity, value.version), value);
   return index;
 }
 
 function indexModules(values: readonly Module[]): Map<string, Module> {
   const index = new Map<string, Module>();
-  values.forEach((value, itemIndex) => {
-    const key = definitionKey(value.identity, value.version);
-    if (index.has(key)) {
-      fail(
-        "DUPLICATE_IDENTITY",
-        `$.modules[${itemIndex}]`,
-        `duplicate Module identity ${value.identity}@${value.version}`,
-        { actual: `${value.identity}@${value.version}` },
-      );
-    }
-    index.set(key, value);
-  });
+  for (const value of values) index.set(definitionKey(value.identity, value.version), value);
   return index;
 }
 
@@ -432,10 +448,11 @@ function resolveDefinition(
 }
 
 function validateGraph(document: IrDocumentShape): void {
+  validateGlobalIdentities(document);
   const moduleIndex = indexModules(document.modules);
-  const objectTypes = indexDefinitions(document.objectTypes, "ObjectType", "objectTypes");
-  const interfaces = indexDefinitions(document.interfaces, "Interface", "interfaces");
-  const compositions = indexDefinitions(document.compositions, "Composition", "compositions");
+  const objectTypes = indexDefinitions(document.objectTypes);
+  const interfaces = indexDefinitions(document.interfaces);
+  const compositions = indexDefinitions(document.compositions);
   const indexes = new Map<DefinitionKind, ReadonlyMap<string, Definition>>([
     ["ObjectType", objectTypes],
     ["Interface", interfaces],
@@ -520,13 +537,32 @@ function validateGraph(document: IrDocumentShape): void {
           );
         }
         const objectField = objectType.fields[fieldIndex];
-        if (objectField === undefined || objectField.logicalType !== interfaceField.logicalType) {
-          fail(
-            "MISSING_FACT",
-            `${objectPath}.fields[${fieldIndex}].logicalType`,
-            `field '${interfaceField.name}' does not match interface logicalType '${interfaceField.logicalType}'`,
-            { expected: interfaceField.logicalType, actual: objectField?.logicalType ?? "<missing>" },
-          );
+        if (objectField === undefined) {
+          fail("MISSING_FACT", `${objectPath}.fields[${fieldIndex}]`, "field disappeared during validation");
+        }
+        const comparisons = [
+          { key: "logicalType", compare: true },
+          {
+            key: "required",
+            compare: objectField.required !== undefined || interfaceField.required !== undefined,
+          },
+          {
+            key: "nullable",
+            compare: objectField.nullable !== undefined || interfaceField.nullable !== undefined,
+          },
+          { key: "unit", compare: objectField.unit !== undefined || interfaceField.unit !== undefined },
+        ] as const;
+        for (const { key, compare } of comparisons) {
+          const actual = objectField[key];
+          const expected = interfaceField[key];
+          if (compare && actual !== expected) {
+            fail(
+              "MISSING_FACT",
+              `${objectPath}.fields[${fieldIndex}].${key}`,
+              `field '${interfaceField.name}' does not match interface ${key}`,
+              { expected: String(expected), actual: actual === undefined ? "<missing>" : String(actual) },
+            );
+          }
         }
       }
     }
