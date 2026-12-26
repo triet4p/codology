@@ -257,7 +257,15 @@ consumer's separate derived-shortage overflow above remains an application limit
 
 A focused run completed with exit `0` (`3 passed`). The test-only Rust bridge uses its own Cargo lock under `tests/wire_seed_exchange/rust`; the existing Corpus A files and pinned consumer manifests remain unchanged.
 
-For the additive and breaking evolution repros, run `uv run --locked pytest tests/test_optional_evolution.py -q`. The B case derives an optional non-nullable field from frozen Corpus A without changing A and records production-codec field-state, reader, and source-compatibility behavior. The C case replaces `target_stock` with a required `reorder_target` in a test-only versioned IR, directly probes the original A payload, then uses matching-envelope controls to separate version rejection, the old field name, and the missing required field. It also compiles/typechecks the unchanged Rust/TypeScript A caller against generated C types. C's `reorder_target` value is an independent handwritten fixture; the experiment does not assert that the renamed field has the old field's meaning.
+The [A/B/C evolution evidence index](../../conformance/evolution/README.md) links the frozen baseline, durable generated experiment inputs, per-direction expectations/observations, and exact generator/toolchain pins. B/C are reproducible experiment inputs, not immutable package versions.
+
+Recreate B/C inputs without changing A or the checked-in fixtures:
+
+```sh
+uv run --locked python -m conformance.evolution --output .tmp/replenishment-evolution
+```
+
+Then run `uv run --locked pytest tests/test_optional_evolution.py -q`. The test compares deterministic builder output byte-for-byte with the tracked B/C fixtures and manifest digests before exercising the production Python, Rust, and TypeScript codecs. It separately records B field-state/read/write-back behavior, C version/data/source failures, and compiles/typechecks unchanged A caller source against temporary B/C generated types. The C value remains an independent handwritten oracle; no semantic equivalence or migration is asserted.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 

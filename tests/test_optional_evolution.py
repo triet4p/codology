@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -22,11 +22,17 @@ from codology.model.wire_seed import (
     decode_payload,
     encode_payload,
 )
+from conformance.evolution import (
+    FIXTURE_ROOT,
+    build_experiment_fixtures,
+    write_experiment_fixtures,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "conformance" / "corpus-a"
 A_IR_PATH = CORPUS / "ir" / "replenishment.ir.json"
 A_PAYLOAD_PATH = CORPUS / "payloads" / "valid-product.json"
+EVOLUTION_MANIFEST_PATH = ROOT / "conformance" / "evolution" / "manifest.json"
 RUST_ROOT = ROOT / "native" / "rust"
 RUST_BRIDGE_MANIFEST = ROOT / "tests" / "wire_seed_exchange" / "rust" / "Cargo.toml"
 RUST_CONSUMER_MANIFEST = RUST_ROOT / "consumer" / "Cargo.toml"
@@ -37,7 +43,6 @@ TYPESCRIPT_CONSUMER_JS = TYPESCRIPT_ROOT / "consumer" / "dist" / "main.js"
 NPM = "npm.cmd" if os.name == "nt" else "npm"
 PRODUCT = "replenishment.product"
 A_VERSION = "1.0.0"
-B_VERSION = "1.1.0"
 C_VERSION = "2.0.0"
 LANGUAGES = ("python", "rust", "typescript")
 
@@ -77,25 +82,6 @@ def _product(document: Mapping[str, object]) -> dict[str, object]:
             if definition.get("identity") == PRODUCT:
                 return definition
     raise AssertionError(f"{PRODUCT} is missing from the IR")
-
-
-def _evolved_ir(a_document: Mapping[str, object]) -> dict[str, object]:
-    document = copy.deepcopy(dict(a_document))
-    product = _product(document)
-    fields = product.get("fields")
-    assert isinstance(fields, list)
-    cast(list[object], fields).append(
-        {"name": "safety_stock", "logicalType": "int", "required": False, "nullable": False}
-    )
-    return document
-
-
-def _payload_variant(a_payload: Mapping[str, object], safety_stock: object) -> dict[str, object]:
-    payload = copy.deepcopy(dict(a_payload))
-    fields = payload.get("fields")
-    assert isinstance(fields, dict)
-    cast(dict[str, object], fields)["safety_stock"] = safety_stock
-    return payload
 
 
 def _expected_record(safety_stock: str | None = None) -> dict[str, object]:
@@ -310,12 +296,61 @@ def native_target() -> Iterator[Path]:
         yield work
 
 
+@pytest.fixture(scope="module")
+def experiment_fixtures(native_target: Path) -> Path:
+    output = native_target / "evolution-fixtures"
+    write_experiment_fixtures(output)
+    return output
+
+
+def test_evolution_fixture_inputs_match_manifest_and_builder() -> None:
+    manifest = _read_object(EVOLUTION_MANIFEST_PATH)
+    generated = build_experiment_fixtures()
+    raw_experiments = manifest.get("experiments")
+    assert isinstance(raw_experiments, dict)
+    raw_fixtures = cast(dict[str, object], raw_experiments).get("fixtures")
+    assert isinstance(raw_fixtures, list)
+    entries = cast(list[object], raw_fixtures)
+    paths: set[str] = set()
+    for entry in entries:
+        assert isinstance(entry, dict)
+        fixture = cast(dict[str, object], entry)
+        relative_path = fixture.get("path")
+        expected_sha256 = fixture.get("sha256")
+        assert isinstance(relative_path, str)
+        assert isinstance(expected_sha256, str)
+        paths.add(relative_path)
+        content = generated[relative_path]
+        assert hashlib.sha256(content).hexdigest() == expected_sha256
+        assert (FIXTURE_ROOT / relative_path).read_bytes() == content
+    assert set(generated) == paths
+
+    pending: list[object] = [manifest]
+    checked_pins = 0
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            record = cast(dict[str, object], value)
+            relative_path = record.get("path")
+            expected_sha256 = record.get("sha256")
+            if isinstance(relative_path, str) and isinstance(expected_sha256, str):
+                base = FIXTURE_ROOT if relative_path.startswith(("b/", "c/")) else ROOT
+                actual = hashlib.sha256((base / relative_path).read_bytes()).hexdigest()
+                assert actual == expected_sha256, f"stale manifest pin: {relative_path}"
+                checked_pins += 1
+            pending.extend(record.values())
+        elif isinstance(value, list):
+            pending.extend(cast(list[object], value))
+    assert checked_pins >= len(generated) + 10
+
+
 def test_optional_nonnullable_evolution_preserves_a_and_observes_compatibility(
     native_target: Path,
+    experiment_fixtures: Path,
 ) -> None:
     a_ir = _read_object(A_IR_PATH)
-    a_payload = _read_object(A_PAYLOAD_PATH)
-    b_ir = _evolved_ir(a_ir)
+    b_ir_path = experiment_fixtures / "b" / "ir.json"
+    b_ir = _read_object(b_ir_path)
     b_product = _product(b_ir)
     a_product = _product(a_ir)
     a_fields = a_product.get("fields")
@@ -339,14 +374,14 @@ def test_optional_nonnullable_evolution_preserves_a_and_observes_compatibility(
         if field["name"] == "target_stock"
     )
 
-    ir_path = native_target / "replenishment-b.ir.json"
-    _write_json(ir_path, b_ir)
-    payload_paths: dict[str, Path] = {"absent": A_PAYLOAD_PATH}
+    ir_path = b_ir_path
+    payload_paths = {
+        "absent": A_PAYLOAD_PATH,
+        "zero": experiment_fixtures / "b" / "payload-zero.json",
+        "positive": experiment_fixtures / "b" / "payload-positive.json",
+        "null": experiment_fixtures / "b" / "payload-null.json",
+    }
     case_values: dict[str, str | None] = {"absent": None, "zero": "0", "positive": "7"}
-    for label, value in (("zero", "0"), ("positive", "7"), ("null", None)):
-        payload_path = native_target / f"payload-b-{label}.json"
-        _write_json(payload_path, _payload_variant(a_payload, value))
-        payload_paths[label] = payload_path
 
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(native_target / "cargo-target")
@@ -405,12 +440,8 @@ def test_optional_nonnullable_evolution_preserves_a_and_observes_compatibility(
 
     # A separate version-only mismatch is rejected by A before the malformed
     # payload reaches its wire decoder; same-version B above is a field mismatch.
-    versioned_ir = copy.deepcopy(b_ir)
-    _product(versioned_ir)["version"] = B_VERSION
-    versioned_ir_path = native_target / "replenishment-b-versioned.ir.json"
-    _write_json(versioned_ir_path, versioned_ir)
-    malformed_payload = native_target / "malformed-payload.json"
-    malformed_payload.write_text("{", encoding="utf-8")
+    versioned_ir_path = experiment_fixtures / "b" / "versioned.ir.json"
+    malformed_payload = experiment_fixtures / "b" / "malformed.payload.json"
     version_command = [
         "node",
         str(TYPESCRIPT_CONSUMER_JS),
@@ -504,53 +535,12 @@ def test_optional_nonnullable_evolution_preserves_a_and_observes_compatibility(
     _assert_succeeded(_run(ts_compat_command, TYPESCRIPT_ROOT), ts_compat_command)
 
 
-def _breaking_ir(a_document: Mapping[str, object]) -> dict[str, object]:
-    document = copy.deepcopy(dict(a_document))
-    product = _product(document)
-    raw_fields = product.get("fields")
-    assert isinstance(raw_fields, list)
-    fields = cast(list[object], raw_fields)
-    indexes: list[int] = []
-    for index, raw_field in enumerate(fields):
-        if isinstance(raw_field, dict):
-            field = cast(dict[str, object], raw_field)
-            if field.get("name") == "target_stock":
-                indexes.append(index)
-    assert len(indexes) == 1, "Corpus A must define target_stock exactly once"
-    fields[indexes[0]] = {
-        "name": "reorder_target",
-        "logicalType": "int",
-        "required": True,
-        "nullable": False,
-    }
-    product["version"] = C_VERSION
-    raw_modules = document.get("modules")
-    assert isinstance(raw_modules, list)
-    updated_exports = 0
-    for raw_module in cast(list[object], raw_modules):
-        if not isinstance(raw_module, dict):
-            continue
-        module = cast(dict[str, object], raw_module)
-        raw_exports = module.get("exports")
-        if not isinstance(raw_exports, list):
-            continue
-        for raw_export in cast(list[object], raw_exports):
-            if not isinstance(raw_export, dict):
-                continue
-            export = cast(dict[str, object], raw_export)
-            if export.get("identity") == PRODUCT:
-                assert export.get("version") == A_VERSION
-                export["version"] = C_VERSION
-                updated_exports += 1
-    assert updated_exports == 1, "the C module must export the changed Product version"
-    return document
-
-
 def test_breaking_evolution_rejects_old_payload_and_old_callers(
     native_target: Path,
+    experiment_fixtures: Path,
 ) -> None:
-    a_ir = _read_object(A_IR_PATH)
-    c_ir = _breaking_ir(a_ir)
+    c_ir_path = experiment_fixtures / "c" / "ir.json"
+    c_ir = _read_object(c_ir_path)
     c_product = _product(c_ir)
     assert c_product["identity"] == PRODUCT
     assert c_product["version"] == C_VERSION
@@ -566,33 +556,7 @@ def test_breaking_evolution_rejects_old_payload_and_old_callers(
         },
     ]
 
-    c_ir_path = native_target / "replenishment-c.ir.json"
-    _write_json(c_ir_path, c_ir)
-    c_payload_path = native_target / "product-c-valid.payload.json"
-    c_payload = {
-        "wireFormat": "codology.wire.seed/1",
-        "identity": PRODUCT,
-        "version": C_VERSION,
-        "fields": {
-            "name": "Atlas",
-            "on_hand": "9007199254740993",
-            "reserved_stock": "3",
-            "reorder_target": "12",
-            "warehouse": {
-                "kind": "ObjectType",
-                "identity": "replenishment.warehouse",
-                "version": A_VERSION,
-                "key": {"name": "WH-01"},
-            },
-            "supplier": {
-                "kind": "ObjectType",
-                "identity": "replenishment.supplier",
-                "version": A_VERSION,
-                "key": {"name": "SU-01"},
-            },
-        },
-    }
-    _write_json(c_payload_path, c_payload)
+    c_payload_path = experiment_fixtures / "c" / "payload-valid.json"
     expected_c_record = {
         "identity": PRODUCT,
         "version": C_VERSION,
@@ -636,20 +600,8 @@ def test_breaking_evolution_rejects_old_payload_and_old_callers(
 
     # Match the C envelope while retaining the old wire name to reveal that
     # target_stock itself is unknown under C.
-    old_named_payload = _read_object(A_PAYLOAD_PATH)
-    old_named_payload["version"] = C_VERSION
-    old_named_path = native_target / "product-c-old-name.payload.json"
-    _write_json(old_named_path, old_named_payload)
-
-    # Match the envelope and remove the old name to isolate the new required
-    # field's absence from the version rejection above.
-    missing_reorder_payload = copy.deepcopy(old_named_payload)
-    raw_missing_fields = missing_reorder_payload.get("fields")
-    assert isinstance(raw_missing_fields, dict)
-    missing_fields = cast(dict[str, object], raw_missing_fields)
-    del missing_fields["target_stock"]
-    missing_reorder_path = native_target / "product-c-missing-required.payload.json"
-    _write_json(missing_reorder_path, missing_reorder_payload)
+    old_named_path = experiment_fixtures / "c" / "payload-old-name.json"
+    missing_reorder_path = experiment_fixtures / "c" / "payload-missing-reorder.json"
 
     expected_errors = (
         (old_named_path, "UnknownField", "fields.target_stock"),
