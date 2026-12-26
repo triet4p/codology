@@ -382,6 +382,7 @@ def _append_ref_codec(lines: list[str], target: _ObjectType) -> None:
     lines.extend(
         [
             f"function decode{target.ts_name}Ref(",
+            "  irDoc: _IrDocument,",
             "  value: _SeedValue,",
             "  path: string,",
             f"): {target.ts_name}Ref {{",
@@ -406,6 +407,7 @@ def _append_ref_codec(lines: list[str], target: _ObjectType) -> None:
             "      JSON.stringify([value.kind, value.identity, value.version]),",
             "    );",
             "  }",
+            f"  assert{target.ts_name}Schema(irDoc);",
             "  return {",
         ]
     )
@@ -415,7 +417,11 @@ def _append_ref_codec(lines: list[str], target: _ObjectType) -> None:
             "  };",
             "}",
             "",
-            f"function encode{target.ts_name}Ref(value: {target.ts_name}Ref): _SeedRef {{",
+            f"function encode{target.ts_name}Ref(",
+            "  irDoc: _IrDocument,",
+            f"  value: {target.ts_name}Ref,",
+            "): _SeedRef {",
+            f"  assert{target.ts_name}Schema(irDoc);",
             "  const key: Record<string, _SeedScalar> = {};",
         ]
     )
@@ -461,6 +467,16 @@ def _append_object_codec(
             "  payloadText: string,",
             f"): {object_type.ts_name} {{",
             f"  assert{object_type.ts_name}Schema(irDoc);",
+        ]
+    )
+    checked_targets: set[str] = set()
+    for link in object_type.links:
+        target = by_key[(link.target_identity, link.target_version)]
+        if target.ts_name not in checked_targets:
+            lines.append(f"  assert{target.ts_name}Schema(irDoc);")
+            checked_targets.add(target.ts_name)
+    lines.extend(
+        [
             "  const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);",
             "  if (",
             f"    decoded.identity !== {const_prefix}_IDENTITY",
@@ -480,7 +496,7 @@ def _append_object_codec(
         key_name = _ts_string(link.name)
         access = f"decoded.values[{key_name}]"
         ref_path = _ts_string(f"links.{link.name}")
-        decoded_link = f"decode{target.ts_name}Ref({access} as _SeedValue, {ref_path})"
+        decoded_link = f"decode{target.ts_name}Ref(irDoc, {access} as _SeedValue, {ref_path})"
         if link.required:
             lines.append(f"    {link.name}: {decoded_link},")
         else:
@@ -504,9 +520,15 @@ def _append_object_codec(
             f"  values: {object_type.ts_name},",
             "): string {",
             f"  assert{object_type.ts_name}Schema(irDoc);",
-            "  const wireValues: Record<string, _SeedValue> = {};",
         ]
     )
+    checked_targets.clear()
+    for link in object_type.links:
+        target = by_key[(link.target_identity, link.target_version)]
+        if target.ts_name not in checked_targets:
+            lines.append(f"  assert{target.ts_name}Schema(irDoc);")
+            checked_targets.add(target.ts_name)
+    lines.append("  const wireValues: Record<string, _SeedValue> = {};")
     for field in object_type.fields:
         key_at = f"wireValues[{_ts_string(field.name)}]"
         if field.required:
@@ -522,7 +544,7 @@ def _append_object_codec(
     for link in object_type.links:
         target = by_key[(link.target_identity, link.target_version)]
         key_at = f"wireValues[{_ts_string(link.name)}]"
-        encoded_link = f"encode{target.ts_name}Ref(values.{link.name})"
+        encoded_link = f"encode{target.ts_name}Ref(irDoc, values.{link.name})"
         if link.required:
             lines.append(f"  {key_at} = {encoded_link};")
         else:

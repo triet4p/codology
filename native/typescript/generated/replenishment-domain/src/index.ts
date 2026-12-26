@@ -261,6 +261,7 @@ function assertWarehouseSchema(irDoc: _IrDocument): void {
 }
 
 function decodeSupplierRef(
+  irDoc: _IrDocument,
   value: _SeedValue,
   path: string,
 ): SupplierRef {
@@ -285,12 +286,17 @@ function decodeSupplierRef(
       JSON.stringify([value.kind, value.identity, value.version]),
     );
   }
+  assertSupplierSchema(irDoc);
   return {
     name: value.key["name"] as string,
   };
 }
 
-function encodeSupplierRef(value: SupplierRef): _SeedRef {
+function encodeSupplierRef(
+  irDoc: _IrDocument,
+  value: SupplierRef,
+): _SeedRef {
+  assertSupplierSchema(irDoc);
   const key: Record<string, _SeedScalar> = {};
   key["name"] = value.name;
   return {
@@ -302,6 +308,7 @@ function encodeSupplierRef(value: SupplierRef): _SeedRef {
 }
 
 function decodeWarehouseRef(
+  irDoc: _IrDocument,
   value: _SeedValue,
   path: string,
 ): WarehouseRef {
@@ -326,12 +333,17 @@ function decodeWarehouseRef(
       JSON.stringify([value.kind, value.identity, value.version]),
     );
   }
+  assertWarehouseSchema(irDoc);
   return {
     name: value.key["name"] as string,
   };
 }
 
-function encodeWarehouseRef(value: WarehouseRef): _SeedRef {
+function encodeWarehouseRef(
+  irDoc: _IrDocument,
+  value: WarehouseRef,
+): _SeedRef {
+  assertWarehouseSchema(irDoc);
   const key: Record<string, _SeedScalar> = {};
   key["name"] = value.name;
   return {
@@ -347,6 +359,8 @@ export function decodeProduct(
   payloadText: string,
 ): Product {
   assertProductSchema(irDoc);
+  assertSupplierSchema(irDoc);
+  assertWarehouseSchema(irDoc);
   const decoded: _SeedInstance = _decodeSeedPayload(payloadText, irDoc);
   if (
     decoded.identity !== PRODUCT_IDENTITY
@@ -362,8 +376,8 @@ export function decodeProduct(
     on_hand: decoded.values["on_hand"] as bigint,
     reserved_stock: decoded.values["reserved_stock"] as bigint,
     target_stock: decoded.values["target_stock"] as bigint,
-    supplier: decodeSupplierRef(decoded.values["supplier"] as _SeedValue, "links.supplier"),
-    warehouse: decodeWarehouseRef(decoded.values["warehouse"] as _SeedValue, "links.warehouse"),
+    supplier: decodeSupplierRef(irDoc, decoded.values["supplier"] as _SeedValue, "links.supplier"),
+    warehouse: decodeWarehouseRef(irDoc, decoded.values["warehouse"] as _SeedValue, "links.warehouse"),
   };
 }
 
@@ -372,13 +386,15 @@ export function encodeProduct(
   values: Product,
 ): string {
   assertProductSchema(irDoc);
+  assertSupplierSchema(irDoc);
+  assertWarehouseSchema(irDoc);
   const wireValues: Record<string, _SeedValue> = {};
   wireValues["name"] = values.name;
   wireValues["on_hand"] = values.on_hand;
   wireValues["reserved_stock"] = values.reserved_stock;
   wireValues["target_stock"] = values.target_stock;
-  wireValues["supplier"] = encodeSupplierRef(values.supplier);
-  wireValues["warehouse"] = encodeWarehouseRef(values.warehouse);
+  wireValues["supplier"] = encodeSupplierRef(irDoc, values.supplier);
+  wireValues["warehouse"] = encodeWarehouseRef(irDoc, values.warehouse);
   const instance: _SeedInstance = {
     identity: PRODUCT_IDENTITY,
     version: PRODUCT_VERSION,

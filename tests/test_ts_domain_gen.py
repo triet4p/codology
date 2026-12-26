@@ -333,6 +333,67 @@ assert.throws(
     error.name === "GeneratedSchemaMismatch" &&
     error.message.includes(".fields.name.logicalType"),
 );
+
+function assertWarehouseSchemaMismatch(change, expectedPath) {
+  const changedSource = structuredClone(source);
+  const warehouse = changedSource.objectTypes.find(
+    (item) => item.identity === "replenishment.warehouse",
+  );
+  const warehouseField = warehouse.fields.find((field) => field.name === "name");
+  warehouse.implements = [];
+  const composition = changedSource.compositions.find(
+    (item) => item.identity === "replenishment.supply_heads",
+  );
+  composition.members = composition.members.filter(
+    (member) => member.identity !== "replenishment.warehouse",
+  );
+  change(warehouse, warehouseField);
+
+  const changedIr = IrDocument.parse(JSON.stringify(changedSource));
+  for (const [operation, invoke] of [
+    ["decode", () => decodeProduct(changedIr, payload)],
+    ["encode", () => encodeProduct(changedIr, product)],
+  ]) {
+    assert.throws(
+      invoke,
+      (error) =>
+        error instanceof Error &&
+        error.name === "GeneratedSchemaMismatch" &&
+        error.message.includes(expectedPath),
+      `${operation} must reject the changed warehouse schema`,
+    );
+  }
+}
+
+assertWarehouseSchemaMismatch(
+  (_warehouse, warehouseField) => {
+    warehouseField.logicalType = "int";
+  },
+  ".fields.name.logicalType",
+);
+assertWarehouseSchemaMismatch(
+  (_warehouse, warehouseField) => {
+    warehouseField.required = false;
+  },
+  ".fields.name.required",
+);
+assertWarehouseSchemaMismatch(
+  (_warehouse, warehouseField) => {
+    warehouseField.nullable = true;
+  },
+  ".fields.name.nullable",
+);
+assertWarehouseSchemaMismatch(
+  (warehouse) => {
+    warehouse.fields.push({
+      name: "code",
+      logicalType: "str",
+      required: false,
+      nullable: false,
+    });
+  },
+  ".fields",
+);
 """,
             ],
             cwd=DOMAIN_PACKAGE,
