@@ -581,7 +581,7 @@ def _decode_members(source: str, fields: tuple[_Field, ...], *, indentation: str
                     f"{indentation}...(Object.prototype.hasOwnProperty.call(",
                     f"{indentation}  {source},",
                     f"{indentation}  {_ts_string(field.name)},",
-                    f"{indentation}))",
+                    f"{indentation})",
                     f"{indentation}  ? {{{field.name}: {access} as {field.ts_type}}}",
                     f"{indentation}  : {{}}),",
                 ]

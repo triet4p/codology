@@ -253,12 +253,11 @@ nullable fields without changing Corpus A. It checks absent versus null and
 present values, including `0`, `-2^63`, `2^63 - 1`, and `9007199254740993`.
 Key sorting and compact JSON are only a comparison normalization for this test;
 the wire contract does not otherwise require object-member byte order. The Rust
-consumer's separate derived-shortage overflow above remains an application
-limitation and is not concealed by this codec test.
+consumer's separate derived-shortage overflow above remains an application limitation and is not concealed by this codec test.
 
-A focused run completed with exit `0` (`3 passed`). The test-only Rust bridge
-uses its own Cargo lock under `tests/wire_seed_exchange/rust`; the existing
-Corpus A files and pinned consumer manifests remain unchanged.
+A focused run completed with exit `0` (`3 passed`). The test-only Rust bridge uses its own Cargo lock under `tests/wire_seed_exchange/rust`; the existing Corpus A files and pinned consumer manifests remain unchanged.
+
+For the separate additive-evolution repro, run `uv run --locked pytest tests/test_optional_evolution.py -q`. It derives B from the frozen Corpus A IR without changing A, exercises the production wire codecs with the optional non-nullable field absent, zero, positive, and null, and records the unchanged Rust/TypeScript A reader and generated-package source-compatibility behavior.
 
 ### Tầng kiểm tra: một selector versioned duy nhất
 
