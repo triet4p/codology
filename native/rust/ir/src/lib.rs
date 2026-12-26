@@ -4,6 +4,11 @@
 //! taken from each object's `owner.identity` fact. A field whose `required` fact is absent stays
 //! `None`: minimal IR v1 does not emit that fact for Product fields, and a downstream wire codec,
 //! not this reader, owns any defaulting policy.
+//!
+//! Interface conformance checks require declared field names and logical types. Required/nullable
+//! conformance is not inferred because object type fields may omit those facts in minimal IR v1.
+//! Object types, interfaces, and compositions all carry an owner and are checked against that
+//! owner's exact module export inventory.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -53,7 +58,7 @@ impl fmt::Display for IrError {
                 path,
             } => write!(
                 formatter,
-                "{path}: duplicate object type identity {identity}@{version}"
+                "{path}: duplicate definition identity {identity}@{version}"
             ),
             Self::MissingTarget {
                 path,
@@ -133,15 +138,18 @@ impl IrDocument {
     }
 
     fn validate(&self) -> Result<(), IrError> {
-        let mut identities = HashSet::with_capacity(self.object_types.len());
+        let mut object_type_identities = HashSet::with_capacity(self.object_types.len());
         for (index, object_type) in self.object_types.iter().enumerate() {
-            if !identities.insert((object_type.identity.as_str(), object_type.version.as_str())) {
+            if !object_type_identities
+                .insert((object_type.identity.as_str(), object_type.version.as_str()))
+            {
                 return Err(IrError::DuplicateIdentity {
                     identity: object_type.identity.clone(),
                     version: object_type.version.clone(),
                     path: format!("$.objectTypes[{index}]"),
                 });
             }
+        }
 
             for (link_index, link) in object_type.links.iter().enumerate() {
                 self.validate_link(
@@ -151,20 +159,150 @@ impl IrDocument {
             }
         }
 
+        for (index, interface) in self.interfaces.iter().enumerate() {
+            self.validate_owner_export(
+                "Interface",
+                &interface.identity,
+                &interface.version,
+                &interface.owner,
+                &format!("$.interfaces[{index}]"),
+            )?;
+        }
+
         for (index, composition) in self.compositions.iter().enumerate() {
-            for (member_index, member) in composition.members.iter().enumerate() {
-                let exists = self.object_types.iter().any(|object_type| {
-                    object_type.identity == member.identity && object_type.version == member.version
-                }) || self.interfaces.iter().any(|interface| {
-                    interface.identity == member.identity && interface.version == member.version
+            self.validate_owner_export(
+                "Composition",
+                &composition.identity,
+                &composition.version,
+                &composition.owner,
+                &format!("$.compositions[{index}]"),
+            )?;
+
+            let contract_exists = self.interfaces.iter().any(|interface| {
+                interface.identity == composition.contract.identity
+                    && interface.version == composition.contract.version
+            });
+            if !contract_exists {
+                return Err(IrError::MissingTarget {
+                    path: format!("$.compositions[{index}].contract"),
+                    identity: composition.contract.identity.clone(),
+                    version: composition.contract.version.clone(),
                 });
-                if !exists {
+            }
+
+            for (member_index, member) in composition.members.iter().enumerate() {
+                let member_path = format!("$.compositions[{index}].members[{member_index}]");
+                let Some(object_type) = self.object_types.iter().find(|object_type| {
+                    object_type.identity == member.identity && object_type.version == member.version
+                }) else {
+                    if self.interfaces.iter().any(|interface| {
+                        interface.identity == member.identity && interface.version == member.version
+                    }) {
+                        return Err(IrError::WrongKindTarget {
+                            path: member_path,
+                            expected: "ObjectType".to_owned(),
+                            found: "Interface".to_owned(),
+                        });
+                    }
                     return Err(IrError::MissingTarget {
-                        path: format!("$.compositions[{index}].members[{member_index}]"),
+                        path: member_path,
                         identity: member.identity.clone(),
                         version: member.version.clone(),
                     });
+                };
+                let implements_contract = object_type.implements.iter().any(|implementation| {
+                    implementation.identity == composition.contract.identity
+                        && implementation.version == composition.contract.version
+                });
+                if !implements_contract {
+                    return Err(IrError::MissingFact {
+                        path: member_path,
+                        fact: format!(
+                            "member implements {}@{}",
+                            composition.contract.identity, composition.contract.version
+                        ),
+                    });
                 }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_owner_export(
+        &self,
+        kind: &str,
+        identity: &str,
+        version: &str,
+        owner: &Owner,
+        entity_path: &str,
+    ) -> Result<(), IrError> {
+        let Some((module_index, module)) = self.modules.iter().enumerate().find(|(_, module)| {
+            module.identity == owner.identity && module.version == owner.version
+        }) else {
+            return Err(IrError::MissingTarget {
+                path: format!("{entity_path}.owner"),
+                identity: owner.identity.clone(),
+                version: owner.version.clone(),
+            });
+        };
+
+        let Some((export_index, export)) = module
+            .exports
+            .iter()
+            .enumerate()
+            .find(|(_, export)| export.identity == identity && export.version == version)
+        else {
+            return Err(IrError::MissingTarget {
+                path: format!("$.modules[{module_index}].exports"),
+                identity: identity.to_owned(),
+                version: version.to_owned(),
+            });
+        };
+
+        if export.kind != kind {
+            return Err(IrError::WrongKindTarget {
+                path: format!("$.modules[{module_index}].exports[{export_index}].kind"),
+                expected: kind.to_owned(),
+                found: export.kind.clone(),
+            });
+        }
+
+        Ok(())
+    }
+
+    fn validate_interface_conformance(
+        &self,
+        object_type: &ObjectType,
+        interface: &Interface,
+        object_type_index: usize,
+    ) -> Result<(), IrError> {
+        for interface_field in &interface.field_specs {
+            let Some((field_index, object_field)) = object_type
+                .fields
+                .iter()
+                .enumerate()
+                .find(|(_, field)| field.name == interface_field.name)
+            else {
+                return Err(IrError::MissingFact {
+                    path: format!("$.objectTypes[{object_type_index}].fields"),
+                    fact: format!(
+                        "interface field {} with logicalType {}",
+                        interface_field.name, interface_field.logical_type
+                    ),
+                });
+            };
+
+            if object_field.logical_type != interface_field.logical_type {
+                return Err(IrError::MissingFact {
+                    path: format!(
+                        "$.objectTypes[{object_type_index}].fields[{field_index}].logicalType"
+                    ),
+                    fact: format!(
+                        "{} for interface field {}",
+                        interface_field.logical_type, interface_field.name
+                    ),
+                });
             }
         }
 
@@ -478,16 +616,18 @@ mod tests {
 
     #[test]
     fn missing_composition_member_uses_exact_identity_and_version() {
-        let input = r#"{"irFormat":"codology.ir.minimal/1","objectTypes":[],"modules":[],"interfaces":[],"compositions":[{"identity":"bundle","version":"1","kind":"Composition","owner":{"identity":"catalog","version":"1"},"exported":true,"contract":{"identity":"contract","version":"1"},"members":[{"identity":"member","version":"9"}]}]}"#;
+        let input = tampered_corpus(|document| {
+            document["compositions"][0]["members"][0]["version"] = serde_json::json!("9.9.9");
+        });
         let error =
-            IrDocument::load_str(input).expect_err("missing composition member should fail");
+            IrDocument::load_str(&input).expect_err("missing composition member should fail");
         assert!(matches!(error, IrError::MissingTarget { .. }));
         assert!(error.to_string().contains("$.compositions[0].members[0]"));
     }
 
     fn document(object_types: &str) -> String {
         format!(
-            r#"{{"irFormat":"codology.ir.minimal/1","objectTypes":{object_types},"modules":[],"interfaces":[],"compositions":[]}}"#
+            r#"{{"irFormat":"codology.ir.minimal/1","objectTypes":{object_types},"modules":[{{"identity":"catalog","version":"1","exports":[{{"identity":"source","version":"1","kind":"ObjectType"}},{{"identity":"target","version":"1","kind":"ObjectType"}},{{"identity":"product","version":"1","kind":"ObjectType"}}]}}],"interfaces":[],"compositions":[]}}"#
         )
     }
 
