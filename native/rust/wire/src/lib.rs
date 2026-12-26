@@ -532,11 +532,6 @@ fn encode_key(
             .ok_or_else(|| WireError::BadRefKey {
                 path: format!("{path}.{name}"),
             })?;
-        if matches!(value, SeedValue::Ref(_)) {
-            return Err(WireError::BadRefKey {
-                path: format!("{path}.{name}"),
-            });
-        }
         encoded.insert(
             name.clone(),
             encode_scalar(field, value, &format!("{path}.{name}"))?,
@@ -568,11 +563,6 @@ fn decode_key(
 
     let mut decoded = BTreeMap::new();
     for (name, value) in key {
-        if value.is_object() || value.is_array() {
-            return Err(WireError::BadRefKey {
-                path: format!("{path}.{name}"),
-            });
-        }
         let field = fields
             .get(name.as_str())
             .ok_or_else(|| WireError::BadRefKey {

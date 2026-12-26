@@ -204,10 +204,16 @@ fn missing_required_and_bad_reference_keys_are_rejected() {
     let error = decode(&doc, &wire).unwrap_err();
     assert!(matches!(error, WireError::BadRefKey { .. }));
     assert_eq!(error.path(), "fields.warehouse.key.unknown");
+
+    wire = payload(VALID);
+    wire["fields"]["warehouse"]["key"] = json!({});
+    let error = decode(&doc, &wire).unwrap_err();
+    assert!(matches!(error, WireError::BadRefKey { .. }));
+    assert_eq!(error.path(), "fields.warehouse.key.name");
 }
 
 #[test]
-fn encoding_rejects_reference_values_in_reference_keys() {
+fn reference_key_scalar_errors_follow_declared_type() {
     let doc = document();
     let mut wire = payload(VALID);
     let mut record = decode(&doc, &wire).unwrap();
@@ -225,11 +231,36 @@ fn encoding_rejects_reference_values_in_reference_keys() {
     );
     assert!(matches!(
         encode(&doc, &record),
-        Err(WireError::BadRefKey { .. })
+        Err(WireError::WrongValueType { .. })
     ));
+
     wire["fields"]["warehouse"]["key"] = json!({"name": {"identity": "x"}});
+    let error = decode(&doc, &wire).unwrap_err();
+    assert!(matches!(error, WireError::WrongValueType { .. }));
+    assert_eq!(error.path(), "fields.warehouse.key.name");
+
+    wire["fields"]["warehouse"]["key"] = json!({"name": null});
     assert!(matches!(
         decode(&doc, &wire),
-        Err(WireError::BadRefKey { .. })
+        Err(WireError::NullNotAllowed { .. })
+    ));
+
+    let mut int_key_doc = document();
+    let warehouse = int_key_doc
+        .object_types
+        .iter_mut()
+        .find(|item| item.identity == "replenishment.warehouse")
+        .unwrap();
+    warehouse
+        .fields
+        .iter_mut()
+        .find(|field| field.name == "name")
+        .unwrap()
+        .logical_type = "int".to_owned();
+    wire = payload(VALID);
+    wire["fields"]["warehouse"]["key"] = json!({"name": []});
+    assert!(matches!(
+        decode(&int_key_doc, &wire),
+        Err(WireError::BadInt64 { .. })
     ));
 }
