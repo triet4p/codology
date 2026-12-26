@@ -1,0 +1,13 @@
+{
+  "name": "@codology/native-typescript",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "ir",
+    "wire"
+  ],
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "typescript": "5.9.3"
+  }
+}
