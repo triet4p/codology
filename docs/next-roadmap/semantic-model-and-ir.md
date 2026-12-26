@@ -1,6 +1,6 @@
 # Từ khai báo Python đến hợp đồng IR
 
-[Định hướng 1.0.0](index.md) · [Kiểu và dữ liệu](types-and-validation.md) · [Consumer bản địa](native-consumption.md)
+[Định hướng 1.0.0](index.md) · [Kiểu và dữ liệu](types-and-validation.md) · [Consumer bản địa](native-consumption.md) · [Hồ sơ IR cấu trúc](../dev/structural-ir-profile.md)
 
 **Câu hỏi thiết kế:** Khi một ứng dụng không có Python mở mô hình bổ sung tồn kho, nó cần biết gì để hiểu đúng `Product`, hai quan hệ của nó và hành động đặt hàng? Những gì vẫn phải hỏi hệ thống đang giữ dữ liệu?
 
@@ -57,11 +57,11 @@ Khi bổ sung cấu trúc công khai, phải xác định khả năng mô tả v
 
 Dùng cặp `identity` và `version` để tham chiếu definition có danh tính bền. Giữ riêng owner và kind để kiểm tra biên và loại. Không ghép identity từ tên module Python. Không dùng thứ tự xuất hiện làm khóa bền.
 
-Với value ẩn danh thuộc một khai báo, biểu diễn cần giữ được cấu trúc và ngữ cảnh sở hữu mà không bịa phiên bản toàn cục. Một cách đề xuất là đặt giá trị lồng trong trường sở hữu. Cách biểu diễn tham chiếu dùng lại và đệ quy cần được đặc tả trước khi chốt schema.
+Đoạn này ghi lại khoảng trống của thiết kế trước `codology.ir.minimal/2`; không còn là đề xuất mở cho `/2`. Trong `/2`, Value ẩn danh được inline theo field sở hữu, mỗi lần reuse được chiếu riêng; Value có identity/version được reuse qua exact `valueRef`, và recursion chỉ đi qua Value đã định danh ([Hồ sơ IR cấu trúc §4](../dev/structural-ir-profile.md#4-value-ẩn-danh-reuse-và-recursion)).
 
 ### Đầy đủ không đồng nghĩa xuất mọi thứ cho mọi người
 
-Phạm vi ngữ nghĩa là toàn bộ cấu trúc công khai. Phạm vi một bản phân phối là tập mà tác giả được phép cung cấp cho consumer đó. Nếu một hợp đồng cần đích chưa được phép xuất, compiler phải báo mâu thuẫn thay vì công khai ngầm đích bị ẩn hoặc để consumer nhận đồ thị hỏng. Chọn nhiều tài liệu liên kết hay một tài liệu chứa trọn các phụ thuộc là quyết định đóng gói còn mở.
+Phạm vi ngữ nghĩa là toàn bộ cấu trúc công khai; phạm vi một bản phân phối là tập mà tác giả được phép cung cấp cho consumer đó. Nếu một hợp đồng cần đích chưa được phép xuất, compiler phải báo mâu thuẫn thay vì công khai ngầm đích bị ẩn hoặc để consumer nhận đồ thị hỏng. Với `/2`, lựa chọn đóng gói đã chốt: một tài liệu tự chứa bao đóng exact, mọi target có mặt trong tài liệu và mọi cạnh liên module đi qua export của owner; không có reference sang tài liệu ngoài ([Hồ sơ IR cấu trúc §3](../dev/structural-ir-profile.md#3-đóng-gói-module-và-export-closure)).
 
 ## 4. Ví dụ hình dạng IR
 
@@ -94,10 +94,10 @@ Tài liệu đầy đủ cần nhận diện được định dạng và phiên 
 ## 5. Tính xác định và lỗi khi đọc
 
 - **Không phụ thuộc máy phát sinh:** không dùng đường dẫn tuyệt đối, thứ tự duyệt filesystem, địa chỉ object, giờ build hoặc tên class nội bộ làm ngữ nghĩa. Provenance của quá trình build có thể được giữ riêng.
-- **Phân biệt tập với danh sách:** chuẩn hóa tập thành viên không phụ thuộc thứ tự; không sắp xếp lại một dãy mà vị trí được hợp đồng quy định. Đổi thứ tự biểu thức không mặc nhiên an toàn.
-- **Cùng đầu vào chuẩn, cùng đầu ra:** xác định encoding, cách sắp khóa, biểu diễn số và chuỗi trước khi so byte. Không suy rằng toàn bộ wheel, archive hay mã sinh từ toolchain khác phiên bản cũng giống byte.
-- **Từ chối khi không hiểu:** báo lỗi cho version không hỗ trợ, identity trùng, đích vắng hoặc sai loại, thiếu ràng buộc bắt buộc, toán tử chưa biết. Không rơi về `string`, `any` hay phiên bản gần nhất. Cách cho phép mở rộng metadata không ảnh hưởng ngữ nghĩa cần có quy định riêng.
-- **Chẩn đoán có thể sửa:** phân biệt lỗi tài liệu, lỗi tham chiếu và lỗi target. Ví dụ, `Product.warehouse` trỏ sai loại là lỗi mô hình; hai tên hợp lệ cùng biến thành một định danh Rust là lỗi sinh code cho target đó.
+- **Phân biệt tập và sequence:** `/2` quy định các collection cấu trúc là tập không thứ tự; chỉ một profile tương lai có khai báo sequence tường minh mới được giữ thứ tự vị trí. Không đổi tập thành dãy hay ngược lại mà không đổi contract.
+- **Cùng đầu vào chuẩn, cùng đầu ra:** `codology.ir.minimal/2` dùng JCS UTF-8 và quy tắc tập/sequence chốt tại [Hồ sơ IR cấu trúc](../dev/structural-ir-profile.md#5-canonical-json-và-tập-so-với-dãy). Điều này ghim bytes IR, không khẳng định toàn bộ wheel, archive hay mã sinh từ toolchain khác phiên bản giống byte.
+- **Từ chối khi không hiểu:** báo lỗi cho version không hỗ trợ, identity trùng, đích vắng/sai loại, thiếu fact và toán tử chưa biết; không rơi về `string`, `any` hay phiên bản gần nhất. Chỉ `extensions` namespaced ở root là extension có thể bỏ qua; unknown core property vẫn bị từ chối ([Hồ sơ IR cấu trúc](../dev/structural-ir-profile.md#6-extension-an-toàn-và-diagnostics)).
+- **Chẩn đoán có thể sửa:** code lỗi ổn định phân biệt JSON/shape/reference/export/target, kèm JSON Pointer, definition identity/version và expected/actual khi có. `Product.warehouse` trỏ sai kind là lỗi model; hai tên hợp lệ cùng va chạm thành một định danh Rust là target-specific codegen error.
 
 ## 6. Ranh giới hành vi và quyền
 
@@ -107,6 +107,6 @@ IR cần cho phép truy ra quan hệ gọi con, kiểu tham số, quyền yêu c
 
 Không đưa credential, grant sống, session, connection, bí mật cấu hình hay mã có thể thực thi vào IR. Công cụ AI có thể dùng metadata để giải thích một Action nhưng không được dùng nó thay cho quyết định cấp quyền của host.
 
-## 7. Điều còn phải đặc tả
+## 7. Hồ sơ chốt và phần mở rộng còn lại
 
-Cần chốt schema và quy tắc chuẩn hóa JSON, tập extension được phép bỏ qua, cách đóng gói phụ thuộc giữa module, cách trình bày value vô danh và chẩn đoán theo vị trí nguồn. Các quyết định này phải được thử bằng [cùng bộ đối chứng](conformance-and-release.md); không được làm yếu các yêu cầu về identity, độ đầy đủ và biên quyền để đơn giản hóa generator.
+Các quyết định cho profile `codology.ir.minimal/2` — canonical JSON, module/export closure, Value ẩn danh/reuse/recursion, tập không thứ tự, version độc lập, extension an toàn và diagnostics — nằm tại [Hồ sơ IR cấu trúc](../dev/structural-ir-profile.md). `/1` và fixture lịch sử không bị diễn giải lại; `/2` chưa được triển khai hoặc phát hành. Các reader/exporter tương lai vẫn phải được kiểm bằng [cùng bộ đối chứng](conformance-and-release.md), và không được làm yếu identity, độ đầy đủ hay biên quyền để đơn giản hóa generator. Metadata hành vi, dữ liệu instance và quyền runtime vẫn nằm ngoài phần cấu trúc này.
