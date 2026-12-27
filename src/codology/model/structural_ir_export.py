@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
+from math import isfinite
 from typing import Final, cast
 
 from codology.model.ir import IrNonCanonicalValue
@@ -47,19 +48,14 @@ def project_structural_ir(
 def canonical_structural_ir_bytes(document: Mapping[str, object]) -> bytes:
     """Encode a projected structural document as compact canonical UTF-8 JSON.
 
-    Structural IR facts emitted from declarations use strings, booleans, arrays,
-    and objects (never floating-point values). Object properties are ordered by
+    Canonical documents use strings, booleans, finite floating-point values,
+    arrays, and objects. Object properties are ordered by
     UTF-16 code units as required by JCS; semantic set arrays are already sorted
     by their profile keys during projection.
     """
     normalized = _canonical_value(document, "$")
     try:
-        return json.dumps(
-            normalized,
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
+        return _canonical_json(normalized).encode("utf-8")
     except (UnicodeEncodeError, ValueError) as error:
         raise IrNonCanonicalValue(
             "document contains a value without a byte-exact canonical JSON form.",
@@ -69,10 +65,77 @@ def canonical_structural_ir_bytes(document: Mapping[str, object]) -> bytes:
         ) from error
 
 
+def _canonical_json(value: object) -> str:
+    if value is None:
+        return "null"
+    if type(value) is bool:
+        return "true" if value else "false"
+    if type(value) is int:
+        return str(value)
+    if type(value) is float:
+        return _jcs_float(value)
+    if type(value) is str:
+        return json.dumps(value, ensure_ascii=False)
+    if type(value) is list:
+        return "[" + ",".join(
+            _canonical_json(child) for child in cast(list[object], value)
+        ) + "]"
+    if isinstance(value, Mapping):
+        entries = cast(Mapping[str, object], value).items()
+        return "{" + ",".join(
+            f"{json.dumps(key, ensure_ascii=False)}:{_canonical_json(child)}"
+            for key, child in entries
+        ) + "}"
+    raise TypeError("normalized canonical JSON value has an unsupported type.")
+
+
+def _jcs_float(value: float) -> str:
+    if value == 0.0:
+        return "0"
+
+    sign = "-" if value < 0 else ""
+    source = repr(abs(value)).lower()
+    mantissa, has_exponent, exponent_text = source.partition("e")
+    exponent = int(exponent_text) if has_exponent else 0
+    integer, _, fraction = mantissa.partition(".")
+    digits = integer + fraction
+    decimal_point = len(integer) + exponent
+    leading_zeros = len(digits) - len(digits.lstrip("0"))
+    digits = digits[leading_zeros:].rstrip("0")
+    decimal_point -= leading_zeros
+    digit_count = len(digits)
+
+    if digit_count <= decimal_point <= 21:
+        number = digits + ("0" * (decimal_point - digit_count))
+    elif 0 < decimal_point <= 21:
+        number = digits[:decimal_point] + "." + digits[decimal_point:]
+    elif -6 < decimal_point <= 0:
+        number = "0." + ("0" * -decimal_point) + digits
+    else:
+        scientific_exponent = decimal_point - 1
+        significand = digits[0]
+        if digit_count > 1:
+            significand += "." + digits[1:]
+        exponent_text = (
+            f"+{scientific_exponent}" if scientific_exponent >= 0 else str(scientific_exponent)
+        )
+        number = f"{significand}e{exponent_text}"
+    return sign + number
+
+
 def _canonical_value(value: object, path: str) -> object:
     if value is None or type(value) is bool or type(value) is str:
         if type(value) is str:
             _ensure_utf8(value, path)
+        return value
+    if type(value) is float:
+        if not isfinite(value):
+            raise IrNonCanonicalValue(
+                "floating-point value is not finite.",
+                path=path,
+                expected="finite float",
+                actual="non-finite float",
+            )
         return value
     if type(value) is int:
         if abs(value) > _MAX_SAFE_INTEGER:
@@ -116,7 +179,7 @@ def _canonical_value(value: object, path: str) -> object:
     raise IrNonCanonicalValue(
         "value has no byte-exact canonical JSON form.",
         path=path,
-        expected="None, bool, safe int, str, list or string-keyed Mapping",
+        expected="None, bool, finite float, safe int, str, list or string-keyed Mapping",
         actual=type(value).__name__,
     )
 

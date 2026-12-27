@@ -152,7 +152,7 @@ def export_structural_ir(
 def export_behavior_ir(
     modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
 ) -> bytes:
-    """Export linked Function, Action, and Effect metadata for structural roots."""
+    """Export linked Function, Action, Effect, and Approval metadata for structural roots."""
     try:
         linked = link(load(*modules))
         payload = canonical_structural_ir_bytes(project_behavior_ir(linked, roots))

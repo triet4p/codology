@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import cast
 
 from codology.declarations import Action, CommitRequirement, Effect, Function, ObjectRef, Value
+from codology.model.approval_projection import project_approval
 from codology.model.ir import IrMissingFact, IrNotExported, IrUnsupportedFact, IrWrongKind
 from codology.model.linking import LinkedDeclarations, LinkedDefinition, ResolvedReference
 from codology.model.loading import LoadedModule
@@ -32,8 +33,8 @@ def project_behavior_ir(
 
     Structural references from behavior params, results, direct access sets, and
     Effect payloads extend the structural closure. Calls and Action Effect edges
-    add their target behavior modules. Non-null approval expressions remain
-    unsupported until their dedicated projection can preserve the full contract.
+    add their target behavior modules. Approval expressions are projected as
+    validated, non-executable AST metadata against linked structural fields.
     """
     root_keys = tuple(roots)
     graph = build_projection_graph(linked)
@@ -333,15 +334,10 @@ def _project_action(
             expected="ATOMIC or null",
             actual=commit_requirement,
         )
-    if getattr(declaration, "approval", None) is not None:
-        raise IrUnsupportedFact(
-            "non-null Action approval expressions are not represented by this projection.",
-            path=f"{path}.approval",
-            identity=key.identity,
-            version=key.version,
-            expected="null",
-            actual="approval expression",
-        )
+    approval = getattr(declaration, "approval", None)
+    approval_record = (
+        None if approval is None else project_approval(linked, item, approval, f"{path}.approval")
+    )
     return {
         "identity": key.identity,
         "version": key.version,
@@ -353,7 +349,7 @@ def _project_action(
         "calls": _edge_records(item, "calls", ("Function", "Action")),
         "permission": permission,
         "commitRequirement": commit_value,
-        "approval": None,
+        "approval": approval_record,
         "effects": _edge_records(item, "effects", "Effect"),
     }
 
