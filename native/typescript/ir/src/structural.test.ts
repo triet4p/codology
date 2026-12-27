@@ -183,6 +183,58 @@ test("shared hand-authored fixture exposes every structural metadata family", ()
   assert.equal(document.value("inventory.product", "1.0.0"), undefined);
 });
 
+test("JSON container depth matches shared reader boundary fixtures", () => {
+  for (const shape of ["array", "object"] as const) {
+    for (const depth of [1023, 1024, 1025] as const) {
+      const fixturePath = fileURLToPath(
+        new URL(
+          `../../../../tests/fixtures/structural-ir-v2-depth-${shape}-${depth}.json`,
+          import.meta.url,
+        ),
+      );
+      const source = readFileSync(fixturePath, "utf8");
+      const parse = () => StructuralIrDocument.parse(source);
+      if (depth < 1025) {
+        parse();
+        continue;
+      }
+
+      const segment = shape === "array" ? "/0" : "/next";
+      const path = `/extensions/org.example.depth~11${segment.repeat(depth - 3)}`;
+      assert.throws(parse, (error: unknown) => {
+        assert.ok(error instanceof StructuralIrError);
+        assert.equal(error.code, "invalid_json");
+        assert.equal(error.path, path);
+        assert.equal(error.expected, "at most 1024 JSON container levels");
+        assert.equal(error.actual, "1025");
+        return true;
+      });
+    }
+  }
+});
+
+test("extreme mixed JSON depth reports the first excess container", () => {
+  const fixturePath = fileURLToPath(
+    new URL(
+      "../../../../tests/fixtures/structural-ir-v2-depth-mixed-4999.json",
+      import.meta.url,
+    ),
+  );
+  const source = readFileSync(fixturePath, "utf8");
+
+  assert.throws(() => StructuralIrDocument.parse(source), (error: unknown) => {
+    assert.ok(error instanceof StructuralIrError);
+    assert.equal(error.code, "invalid_json");
+    assert.equal(
+      error.path,
+      `/extensions/org.example.depth~11${"/0/next".repeat(511)}`,
+    );
+    assert.equal(error.expected, "at most 1024 JSON container levels");
+    assert.equal(error.actual, "1025");
+    return true;
+  });
+});
+
 test("historical v1 reader rejects v2 without reinterpreting the document", () => {
   assert.throws(() => IrDocument.parse(fixtureText), (error: unknown) => {
     assert.ok(error instanceof IrError);

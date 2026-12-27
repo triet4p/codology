@@ -375,3 +375,46 @@ def test_duplicate_json_properties_and_invalid_utf8_are_rejected() -> None:
     with pytest.raises(StructuralIrError) as raised:
         read_structural_ir(b"\\xff")
     assert raised.value.code == "invalid_json"
+
+
+@pytest.mark.parametrize(
+    ("shape", "depth", "accepted"),
+    [
+        ("array", 1023, True),
+        ("array", 1024, True),
+        ("array", 1025, False),
+        ("object", 1023, True),
+        ("object", 1024, True),
+        ("object", 1025, False),
+    ],
+)
+def test_extension_json_depth_matches_shared_reader_boundary(
+    shape: str, depth: int, accepted: bool
+) -> None:
+    fixture = Path(__file__).parent / "fixtures" / f"structural-ir-v2-depth-{shape}-{depth}.json"
+    payload = fixture.read_bytes()
+    if accepted:
+        read_structural_ir(payload)
+        return
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(payload)
+    expected_path = "/extensions/org.example.depth~11"
+    expected_path += ("/0" if shape == "array" else "/next") * (depth - 3)
+    assert raised.value.code == "invalid_json"
+    assert raised.value.path == expected_path
+    assert raised.value.expected == "at most 1024 JSON container levels"
+    assert raised.value.actual == "1025"
+
+
+def test_extreme_mixed_extension_depth_keeps_context_and_ignores_string_delimiters() -> None:
+    source = (
+        Path(__file__).parent / "fixtures" / "structural-ir-v2-depth-mixed-4999.json"
+    ).read_bytes()
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(source)
+    assert raised.value.code == "invalid_json"
+    assert raised.value.path == "/extensions/org.example.depth~11" + "/0/next" * 511
+    assert raised.value.expected == "at most 1024 JSON container levels"
+    assert raised.value.actual == "1025"
