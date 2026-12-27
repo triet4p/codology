@@ -576,5 +576,7 @@ fn format_json_value(value: &Value) -> String {
 mod tests;
 
 #[cfg(test)]
+mod structural_json_depth_tests;
+#[cfg(test)]
 #[path = "structural_tests.rs"]
 mod structural_tests;

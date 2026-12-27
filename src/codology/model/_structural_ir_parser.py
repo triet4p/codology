@@ -11,6 +11,7 @@ from typing import Final, cast, overload
 from codology.model._structural_ir_graph import validate_graph
 from codology.model._structural_ir_json import (
     _decode_constant,
+    _first_excess_json_container,
     _json_object,
     _validate_json_tree,
 )
@@ -92,7 +93,19 @@ def read_structural_ir(payload: object) -> StructuralIrDocument:
         )
     except StructuralIrError:
         raise
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+    except RecursionError as exc:
+        excess = _first_excess_json_container(source)
+        if excess is None:
+            raise StructuralIrError("invalid_json", "document is not valid JSON.", path="") from exc
+        path, depth = excess
+        raise StructuralIrError(
+            "invalid_json",
+            "JSON nesting exceeds the supported depth",
+            path=path,
+            expected="at most 1024 JSON container levels",
+            actual=str(depth),
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         raise StructuralIrError("invalid_json", "document is not valid JSON.", path="") from exc
     _validate_json_tree(decoded)
     if not isinstance(decoded, dict):

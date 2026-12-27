@@ -341,11 +341,7 @@ fn scan_value(
     match source.as_bytes().get(*cursor).copied() {
         Some(b'{') => {
             if stack.len() >= MAX_JSON_DEPTH {
-                return Err(invalid_json(
-                    path,
-                    "JSON nesting exceeds the reader safety limit",
-                    None,
-                ));
+                return Err(json_depth_exceeded(path, stack.len() + 1));
             }
             *cursor += 1;
             stack.push(ScanFrame::object(path, *build));
@@ -353,11 +349,7 @@ fn scan_value(
         }
         Some(b'[') => {
             if stack.len() >= MAX_JSON_DEPTH {
-                return Err(invalid_json(
-                    path,
-                    "JSON nesting exceeds the reader safety limit",
-                    None,
-                ));
+                return Err(json_depth_exceeded(path, stack.len() + 1));
             }
             *cursor += 1;
             stack.push(ScanFrame::array(path, *build));
@@ -591,6 +583,18 @@ fn is_definition_path(path: &str) -> bool {
             "objectTypes" | "values" | "interfaces" | "compositions"
         )
         && parts[2].bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn json_depth_exceeded(path: String, depth: usize) -> JsonIssue {
+    JsonIssue {
+        code: "invalid_json",
+        path,
+        message: "JSON nesting exceeds the supported depth".to_owned(),
+        identity: None,
+        version: None,
+        expected: Some(format!("at most {MAX_JSON_DEPTH} JSON container levels")),
+        actual: Some(depth.to_string()),
+    }
 }
 
 fn invalid_json(path: String, message: impl Into<String>, actual: Option<String>) -> JsonIssue {
