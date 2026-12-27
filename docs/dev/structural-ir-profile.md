@@ -70,6 +70,7 @@ Trong `/2`, các collection structural sau đều là **tập**, không có ngh�
 **Đối chứng một thuộc tính:** chỉ hoán vị giá trị của `inventory.catalog.exports` trong §7. Đây là đổi duy nhất thuộc tính `exports`; semantics và bytes canonical không đổi vì nó là tập. Một thay đổi `required: true` → `false` trong cùng document không phải reorder: fact đổi và bytes canonical đổi. Không được sắp lại một collection chỉ vì nó tình cờ đang là JSON array nếu hợp đồng tương lai nói vị trí có nghĩa.
 
 ## 6. Extension an toàn và diagnostics
+Metadata hành vi không phải field core của structural IR: overlay có version riêng `org.codology.behavior/1` cùng quy tắc fail-closed cho behavior reader được đặc tả tại [Hồ sơ IR hành vi](behavior-ir-profile.md). Reader chỉ hiểu structural `/2` tiếp tục có thể bỏ qua extension namespaced an toàn này.
 
 Core fields ngoài tập schema `/2` đã định nghĩa là strict: property lạ ở root hoặc object con bị từ chối. Ngoại lệ duy nhất là `extensions` ở root, một object có key dạng namespace reverse-DNS kèm version, ví dụ `org.example.note/1`; value là JSON bất kỳ. Reader không biết namespace được phép bỏ qua nguyên value. Namespace/version đã biết có thể được consumer extension đọc riêng, không đổi validity của core graph.
 

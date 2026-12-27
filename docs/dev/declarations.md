@@ -116,6 +116,7 @@ class PendingReviewInbox(Function):
 `Link[...]`, `ObjectRef[...]`, `reads`/`writes` và annotation tham số handler vẫn chỉ nhận `ObjectType`; khai `Interface` hay `Composition` ở những chỗ đó bị từ chối. Function khai sai kind/version, dependency không resolve/không export hoặc handler có tham số contract dừng ở Link, không publish snapshot và không chạy handler. Ranh giới này mới là pin tĩnh; query và Function runtime thuộc các bước sau.
 
 ## Khai báo hành vi và governance
+Hợp đồng reader/export của các fact này, kind/edge exact và predicate AST có kiểu nằm trong [Hồ sơ IR hành vi](behavior-ir-profile.md); đây là metadata tĩnh, không phải quyết định quyền hay hành vi runtime.
 
 `Action` khai báo `params` (annotation có kiểu), `reads`, `writes`, `permission` và `handler(self, ctx, ...)`; `Function` là view chỉ đọc có `result`, `reads` và `permission` riêng cho quyền gọi, được publish cùng cờ `exported` trong snapshot, chạy qua `call_function()` với input/output đã pin theo codec D1; handler đọc query/ref/traversal qua `FunctionContext` đúng dependency đã khai báo, field/edge grant live và session đóng cả khi lỗi hoặc cancel. Các nấc sau chỉ **thêm** thuộc tính: `calls` và `commitRequirement = CommitRequirement.ATOMIC` (liên module), rồi `approval` và `effects` (duyệt có điều kiện, effect sau commit). `Effect` khai `payload` (một `Value`) và `dedupKey` tùy chọn.
 
