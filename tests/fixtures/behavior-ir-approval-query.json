@@ -1,0 +1,53 @@
+{
+  "role": "finance_director",
+  "selfApproval": false,
+  "when": {
+    "op": "all",
+    "parts": [
+      {
+        "op": "compare",
+        "operator": ">=",
+        "left": {"kind": "field", "parameter": "order", "path": ["amount"]},
+        "right": {"kind": "literal", "type": {"kind": "scalar", "name": "int"}, "value": 100000}
+      },
+      {
+        "op": "compare",
+        "operator": "!=",
+        "left": {"kind": "field", "parameter": "details", "path": ["note"]},
+        "right": {"kind": "literal", "type": {"kind": "scalar", "name": "str"}, "value": ""}
+      },
+      {
+        "op": "any",
+        "parts": [
+          {
+            "op": "compare",
+            "operator": "==",
+            "left": {"kind": "field", "parameter": "details", "path": ["inline", "reason"]},
+            "right": {"kind": "literal", "type": {"kind": "scalar", "name": "str"}, "value": "urgent"}
+          },
+          {
+            "op": "compare",
+            "operator": "==",
+            "left": {"kind": "field", "parameter": "enabled", "path": []},
+            "right": {"kind": "literal", "type": {"kind": "scalar", "name": "bool"}, "value": true}
+          }
+        ]
+      },
+      {
+        "op": "not",
+        "operand": {
+          "op": "compare",
+          "operator": "<=",
+          "left": {"kind": "field", "parameter": "minimum", "path": []},
+          "right": {"kind": "literal", "type": {"kind": "scalar", "name": "int"}, "value": 0}
+        }
+      },
+      {
+        "op": "compare",
+        "operator": "<=",
+        "left": {"kind": "field", "parameter": "ratio", "path": []},
+        "right": {"kind": "literal", "type": {"kind": "scalar", "name": "float"}, "value": 1.0}
+      }
+    ]
+  }
+}

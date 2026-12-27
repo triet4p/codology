@@ -10,9 +10,12 @@ from typing import Literal, Protocol, cast
 import pytest
 
 from codology.author.compiler_api import CompilerExportError, export_behavior_ir
+from codology.declarations import Approval, Comparison, Param, all_of, any_of, not_
+from codology.declarations import Literal as ApprovalLiteral
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.model.structural_ir import read_structural_ir
+from codology.model.structural_ir_export import canonical_structural_ir_bytes
 
 _MODEL_PATH = Path(__file__).parent / "fixtures" / "behavior_ir_function_model.py"
 _QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-function-query.json"
@@ -20,6 +23,9 @@ _ACTION_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-action
 _EFFECT_IDENTITY = "behavior.submit_order"
 _EFFECT_ACTION_IDENTITY = "behavior.send_order"
 _EFFECT_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-effect-query.json"
+_APPROVAL_MODEL_PATH = Path(__file__).parent / "fixtures" / "behavior_ir_approval_model.py"
+_APPROVAL_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-approval-query.json"
+_APPROVAL_ACTION_IDENTITY = "behavior.review_request"
 _FUNCTION_IDENTITY = "behavior.available_stock"
 _ACTION_PARENT_IDENTITY = "behavior.place_order"
 _ACTION_CHILD_IDENTITY = "behavior.create_order"
@@ -67,6 +73,8 @@ class _EffectFixture(Protocol):
     ) -> _GroupsAndRoots: ...
 
 
+class _ApprovalFixture(Protocol):
+    def build_approval_model(self, *, approval: Approval | None) -> _GroupsAndRoots: ...
 
 
 def _fixture_module() -> _FunctionFixture:
@@ -86,6 +94,47 @@ def _action_fixture_module() -> _ActionFixture:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return cast(_ActionFixture, module)
+
+
+def _approval_fixture_module() -> _ApprovalFixture:
+    spec = importlib.util.spec_from_file_location(
+        "_behavior_ir_approval_model", _APPROVAL_MODEL_PATH
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return cast(_ApprovalFixture, module)
+
+
+def _approval(
+    *,
+    operator: str = ">=",
+    role: str = "finance_director",
+    self_approval: bool = False,
+    field_name: str = "amount",
+    literal: object = 100_000,
+) -> Approval:
+    comparison = getattr(Param("order"), field_name) >= literal
+    if operator != ">=":
+        object.__setattr__(comparison, "operator", operator)
+    when = all_of(
+        comparison,
+        Param("details").note != "",
+        any_of(
+            Param("details").inline.reason == "urgent",
+            Comparison("==", Param("enabled"), ApprovalLiteral(True)),
+        ),
+        not_(Param("minimum") <= 0),
+        Param("ratio") <= 1.0,
+    )
+    return Approval.conditional(when=when, role=role, self_approval=self_approval)
+
+
+def _projected_approval_payload(approval: Approval | None) -> bytes:
+    fixture = _approval_fixture_module()
+    groups, roots = fixture.build_approval_model(approval=approval)
+    return export_behavior_ir(groups, roots)
 
 
 def _function_record(payload: bytes) -> dict[str, object]:
@@ -286,6 +335,163 @@ def test_invalid_function_dependency_has_no_distributable_ir(
         export_behavior_ir(groups, roots)
 
     assert raised.value.diagnostics[0].group == expected_group
+
+
+def test_canonical_float_numbers_match_jcs_bytes_and_preserve_nonfloat_encoding() -> None:
+    encoded = canonical_structural_ir_bytes(
+        {
+            "bool": True,
+            "float": [1.0, 1e20, 1e-7, -0.0],
+            "int": 7,
+            "str": "same",
+        }
+    )
+
+    assert encoded == (
+        b'{"bool":true,"float":[1,100000000000000000000,1e-7,0],"int":7,"str":"same"}'
+    )
+
+
+def test_approval_projection_matches_hand_authored_typed_ast_fixture() -> None:
+    payload = _projected_approval_payload(_approval())
+    actual = _action_record(payload, _APPROVAL_ACTION_IDENTITY)["approval"]
+    expected = json.loads(_APPROVAL_QUERY_FIXTURE.read_bytes())
+
+    assert actual == expected
+    record = _action_record(payload, _APPROVAL_ACTION_IDENTITY)
+    assert record["permission"] == "behavior.requests.review"
+    assert set(cast(Mapping[str, object], actual)) == {"role", "selfApproval", "when"}
+    assert "grant" not in record
+    assert "principal" not in record
+
+
+def test_approval_operator_role_and_self_approval_facts_are_observable() -> None:
+    baseline = cast(
+        dict[str, object],
+        _action_record(
+            _projected_approval_payload(_approval()), _APPROVAL_ACTION_IDENTITY
+        )["approval"],
+    )
+    strict = cast(
+        dict[str, object],
+        _action_record(
+            _projected_approval_payload(_approval(operator=">")),
+            _APPROVAL_ACTION_IDENTITY,
+        )["approval"],
+    )
+    baseline_when = cast(dict[str, object], baseline["when"])
+    strict_when = cast(dict[str, object], strict["when"])
+    baseline_parts = cast(list[dict[str, object]], baseline_when["parts"])
+    strict_parts = cast(list[dict[str, object]], strict_when["parts"])
+    baseline_first = baseline_parts[0]
+    strict_first = strict_parts[0]
+
+    assert baseline_first["operator"] == ">="
+    assert strict_first["operator"] == ">"
+    assert {key: value for key, value in baseline_first.items() if key != "operator"} == {
+        key: value for key, value in strict_first.items() if key != "operator"
+    }
+    role_changed = cast(
+        dict[str, object],
+        _action_record(
+            _projected_approval_payload(_approval(role="audit_lead")),
+            _APPROVAL_ACTION_IDENTITY,
+        )["approval"],
+    )
+    self_changed = cast(
+        dict[str, object],
+        _action_record(
+            _projected_approval_payload(_approval(self_approval=True)),
+            _APPROVAL_ACTION_IDENTITY,
+        )["approval"],
+    )
+    absent = _action_record(
+        _projected_approval_payload(None), _APPROVAL_ACTION_IDENTITY
+    )["approval"]
+
+    assert baseline["role"] == "finance_director"
+    assert role_changed["role"] == "audit_lead"
+    assert {key: value for key, value in baseline.items() if key != "role"} == {
+        key: value for key, value in role_changed.items() if key != "role"
+    }
+    assert baseline["selfApproval"] is False
+    assert self_changed["selfApproval"] is True
+    assert {key: value for key, value in baseline.items() if key != "selfApproval"} == {
+        key: value for key, value in self_changed.items() if key != "selfApproval"
+    }
+    assert absent is None
+    assert baseline is not None
+
+
+def test_bytes_field_to_field_approval_comparison_fails_closed() -> None:
+    when = all_of(
+        Param("order").fingerprint == Param("order").signature,
+        Param("minimum") > 0,
+    )
+    approval = Approval.conditional(when=when, role="finance_director", self_approval=False)
+
+    with pytest.raises(CompilerExportError) as raised:
+        _projected_approval_payload(approval)
+
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert diagnostic.location is not None
+    assert f"actions[{_APPROVAL_ACTION_IDENTITY}@1.0.0].approval.when" in diagnostic.location
+
+
+@pytest.mark.parametrize(
+    ("operator", "field_name", "literal"),
+    (
+        ("unknown", "amount", 100_000),
+        (">=", "missing_amount", 100_000),
+        (">=", "amount", "100000"),
+        (">=", "amount", True),
+    ),
+)
+def test_invalid_approval_operator_path_or_literal_fails_before_export(
+    operator: str,
+    field_name: str,
+    literal: object,
+) -> None:
+    with pytest.raises(CompilerExportError) as raised:
+        _projected_approval_payload(
+            _approval(operator=operator, field_name=field_name, literal=literal)
+        )
+
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert diagnostic.location is not None
+    assert f"actions[{_APPROVAL_ACTION_IDENTITY}@1.0.0].approval.when" in diagnostic.location
+
+
+def test_approval_rejects_callable_expressions_without_invoking_or_dumping_them() -> None:
+    fixture = _approval_fixture_module()
+    groups, roots = fixture.build_approval_model(approval=_approval())
+    action = groups[0].definitions[-1]
+    invalid_approval = _approval()
+
+    def private_rule() -> bool:
+        raise AssertionError("approval expression must not execute")
+
+    object.__setattr__(invalid_approval, "when", private_rule)
+    type.__setattr__(action, "approval", invalid_approval)
+    with pytest.raises(CompilerExportError) as raised:
+        export_behavior_ir(groups, roots)
+
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert "private_rule" not in diagnostic.message
+
+
+@pytest.mark.parametrize("literal", (float("nan"), float("inf")))
+def test_non_finite_approval_float_fails_before_export(literal: float) -> None:
+    when = all_of(Param("ratio") >= literal, Param("minimum") > 0)
+    approval = Approval.conditional(when=when, role="finance_director", self_approval=False)
+
+    with pytest.raises(CompilerExportError) as raised:
+        _projected_approval_payload(approval)
+
+    assert raised.value.diagnostics[0].group == "ir-unsupported-fact"
 
 
 def test_action_projection_matches_hand_authored_query_and_separates_direct_sets() -> None:
