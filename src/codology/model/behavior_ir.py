@@ -1,0 +1,53 @@
+"""Typed reader API for validated behavior IR v1 catalogs."""
+
+from codology.model._behavior_ir_parser import read_behavior_ir
+from codology.model._behavior_ir_types import (
+    ActionDefinition,
+    ApprovalAll,
+    ApprovalAny,
+    ApprovalComparison,
+    ApprovalDefinition,
+    ApprovalField,
+    ApprovalLiteral,
+    ApprovalNot,
+    ApprovalOperand,
+    ApprovalPredicate,
+    BehaviorDefinition,
+    BehaviorIrDocument,
+    BehaviorKind,
+    BehaviorParameter,
+    BehaviorReference,
+    BehaviorReferenceType,
+    BehaviorScalarType,
+    BehaviorTypeDescriptor,
+    ComparisonOperator,
+    EffectDefinition,
+    FunctionDefinition,
+)
+from codology.model._structural_ir_types import StructuralIrError
+
+__all__ = [
+    "ActionDefinition",
+    "ApprovalAll",
+    "ApprovalAny",
+    "ApprovalComparison",
+    "ApprovalDefinition",
+    "ApprovalField",
+    "ApprovalLiteral",
+    "ApprovalNot",
+    "ApprovalOperand",
+    "ApprovalPredicate",
+    "BehaviorDefinition",
+    "BehaviorIrDocument",
+    "BehaviorKind",
+    "BehaviorParameter",
+    "BehaviorReference",
+    "BehaviorReferenceType",
+    "BehaviorScalarType",
+    "BehaviorTypeDescriptor",
+    "ComparisonOperator",
+    "EffectDefinition",
+    "FunctionDefinition",
+    "StructuralIrError",
+    "read_behavior_ir",
+]

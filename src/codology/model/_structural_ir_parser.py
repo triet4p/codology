@@ -64,15 +64,14 @@ def read_structural_ir(payload: bytes) -> StructuralIrDocument: ...
 
 
 def read_structural_ir(payload: object) -> StructuralIrDocument:
-    """Decode strict structural IR `/2` and validate every exact graph edge.
+    """Decode strict structural IR `/2` and validate every exact graph edge."""
+    return _read_structural_ir_with_root(payload)[0]
 
-    Whitespace and JSON property ordering are not significant. Definition,
-    module, field, link, export, implements, and composition-member arrays are
-    sets; duplicate semantic keys are rejected. InlineValue nesting is bounded
-    so excessive depth is rejected with a contextual diagnostic rather than a
-    Python recursion error. No queryable document is returned until all owners,
-    dependencies, kinds, and visibility are valid.
-    """
+
+def _read_structural_ir_with_root(
+    payload: object,
+) -> tuple[StructuralIrDocument, dict[str, object]]:
+    """Decode and validate one structural document while retaining its root."""
     if isinstance(payload, bytes):
         try:
             source = payload.decode("utf-8")
@@ -158,7 +157,7 @@ def read_structural_ir(payload: object) -> StructuralIrDocument:
         *parsed_compositions,
     ]
     modules, definitions = validate_graph(parsed_modules, parsed_definitions, pending_edges)
-    return StructuralIrDocument(
+    document = StructuralIrDocument(
         modules=tuple(sorted(modules.values(), key=lambda item: item.key)),
         object_types=tuple(sorted((item for item, _ in parsed_objects), key=lambda item: item.key)),
         values=tuple(sorted((item for item, _ in parsed_values), key=lambda item: item.key)),
@@ -171,6 +170,7 @@ def read_structural_ir(payload: object) -> StructuralIrDocument:
         _definitions=MappingProxyType(definitions),
         _modules=MappingProxyType(modules),
     )
+    return document, root_fields
 
 
 def _parse_extensions(raw: object) -> None:
