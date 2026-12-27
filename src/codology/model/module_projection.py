@@ -56,12 +56,15 @@ class ProjectionGraph:
 def project_module_boundaries(
     linked: LinkedDeclarations,
     roots: Iterable[DefinitionKey],
+    *,
+    additional_definitions: Iterable[DefinitionKey] = (),
 ) -> list[dict[str, object]]:
-    """Project v2 ``modules`` records for exported roots and their closure.
+    """Project module records for selected roots and extra checked definitions.
 
-    Each returned record has ``identity``, ``version`` and the exact visible
-    exports in the selected closure. The function intentionally does not claim
-    to produce the other required v2 document sections.
+    ``additional_definitions`` lets another structural projection add a resolved
+    dependency, such as a named Value reached through a field. Selected roots
+    remain subject to the public export rule; each added definition is validated
+    with the combined closure before module exports are emitted.
     """
     if not isinstance(cast(object, linked), LinkedDeclarations):
         raise TypeError(
@@ -70,8 +73,22 @@ def project_module_boundaries(
 
     graph = build_projection_graph(linked)
     root_keys = projection_root_keys(graph, roots)
-    closure = collect_projection_closure(graph, root_keys)
-    exports_by_owner = validate_export_closure(graph, root_keys, closure)
+    closure = set(collect_projection_closure(graph, root_keys))
+    for definition in additional_definitions:
+        if not isinstance(cast(object, definition), DefinitionKey):
+            raise TypeError(
+                "project_module_boundaries() additional_definitions must be DefinitionKey values."
+            )
+        if definition not in graph.definitions:
+            raise IrUnknownDefinition(
+                "additional definition is absent from the linked model; version is exact.",
+                path="additional_definitions",
+                identity=definition.identity,
+                version=definition.version,
+            )
+        closure.add(definition)
+    closure_keys = frozenset(closure)
+    exports_by_owner = validate_export_closure(graph, root_keys, closure_keys)
     module_keys = sorted(exports_by_owner)
 
     modules: list[dict[str, object]] = []
@@ -84,7 +101,7 @@ def project_module_boundaries(
                 "version": key.version,
             }
             for key in sorted(
-                closure & exports_by_owner[module_key],
+                closure_keys & exports_by_owner[module_key],
                 key=lambda candidate: (
                     definition_kind(graph.definitions[candidate].definition.declaration),
                     candidate.identity,

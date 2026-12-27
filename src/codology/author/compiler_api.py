@@ -39,6 +39,11 @@ from codology.model.loading import (
     load,
 )
 from codology.model.snapshot import DefinitionKey
+from codology.model.structural_ir import StructuralIrError, read_structural_ir
+from codology.model.structural_ir_export import (
+    canonical_structural_ir_bytes,
+    project_structural_ir,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +127,27 @@ def export(modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
         raise CompilerExportError((_diagnostic(error),)) from error
 
 
+def export_structural_ir(
+    modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
+) -> bytes:
+    """Load, link, project, validate, and canonically encode structural IR v2 roots."""
+    try:
+        linked = link(load(*modules))
+        payload = canonical_structural_ir_bytes(project_structural_ir(linked, roots))
+        read_structural_ir(payload)
+        return payload
+    except StructuralIrError as error:
+        invalid_export = IrUnsupportedFact(
+            "projected output failed strict structural IR v2 validation.",
+            path=error.path,
+            expected="valid codology.ir.minimal/2 document",
+            actual=error.code,
+        )
+        raise CompilerExportError((_diagnostic(invalid_export),)) from error
+    except (LoadError, LinkError, IrError) as error:
+        raise CompilerExportError((_diagnostic(error),)) from error
+
+
 def _diagnostic(error: Exception) -> Diagnostic:
     group = _GROUPS.get(type(error), _kebab_case(type(error).__name__))
     return Diagnostic(group=group, message=str(error), location=_location(error))
@@ -147,4 +173,11 @@ def _kebab_case(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
 
 
-__all__ = ["CheckReport", "CompilerExportError", "Diagnostic", "check", "export"]
+__all__ = [
+    "CheckReport",
+    "CompilerExportError",
+    "Diagnostic",
+    "check",
+    "export",
+    "export_structural_ir",
+]

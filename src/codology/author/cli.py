@@ -11,7 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
-from codology.author.compiler_api import CompilerExportError, Diagnostic, check, export
+from codology.author.compiler_api import (
+    CompilerExportError,
+    Diagnostic,
+    check,
+    export,
+    export_structural_ir,
+)
 from codology.declarations import Module
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey
@@ -58,6 +64,21 @@ def _parser() -> argparse.ArgumentParser:
         metavar="IDENTITY@VERSION",
     )
     export_parser.add_argument("--out", type=Path, metavar="PATH")
+
+    structural_export_parser = commands.add_parser(
+        "export-structural",
+        help="export canonical structural IR v2",
+    )
+    structural_export_parser.add_argument("--model", type=Path, required=True, metavar="PATH")
+    structural_export_parser.add_argument(
+        "--root",
+        dest="roots",
+        action="append",
+        required=True,
+        type=_parse_root,
+        metavar="IDENTITY@VERSION",
+    )
+    structural_export_parser.add_argument("--out", type=Path, metavar="PATH")
     return parser
 
 
@@ -135,9 +156,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("ok")
         return 0
 
-    if arguments.command == "export":
+    if arguments.command in ("export", "export-structural"):
         try:
-            payload = export(modules, arguments.roots)
+            payload = (
+                export_structural_ir(modules, arguments.roots)
+                if arguments.command == "export-structural"
+                else export(modules, arguments.roots)
+            )
         except CompilerExportError as error:
             _print_diagnostics(error.diagnostics, sys.stderr)
             return 1
