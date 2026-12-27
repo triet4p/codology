@@ -33,12 +33,16 @@ _SCALAR_TYPES = frozenset({"bool", "bytes", "float", "int", "str"})
 def project_object_values(
     linked: LinkedDeclarations,
     roots: Iterable[DefinitionKey],
+    *,
+    additional_definitions: Iterable[DefinitionKey] = (),
 ) -> dict[str, list[dict[str, object]]]:
     """Project linked ObjectType, Value, Interface, and Composition slices.
 
     Field and relationship edges come from declarations and their exact linked
     targets. Named Value types resolve by identity and version; anonymous Values
     are expanded at their field context without deduplication by class or shape.
+    ``additional_definitions`` extends the closure without changing which selected
+    roots must be exported by their owning modules.
     """
     if not isinstance(cast(object, linked), LinkedDeclarations):
         raise TypeError(
@@ -47,7 +51,11 @@ def project_object_values(
 
     graph = build_projection_graph(linked)
     root_keys = projection_root_keys(graph, roots)
-    closure = set(collect_projection_closure(graph, root_keys))
+    extra_definitions = tuple(additional_definitions)
+    additional_keys = (
+        projection_root_keys(graph, extra_definitions) if extra_definitions else ()
+    )
+    closure = set(collect_projection_closure(graph, (*root_keys, *additional_keys)))
     anonymous_values: dict[type[Declaration], LinkedDefinition] = {}
     for item in linked.all_definitions:
         declaration = item.definition.declaration

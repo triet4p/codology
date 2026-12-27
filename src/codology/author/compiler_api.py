@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from codology.model.behavior_projection import project_behavior_ir
 from codology.model.ir import (
     IrDuplicateIdentity,
     IrError,
@@ -148,6 +149,27 @@ def export_structural_ir(
         raise CompilerExportError((_diagnostic(error),)) from error
 
 
+def export_behavior_ir(
+    modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
+) -> bytes:
+    """Export Function behavior metadata for the modules in a structural root closure."""
+    try:
+        linked = link(load(*modules))
+        payload = canonical_structural_ir_bytes(project_behavior_ir(linked, roots))
+        read_structural_ir(payload)
+        return payload
+    except StructuralIrError as error:
+        invalid_export = IrUnsupportedFact(
+            "projected output failed strict structural IR v2 validation.",
+            path=error.path,
+            expected="valid codology.ir.minimal/2 document",
+            actual=error.code,
+        )
+        raise CompilerExportError((_diagnostic(invalid_export),)) from error
+    except (LoadError, LinkError, IrError) as error:
+        raise CompilerExportError((_diagnostic(error),)) from error
+
+
 def _diagnostic(error: Exception) -> Diagnostic:
     group = _GROUPS.get(type(error), _kebab_case(type(error).__name__))
     return Diagnostic(group=group, message=str(error), location=_location(error))
@@ -179,5 +201,6 @@ __all__ = [
     "Diagnostic",
     "check",
     "export",
+    "export_behavior_ir",
     "export_structural_ir",
 ]
