@@ -16,7 +16,7 @@
 
 ## Hiểu hệ thống
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
-- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2` và trạng thái triển khai; Python hiện có các lát cắt module/export và ObjectType/Value/Field, chưa xuất toàn bộ tài liệu hay cung cấp reader `/2`.
+- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2` và trạng thái triển khai; Python hiện có các lát cắt module/export và ObjectType/Value/Field/Link, chưa xuất toàn bộ tài liệu hay cung cấp reader `/2`.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 

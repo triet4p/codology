@@ -334,7 +334,99 @@ def _project_object_type(
     if key_type is not None:
         result["keyType"] = key_type
     result["fields"] = _project_fields(graph, item, key, anonymous_values, ())
+    result["links"] = _project_links(graph, item, key)
     return result
+
+
+def _project_links(
+    graph: ProjectionGraph,
+    item: LinkedDefinition,
+    source_key: DefinitionKey,
+) -> list[dict[str, object]]:
+    declaration = cast(ObjectType, item.definition.declaration)
+    links: list[dict[str, object]] = []
+    for name, spec in sorted(declaration.links.items()):
+        path = f"objectTypes[{projection_label(source_key)}].links.{name}"
+        if spec.optionality not in ("optional", "required"):
+            raise IrMissingFact(
+                "Link declaration has no explicit optionality; requiredness must be declared.",
+                path=path,
+                identity=source_key.identity,
+                version=source_key.version,
+                expected="'optional' or 'required'",
+                actual=spec.optionality,
+            )
+
+        reference_field = f"links.{name}"
+        references = [
+            reference for reference in item.references if reference.field == reference_field
+        ]
+        if len(references) != 1:
+            raise IrMissingFact(
+                f"expected one resolved {reference_field!r} edge, found {len(references)}.",
+                path=path,
+                identity=source_key.identity,
+                version=source_key.version,
+                expected=1,
+                actual=len(references),
+            )
+
+        reference = references[0]
+        target_item = graph.by_loaded.get(reference.target)
+        if target_item is None:
+            raise IrUnknownDefinition(
+                "resolved Link target is absent from the linked model.",
+                path=path,
+                identity=reference.target.identity,
+                version=reference.target.version,
+                expected="resolved target in linked model",
+                actual=reference.target.declaration.__qualname__,
+            )
+        target_key = projection_key_of(target_item.definition, path)
+        target_declaration = target_item.definition.declaration
+        if not issubclass(target_declaration, ObjectType):
+            raise IrWrongKind(
+                "resolved Link target is not an ObjectType.",
+                path=path,
+                identity=target_key.identity,
+                version=target_key.version,
+                expected="ObjectType",
+                actual=definition_kind(target_declaration),
+            )
+        string_target_matches = (
+            isinstance(spec.target, str)
+            and reference.raw == spec.target
+            and (spec.target == target_key.identity or spec.target == target_declaration.__name__)
+        )
+        if spec.target != target_declaration and not string_target_matches:
+            raise IrUnsupportedFact(
+                "Link declaration's target disagrees with its resolved target.",
+                path=path,
+                identity=source_key.identity,
+                version=source_key.version,
+                expected=target_declaration.__qualname__,
+                actual=spec.target,
+            )
+
+        target_owner_key = projection_owner_key(graph, target_item, path)
+        target_owner = graph.modules[target_owner_key]
+        links.append(
+            {
+                "name": name,
+                "target": {
+                    "kind": definition_kind(target_declaration),
+                    "identity": target_key.identity,
+                    "version": target_key.version,
+                },
+                "cardinality": spec.cardinality,
+                "required": spec.optionality == "required",
+                "navigable": spec.traversal == "navigable",
+                "visibility": (
+                    "exported" if target_declaration in target_owner.exports else "internal"
+                ),
+            }
+        )
+    return links
 
 
 def _project_named_value(

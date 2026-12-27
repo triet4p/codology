@@ -6,7 +6,7 @@
 
 ## 1. Nguồn ngữ nghĩa
 
-Đầu vào chuẩn là khai báo đã qua [`load()`](../../src/codology/model/loading.py) rồi [`link()`](../../src/codology/model/linking.py). `ModuleDeclarations` là nguồn owner; `LoadedDefinition` giữ identity/version/owner; `LinkedDefinition` và `ResolvedReference` là nguồn đích đã resolve. Khi Link không mang một thuộc tính quan hệ, bước chiếu phải đọc thuộc tính đó từ khai báo tương ứng, không dựng lại cạnh từ tên class hay từ `Snapshot`.
+Đầu vào chuẩn là khai báo đã qua [`load()`](../../src/codology/model/loading.py) rồi [`link()`](../../src/codology/model/linking.py). `ModuleDeclarations` là nguồn owner; `LoadedDefinition` giữ identity/version/owner; `LinkedDefinition` và `ResolvedReference` là nguồn đích đã resolve. Với mỗi Link có tên, target kind/identity/version lấy từ đích đã resolve; cardinality, optionality và traversal lấy từ khai báo Link; visibility lấy từ tập export đã Load của owner đích. Không dựng lại cạnh từ tên class hay từ `Snapshot`.
 
 - Identity chỉ đến từ metadata khai báo, không từ tên class, import path, `__qualname__`, tên file hoặc shape. Owner là một `Module` versioned, không phải Python package.
 - Load bảo đảm mỗi definition có đúng một owner và không có hai declaration cùng identity trong một load set. Link resolve tham chiếu exact, kiểm tra kind và buộc tham chiếu liên module đi qua export của owner; Link không gọi handler.
@@ -79,7 +79,7 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
 
 ## 7. Ví dụ hợp lệ và cutover khỏi `/1`
 
-Đây là một tài liệu đầy đủ hợp lệ theo profile `/2`. Nó có hai module, cạnh liên module được export, hai named Value cùng shape nhưng identity khác, hai anonymous Value inline cùng shape, và named recursive Value. Khối pretty-printed là cách đọc; bytes xuất thật phải theo §5.
+Đây là một tài liệu đầy đủ hợp lệ theo profile `/2`. Product có hai Link riêng biệt, bắt buộc và có cardinality `one`: `warehouse` trỏ đến Warehouse đã export qua module khác, còn `supplier` trỏ đến Supplier đã export trong module sở hữu Product. Ví dụ cũng có hai named Value cùng shape nhưng identity khác, hai anonymous Value inline cùng shape và một named recursive Value. Khối pretty-printed là cách đọc; bytes xuất thật phải theo §5.
 
 ```json
 {
@@ -90,6 +90,7 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
       "version": "1.0.0",
       "exports": [
         {"kind": "ObjectType", "identity": "inventory.product", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "inventory.supplier", "version": "1.0.0"},
         {"kind": "Value", "identity": "inventory.money", "version": "1.0.0"},
         {"kind": "Value", "identity": "inventory.money_alt", "version": "1.0.0"},
         {"kind": "Value", "identity": "inventory.tree_node", "version": "1.0.0"}
@@ -119,8 +120,20 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
         {"name": "tree", "type": {"kind": "valueRef", "target": {"identity": "inventory.tree_node", "version": "1.0.0"}}, "required": true, "nullable": false}
       ],
       "links": [
+        {"name": "supplier", "target": {"kind": "ObjectType", "identity": "inventory.supplier", "version": "1.0.0"}, "cardinality": "one", "required": true, "navigable": true, "visibility": "exported"},
         {"name": "warehouse", "target": {"kind": "ObjectType", "identity": "inventory.warehouse", "version": "1.0.0"}, "cardinality": "one", "required": true, "navigable": true, "visibility": "exported"}
       ],
+      "implements": []
+    },
+    {
+      "identity": "inventory.supplier",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ],
+      "links": [],
       "implements": []
     },
     {
@@ -196,6 +209,6 @@ The existing reader surface is exact and deliberately not upgraded by this docum
 | `codology.ir.minimal/1` | Python `src/codology/model/ir.py` | Produces v1 through `project_ir` / `canonical_ir_bytes`; it is not a general-purpose v1 document reader. |
 | `codology.ir.minimal/1` | Python Rust/TypeScript domain generators | `rust_domain_gen.generate` and `ts_domain_gen.generate` consume and validate v1 as generator input; they are not the dynamic IR reader APIs. |
 | `codology.ir.minimal/2` | Python `codology.model.module_projection.project_module_boundaries` | Projects only the v2 module/export records for selected roots and their resolved closure; it is not a complete v2 document writer. No v2 dynamic reader or language generator is claimed. |
-| `codology.ir.minimal/2` | Python `codology.model.object_projection.project_object_values` | Projects ObjectType identity/version/owner/key type and fields plus named and context-local inline Value shapes from linked declarations. It is a partial definition slice; Link/implements, full document generation, and v2 readers/generators remain separate work. |
+| `codology.ir.minimal/2` | Python `codology.model.object_projection.project_object_values` | Projects ObjectType identity/version/owner/key type and fields, named Link metadata, and named/context-local inline Value shapes from linked declarations. It is a partial definition slice; `implements`, full document generation, and v2 readers/generators remain separate work. |
 
 Keep historical bytes and expectations unchanged: `conformance/ir-minimal/**`, `conformance/corpus-a/ir/replenishment.ir.json`, the v1 IR documents in `conformance/evolution/fixtures/b/` and `c/`, and checked-in generated source carrying the v1 provenance header. Those are old-profile evidence, not v2 fixtures. A v2 conformance set must be additive and separately pinned; it must not be made to pass by rewriting v1 inputs, oracle expectations, payloads or generated consumer history. The `/1` Rust and TypeScript readers continue to reject `/2`; no automatic reinterpretation, downgrade or fallback is permitted.
