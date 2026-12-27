@@ -1,0 +1,150 @@
+{
+  "irFormat": "codology.ir.minimal/2",
+  "modules": [
+    {
+      "identity": "inventory.catalog",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "ObjectType", "identity": "inventory.product", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "inventory.supplier", "version": "1.0.0"},
+        {"kind": "Value", "identity": "inventory.money", "version": "1.0.0"},
+        {"kind": "Value", "identity": "inventory.money_alt", "version": "1.0.0"},
+        {"kind": "Value", "identity": "inventory.tree_node", "version": "1.0.0"}
+      ]
+    },
+    {
+      "identity": "inventory.supply",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "Composition", "identity": "inventory.supply_heads", "version": "1.0.0"},
+        {"kind": "Interface", "identity": "inventory.supply_head", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "inventory.warehouse", "version": "1.0.0"}
+      ]
+    }
+  ],
+  "objectTypes": [
+    {
+      "identity": "inventory.product",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "keyType": "SKU",
+      "fields": [
+        {"name": "backup_limit", "type": {"kind": "valueRef", "target": {"identity": "inventory.money_alt", "version": "1.0.0"}}, "required": true, "nullable": false},
+        {"name": "credit_limit", "type": {"kind": "valueRef", "target": {"identity": "inventory.money", "version": "1.0.0"}}, "required": true, "nullable": false},
+        {"name": "receipt_label", "type": {"kind": "inlineValue", "fields": [{"name": "code", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}]}, "required": false, "nullable": true},
+        {"name": "reserve_limit", "type": {"kind": "valueRef", "target": {"identity": "inventory.money", "version": "1.0.0"}}, "required": true, "nullable": false},
+        {"name": "shipping_label", "type": {"kind": "inlineValue", "fields": [{"name": "code", "type": {"kind": "scalar", "name": "str"}, "required": false, "nullable": true}]}, "required": false, "nullable": true},
+        {"name": "tree", "type": {"kind": "valueRef", "target": {"identity": "inventory.tree_node", "version": "1.0.0"}}, "required": true, "nullable": false}
+      ],
+      "links": [
+        {"name": "audit", "target": {"kind": "ObjectType", "identity": "inventory.private_note", "version": "1.0.0"}, "cardinality": "many", "required": false, "navigable": false, "visibility": "internal"},
+        {"name": "supplier", "target": {"kind": "ObjectType", "identity": "inventory.supplier", "version": "1.0.0"}, "cardinality": "one", "required": true, "navigable": true, "visibility": "exported"},
+        {"name": "warehouse", "target": {"kind": "ObjectType", "identity": "inventory.warehouse", "version": "1.0.0"}, "cardinality": "one", "required": true, "navigable": true, "visibility": "exported"}
+      ],
+      "implements": []
+    },
+    {
+      "identity": "inventory.private_note",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "note", "type": {"kind": "scalar", "name": "str"}}
+      ],
+      "links": [],
+      "implements": []
+    },
+    {
+      "identity": "inventory.lookalike",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ],
+      "links": [],
+      "implements": []
+    },
+    {
+      "identity": "inventory.supplier",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ],
+      "links": [],
+      "implements": [{"identity": "inventory.supply_head", "version": "1.0.0"}]
+    },
+    {
+      "identity": "inventory.warehouse",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "keyType": "WH",
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ],
+      "links": [],
+      "implements": [{"identity": "inventory.supply_head", "version": "1.0.0"}]
+    }
+  ],
+  "values": [
+    {
+      "identity": "inventory.money",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "amount", "type": {"kind": "scalar", "name": "int"}, "required": true, "nullable": false, "unit": "cents"},
+        {"name": "currency", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ]
+    },
+    {
+      "identity": "inventory.money_alt",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "amount", "type": {"kind": "scalar", "name": "int"}, "required": true, "nullable": false},
+        {"name": "currency", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ]
+    },
+    {
+      "identity": "inventory.tree_node",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "inventory.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "label", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false},
+        {"name": "next", "type": {"kind": "valueRef", "target": {"identity": "inventory.tree_node", "version": "1.0.0"}}, "required": false, "nullable": true}
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "identity": "inventory.supply_head",
+      "version": "1.0.0",
+      "kind": "Interface",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ]
+    }
+  ],
+  "compositions": [
+    {
+      "identity": "inventory.supply_heads",
+      "version": "1.0.0",
+      "kind": "Composition",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "contract": {"identity": "inventory.supply_head", "version": "1.0.0"},
+      "members": [
+        {"identity": "inventory.supplier", "version": "1.0.0"},
+        {"identity": "inventory.warehouse", "version": "1.0.0"}
+      ]
+    }
+  ],
+  "extensions": {"org.example.note/1": {"purpose": "documentation-only"}}
+}

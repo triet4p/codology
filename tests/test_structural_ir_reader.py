@@ -1,0 +1,377 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from codology.model.structural_ir import (
+    InlineValueType,
+    ScalarFieldType,
+    StructuralField,
+    StructuralIrError,
+    StructuralKey,
+    ValueReferenceType,
+    read_structural_ir,
+)
+
+_FIXTURE = Path(__file__).parent / "fixtures" / "structural-ir-v2-reader.json"
+
+
+def _raw_document() -> dict[str, object]:
+    decoded = json.loads(_FIXTURE.read_text(encoding="utf-8"))
+    assert isinstance(decoded, dict)
+    return cast(dict[str, object], decoded)
+
+
+def _mapping(value: object) -> dict[str, object]:
+    assert isinstance(value, dict)
+    return cast(dict[str, object], value)
+
+
+def _array(value: object) -> list[object]:
+    assert isinstance(value, list)
+    return cast(list[object], value)
+
+
+def _payload(document: dict[str, object]) -> str:
+    return json.dumps(document, ensure_ascii=False)
+
+
+def test_hand_authored_document_exposes_all_typed_structural_metadata() -> None:
+    document = read_structural_ir(_FIXTURE.read_bytes())
+
+    catalog = document.module("inventory.catalog", "1.0.0")
+    assert catalog is not None
+    assert {item.identity for item in catalog.exports} == {
+        "inventory.product",
+        "inventory.supplier",
+        "inventory.money",
+        "inventory.money_alt",
+        "inventory.tree_node",
+    }
+
+    product = document.object_type("inventory.product", "1.0.0")
+    assert product is not None
+    assert product.key_type == "SKU"
+    assert product.owner == StructuralKey("inventory.catalog", "1.0.0")
+    fields = {item.name: item for item in product.fields}
+    assert fields["credit_limit"].type == ValueReferenceType(
+        StructuralKey("inventory.money", "1.0.0")
+    )
+    receipt_type = fields["receipt_label"].type
+    assert isinstance(receipt_type, InlineValueType)
+    assert receipt_type.fields == (StructuralField("code", ScalarFieldType("str"), True, False),)
+    shipping_type = fields["shipping_label"].type
+    assert isinstance(shipping_type, InlineValueType)
+    assert shipping_type.fields == (StructuralField("code", ScalarFieldType("str"), False, True),)
+    assert receipt_type != shipping_type
+    assert fields["receipt_label"].required is False
+    assert fields["receipt_label"].nullable is True
+    assert fields["tree"].type == ValueReferenceType(StructuralKey("inventory.tree_node", "1.0.0"))
+
+    links = {item.name: item for item in product.links}
+    assert (links["warehouse"].target.identity, links["warehouse"].target.version) == (
+        "inventory.warehouse",
+        "1.0.0",
+    )
+    assert links["warehouse"].cardinality == "one"
+    assert links["warehouse"].required is True
+    assert links["warehouse"].navigable is True
+    assert links["warehouse"].visibility == "exported"
+    assert links["audit"].visibility == "internal"
+    assert links["audit"].cardinality == "many"
+    assert links["audit"].navigable is False
+
+    supplier = document.object_type("inventory.supplier", "1.0.0")
+    assert supplier is not None
+    assert supplier.fields[0].name == "name"
+    assert supplier.fields[0].required is True
+    assert supplier.fields[0].nullable is False
+    assert supplier.implements == (StructuralKey("inventory.supply_head", "1.0.0"),)
+
+    warehouse = document.object_type("inventory.warehouse", "1.0.0")
+    assert warehouse is not None
+    assert warehouse.key_type == "WH"
+    assert warehouse.owner == StructuralKey("inventory.supply", "1.0.0")
+    assert warehouse.implements == supplier.implements
+    assert warehouse.fields[0].name == supplier.fields[0].name
+    assert warehouse.key != supplier.key
+    assert warehouse.owner != supplier.owner
+
+    lookalike = document.object_type("inventory.lookalike", "1.0.0")
+    assert lookalike is not None
+    assert lookalike.fields[0].name == supplier.fields[0].name
+    assert lookalike.fields[0].type == supplier.fields[0].type
+    assert lookalike.implements == ()
+    private_note = document.object_type("inventory.private_note", "1.0.0")
+    assert private_note is not None
+    assert private_note.fields[0].required is None
+    assert private_note.fields[0].nullable is None
+
+    money = document.value("inventory.money", "1.0.0")
+    assert money is not None
+    amount = next(item for item in money.fields if item.name == "amount")
+    assert amount.type == ScalarFieldType("int")
+    assert amount.unit == "cents"
+    assert document.value("inventory.money_alt", "1.0.0") is not None
+    tree = document.value("inventory.tree_node", "1.0.0")
+    assert tree is not None
+    next_field = next(item for item in tree.fields if item.name == "next")
+    assert next_field.type == ValueReferenceType(tree.key)
+
+    interface = document.interface("inventory.supply_head", "1.0.0")
+    assert interface is not None
+    assert interface.fields[0].name == "name"
+    composition = document.composition("inventory.supply_heads", "1.0.0")
+    assert composition is not None
+    assert composition.contract == interface.key
+    assert composition.members == (supplier.key, warehouse.key)
+
+    assert document.lookup("inventory.product", "1.1.0") is None
+    assert document.object_type("inventory.money", "1.0.0") is None
+    assert document.module("inventory.catalog", "1.1.0") is None
+
+
+def test_valid_changes_are_visible_and_set_order_has_no_meaning() -> None:
+    raw = _raw_document()
+    products = _array(raw["objectTypes"])
+    product = _mapping(products[0])
+    links = _array(product["links"])
+    warehouse_link = _mapping(links[2])
+    warehouse_link["required"] = False
+    changed = read_structural_ir(_payload(raw))
+    changed_product = changed.object_type("inventory.product", "1.0.0")
+    assert changed_product is not None
+    changed_link = next(item for item in changed_product.links if item.name == "warehouse")
+    assert changed_link.required is False
+
+    reordered = _raw_document()
+    _array(reordered["modules"]).reverse()
+    _array(reordered["objectTypes"]).reverse()
+    _array(reordered["values"]).reverse()
+    for module_raw in _array(reordered["modules"]):
+        _array(_mapping(module_raw)["exports"]).reverse()
+    for object_raw in _array(reordered["objectTypes"]):
+        object_item = _mapping(object_raw)
+        _array(object_item["fields"]).reverse()
+        _array(object_item["links"]).reverse()
+        _array(object_item["implements"]).reverse()
+    for value_raw in _array(reordered["values"]):
+        _array(_mapping(value_raw)["fields"]).reverse()
+    for composition_raw in _array(reordered["compositions"]):
+        _array(_mapping(composition_raw)["members"]).reverse()
+    assert read_structural_ir(_payload(reordered)) == read_structural_ir(
+        _FIXTURE.read_text(encoding="utf-8")
+    )
+
+
+def test_unknown_profile_is_rejected_without_v1_reinterpretation() -> None:
+    raw = _raw_document()
+    raw["irFormat"] = "codology.ir.minimal/1"
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "unsupported_ir_format"
+    assert raised.value.path == "/irFormat"
+    assert raised.value.expected == "codology.ir.minimal/2"
+    assert raised.value.actual == "codology.ir.minimal/1"
+
+
+def test_duplicate_definition_identity_is_rejected_before_query() -> None:
+    raw = _raw_document()
+    objects = _array(raw["objectTypes"])
+    objects.append(objects[0])
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "duplicate_identity"
+    assert raised.value.path.endswith("/identity")
+
+
+def test_missing_required_property_is_rejected_before_query() -> None:
+    raw = _raw_document()
+    product = _mapping(_array(raw["objectTypes"])[0])
+    product.pop("implements")
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/objectTypes/0/implements"
+
+
+def test_missing_exact_dependency_is_rejected_without_nearest_version_fallback() -> None:
+    raw = _raw_document()
+    links = _array(_mapping(_array(raw["objectTypes"])[0])["links"])
+    target = _mapping(_mapping(links[2])["target"])
+    target["version"] = "9.9.9"
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "missing_target"
+    assert raised.value.path == "/objectTypes/0/links/2/target/version"
+    assert raised.value.identity == "inventory.warehouse"
+    assert raised.value.version == "9.9.9"
+    assert raised.value.expected == "ObjectType"
+    assert raised.value.actual == "missing definition"
+
+
+def test_wrong_link_target_kind_is_rejected_before_query() -> None:
+    raw = _raw_document()
+    links = _array(_mapping(_array(raw["objectTypes"])[0])["links"])
+    target = _mapping(_mapping(links[2])["target"])
+    target["kind"] = "Value"
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "wrong_kind"
+    assert raised.value.path == "/objectTypes/0/links/2/target/kind"
+    assert raised.value.expected == "ObjectType"
+    assert raised.value.actual == "Value"
+
+
+def test_illegal_visibility_value_is_rejected_before_query() -> None:
+    raw = _raw_document()
+    links = _array(_mapping(_array(raw["objectTypes"])[0])["links"])
+    _mapping(links[0])["visibility"] = "public"
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/objectTypes/0/links/0/visibility"
+
+
+def test_hidden_cross_module_target_is_rejected_even_when_present() -> None:
+    raw = _raw_document()
+    modules = _array(raw["modules"])
+    supply = next(item for item in modules if _mapping(item)["identity"] == "inventory.supply")
+    exports = _array(_mapping(supply)["exports"])
+    exports[:] = [item for item in exports if _mapping(item)["identity"] != "inventory.warehouse"]
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "not_exported"
+    assert raised.value.path == "/objectTypes/0/links/2/target/version"
+    assert raised.value.identity == "inventory.warehouse"
+    assert raised.value.owner == StructuralKey("inventory.supply", "1.0.0")
+
+
+def test_missing_dependency_and_unknown_core_fields_fail_closed() -> None:
+    raw = _raw_document()
+    _mapping(_array(raw["modules"])[0])["extra"] = True
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/modules/0/extra"
+
+
+def test_invalid_extensions_and_null_extensions_are_rejected() -> None:
+    raw = _raw_document()
+    raw["extensions"] = {"note": {"purpose": "not namespaced"}}
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/extensions/note"
+
+    raw = _raw_document()
+    raw["extensions"] = None
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/extensions"
+
+
+def test_duplicate_json_properties_report_the_exact_escaped_pointer() -> None:
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(r'{"document":{"a/b":{"~identity":1,"~identity":2}}}')
+    assert raised.value.code == "invalid_json"
+    assert raised.value.path == "/document/a~1b/~0identity"
+    assert raised.value.actual == "~identity"
+
+
+def test_deep_inline_value_nesting_is_rejected_with_context() -> None:
+    raw = _raw_document()
+    product = _mapping(_array(raw["objectTypes"])[0])
+    receipt = _mapping(_array(product["fields"])[2])
+    source = _payload(raw)
+    nested = '{"kind":"scalar","name":"str"}'
+    for _ in range(200):
+        nested = (
+            '{"kind":"inlineValue","fields":[{"name":"child","type":' + nested + "}]} "
+        ).strip()
+    original_type = json.dumps(receipt["type"], ensure_ascii=False)
+    source = source.replace(
+        f'"type": {original_type}, "required": false, "nullable": true',
+        f'"type": {nested}, "required": false, "nullable": true',
+        1,
+    )
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(source)
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path.startswith("/objectTypes/0/fields/2/type/fields")
+    assert raised.value.identity == "inventory.product"
+    assert raised.value.version == "1.0.0"
+    assert raised.value.expected == "at most 128 inlineValue levels"
+
+
+def test_payload_types_are_restricted_and_bytes_are_utf8_only() -> None:
+    invalid_payloads: tuple[object, ...] = (None, 1, {}, bytearray(b"{}"), memoryview(b"{}"))
+    for payload in invalid_payloads:
+        with pytest.raises(TypeError, match="expects str or UTF-8 bytes"):
+            read_structural_ir(cast(str | bytes, payload))
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(b'{"irFormat":"codology.ir.minimal/2"}'.decode("ascii").encode("utf-16"))
+    assert raised.value.code == "invalid_json"
+
+
+def test_non_jcs_extension_numbers_and_lone_surrogates_are_rejected() -> None:
+    overflow = _FIXTURE.read_text(encoding="utf-8").replace('"documentation-only"', "1e999", 1)
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(overflow)
+    assert raised.value.code == "invalid_json"
+    assert raised.value.path == "/extensions/org.example.note~11/purpose"
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(r'{"identity":"\ud800"}')
+    assert raised.value.code == "invalid_json"
+    assert raised.value.path == "/identity"
+
+
+def test_empty_composition_members_are_rejected_before_query() -> None:
+    raw = _raw_document()
+    composition = _mapping(_array(raw["compositions"])[0])
+    composition["members"] = []
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/compositions/0/members"
+
+
+def test_composition_member_requires_explicit_implements_edge() -> None:
+    raw = _raw_document()
+    composition = _mapping(_array(raw["compositions"])[0])
+    _array(composition["members"]).append({"identity": "inventory.lookalike", "version": "1.0.0"})
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/compositions/0/members/2/version"
+    assert raised.value.identity == "inventory.lookalike"
+
+
+def test_implemented_interface_fields_must_match_exact_metadata() -> None:
+    raw = _raw_document()
+    objects = _array(raw["objectTypes"])
+    supplier_index = next(
+        index
+        for index, item in enumerate(objects)
+        if _mapping(item)["identity"] == "inventory.supplier"
+    )
+    supplier = _mapping(objects[supplier_index])
+    _mapping(_array(supplier["fields"])[0])["nullable"] = True
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(raw))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == f"/objectTypes/{supplier_index}/fields/0"
+    assert raised.value.identity == "inventory.supplier"
+
+
+def test_duplicate_json_properties_and_invalid_utf8_are_rejected() -> None:
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(b"\\xff")
+    assert raised.value.code == "invalid_json"
