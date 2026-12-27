@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Python now exposes a strict typed `read_behavior_ir()` catalog for Function signatures/edges/permissions, Action read-write/call/commit/approval metadata, Effect payload/dedup metadata, and non-executable Approval trees; it validates every behavior `/1` field and exact structural `/2` dependency before returning query results.
+- Python and the native Rust `codology-ir` crate now expose strict typed behavior `/1` catalogs for Function signatures/edges/permissions, Action read-write/call/commit/approval metadata, Effect payload/dedup metadata, and non-executable Approval trees; both validate the complete extension and exact structural `/2` dependencies before returning query results.
 - Python `export_behavior_ir()` now emits linked Action approval role, explicit self-approval flag, and closed typed predicate AST metadata alongside Function, Action, and Effect records on structural IR `/2`. It preserves operator and child order, resolves field paths through linked ObjectType/Value definitions, and fails closed for malformed predicates; permission and role labels remain static metadata, not grants or evaluation.
 - Python, Rust and TypeScript structural IR `/2` readers now share a 1024-container JSON nesting limit, including the root and extension wrappers, with matching `invalid_json` boundary facts; the historical `/1` reader remains unchanged.
 - Added a Python authoring path that exports complete structural IR `/2` documents from Load/Link through canonical UTF-8 bytes, including field-referenced Values and exact module/export closure. The new CLI route and shared fixture are consumed by independent Python, Rust and TypeScript readers; historical `/1` export, generators and payloads remain separate and unchanged.

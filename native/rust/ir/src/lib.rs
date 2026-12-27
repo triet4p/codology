@@ -12,6 +12,12 @@
 //! for linkless types. Corpus/IR digest pins provide tamper evidence for omissions; codecs and
 //! consumers must still reject payload references to undeclared links. `implements` may be absent.
 
+mod behavior_approval;
+mod behavior_common;
+mod behavior_ir;
+mod behavior_parser;
+mod behavior_types;
+mod behavior_validation;
 mod structural_common;
 mod structural_fields;
 mod structural_graph;
@@ -20,6 +26,14 @@ mod structural_json;
 mod structural_parser;
 mod structural_types;
 
+pub use behavior_ir::BehaviorIrDocument;
+pub use behavior_types::{
+    ActionDefinition, ApprovalComparison, ApprovalComparisonOperator, ApprovalDefinition,
+    ApprovalField, ApprovalLiteral, ApprovalLiteralValue, ApprovalOperand, ApprovalPredicate,
+    BehaviorDefinitionRef, BehaviorDescriptorKind, BehaviorKind, BehaviorParameter,
+    BehaviorReference, BehaviorTypeDescriptor, CommitRequirement, EffectDefinition,
+    FunctionDefinition,
+};
 pub use structural_common::StructuralIrError;
 pub use structural_ir::StructuralIrDocument;
 pub use structural_types::{

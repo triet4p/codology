@@ -4,7 +4,7 @@
 
 | Crate | Path | Purpose |
 | --- | --- | --- |
-| `codology-ir` | `ir/` | Reads minimal-IR `/1` for the wire codec and validates untrusted structural `/2` documents with exact typed lookups. |
+| `codology-ir` | `ir/` | Reads minimal-IR `/1` for the wire codec, validates structural `/2`, and exposes fail-closed behavior `/1` metadata queries. |
 | `codology-wire` | `wire/` | Encodes and decodes seed payloads against a loaded `/1` IR document. |
 | `replenishment-domain` | `generated/replenishment-domain/` | Generated, dependency-free Rust types for replenishment domain objects. |
 | `replenishment-consumer` | `consumer/` | Includes a Corpus A seed consumer and a standalone structural `/2` metadata reader. |
@@ -41,4 +41,4 @@ The standalone structural reader takes an untrusted `/2` document plus an exact 
 cargo run -p replenishment-consumer --bin structural-ir-reader -- --ir ../../tests/fixtures/structural-ir-v2-reader.json --identity inventory.product --version 1.0.0
 ```
 
-`codology-ir` keeps its `/1` `IrDocument` API separate. `StructuralIrDocument` validates `/2` owners, exports, kinds, exact dependencies, Link visibility, Interface contracts and Composition membership before a caller can query the immutable metadata. No Python runtime, internal registry or nearby-version fallback is used.
+`codology-ir` keeps its `/1` `IrDocument` API separate. `StructuralIrDocument` validates `/2` owners, exports, kinds, exact dependencies, Link visibility, Interface contracts and Composition membership before a caller can query the immutable metadata. `BehaviorIrDocument::load_str()` validates the complete behavior `/1` extension against that graph, then supports exact Function, Action and Effect queries with typed, non-executable Approval predicates. No Python runtime, internal registry, handler execution or nearby-version fallback is used.
