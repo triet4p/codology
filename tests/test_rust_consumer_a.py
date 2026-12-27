@@ -133,6 +133,8 @@ def test_python_encoded_payload_runs_through_rust_consumer() -> None:
             "native/rust/Cargo.toml",
             "-p",
             "replenishment-consumer",
+            "--bin",
+            "replenishment-consumer",
             "--",
             "--ir",
             str(ir_path),
