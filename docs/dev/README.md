@@ -16,7 +16,7 @@
 
 ## Hiểu hệ thống
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
-- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2` và trạng thái triển khai; Python có các lát cắt projection module/definition cùng reader tài liệu `/2`, Rust có reader strict typed exact-version; xuất toàn bộ tài liệu vẫn là công việc riêng.
+- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2` và trạng thái triển khai; Python có các lát cắt projection module/definition cùng reader tài liệu `/2`, Rust và TypeScript có reader strict typed exact-version; TypeScript consumer dùng chung fixture viết tay, còn xuất toàn bộ tài liệu vẫn là công việc riêng.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 

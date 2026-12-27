@@ -226,13 +226,14 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
 
 ### Readers and old-profile preservation
 
-The historical `/1` reader surface remains exact; the Rust `/2` API is additive and keeps the two profiles separate.
+The historical `/1` reader surfaces remain exact; the Rust and TypeScript `/2` APIs are additive and keep the two profiles separate.
 
 | Profile | Current consumer/reader | What it does |
 |---|---|---|
 | `codology.ir.minimal/1` | Rust `native/rust/ir` (`IrDocument::load_str` / `load_bytes`) | Reads only v1; a v2 tag is a wrong-format error. Its tests consume the frozen Corpus A IR and the v1 Warehouse variant in `conformance/ir-minimal`. |
 | `codology.ir.minimal/2` | Rust `native/rust/ir` (`StructuralIrDocument::load_str` / `load_bytes`) | Reads strict untrusted `/2` documents, validates exact owners, exports, kinds, dependencies, Link visibility, Interface contracts and Composition membership, then exposes exact identity/version lookup. The standalone `structural-ir-reader` consumer uses the shared hand-authored fixture without Python or a runtime registry. |
 | `codology.ir.minimal/1` | TypeScript `native/typescript/ir` (`IrDocument.parse`) | Reads only v1; a v2 tag is a wrong-format error. Its tests consume Corpus A and the v1 `conformance/ir-minimal` manifest/samples. |
+| `codology.ir.minimal/2` | TypeScript `native/typescript/ir` (`StructuralIrDocument.parse`) | Reads strict untrusted `/2` documents, validates exact owners, exports, kinds, fields, dependencies, Link visibility, Interface contracts and Composition membership before exact identity/version queries. Its tests and standalone metadata consumer use the shared hand-authored fixture without Python. |
 | `codology.ir.minimal/1` | Python `src/codology/model/ir.py` | Produces v1 through `project_ir` / `canonical_ir_bytes`; it is not a general-purpose v1 document reader. |
 | `codology.ir.minimal/1` | Python Rust/TypeScript domain generators | `rust_domain_gen.generate` and `ts_domain_gen.generate` consume and validate v1 as generator input; they are not the dynamic IR reader APIs. |
 | `codology.ir.minimal/2` | Python `codology.model.module_projection.project_module_boundaries` | Projects only the v2 module/export records for selected roots and their resolved closure; it is not a complete v2 document writer. |
