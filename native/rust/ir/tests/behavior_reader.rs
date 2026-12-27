@@ -433,6 +433,63 @@ fn behavior_reader_rejects_the_python_oracle_negative_matrix() {
 }
 
 #[test]
+fn behavior_reader_rejects_executable_and_live_authority_fields() {
+    for field in [
+        "handler",
+        "code",
+        "credentials",
+        "password",
+        "secret",
+        "token",
+        "apiKey",
+        "privateKey",
+        "session",
+        "grants",
+        "liveGrant",
+        "principal",
+        "database",
+        "connection",
+        "connectionString",
+        "configSecret",
+        "authorization",
+        "roleBinding",
+        "intent",
+        "ledger",
+        "receipt",
+        "execution",
+    ] {
+        assert_rejected(
+            |document| {
+                behavior_extension(document)
+                    .as_object_mut()
+                    .unwrap()
+                    .insert(field.to_owned(), json!("inert test data"));
+            },
+            "unknown_behavior_field",
+            &format!("/{field}"),
+        );
+    }
+
+    for (collection, identity, field) in [
+        ("functions", "behavior.available_stock", "handler"),
+        ("functions", "behavior.available_stock", "code"),
+        ("actions", "behavior.place_order", "credentials"),
+        ("actions", "behavior.place_order", "session"),
+        ("actions", "behavior.place_order", "grants"),
+        ("effects", "behavior.submit_order", "connection"),
+        ("effects", "behavior.submit_order", "configSecret"),
+    ] {
+        assert_rejected(
+            |document| {
+                record_mut(document, collection, identity)[field] = json!("inert test data");
+            },
+            "unknown_behavior_field",
+            &format!("/{field}"),
+        );
+    }
+}
+
+#[test]
 fn behavior_reader_requires_the_supported_extension_while_structural_reading_stays_open() {
     let mut structural_only = raw_document();
     structural_only

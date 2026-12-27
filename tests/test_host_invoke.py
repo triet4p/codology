@@ -19,7 +19,8 @@ from codology.actions.engine import HandlerCtx
 from codology.actions.ports import CommitOutcomeUnknown
 from codology.adapters.sqlite.guarded_sql import WriteStatement
 from codology.adapters.sqlite.provider import SQLiteProvider, SQLiteUnitOfWork
-from codology.declarations import Action, CommitRequirement, Module, ObjectRef
+from codology.author.compiler_api import export_behavior_ir
+from codology.declarations import Action, CommitRequirement, Module, ObjectRef, ObjectType
 from codology.host.authority.login import LoginIdentity
 from codology.host.authority.policy import HostPolicyAuthority, PermissionClaim
 from codology.host.authority.session import HostSession, SessionGrantSet, SessionRegistry
@@ -32,6 +33,7 @@ from codology.host.invoke import (
     InvokeContract,
 )
 from codology.host.rpc import HostToolCall, ToolReply
+from codology.model.behavior_ir import read_behavior_ir
 from codology.model.linking import LinkedDeclarations
 from codology.model.loading import ModuleDeclarations
 from codology.money import MinorMoney
@@ -162,6 +164,57 @@ def linked() -> LinkedDeclarations:
             ),
         )
     )
+
+
+def _declared_reserve_permission_from_ir() -> str:
+    class StaticBudget(ObjectType):
+        identity = BUDGET_KEY.identity
+        version = BUDGET_KEY.version
+        reserved: int
+
+    class StaticLimit(ObjectType):
+        identity = LIMIT_KEY.identity
+        version = LIMIT_KEY.version
+        ceiling: int
+
+    class StaticReserve(Action):
+        identity = RESERVE_KEY.identity
+        version = RESERVE_KEY.version
+        budget: ObjectRef[StaticBudget]
+        limit: ObjectRef[StaticLimit]
+        amount: int
+        expectedVersion: int
+        reads = (StaticBudget, StaticLimit)
+        writes = (StaticBudget,)
+        calls = ()
+        permission = RESERVE_PERMISSION
+        commitRequirement = CommitRequirement.ATOMIC
+        approval = None
+        effects = ()
+
+        def handler(
+            self,
+            ctx: HandlerCtx,
+            budget: StaticBudget,
+            limit: StaticLimit,
+            amount: int,
+            expectedVersion: int,
+        ) -> None:
+            raise AssertionError("Static permission metadata must not invoke an Action handler.")
+
+    class StaticFinance(Module):
+        identity = "finance"
+        version = "1.0.0"
+        exports = (StaticBudget, StaticLimit, StaticReserve)
+
+    definitions = (StaticBudget, StaticLimit, StaticReserve)
+    payload = export_behavior_ir(
+        (ModuleDeclarations(StaticFinance, definitions),),
+        (BUDGET_KEY,),
+    )
+    action = read_behavior_ir(payload).action(RESERVE_KEY.identity, RESERVE_KEY.version)
+    assert action is not None
+    return action.permission
 
 
 def provision(root: Path) -> AuthorityStore:
@@ -472,17 +525,19 @@ def test_changed_intent_under_the_same_key_is_denied_without_writes(root: Path) 
 
 
 def test_missing_child_claim_refuses_before_any_handler(root: Path) -> None:
+    assert _declared_reserve_permission_from_ir() == RESERVE_PERMISSION
     session = bind_session(root)
     order_handle, budget_handle = session.handles()
+    before = (state(session.business), budget_state(session.business))
     session.authority.revoke_permission(
         SUBJECT_A, TENANT_A, "invoke", RESERVE_KEY.identity, "reserve", SCOPE, actor="operator"
     )
     refused(session.invoke(order_handle, budget_handle))
     assert _COUNTS == {"root": 0, "child": 0}
-    assert state(session.business) == ("PENDING_APPROVAL", None, 1)
-    assert budget_state(session.business) == (0, 1)
+    assert (state(session.business), budget_state(session.business)) == before
     assert session.observed == []
     assert ledger_rows(session.business) == []
+    assert _outbox_rows(session.business) == []
 
 
 def test_missing_read_grant_refuses_before_any_handler(root: Path) -> None:

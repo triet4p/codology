@@ -445,6 +445,53 @@ def test_invalid_behavior_facts_fail_closed_before_catalog(
     assert raised.value.path.endswith(path_suffix)
 
 
+@pytest.mark.parametrize(
+    ("location", "field_name"),
+    (
+        ("extension", "handler"),
+        ("function", "code"),
+        ("action", "credentials"),
+        ("action", "session"),
+        ("action", "grants"),
+        ("effect", "connection"),
+        ("effect", "configSecret"),
+        ("extension", "password"),
+        ("extension", "secret"),
+        ("extension", "token"),
+        ("extension", "apiKey"),
+        ("extension", "privateKey"),
+        ("extension", "principal"),
+        ("extension", "database"),
+        ("extension", "connectionString"),
+        ("extension", "liveGrant"),
+        ("extension", "roleBinding"),
+        ("extension", "authorization"),
+        ("extension", "intent"),
+        ("extension", "ledger"),
+        ("extension", "receipt"),
+        ("extension", "execution"),
+    ),
+)
+def test_behavior_reader_rejects_executable_and_live_authority_fields(
+    location: str, field_name: str
+) -> None:
+    document = _raw_document()
+    if location == "extension":
+        target = _behavior(document)
+    elif location == "function":
+        target = _record(document, "functions", "behavior.available_stock")
+    elif location == "action":
+        target = _record(document, "actions", "behavior.place_order")
+    else:
+        target = _record(document, "effects", "behavior.submit_order")
+    target[field_name] = "inert test data"
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_behavior_ir(_payload(document))
+    assert raised.value.code == "unknown_behavior_field"
+    assert raised.value.path.endswith(f"/{field_name}")
+
+
 def test_structural_only_and_unknown_behavior_versions_do_not_yield_catalogs() -> None:
     structural_only = _raw_document()
     del structural_only["extensions"]

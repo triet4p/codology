@@ -362,6 +362,113 @@ test("behavior reader rejects the shared cross-language negative matrix with mat
   }
 });
 
+test("behavior reader rejects executable and live authority fields", () => {
+  const cases: readonly {
+    readonly mutate: (document: JsonObject) => string;
+  }[] = [
+    {
+      mutate: (document) => {
+        behavior(document).handler = "inert test data";
+        return `${EXTENSION_PATH}/handler`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "functions", "behavior.available_stock").code = "inert test data";
+        return `${recordPath(document, "functions", "behavior.available_stock")}/code`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "actions", "behavior.place_order").credentials = "inert test data";
+        return `${recordPath(document, "actions", "behavior.place_order")}/credentials`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "actions", "behavior.place_order").session = "inert test data";
+        return `${recordPath(document, "actions", "behavior.place_order")}/session`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "actions", "behavior.place_order").grants = "inert test data";
+        return `${recordPath(document, "actions", "behavior.place_order")}/grants`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "effects", "behavior.submit_order").connection = "inert test data";
+        return `${recordPath(document, "effects", "behavior.submit_order")}/connection`;
+      },
+    },
+    {
+      mutate: (document) => {
+        record(document, "effects", "behavior.submit_order").configSecret = "inert test data";
+        return `${recordPath(document, "effects", "behavior.submit_order")}/configSecret`;
+      },
+    },
+    {
+      mutate: (document) => {
+        behavior(document).intent = "inert test data";
+        return `${EXTENSION_PATH}/intent`;
+      },
+    },
+    {
+      mutate: (document) => {
+        behavior(document).ledger = "inert test data";
+        return `${EXTENSION_PATH}/ledger`;
+      },
+    },
+    {
+      mutate: (document) => {
+        behavior(document).receipt = "inert test data";
+        return `${EXTENSION_PATH}/receipt`;
+      },
+    },
+    {
+      mutate: (document) => {
+        behavior(document).execution = "inert test data";
+        return `${EXTENSION_PATH}/execution`;
+      },
+    },
+  ];
+
+  for (const entry of cases) {
+    const document = rawDocument();
+    const expectedPath = entry.mutate(document);
+    assert.throws(() => BehaviorIrDocument.parse(documentText(document)), (error: unknown) => {
+      assert.ok(error instanceof BehaviorIrError);
+      assert.equal(error.code, "unknown_behavior_field");
+      assert.equal(error.path, expectedPath);
+      return true;
+    });
+  }
+
+  for (const field of [
+    "password",
+    "secret",
+    "token",
+    "apiKey",
+    "privateKey",
+    "principal",
+    "database",
+    "connectionString",
+    "liveGrant",
+    "authorization",
+    "roleBinding",
+  ]) {
+    const document = rawDocument();
+    behavior(document)[field] = "inert test data";
+    assert.throws(() => BehaviorIrDocument.parse(documentText(document)), (error: unknown) => {
+      assert.ok(error instanceof BehaviorIrError);
+      assert.equal(error.code, "unknown_behavior_field");
+      assert.equal(error.path, `${EXTENSION_PATH}/${field}`);
+      return true;
+    });
+  }
+});
+
 test("structural-only and future behavior documents do not yield silent catalogs", () => {
   const structuralOnly = rawDocument();
   delete structuralOnly.extensions;
