@@ -694,3 +694,4 @@ export function parseIrDocument(input: string): IrDocument {
   return IrDocument.parse(input);
 }
 export * from "./structural.js";
+export * from "./behavior.js";
