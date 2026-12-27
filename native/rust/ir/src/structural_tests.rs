@@ -510,21 +510,11 @@ fn invalid_utf8_numbers_and_surrogates_are_rejected_as_invalid_json() {
 }
 
 #[test]
-fn jcs_integer_safe_range_matches_python_reader() {
+fn accepts_finite_jcs_number_values_beyond_integer_safe_range() {
     const PATH: &str = "/extensions/org.example.note~11/purpose";
     for token in [
         "9007199254740991",
         "-9007199254740991",
-        "9007199254740993.0",
-        "9007199254740993e0",
-        "1.5",
-    ] {
-        let source = FIXTURE.replace("\"documentation-only\"", token);
-        StructuralIrDocument::load_str(&source)
-            .unwrap_or_else(|error| panic!("expected valid numeric token {token}: {error}"));
-    }
-
-    for token in [
         "9007199254740992",
         "9007199254740993",
         "-9007199254740992",
@@ -532,19 +522,19 @@ fn jcs_integer_safe_range_matches_python_reader() {
         "18446744073709551615",
         "18446744073709551616",
         "9999999999999999999999999999999999999999",
+        "9007199254740993.0",
+        "9007199254740993e0",
+        "1.5",
+        "1e308",
     ] {
         let source = FIXTURE.replace("\"documentation-only\"", token);
-        let error = assert_error(&source, "invalid_json", PATH);
-        assert_eq!(error.path, PATH);
+        StructuralIrDocument::load_str(&source)
+            .unwrap_or_else(|error| panic!("expected finite numeric token {token}: {error}"));
     }
 
-    let positive = FIXTURE.replace("\"documentation-only\"", "9007199254740993");
-    let error = assert_error(&positive, "invalid_json", PATH);
-    assert_eq!(
-        error.expected.as_deref(),
-        Some("integer magnitude at most 9007199254740991")
-    );
-    assert_eq!(error.actual.as_deref(), Some("9007199254740993"));
+    let non_finite = FIXTURE.replace("\"documentation-only\"", "1e999");
+    let error = assert_error(&non_finite, "invalid_json", PATH);
+    assert_eq!(error.path, PATH);
 }
 
 #[test]

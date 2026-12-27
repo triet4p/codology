@@ -12,7 +12,6 @@ from typing import Literal, cast
 
 from codology.model._structural_ir_types import _fail, _pointer
 
-_MAX_SAFE_INTEGER = 2**53 - 1
 _MAX_JSON_CONTAINER_DEPTH = 1024
 _JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
 
@@ -250,18 +249,19 @@ def _validate_json_tree(root: object) -> None:
                 expected="finite JSON number",
                 actual=value,
             )
-        elif (
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and abs(value) > _MAX_SAFE_INTEGER
-        ):
-            _fail(
-                "invalid_json",
-                "JSON integers must be exactly representable by JCS.",
-                path=path,
-                expected=f"integer magnitude at most {_MAX_SAFE_INTEGER}",
-                actual=value,
-            )
+        elif isinstance(value, int) and not isinstance(value, bool):
+            try:
+                finite = math.isfinite(float(value))
+            except OverflowError:
+                finite = False
+            if not finite:
+                _fail(
+                    "invalid_json",
+                    "JSON numbers must have finite JCS representations.",
+                    path=path,
+                    expected="finite JSON number",
+                    actual=value,
+                )
 
 
 def _valid_unicode(value: str) -> bool:

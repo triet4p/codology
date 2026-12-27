@@ -35,7 +35,6 @@ export function parseApproval(
   params: readonly BehaviorParameter[],
   structural: StructuralIrDocument,
   header: Omit<BehaviorParseContext, "kind">,
-  numberKinds: ReadonlyMap<string, "int" | "float">,
 ): ApprovalDefinition {
   const context: BehaviorParseContext = { ...header, kind: "Action" };
   const record = closedBehaviorObject(raw, path, ["role", "selfApproval", "when"], "approval record", context);
@@ -48,7 +47,7 @@ export function parseApproval(
       actual: selfApproval,
     });
   }
-  const when = parsePredicate(record.when, behaviorPointer(path, "when"), params, structural, context, numberKinds);
+  const when = parsePredicate(record.when, behaviorPointer(path, "when"), params, structural, context);
   return Object.freeze({ role, selfApproval, when });
 }
 
@@ -73,7 +72,6 @@ function parsePredicate(
   params: readonly BehaviorParameter[],
   structural: StructuralIrDocument,
   context: BehaviorParseContext,
-  numberKinds: ReadonlyMap<string, "int" | "float">,
 ): ApprovalPredicate {
   const stack: PredicateTask[] = [{ phase: "visit", raw, path }];
   const results: ApprovalPredicate[] = [];
@@ -123,7 +121,7 @@ function parsePredicate(
       const operandKind = parseOperandKind(comparison.right, rightPath, context);
       const right: ApprovalOperand = operandKind === "field"
         ? parseFieldOperand(comparison.right, rightPath, params, structural, context)
-        : parseLiteralOperand(comparison.right, rightPath, context, numberKinds);
+        : parseLiteralOperand(comparison.right, rightPath, context);
       const rightScalar = right.kind === "field" ? right.scalarType : right.type;
       if (left.scalarType !== rightScalar) {
         behaviorFail("invalid_behavior_value", rightPath, "approval operands must have the same exact scalar type.", {
@@ -261,7 +259,6 @@ function parseLiteralOperand(
   raw: unknown,
   path: string,
   context: BehaviorParseContext,
-  numberKinds: ReadonlyMap<string, "int" | "float">,
 ): ApprovalLiteral {
   const item = closedBehaviorObject(raw, path, ["kind", "type", "value"], "approval literal operand", context);
   if (item.kind !== "literal") {
@@ -286,9 +283,9 @@ function parseLiteralOperand(
   const valid = name === "bool"
     ? typeof value === "boolean"
     : name === "int"
-      ? typeof value === "number" && Number.isSafeInteger(value) && numberKinds.get(valuePath) === "int"
+      ? typeof value === "number" && Number.isSafeInteger(value)
       : name === "float"
-        ? typeof value === "number" && Number.isFinite(value) && numberKinds.get(valuePath) === "float"
+        ? typeof value === "number" && Number.isFinite(value)
         : typeof value === "string";
   if (!valid) {
     behaviorFail("invalid_behavior_value", valuePath, "approval literal value must have exactly its declared JSON scalar type.", {
@@ -300,7 +297,10 @@ function parseLiteralOperand(
   if (name === "bool" && typeof value === "boolean") {
     return Object.freeze({ kind: "literal", type: name, value });
   }
-  if ((name === "int" || name === "float") && typeof value === "number") {
+  if (name === "float" && typeof value === "number") {
+    return Object.freeze({ kind: "literal", type: name, value: value === 0 ? 0 : value });
+  }
+  if (name === "int" && typeof value === "number") {
     return Object.freeze({ kind: "literal", type: name, value });
   }
   if (name === "str" && typeof value === "string") {
@@ -384,90 +384,3 @@ function fieldsForFieldType(
   return undefined;
 }
 
-export function collectNumberKinds(input: string): ReadonlyMap<string, "int" | "float"> {
-  const kinds = new Map<string, "int" | "float">();
-  let index = 0;
-
-  function whitespace(): void {
-    while (index < input.length && /\s/.test(input[index] ?? "")) index += 1;
-  }
-
-  function stringToken(): string {
-    const start = index;
-    index += 1;
-    while (index < input.length) {
-      const char = input[index];
-      index += 1;
-      if (char === "\\") {
-        index += 1;
-      } else if (char === '"') {
-        const decoded: unknown = JSON.parse(input.slice(start, index));
-        if (typeof decoded !== "string") throw new Error("JSON string token invariant failed");
-        return decoded;
-      }
-    }
-    throw new Error("validated JSON string token was not closed");
-  }
-
-  function visit(path: string): void {
-    whitespace();
-    const next = input[index];
-    if (next === "{") {
-      index += 1;
-      whitespace();
-      if (input[index] === "}") {
-        index += 1;
-        return;
-      }
-      while (index < input.length) {
-        whitespace();
-        const key = stringToken();
-        whitespace();
-        index += 1;
-        visit(behaviorPointer(path, key));
-        whitespace();
-        if (input[index] === "}") {
-          index += 1;
-          return;
-        }
-        index += 1;
-      }
-      return;
-    }
-    if (next === "[") {
-      index += 1;
-      whitespace();
-      if (input[index] === "]") {
-        index += 1;
-        return;
-      }
-      let itemIndex = 0;
-      while (index < input.length) {
-        visit(behaviorPointer(path, itemIndex));
-        itemIndex += 1;
-        whitespace();
-        if (input[index] === "]") {
-          index += 1;
-          return;
-        }
-        index += 1;
-      }
-      return;
-    }
-    if (next === '"') {
-      stringToken();
-      return;
-    }
-    if (next === "-" || (next !== undefined && next >= "0" && next <= "9")) {
-      const start = index;
-      while (index < input.length && !/[\s,}\]]/.test(input[index] ?? "")) index += 1;
-      const token = input.slice(start, index);
-      kinds.set(path, token.includes(".") || token.includes("e") || token.includes("E") ? "float" : "int");
-      return;
-    }
-    while (index < input.length && !/[\s,}\]]/.test(input[index] ?? "")) index += 1;
-  }
-
-  visit("");
-  return kinds;
-}

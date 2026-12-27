@@ -19,6 +19,7 @@ const functionOraclePath = fileURLToPath(new URL("../../../../tests/fixtures/beh
 const actionOraclePath = fileURLToPath(new URL("../../../../tests/fixtures/behavior-ir-action-query.json", import.meta.url));
 const effectOraclePath = fileURLToPath(new URL("../../../../tests/fixtures/behavior-ir-effect-query.json", import.meta.url));
 const approvalOraclePath = fileURLToPath(new URL("../../../../tests/fixtures/behavior-ir-approval-query.json", import.meta.url));
+const numericFixturePath = fileURLToPath(new URL("../../../../tests/fixtures/behavior-ir-approval-jcs-numbers.json", import.meta.url));
 const EXTENSION = "org.codology.behavior/1";
 const EXTENSION_PATH = "/extensions/org.codology.behavior~11";
 
@@ -68,10 +69,7 @@ function recordPath(document: JsonObject, section: string, identity: string): st
 }
 
 function documentText(document: JsonObject): string {
-  return JSON.stringify(document).replace(
-    /("kind":"scalar","name":"float"\},"value":)(-?\d+)(?=[,}])/g,
-    "$1$2.0",
-  );
+  return JSON.stringify(document);
 }
 
 function behaviorReferenceWire(reference: { readonly kind: string; readonly identity: string; readonly version: string }): JsonObject {
@@ -145,6 +143,40 @@ function predicateWire(predicate: ApprovalPredicate): JsonObject {
 function approvalWire(approval: ApprovalDefinition): JsonObject {
   return { role: approval.role, selfApproval: approval.selfApproval, when: predicateWire(approval.when) };
 }
+function numericLiteralResults(document: BehaviorIrDocument): readonly { readonly type: string; readonly value: unknown }[] {
+  const approval = document.approval("behavior.review_request", "1.0.0");
+  if (approval === null || approval === undefined || approval.when.op !== "all") {
+    throw new Error("numeric fixture approval query is missing");
+  }
+  return approval.when.parts.map((part) => {
+    if (part.op !== "compare" || part.right.kind !== "literal") {
+      throw new Error("numeric fixture comparison literal is missing");
+    }
+    return { type: part.right.type, value: part.right.value };
+  });
+}
+
+function numericParts(document: JsonObject): unknown[] {
+  const approval = object(record(document, "actions", "behavior.review_request").approval);
+  return array(object(approval.when).parts);
+}
+
+function noncanonicalNumericText(): string {
+  let text = readFileSync(numericFixturePath, "utf8");
+  const replacements: readonly (readonly [string, string])[] = [
+    ["\"name\":\"float\"},\"value\":1}", "\"name\":\"float\"},\"value\":1.0}"],
+    ["\"name\":\"float\"},\"value\":100000000000000000000}", "\"name\":\"float\"},\"value\":1e20}"],
+    ["\"name\":\"float\"},\"value\":1e-7}", "\"name\":\"float\"},\"value\":0.0000001}"],
+    ["\"name\":\"float\"},\"value\":0}", "\"name\":\"float\"},\"value\":-0.0}"],
+    ["\"name\":\"int\"},\"value\":1}", "\"name\":\"int\"},\"value\":1e0}"],
+    ["\"name\":\"int\"},\"value\":-7}", "\"name\":\"int\"},\"value\":-7.0}"],
+  ];
+  for (const [canonical, handwritten] of replacements) {
+    if (!text.includes(canonical)) throw new Error("numeric fixture token is missing");
+    text = text.replace(canonical, handwritten);
+  }
+  return text;
+}
 
 function firstApprovalComparison(document: JsonObject): JsonObject {
   const approval = object(record(document, "actions", "behavior.review_request").approval);
@@ -152,6 +184,49 @@ function firstApprovalComparison(document: JsonObject): JsonObject {
   const first = array(when.parts)[0];
   return object(first);
 }
+
+test("reads exporter JCS numeric literals by value and rejects invalid typed values", () => {
+  const expected = [
+    { type: "float", value: 1 },
+    { type: "float", value: 1e20 },
+    { type: "float", value: 1e-7 },
+    { type: "float", value: 0 },
+    { type: "int", value: 1 },
+    { type: "int", value: -7 },
+    { type: "int", value: 9007199254740991 },
+  ];
+  for (const payload of [readFileSync(numericFixturePath, "utf8"), noncanonicalNumericText()]) {
+    assert.deepEqual(
+      numericLiteralResults(BehaviorIrDocument.parse(payload)),
+      expected,
+    );
+  }
+
+  const nonintegral = object(JSON.parse(readFileSync(numericFixturePath, "utf8")));
+  const parts = numericParts(nonintegral);
+  object(object(parts[4]).right).value = 1.5;
+  assert.throws(() => BehaviorIrDocument.parse(documentText(nonintegral)), (error: unknown) => {
+    assert.ok(error instanceof BehaviorIrError);
+    assert.equal(error.code, "invalid_behavior_value");
+    assert.ok(error.path.endsWith("/approval/when/parts/4/right/value"));
+    return true;
+  });
+
+  const unsafe = object(JSON.parse(readFileSync(numericFixturePath, "utf8")));
+  const unsafeParts = numericParts(unsafe);
+  object(object(unsafeParts[6]).right).value = 9007199254740992;
+  assert.throws(() => BehaviorIrDocument.parse(documentText(unsafe)), (error: unknown) => {
+    assert.ok(error instanceof BehaviorIrError);
+    assert.equal(error.code, "invalid_behavior_value");
+    return true;
+  });
+
+  const nonfinite = readFileSync(numericFixturePath, "utf8").replace(
+    "\"name\":\"float\"},\"value\":1}",
+    "\"name\":\"float\"},\"value\":1e400}",
+  );
+  assert.throws(() => BehaviorIrDocument.parse(nonfinite));
+});
 
 test("hand-authored catalog returns typed Function, Action, Effect, Approval, and permission queries", () => {
   const document = BehaviorIrDocument.parse(readFileSync(fixturePath, "utf8"));

@@ -418,34 +418,33 @@ test("rejects duplicate JSON properties and unsupported nested JSON edge cases",
   expectError(() => StructuralIrDocument.parse('{"identity":"\\ud800"}'), "invalid_json", "/identity");
 });
 
-test("checks JCS integer syntax bounds without rejecting decimal or exponent spellings", () => {
+test("accepts finite JCS number values beyond integer safe range", () => {
   const accepted = [
     "9007199254740991",
     "-9007199254740991",
+    "9007199254740992",
+    "9007199254740993",
+    "-9007199254740992",
+    "-9007199254740993",
+    "18446744073709551615",
+    "18446744073709551616",
+    "9999999999999999999999999999999999999999",
     "9007199254740993.0",
     "9007199254740993e0",
     "1.5",
+    "1e308",
     "-0",
   ];
   for (const token of accepted) {
     assert.equal(StructuralIrDocument.parse(extensionPurpose(token)).irFormat, "codology.ir.minimal/2");
   }
 
-  const rejected = [
-    "9007199254740992",
-    "-9007199254740992",
-    "9007199254740993",
-    "18446744073709551615",
-    "1e999",
-  ];
-  for (const token of rejected) {
-    assert.throws(() => StructuralIrDocument.parse(extensionPurpose(token)), (error: unknown) => {
-      assert.ok(error instanceof StructuralIrError);
-      assert.equal(error.code, "invalid_json");
-      assert.equal(error.path, "/extensions/org.example.note~11/purpose");
-      return true;
-    });
-  }
+  assert.throws(() => StructuralIrDocument.parse(extensionPurpose("1e999")), (error: unknown) => {
+    assert.ok(error instanceof StructuralIrError);
+    assert.equal(error.code, "invalid_json");
+    assert.equal(error.path, "/extensions/org.example.note~11/purpose");
+    return true;
+  });
 });
 
 test("rejects whitespace-only structural strings but preserves nonblank spelling", () => {

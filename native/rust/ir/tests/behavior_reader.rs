@@ -7,6 +7,8 @@ use codology_ir::{
 use serde_json::{json, Value};
 
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/behavior-ir-reader.json");
+const NUMERIC_FIXTURE: &str =
+    include_str!("../../../../tests/fixtures/behavior-ir-approval-jcs-numbers.json");
 const EXTENSION: &str = "org.codology.behavior/1";
 
 fn ref_wire(reference: &StructuralReference) -> Value {
@@ -160,6 +162,44 @@ fn record_mut<'a>(document: &'a mut Value, collection: &str, identity: &str) -> 
         })
         .expect("fixture has the requested behavior record")
 }
+fn numeric_literal_value_mut(document: &mut Value, index: usize) -> &mut Value {
+    record_mut(document, "actions", "behavior.review_request")
+        .get_mut("approval")
+        .and_then(Value::as_object_mut)
+        .and_then(|approval| approval.get_mut("when"))
+        .and_then(Value::as_object_mut)
+        .and_then(|when| when.get_mut("parts"))
+        .and_then(Value::as_array_mut)
+        .and_then(|parts| parts.get_mut(index))
+        .and_then(Value::as_object_mut)
+        .and_then(|comparison| comparison.get_mut("right"))
+        .and_then(Value::as_object_mut)
+        .and_then(|literal| literal.get_mut("value"))
+        .expect("numeric fixture has the requested literal")
+}
+
+fn numeric_literal_results(document: &BehaviorIrDocument) -> Vec<(String, Value)> {
+    let action = document
+        .action("behavior.review_request", "1.0.0")
+        .expect("numeric fixture action exists");
+    let approval = action.approval.as_ref().expect("approval metadata exists");
+    let wire = approval_wire(approval);
+    wire["when"]["parts"]
+        .as_array()
+        .expect("approval parts exist")
+        .iter()
+        .map(|part| {
+            let right = &part["right"];
+            (
+                right["type"]["name"]
+                    .as_str()
+                    .expect("literal scalar type exists")
+                    .to_owned(),
+                right["value"].clone(),
+            )
+        })
+        .collect()
+}
 
 fn first_approval_comparison(document: &mut Value) -> &mut Value {
     record_mut(document, "actions", "behavior.review_request")
@@ -266,6 +306,74 @@ fn shared_hand_authored_catalog_matches_exporter_query_oracles() {
         .structural()
         .module("behavior.inventory", "1.0.0")
         .is_some());
+}
+
+#[test]
+fn exporter_jcs_numbers_roundtrip_as_typed_query_values() {
+    let document =
+        BehaviorIrDocument::load_str(NUMERIC_FIXTURE).expect("exporter bytes should validate");
+    let expected = vec![
+        ("float".to_owned(), json!(1.0)),
+        ("float".to_owned(), json!(1e20)),
+        ("float".to_owned(), json!(1e-7)),
+        ("float".to_owned(), json!(0.0)),
+        ("int".to_owned(), json!(1)),
+        ("int".to_owned(), json!(-7)),
+        ("int".to_owned(), json!(9007199254740991i64)),
+    ];
+    let actual = numeric_literal_results(&document);
+    assert_eq!(actual, expected);
+    assert!(actual[3].1.as_f64().unwrap().is_sign_positive());
+
+    let mut noncanonical = NUMERIC_FIXTURE.to_owned();
+    for (canonical, handwritten) in [
+        (
+            "\"name\":\"float\"},\"value\":1}",
+            "\"name\":\"float\"},\"value\":1.0}",
+        ),
+        (
+            "\"name\":\"float\"},\"value\":100000000000000000000}",
+            "\"name\":\"float\"},\"value\":1e20}",
+        ),
+        (
+            "\"name\":\"float\"},\"value\":1e-7}",
+            "\"name\":\"float\"},\"value\":0.0000001}",
+        ),
+        (
+            "\"name\":\"float\"},\"value\":0}",
+            "\"name\":\"float\"},\"value\":-0.0}",
+        ),
+        (
+            "\"name\":\"int\"},\"value\":1}",
+            "\"name\":\"int\"},\"value\":1e0}",
+        ),
+        (
+            "\"name\":\"int\"},\"value\":-7}",
+            "\"name\":\"int\"},\"value\":-7.0}",
+        ),
+    ] {
+        assert!(noncanonical.contains(canonical));
+        noncanonical = noncanonical.replacen(canonical, handwritten, 1);
+    }
+    let parsed =
+        BehaviorIrDocument::load_str(&noncanonical).expect("hand-written numeric forms validate");
+    let parsed_values = numeric_literal_results(&parsed);
+    assert_eq!(parsed_values, expected);
+    assert!(parsed_values[3].1.as_f64().unwrap().is_sign_positive());
+
+    for (index, value) in [(4, json!(1.5)), (6, json!(9007199254740992u64))] {
+        let mut invalid = serde_json::from_str::<Value>(NUMERIC_FIXTURE).unwrap();
+        *numeric_literal_value_mut(&mut invalid, index) = value;
+        let error = BehaviorIrDocument::load_str(&invalid.to_string())
+            .expect_err("invalid integer literals fail closed");
+        assert_eq!(error.code, "invalid_behavior_value");
+    }
+
+    let nonfinite = NUMERIC_FIXTURE.replace(
+        "\"name\":\"float\"},\"value\":1}",
+        "\"name\":\"float\"},\"value\":1e400}",
+    );
+    assert!(BehaviorIrDocument::load_str(&nonfinite).is_err());
 }
 
 #[test]

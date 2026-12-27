@@ -21,6 +21,7 @@
 - Added experimental Python module/export and ObjectType/Value/Field/Link projection slices for structural IR `/2`. The definition slice preserves exact identity, owner, revision, key type, declared field metadata, named Value references, context-local inline values, and named Link targets with cardinality, requiredness, navigability and export visibility; unsupported field annotations fail closed. Complete `/2` document generation remains separate work; Python and TypeScript readers are additive, and historical `/1` behavior remains unchanged.
 
 ### Fixed
+- Python, Rust and TypeScript behavior readers now accept JCS-canonical numeric literals by value, normalize them to their declared scalar type, and apply the same finite-float and safe-integer bounds to hand-written JSON.
 - TypeScript domain generation now emits valid decode code for optional fields, so additive optional-field schemas retain absence and can compile.
 
 ## [0.1.0] - 2026-12-15

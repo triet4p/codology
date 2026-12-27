@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 
 const MAX_JSON_DEPTH: usize = 1024;
-const JCS_MAX_SAFE_INTEGER: &str = "9007199254740991";
 
 #[derive(Debug)]
 pub(super) struct JsonIssue {
@@ -511,27 +510,19 @@ fn scan_number(source: &str, cursor: &mut usize, path: &str) -> Result<Value, Js
     }
     let token = &source[start..*cursor];
     match serde_json::from_str::<Value>(token) {
-        Ok(Value::Number(_)) if integer_exceeds_jcs_safe_range(token) => Err(JsonIssue {
-            code: "invalid_json",
-            path: path.to_owned(),
-            message: "JSON integers must be exactly representable by JCS.".to_owned(),
-            identity: None,
-            version: None,
-            expected: Some(format!("integer magnitude at most {JCS_MAX_SAFE_INTEGER}")),
-            actual: Some(token.to_owned()),
-        }),
-        Ok(value @ Value::Number(_)) => Ok(value),
-        _ => Err(invalid_json(path.to_owned(), "invalid JSON number", None)),
+        Ok(value)
+            if value
+                .as_number()
+                .is_some_and(|number| number.as_f64().is_some_and(f64::is_finite)) =>
+        {
+            Ok(value)
+        }
+        _ => Err(invalid_json(
+            path.to_owned(),
+            "invalid or non-finite JSON number",
+            None,
+        )),
     }
-}
-
-fn integer_exceeds_jcs_safe_range(token: &str) -> bool {
-    if token.bytes().any(|byte| matches!(byte, b'.' | b'e' | b'E')) {
-        return false;
-    }
-    let digits = token.strip_prefix('-').unwrap_or(token);
-    digits.len() > JCS_MAX_SAFE_INTEGER.len()
-        || (digits.len() == JCS_MAX_SAFE_INTEGER.len() && digits > JCS_MAX_SAFE_INTEGER)
 }
 
 fn skip_space(source: &str, cursor: &mut usize) {

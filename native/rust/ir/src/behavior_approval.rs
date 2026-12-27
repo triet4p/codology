@@ -9,7 +9,7 @@ use super::behavior_types::{
 use super::structural_common::{diagnostic, pointer, Context, StructuralIrError};
 use super::structural_ir::StructuralIrDocument;
 use super::structural_types::{ScalarName, StructuralField, StructuralFieldType, StructuralKey};
-use serde_json::Value;
+use serde_json::{Number, Value};
 use std::collections::HashMap;
 
 const OPERATORS: &[&str] = &["!=", "<", "<=", "==", ">", ">="];
@@ -424,13 +424,11 @@ fn parse_literal(
         ScalarName::Bool => value.as_bool().map(ApprovalLiteralValue::Bool),
         ScalarName::Int => value
             .as_number()
-            .filter(|number| is_integer_number(number))
-            .cloned()
+            .and_then(normalize_integer_number)
             .map(ApprovalLiteralValue::Int),
         ScalarName::Float => value
             .as_number()
-            .filter(|number| is_float_number(number) && number.as_f64().is_some_and(f64::is_finite))
-            .cloned()
+            .and_then(normalize_float_number)
             .map(ApprovalLiteralValue::Float),
         ScalarName::Str => value
             .as_str()
@@ -570,14 +568,21 @@ fn string_sequence(
         .collect()
 }
 
-fn is_integer_number(number: &serde_json::Number) -> bool {
-    let text = number.to_string();
-    !text.contains('.') && !text.contains('e') && !text.contains('E')
+fn normalize_integer_number(number: &Number) -> Option<Number> {
+    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    let value = number.as_f64()?;
+    if !value.is_finite() || value.fract() != 0.0 || value.abs() > MAX_SAFE_INTEGER {
+        return None;
+    }
+    Some(Number::from(value as i64))
 }
 
-fn is_float_number(number: &serde_json::Number) -> bool {
-    let text = number.to_string();
-    text.contains('.') || text.contains('e') || text.contains('E')
+fn normalize_float_number(number: &Number) -> Option<Number> {
+    let value = number.as_f64()?;
+    if !value.is_finite() {
+        return None;
+    }
+    Number::from_f64(if value == 0.0 { 0.0 } else { value })
 }
 
 fn field_type_name(field_type: &StructuralFieldType) -> &'static str {

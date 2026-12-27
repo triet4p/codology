@@ -42,6 +42,7 @@ from codology.model._behavior_ir_validation import (
 from codology.model._structural_ir_types import StructuralIrDocument, StructuralKey, _fail, _pointer
 
 _LITERAL_NAMES = frozenset({"bool", "float", "int", "str"})
+_MAX_SAFE_INTEGER = (1 << 53) - 1
 _OPERATORS = frozenset({"!=", "<", "<=", "==", ">", ">="})
 
 
@@ -391,15 +392,37 @@ def _literal_operand(
         )
     scalar = cast(LiteralScalar, name)
     value = item["value"]
-    valid = (
-        isinstance(value, bool)
-        if scalar == "bool"
-        else isinstance(value, int) and not isinstance(value, bool)
-        if scalar == "int"
-        else isinstance(value, float) and math.isfinite(value)
-        if scalar == "float"
-        else isinstance(value, str)
-    )
+    if scalar == "bool":
+        valid = isinstance(value, bool)
+    elif scalar == "int":
+        if isinstance(value, bool):
+            valid = False
+        elif isinstance(value, int):
+            valid = -_MAX_SAFE_INTEGER <= value <= _MAX_SAFE_INTEGER
+        elif isinstance(value, float):
+            valid = (
+                math.isfinite(value)
+                and value.is_integer()
+                and -_MAX_SAFE_INTEGER <= value <= _MAX_SAFE_INTEGER
+            )
+            if valid:
+                value = int(value)
+        else:
+            valid = False
+    elif scalar == "float":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            valid = False
+        else:
+            try:
+                value = float(value)
+            except OverflowError:
+                valid = False
+            else:
+                valid = math.isfinite(value)
+                if valid and value == 0.0:
+                    value = 0.0
+    else:
+        valid = isinstance(value, str)
     if not valid:
         _invalid(
             "approval literal value must have exactly its declared JSON scalar type.",

@@ -5,7 +5,7 @@ import {
   type StructuralReference,
 } from "./structural-types.js";
 import type { StructuralIrDocument } from "./structural.js";
-import { collectNumberKinds, parseApproval } from "./behavior-approval-parser.js";
+import { parseApproval } from "./behavior-approval-parser.js";
 import { behaviorArray, behaviorString, closedBehaviorObject } from "./behavior-parse-common.js";
 import {
   behaviorCompareText,
@@ -309,7 +309,6 @@ function parseAction(
   path: string,
   seen: Set<string>,
   structural: StructuralIrDocument,
-  numberKinds: ReadonlyMap<string, "int" | "float">,
 ): ActionDefinition {
   const record = closedBehaviorObject(raw, path, ["identity", "version", "kind", "owner", "params", "reads", "writes", "calls", "permission", "commitRequirement", "approval", "effects"], "Action");
   const header = parseHeader(record, path, "Action");
@@ -337,7 +336,7 @@ function parseAction(
   }
   const approval = record.approval === null
     ? null
-    : parseApproval(record.approval, behaviorPointer(path, "approval"), params, structural, header, numberKinds);
+    : parseApproval(record.approval, behaviorPointer(path, "approval"), params, structural, header);
   const effects = parseReferenceSet(record.effects, behaviorPointer(path, "effects"), (value, itemPath) =>
     parseBehaviorReference(value, itemPath, ["Effect"]),
   );
@@ -423,10 +422,9 @@ export function parseBehaviorCatalog(
   const functionSeen = new Set<string>();
   const actionSeen = new Set<string>();
   const effectSeen = new Set<string>();
-  const numberKinds = collectNumberKinds(input);
   const functions = parseRecordArray(extension.functions, functionPath, "Function", parseFunction, functionSeen);
   const actions = parseRecordArray(extension.actions, actionPath, "Action", (value, path, seen) =>
-    parseAction(value, path, seen, structural, numberKinds), actionSeen);
+    parseAction(value, path, seen, structural), actionSeen);
   const effects = parseRecordArray(extension.effects, effectPath, "Effect", parseEffect, effectSeen);
   const sortedFunctions = Object.freeze([...functions].sort((left, right) => behaviorCompareText(left.identity, right.identity) || behaviorCompareText(left.version, right.version)));
   const sortedActions = Object.freeze([...actions].sort((left, right) => behaviorCompareText(left.identity, right.identity) || behaviorCompareText(left.version, right.version)));

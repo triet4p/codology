@@ -367,7 +367,6 @@ type JsonScanFrame =
   | { kind: "array"; path: string; state: "value-or-end" | "value" | "separator"; index: number };
 
 const MAX_JSON_DEPTH = 1024;
-const JCS_MAX_SAFE_INTEGER = "9007199254740991";
 
 function scanJsonSource(source: string): void {
   let offset = 0;
@@ -395,14 +394,9 @@ function scanJsonSource(source: string): void {
     return fail("invalid_json", "", "unterminated JSON string");
   };
   const validateNumberToken = (token: string, path: string): void => {
-    if (token.includes(".") || token.includes("e") || token.includes("E")) return;
-    const digits = token.startsWith("-") ? token.slice(1) : token;
-    if (
-      digits.length > JCS_MAX_SAFE_INTEGER.length ||
-      (digits.length === JCS_MAX_SAFE_INTEGER.length && digits > JCS_MAX_SAFE_INTEGER)
-    ) {
-      fail("invalid_json", path, "JSON integers must be exactly representable by JCS", {
-        expected: `integer magnitude at most ${JCS_MAX_SAFE_INTEGER}`,
+    if (!Number.isFinite(Number(token))) {
+      fail("invalid_json", path, "JSON numbers must have finite JCS representations", {
+        expected: "finite JSON number",
         actual: token,
       });
     }

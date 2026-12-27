@@ -25,6 +25,9 @@ _EFFECT_ACTION_IDENTITY = "behavior.send_order"
 _EFFECT_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-effect-query.json"
 _APPROVAL_MODEL_PATH = Path(__file__).parent / "fixtures" / "behavior_ir_approval_model.py"
 _APPROVAL_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-approval-query.json"
+_APPROVAL_NUMBERS_FIXTURE = (
+    Path(__file__).parent / "fixtures" / "behavior-ir-approval-jcs-numbers.json"
+)
 _APPROVAL_ACTION_IDENTITY = "behavior.review_request"
 _FUNCTION_IDENTITY = "behavior.available_stock"
 _ACTION_PARENT_IDENTITY = "behavior.place_order"
@@ -129,6 +132,19 @@ def _approval(
         Param("ratio") <= 1.0,
     )
     return Approval.conditional(when=when, role=role, self_approval=self_approval)
+
+
+def _numeric_approval() -> Approval:
+    when = all_of(
+        Param("ratio") == 1.0,
+        Param("ratio") == 1e20,
+        Param("ratio") == 1e-7,
+        Param("ratio") == -0.0,
+        Param("minimum") == 1,
+        Param("minimum") == -7,
+        Param("minimum") == 9007199254740991,
+    )
+    return Approval.conditional(when=when, role="finance_director", self_approval=False)
 
 
 def _projected_approval_payload(approval: Approval | None) -> bytes:
@@ -352,6 +368,19 @@ def test_canonical_float_numbers_match_jcs_bytes_and_preserve_nonfloat_encoding(
     )
 
 
+def test_exporter_jcs_numeric_literals_match_shared_reader_fixture() -> None:
+    payload = _projected_approval_payload(_numeric_approval())
+
+    assert payload == _APPROVAL_NUMBERS_FIXTURE.read_bytes()
+    assert b'"name":"float"},"value":1}' in payload
+    assert b'"name":"float"},"value":100000000000000000000}' in payload
+    assert b'"name":"float"},"value":1e-7}' in payload
+    assert b'"name":"float"},"value":0}' in payload
+    assert b'"name":"int"},"value":1}' in payload
+    assert b'"name":"int"},"value":-7}' in payload
+    assert b'"name":"int"},"value":9007199254740991}' in payload
+
+
 def test_approval_projection_matches_hand_authored_typed_ast_fixture() -> None:
     payload = _projected_approval_payload(_approval())
     actual = _action_record(payload, _APPROVAL_ACTION_IDENTITY)["approval"]
@@ -368,9 +397,9 @@ def test_approval_projection_matches_hand_authored_typed_ast_fixture() -> None:
 def test_approval_operator_role_and_self_approval_facts_are_observable() -> None:
     baseline = cast(
         dict[str, object],
-        _action_record(
-            _projected_approval_payload(_approval()), _APPROVAL_ACTION_IDENTITY
-        )["approval"],
+        _action_record(_projected_approval_payload(_approval()), _APPROVAL_ACTION_IDENTITY)[
+            "approval"
+        ],
     )
     strict = cast(
         dict[str, object],
@@ -405,9 +434,9 @@ def test_approval_operator_role_and_self_approval_facts_are_observable() -> None
             _APPROVAL_ACTION_IDENTITY,
         )["approval"],
     )
-    absent = _action_record(
-        _projected_approval_payload(None), _APPROVAL_ACTION_IDENTITY
-    )["approval"]
+    absent = _action_record(_projected_approval_payload(None), _APPROVAL_ACTION_IDENTITY)[
+        "approval"
+    ]
 
     assert baseline["role"] == "finance_director"
     assert role_changed["role"] == "audit_lead"
@@ -558,6 +587,7 @@ def test_duplicate_action_set_edges_are_rejected_before_export(
     assert diagnostic.group == "ir-unsupported-fact"
     assert diagnostic.location == expected_location
 
+
 def test_effect_projection_matches_query_oracle_and_keeps_payload_metadata_static() -> None:
     payload = _projected_effect_payload()
     expected = json.loads(_EFFECT_QUERY_FIXTURE.read_bytes())
@@ -605,9 +635,10 @@ def test_effect_owner_change_changes_only_its_owner_query_fact() -> None:
     assert {key: value for key, value in baseline.items() if key != "owner"} == {
         key: value for key, value in changed.items() if key != "owner"
     }
-    assert _action_record(baseline_payload, _EFFECT_ACTION_IDENTITY)["effects"] == _action_record(
-        changed_payload, _EFFECT_ACTION_IDENTITY
-    )["effects"]
+    assert (
+        _action_record(baseline_payload, _EFFECT_ACTION_IDENTITY)["effects"]
+        == _action_record(changed_payload, _EFFECT_ACTION_IDENTITY)["effects"]
+    )
 
 
 @pytest.mark.parametrize(

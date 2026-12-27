@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -33,6 +34,7 @@ _FUNCTION_ORACLE = Path(__file__).parent / "fixtures" / "behavior-ir-function-qu
 _ACTION_ORACLE = Path(__file__).parent / "fixtures" / "behavior-ir-action-query.json"
 _EFFECT_ORACLE = Path(__file__).parent / "fixtures" / "behavior-ir-effect-query.json"
 _APPROVAL_ORACLE = Path(__file__).parent / "fixtures" / "behavior-ir-approval-query.json"
+_NUMBERS_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-approval-jcs-numbers.json"
 _EXTENSION = "org.codology.behavior/1"
 
 
@@ -61,6 +63,19 @@ def _record(document: dict[str, object], section: str, identity: str) -> dict[st
 
 def _fixture_payload() -> str:
     return _payload(_raw_document())
+
+
+def _numeric_literal_results(payload: str) -> list[tuple[str, bool | float | int | str]]:
+    document = read_behavior_ir(payload)
+    action = document.action("behavior.review_request", "1.0.0")
+    assert action is not None and action.approval is not None
+    assert isinstance(action.approval.when, ApprovalAll)
+    results: list[tuple[str, bool | float | int | str]] = []
+    for predicate in action.approval.when.parts:
+        assert isinstance(predicate, ApprovalComparison)
+        assert isinstance(predicate.right, ApprovalLiteral)
+        results.append((predicate.right.type, predicate.right.value))
+    return results
 
 
 def _reference_wire(ref: StructuralReference | BehaviorReference) -> dict[str, str]:
@@ -161,6 +176,69 @@ def _effect_wire(effect: EffectDefinition) -> dict[str, object]:
 
 def _oracle(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_exporter_jcs_numeric_bytes_roundtrip_as_typed_query_values() -> None:
+    canonical = _NUMBERS_FIXTURE.read_text(encoding="utf-8")
+    expected = [
+        ("float", 1.0),
+        ("float", 1e20),
+        ("float", 1e-7),
+        ("float", 0.0),
+        ("int", 1),
+        ("int", -7),
+        ("int", 9007199254740991),
+    ]
+    expected_value_types = [float, float, float, float, int, int, int]
+
+    for payload in (canonical, _noncanonical_jcs_numeric_payload(canonical)):
+        actual = _numeric_literal_results(payload)
+        assert actual == expected
+        assert [type(value) for _, value in actual] == expected_value_types
+        assert isinstance(actual[3][1], float)
+        assert math.copysign(1.0, actual[3][1]) == 1.0
+
+
+def _noncanonical_jcs_numeric_payload(payload: str) -> str:
+    replacements = (
+        ('"name":"float"},"value":1}', '"name":"float"},"value":1.0}'),
+        (
+            '"name":"float"},"value":100000000000000000000}',
+            '"name":"float"},"value":1e20}',
+        ),
+        ('"name":"float"},"value":1e-7}', '"name":"float"},"value":0.0000001}'),
+        ('"name":"float"},"value":0}', '"name":"float"},"value":-0.0}'),
+        ('"name":"int"},"value":1}', '"name":"int"},"value":1e0}'),
+        ('"name":"int"},"value":-7}', '"name":"int"},"value":-7.0}'),
+    )
+    for canonical, handwritten in replacements:
+        assert canonical in payload
+        payload = payload.replace(canonical, handwritten, 1)
+    return payload
+
+
+def test_numeric_reader_rejects_nonintegral_unsafe_and_nonfinite_values() -> None:
+    canonical = _NUMBERS_FIXTURE.read_text(encoding="utf-8")
+    nonintegral = canonical.replace('"name":"int"},"value":1}', '"name":"int"},"value":1.5}', 1)
+    with pytest.raises(StructuralIrError) as raised:
+        read_behavior_ir(nonintegral)
+    assert raised.value.code == "invalid_behavior_value"
+    assert raised.value.path.endswith("/approval/when/parts/4/right/value")
+
+    unsafe = canonical.replace(
+        '"name":"int"},"value":9007199254740991}',
+        '"name":"int"},"value":9007199254740992}',
+        1,
+    )
+    with pytest.raises(StructuralIrError) as raised:
+        read_behavior_ir(unsafe)
+    assert raised.value.code == "invalid_behavior_value"
+    assert raised.value.path.endswith("/approval/when/parts/6/right/value")
+
+    nonfinite = canonical.replace('"name":"float"},"value":1}', '"name":"float"},"value":1e400}', 1)
+    with pytest.raises(StructuralIrError) as raised:
+        read_behavior_ir(nonfinite)
+    assert raised.value.code == "invalid_json"
 
 
 def test_hand_authored_queries_match_exporter_oracles_and_expose_typed_results() -> None:
