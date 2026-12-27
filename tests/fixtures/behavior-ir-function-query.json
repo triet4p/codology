@@ -1,0 +1,51 @@
+{
+  "identity": "behavior.available_stock",
+  "version": "1.0.0",
+  "kind": "Function",
+  "owner": {
+    "identity": "behavior.inventory",
+    "version": "1.0.0"
+  },
+  "params": [
+    {
+      "name": "source",
+      "type": {
+        "kind": "objectRef",
+        "target": {
+          "kind": "ObjectType",
+          "identity": "behavior.primary_source",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "name": "request",
+      "type": {
+        "kind": "valueRef",
+        "target": {
+          "kind": "Value",
+          "identity": "behavior.stock_request",
+          "version": "1.0.0"
+        }
+      }
+    }
+  ],
+  "result": {
+    "kind": "scalar",
+    "name": "int"
+  },
+  "reads": [
+    {
+      "kind": "ObjectType",
+      "identity": "behavior.primary_source",
+      "version": "1.0.0"
+    }
+  ],
+  "calls": [],
+  "permission": "behavior.read_stock",
+  "dependency": {
+    "kind": "Composition",
+    "identity": "behavior.stock_sources",
+    "version": "1.0.0"
+  }
+}
