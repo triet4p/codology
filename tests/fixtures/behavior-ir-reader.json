@@ -1,0 +1,349 @@
+{
+  "irFormat": "codology.ir.minimal/2",
+  "modules": [
+    {
+      "identity": "behavior.inventory",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "Composition", "identity": "behavior.stock_sources", "version": "1.0.0"},
+        {"kind": "Interface", "identity": "behavior.stock_source", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "behavior.primary_source", "version": "1.0.0"},
+        {"kind": "Value", "identity": "behavior.stock_request", "version": "1.0.0"}
+      ]
+    },
+    {
+      "identity": "behavior.action_inventory",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "ObjectType", "identity": "behavior.inventory_item", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "behavior.purchase_order", "version": "1.0.0"},
+        {"kind": "Value", "identity": "behavior.order_request", "version": "1.0.0"}
+      ]
+    },
+    {
+      "identity": "behavior.effect_action_owner",
+      "version": "1.0.0",
+      "exports": [{"kind": "Value", "identity": "behavior.order_payload", "version": "1.0.0"}]
+    },
+    {"identity": "behavior.effect_owner", "version": "1.0.0", "exports": []},
+    {
+      "identity": "behavior.approval_owner",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "ObjectType", "identity": "behavior.review_order", "version": "1.0.0"},
+        {"kind": "Value", "identity": "behavior.request_details", "version": "1.0.0"}
+      ]
+    }
+  ],
+  "objectTypes": [
+    {
+      "identity": "behavior.primary_source",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "behavior.inventory", "version": "1.0.0"},
+      "fields": [{"name": "name", "type": {"kind": "scalar", "name": "str"}}],
+      "links": [],
+      "implements": [{"identity": "behavior.stock_source", "version": "1.0.0"}]
+    },
+    {
+      "identity": "behavior.inventory_item",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "behavior.action_inventory", "version": "1.0.0"},
+      "fields": [{"name": "name", "type": {"kind": "scalar", "name": "str"}}],
+      "links": [],
+      "implements": []
+    },
+    {
+      "identity": "behavior.purchase_order",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "behavior.action_inventory", "version": "1.0.0"},
+      "fields": [{"name": "quantity", "type": {"kind": "scalar", "name": "int"}}],
+      "links": [],
+      "implements": []
+    },
+    {
+      "identity": "behavior.review_order",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "behavior.approval_owner", "version": "1.0.0"},
+      "fields": [
+        {"name": "amount", "type": {"kind": "scalar", "name": "int"}},
+        {"name": "fingerprint", "type": {"kind": "scalar", "name": "bytes"}},
+        {"name": "signature", "type": {"kind": "scalar", "name": "bytes"}}
+      ],
+      "links": [],
+      "implements": []
+    }
+  ],
+  "values": [
+    {
+      "identity": "behavior.stock_request",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "behavior.inventory", "version": "1.0.0"},
+      "fields": [
+        {"name": "quantity", "type": {"kind": "scalar", "name": "int"}},
+        {"name": "reason", "type": {"kind": "scalar", "name": "str"}}
+      ]
+    },
+    {
+      "identity": "behavior.order_request",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "behavior.action_inventory", "version": "1.0.0"},
+      "fields": [
+        {"name": "quantity", "type": {"kind": "scalar", "name": "int"}},
+        {"name": "note", "type": {"kind": "scalar", "name": "str"}}
+      ]
+    },
+    {
+      "identity": "behavior.order_payload",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "behavior.effect_action_owner", "version": "1.0.0"},
+      "fields": [
+        {"name": "local_order_key", "type": {"kind": "scalar", "name": "str"}},
+        {"name": "request_key", "type": {"kind": "scalar", "name": "str"}}
+      ]
+    },
+    {
+      "identity": "behavior.request_details",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "behavior.approval_owner", "version": "1.0.0"},
+      "fields": [
+        {"name": "note", "type": {"kind": "scalar", "name": "str"}},
+        {
+          "name": "inline",
+          "type": {
+            "kind": "inlineValue",
+            "fields": [{"name": "reason", "type": {"kind": "scalar", "name": "str"}}]
+          }
+        }
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "identity": "behavior.stock_source",
+      "version": "1.0.0",
+      "kind": "Interface",
+      "owner": {"identity": "behavior.inventory", "version": "1.0.0"},
+      "fields": [{"name": "name", "type": {"kind": "scalar", "name": "str"}}]
+    }
+  ],
+  "compositions": [
+    {
+      "identity": "behavior.stock_sources",
+      "version": "1.0.0",
+      "kind": "Composition",
+      "owner": {"identity": "behavior.inventory", "version": "1.0.0"},
+      "contract": {"identity": "behavior.stock_source", "version": "1.0.0"},
+      "members": [{"identity": "behavior.primary_source", "version": "1.0.0"}]
+    }
+  ],
+  "extensions": {
+    "org.codology.behavior/1": {
+      "behaviorExports": [
+        {"kind": "Action", "identity": "behavior.create_order", "version": "1.0.0"},
+        {"kind": "Action", "identity": "behavior.place_order", "version": "1.0.0"},
+        {"kind": "Action", "identity": "behavior.review_request", "version": "1.0.0"},
+        {"kind": "Action", "identity": "behavior.send_order", "version": "1.0.0"},
+        {"kind": "Effect", "identity": "behavior.submit_order", "version": "1.0.0"},
+        {"kind": "Function", "identity": "behavior.available_stock", "version": "1.0.0"}
+      ],
+      "functions": [
+        {
+          "identity": "behavior.available_stock",
+          "version": "1.0.0",
+          "kind": "Function",
+          "owner": {"identity": "behavior.inventory", "version": "1.0.0"},
+          "params": [
+            {
+              "name": "source",
+              "type": {
+                "kind": "objectRef",
+                "target": {"kind": "ObjectType", "identity": "behavior.primary_source", "version": "1.0.0"}
+              }
+            },
+            {
+              "name": "request",
+              "type": {
+                "kind": "valueRef",
+                "target": {"kind": "Value", "identity": "behavior.stock_request", "version": "1.0.0"}
+              }
+            }
+          ],
+          "result": {"kind": "scalar", "name": "int"},
+          "reads": [{"kind": "ObjectType", "identity": "behavior.primary_source", "version": "1.0.0"}],
+          "calls": [],
+          "permission": "behavior.read_stock",
+          "dependency": {"kind": "Composition", "identity": "behavior.stock_sources", "version": "1.0.0"}
+        }
+      ],
+      "actions": [
+        {
+          "identity": "behavior.create_order",
+          "version": "1.0.0",
+          "kind": "Action",
+          "owner": {"identity": "behavior.action_inventory", "version": "1.0.0"},
+          "params": [
+            {
+              "name": "request",
+              "type": {
+                "kind": "valueRef",
+                "target": {"kind": "Value", "identity": "behavior.order_request", "version": "1.0.0"}
+              }
+            }
+          ],
+          "reads": [],
+          "writes": [{"kind": "ObjectType", "identity": "behavior.purchase_order", "version": "1.0.0"}],
+          "calls": [],
+          "permission": "behavior.orders.create",
+          "commitRequirement": "ATOMIC",
+          "approval": null,
+          "effects": []
+        },
+        {
+          "identity": "behavior.place_order",
+          "version": "1.0.0",
+          "kind": "Action",
+          "owner": {"identity": "behavior.action_inventory", "version": "1.0.0"},
+          "params": [
+            {
+              "name": "item",
+              "type": {
+                "kind": "objectRef",
+                "target": {"kind": "ObjectType", "identity": "behavior.inventory_item", "version": "1.0.0"}
+              }
+            },
+            {
+              "name": "request",
+              "type": {
+                "kind": "valueRef",
+                "target": {"kind": "Value", "identity": "behavior.order_request", "version": "1.0.0"}
+              }
+            }
+          ],
+          "reads": [{"kind": "ObjectType", "identity": "behavior.inventory_item", "version": "1.0.0"}],
+          "writes": [],
+          "calls": [{"kind": "Action", "identity": "behavior.create_order", "version": "1.0.0"}],
+          "permission": "behavior.orders.place",
+          "commitRequirement": null,
+          "approval": null,
+          "effects": []
+        },
+        {
+          "identity": "behavior.review_request",
+          "version": "1.0.0",
+          "kind": "Action",
+          "owner": {"identity": "behavior.approval_owner", "version": "1.0.0"},
+          "params": [
+            {
+              "name": "order",
+              "type": {
+                "kind": "objectRef",
+                "target": {"kind": "ObjectType", "identity": "behavior.review_order", "version": "1.0.0"}
+              }
+            },
+            {
+              "name": "details",
+              "type": {
+                "kind": "valueRef",
+                "target": {"kind": "Value", "identity": "behavior.request_details", "version": "1.0.0"}
+              }
+            },
+            {"name": "minimum", "type": {"kind": "scalar", "name": "int"}},
+            {"name": "enabled", "type": {"kind": "scalar", "name": "bool"}},
+            {"name": "ratio", "type": {"kind": "scalar", "name": "float"}}
+          ],
+          "reads": [{"kind": "ObjectType", "identity": "behavior.review_order", "version": "1.0.0"}],
+          "writes": [],
+          "calls": [],
+          "permission": "behavior.requests.review",
+          "commitRequirement": null,
+          "approval": {
+            "role": "finance_director",
+            "selfApproval": false,
+            "when": {
+              "op": "all",
+              "parts": [
+                {
+                  "op": "compare",
+                  "operator": ">=",
+                  "left": {"kind": "field", "parameter": "order", "path": ["amount"]},
+                  "right": {"kind": "literal", "type": {"kind": "scalar", "name": "int"}, "value": 100000}
+                },
+                {
+                  "op": "compare",
+                  "operator": "!=",
+                  "left": {"kind": "field", "parameter": "details", "path": ["note"]},
+                  "right": {"kind": "literal", "type": {"kind": "scalar", "name": "str"}, "value": ""}
+                },
+                {
+                  "op": "any",
+                  "parts": [
+                    {
+                      "op": "compare",
+                      "operator": "==",
+                      "left": {"kind": "field", "parameter": "details", "path": ["inline", "reason"]},
+                      "right": {"kind": "literal", "type": {"kind": "scalar", "name": "str"}, "value": "urgent"}
+                    },
+                    {
+                      "op": "compare",
+                      "operator": "==",
+                      "left": {"kind": "field", "parameter": "enabled", "path": []},
+                      "right": {"kind": "literal", "type": {"kind": "scalar", "name": "bool"}, "value": true}
+                    }
+                  ]
+                },
+                {
+                  "op": "not",
+                  "operand": {
+                    "op": "compare",
+                    "operator": "<=",
+                    "left": {"kind": "field", "parameter": "minimum", "path": []},
+                    "right": {"kind": "literal", "type": {"kind": "scalar", "name": "int"}, "value": 0}
+                  }
+                },
+                {
+                  "op": "compare",
+                  "operator": "<=",
+                  "left": {"kind": "field", "parameter": "ratio", "path": []},
+                  "right": {"kind": "literal", "type": {"kind": "scalar", "name": "float"}, "value": 1.0}
+                }
+              ]
+            }
+          },
+          "effects": []
+        },
+        {
+          "identity": "behavior.send_order",
+          "version": "1.0.0",
+          "kind": "Action",
+          "owner": {"identity": "behavior.effect_action_owner", "version": "1.0.0"},
+          "params": [],
+          "reads": [],
+          "writes": [],
+          "calls": [],
+          "permission": "behavior.orders.submit",
+          "commitRequirement": null,
+          "approval": null,
+          "effects": [{"kind": "Effect", "identity": "behavior.submit_order", "version": "1.0.0"}]
+        }
+      ],
+      "effects": [
+        {
+          "identity": "behavior.submit_order",
+          "version": "1.0.0",
+          "kind": "Effect",
+          "owner": {"identity": "behavior.effect_owner", "version": "1.0.0"},
+          "payload": {"kind": "Value", "identity": "behavior.order_payload", "version": "1.0.0"},
+          "dedupKey": ["local_order_key"]
+        }
+      ]
+    }
+  }
+}
