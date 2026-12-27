@@ -63,17 +63,17 @@ Ví dụ payload trao đổi, không phải khai báo IR:
 
 Ba chuỗi này đều biểu diễn Int64 hợp lệ. Dữ liệu `"9223372036854775808"` và `"-9223372036854775809"` phải bị từ chối. Không cho một JSON number đi qua trình phân tích JavaScript rồi mới đổi sang `bigint`: lúc ấy có thể đã mất chữ số. Python kiểm miền dù `int` vẫn chứa được; Rust không dùng ép kiểu có thể quay vòng khi tràn; TypeScript chuyển chuỗi đã kiểm thành `bigint` và dùng codec khi ghi JSON.
 
-Cần chốt grammar của chuỗi chuẩn, gồm số 0, dấu cộng, số 0 ở đầu và `-0`. Không để thao tác parse mặc định của từng ngôn ngữ quyết định chuỗi nào được nhận. Một regex đúng hình dạng chưa chứng minh giá trị nằm trong miền.
+[Hồ sơ giá trị số, đơn vị và thời gian](../dev/numeric-unit-time-profile.md) chốt grammar canonical, dấu, leading zero, `-0`, miền signed 64-bit và vector JSON-number-rejected. Mọi target phải kiểm grammar lẫn bounds, không để parse mặc định quyết định đầu vào nào được nhận.
 
 ### Decimal và Money
 
-Với `"0.0000123456789"`, nếu hợp đồng cho phép số chữ số đó thì phải bảo toàn chính xác. Nếu chỉ cho phép hai chữ số sau dấu thập phân thì từ chối, không đổi thành `"0.00"`. Miền Decimal phải thống nhất trên các implementation; việc một thư viện có miền nhỏ hơn cần được phát hiện trước khi nó âm thầm cắt dữ liệu.
+Profile chốt Decimal precision tối đa 38 và scale tối đa 38, không làm tròn; `"0.0000123456789"` nằm trong miền với precision 9, scale 13. Rust lưu text chính xác thay vì để miền của một thư viện thu hẹp hợp đồng.
 
-`"12.5"` và `"12.50"` có cùng giá trị toán học nhưng có thể khác biểu diễn quy định. Cần quy định scale cố định hay chỉ so giá trị. Với tiền, phân biệt `1250` đơn vị nhỏ nhất và `12.50` đơn vị chính; giữ currency và quy tắc đổi đơn vị. Không đoán currency dựa vào locale của máy đọc. Thay đổi unit hay scale phải xuất hiện trong [semantic diff](evolution-and-migration.md).
+Scale thuộc exact Decimal representation: `"12.5"` và `"12.50"` có cùng magnitude nhưng khác scale và phải giữ nguyên từng dạng. Money wire giữ `minor_units`, currency và `minor_unit_scale` tường minh; không suy currency/unit từ locale. Thay đổi unit hay scale phải xuất hiện trong [semantic diff](evolution-and-migration.md); vectors nằm trong [numeric profile](../dev/numeric-unit-time-profile.md).
 
 ### Thời gian
 
-Ngày `2026-01-01` không được tự biến thành một thời điểm. Với instant, `2026-01-01T00:30:00+07:00` và `2025-12-31T17:30:00Z` là cùng thời điểm. Nếu API nhập cho phép offset, đầu ra chuẩn phải giữ đúng thời điểm UTC. Việc wire có nhận offset trực tiếp hay chỉ nhận dạng đã chuẩn hóa là chi tiết cần chốt. Nếu hợp đồng giữ microsecond, không được dùng kiểu chỉ giữ millisecond rồi báo round-trip thành công.
+Date là ngày lịch Gregorian `YYYY-MM-DD`, không phải thời điểm. Instant nhận offset có giới hạn `±14:00`, chuẩn hóa UTC và xuất đúng sáu chữ số microsecond; reject thiếu offset, leap-second hoặc precision quá microsecond. Duration là signed Int64 microseconds với unit tường minh, không phải instant. [Profile](../dev/numeric-unit-time-profile.md) và fixture chốt các biên; JS `Date` không đủ độ phân giải cho Instant này.
 
 ## 4. Ref, Link và dữ liệu sống
 
@@ -101,4 +101,4 @@ Ví dụ, một chuỗi 19 chữ số có thể qua kiểm tra pattern của sch
 
 Dùng cùng tập vector cho bộ đọc Python, Rust, TypeScript và validator độc lập. So sánh cả quyết định nhận/từ chối, đường dẫn lỗi có nghĩa, giá trị đã đọc và dữ liệu viết trở lại. Chạy thêm JSON Schema trên phần mà schema cam kết. Ca vượt miền, sai kiểu ref, mất `null`, đổi đơn vị hoặc giảm độ phân giải thời gian đều phải có mẫu phân biệt được implementation đúng và sai.
 
-Các điểm chưa chốt gồm grammar số, precision/scale chung, độ phân giải thời gian, dạng Money, enum mở/đóng, collection và quy tắc field lạ theo version. Chốt bằng đặc tả và vector trước khi ổn định codec; không mặc định thư viện đầu tiên được chọn là chuẩn. Xem [quy trình nghiệm thu](conformance-and-release.md).
+Grammar và miền Int64/Decimal, form Money, lịch Date, UTC/microsecond Instant và unit/resolution Duration được chốt trong [numeric value profile](../dev/numeric-unit-time-profile.md) với [boundary vectors](../../tests/fixtures/numeric-unit-time-vectors.json). Enum mở/đóng, collection và quy tắc field lạ theo version vẫn thuộc các quyết định còn lại. Xem [quy trình nghiệm thu](conformance-and-release.md).
