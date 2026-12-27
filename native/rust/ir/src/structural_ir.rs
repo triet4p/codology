@@ -34,8 +34,12 @@ impl StructuralIrDocument {
                 issue.actual,
             )
         })?;
+        Self::from_value(&root)
+    }
+
+    pub(super) fn from_value(value: &serde_json::Value) -> Result<Self, StructuralIrError> {
         let root = super::structural_common::object(
-            &root,
+            value,
             "",
             &[
                 "irFormat",
