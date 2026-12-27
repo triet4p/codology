@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 
-from codology.declarations import Field, Link, Module, ObjectType, Value
+from codology.declarations import Composition, Field, Interface, Link, Module, ObjectType, Value
 from codology.model.ir import (
     IrMissingFact,
     IrNotExported,
@@ -21,6 +21,8 @@ from examples.replenishment import model as replenishment
 
 _PRODUCT_KEY = DefinitionKey("replenishment.product", "1.0.0")
 _SUPPLY_HEAD_KEY = DefinitionKey("replenishment.supply_head", "1.0.0")
+_SUPPLY_HEADS_KEY = DefinitionKey("replenishment.supply_heads", "1.0.0")
+_SUPPLIER_KEY = DefinitionKey("replenishment.supplier", "1.0.0")
 _WAREHOUSE_KEY = DefinitionKey("replenishment.warehouse", "1.0.0")
 
 
@@ -586,3 +588,213 @@ def test_projection_rejects_unsupported_field_annotation_without_widening() -> N
     with pytest.raises(IrUnsupportedFact) as raised:
         project_object_values(linked, [DefinitionKey("projection.unsupported", "1.0.0")])
     assert raised.value.path == "objectTypes[projection.unsupported@1.0.0].fields.opaque.type"
+
+
+def test_v2_projection_preserves_replenishment_interface_and_composition_edges() -> None:
+    result = project_object_values(replenishment.link_model(), [_SUPPLY_HEADS_KEY])
+
+    assert result["interfaces"] == [
+        {
+            "identity": "replenishment.supply_head",
+            "version": "1.0.0",
+            "kind": "Interface",
+            "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+            "fields": [
+                {
+                    "name": "name",
+                    "type": {"kind": "scalar", "name": "str"},
+                    "required": True,
+                    "nullable": False,
+                }
+            ],
+        }
+    ]
+    assert result["compositions"] == [
+        {
+            "identity": "replenishment.supply_heads",
+            "version": "1.0.0",
+            "kind": "Composition",
+            "owner": {"identity": "replenishment.catalog", "version": "1.0.0"},
+            "contract": {"identity": "replenishment.supply_head", "version": "1.0.0"},
+            "members": [
+                {"identity": "replenishment.supplier", "version": "1.0.0"},
+                {"identity": "replenishment.warehouse", "version": "1.0.0"},
+            ],
+        }
+    ]
+    implementations = {
+        item["identity"]: item["implements"]
+        for item in result["objectTypes"]
+        if item["identity"] in {"replenishment.supplier", "replenishment.warehouse"}
+    }
+    assert implementations == {
+        "replenishment.supplier": [{"identity": "replenishment.supply_head", "version": "1.0.0"}],
+        "replenishment.warehouse": [{"identity": "replenishment.supply_head", "version": "1.0.0"}],
+    }
+
+
+def test_v2_composition_members_stay_explicit_and_substitution_is_visible() -> None:
+    class ContractToken(Value):
+        identity = "projection.contract_token"
+        version = "1.0.0"
+        text = Field(str, required=True, nullable=False)
+
+    token_field = Field(ContractToken, required=True, nullable=False, unit="token")
+
+    class Contract(Interface):
+        identity = "projection.named_contract"
+        version = "1.0.0"
+        token = token_field
+
+    class Listed(ObjectType):
+        identity = "projection.listed_member"
+        version = "1.0.0"
+        implements = (Contract,)
+        token = token_field
+
+    class ExistingSecond(ObjectType):
+        identity = "projection.existing_second"
+        version = "1.0.0"
+        implements = (Contract,)
+        token = token_field
+
+    class NewImplementer(ObjectType):
+        identity = "projection.new_implementer"
+        version = "1.0.0"
+        implements = ("projection.named_contract@1.0.0",)
+        token = token_field
+
+    class SameShape(ObjectType):
+        identity = "projection.same_shape"
+        version = "1.0.0"
+        token = token_field
+
+    class ExplicitSet(Composition):
+        identity = "projection.explicit_set"
+        version = "1.0.0"
+        contract = Contract
+        members = (Listed, ExistingSecond)
+
+    class ReplacedSet(Composition):
+        identity = "projection.replaced_set"
+        version = "1.0.0"
+        contract = Contract
+        members = (Listed, NewImplementer)
+
+    class Catalog(Module):
+        identity = "projection.composition_catalog"
+        version = "1.0.0"
+        exports = (
+            ContractToken,
+            Contract,
+            Listed,
+            ExistingSecond,
+            NewImplementer,
+            SameShape,
+            ExplicitSet,
+            ReplacedSet,
+        )
+
+    linked = link(
+        load(
+            ModuleDeclarations(
+                Catalog,
+                (
+                    ContractToken,
+                    Contract,
+                    Listed,
+                    ExistingSecond,
+                    NewImplementer,
+                    SameShape,
+                    ExplicitSet,
+                    ReplacedSet,
+                ),
+            )
+        )
+    )
+    result = project_object_values(
+        linked,
+        [
+            DefinitionKey("projection.explicit_set", "1.0.0"),
+            DefinitionKey("projection.replaced_set", "1.0.0"),
+            DefinitionKey("projection.same_shape", "1.0.0"),
+        ],
+    )
+
+    assert result["interfaces"][0]["fields"] == [
+        {
+            "name": "token",
+            "type": {
+                "kind": "valueRef",
+                "target": {"identity": "projection.contract_token", "version": "1.0.0"},
+            },
+            "required": True,
+            "nullable": False,
+            "unit": "token",
+        }
+    ]
+    assert [value["identity"] for value in result["values"]] == ["projection.contract_token"]
+    compositions = {item["identity"]: item for item in result["compositions"]}
+    assert compositions["projection.explicit_set"]["members"] == [
+        {"identity": "projection.existing_second", "version": "1.0.0"},
+        {"identity": "projection.listed_member", "version": "1.0.0"},
+    ]
+    assert compositions["projection.replaced_set"]["members"] == [
+        {"identity": "projection.listed_member", "version": "1.0.0"},
+        {"identity": "projection.new_implementer", "version": "1.0.0"},
+    ]
+    object_types = {item["identity"]: item for item in result["objectTypes"]}
+    assert object_types["projection.new_implementer"]["implements"] == [
+        {"identity": "projection.named_contract", "version": "1.0.0"}
+    ]
+    assert object_types["projection.same_shape"]["implements"] == []
+    assert object_types["projection.same_shape"]["identity"] not in {
+        member["identity"]
+        for composition in result["compositions"]
+        for member in cast(list[dict[str, object]], composition["members"])
+    }
+
+
+@pytest.mark.parametrize(
+    ("source_key", "reference_field", "root_key"),
+    (
+        (_SUPPLIER_KEY, "implements", _SUPPLIER_KEY),
+        (_SUPPLY_HEADS_KEY, "contract", _SUPPLY_HEADS_KEY),
+        (_SUPPLY_HEADS_KEY, "member", _SUPPLY_HEADS_KEY),
+    ),
+)
+def test_v2_projection_rejects_missing_interface_revision(
+    source_key: DefinitionKey,
+    reference_field: str,
+    root_key: DefinitionKey,
+) -> None:
+    linked = replenishment.link_model()
+    source = next(
+        item
+        for item in linked.all_definitions
+        if (item.definition.identity, item.definition.version)
+        == (source_key.identity, source_key.version)
+    )
+    broken = replace(
+        linked,
+        all_definitions=tuple(
+            replace(
+                item,
+                references=tuple(
+                    replace(reference, target=replace(reference.target, version="9.9.9"))
+                    if reference.field == reference_field
+                    else reference
+                    for reference in item.references
+                ),
+            )
+            if item is source
+            else item
+            for item in linked.all_definitions
+        ),
+    )
+
+    with pytest.raises(IrUnknownDefinition) as raised:
+        project_object_values(broken, [root_key])
+
+    assert raised.value.version == "9.9.9"
+    assert reference_field in raised.value.path

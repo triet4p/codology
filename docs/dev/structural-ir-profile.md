@@ -38,6 +38,8 @@ Một tài liệu là **một đồ thị tự chứa**, không phải manifest 
 - `/2` không lặp lại một boolean `exported`: visibility có một nguồn chân lý là membership trong `modules[].exports`. Cạnh sang owner khác chỉ hợp lệ khi source module thực sự export target **và** target nằm trong closure/document. Cạnh nội bộ cùng owner có thể dùng definition không export; nếu cần để giải nghĩa root, definition đó vẫn được giữ nhưng không được dùng làm root công khai.
 - Không có reference ngoại tài liệu. Nếu target bắt buộc vắng, sai kind/version hoặc bị ẩn qua biên module, exporter/reader từ chối thay vì cắt cạnh hay nâng quyền. Cùng một target không được tạo bản sao thứ hai để lách identity.
 - Mỗi `modules[].exports` là một tập export chiếu không thứ tự; nó không được dùng để suy rằng mọi export khác của module đều vắng khỏi source.
+- `objectTypes[].implements` giữ các cạnh exact identity/version đã khai báo và Link đã giải quyết; hợp đồng trường khớp nhau không tạo cạnh. Mỗi `interfaces[]` giữ owner/version và hợp đồng field đã khai báo. Mỗi `compositions[]` giữ đúng một contract đã ghim và tập member tường minh đã ghim; một implementer mới không tự gia nhập composition, và composition đổi member chỉ khi declaration đổi.
+- Các reference trong `implements`, `contract` và `members` đều mang identity/version chính xác từ target đã liên kết. Version vắng hoặc kind sai bị từ chối; không dùng `latest`, version gần nhất hay suy membership bằng shape.
 
 Cách này giữ nguyên biên mà Link đã kiểm tra nhưng cho phép chọn lát cắt nhỏ. Trong Replenishment, một root `Product` vẫn cần giữ hai Link đến đúng Warehouse và Supplier cùng các definition cấu trúc cần cho Interface/Composition; chỉ xuất dependency edges mà bỏ target không tạo thành closure hợp lệ.
 
@@ -100,6 +102,8 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
       "identity": "inventory.supply",
       "version": "1.0.0",
       "exports": [
+        {"kind": "Composition", "identity": "inventory.supply_heads", "version": "1.0.0"},
+        {"kind": "Interface", "identity": "inventory.supply_head", "version": "1.0.0"},
         {"kind": "ObjectType", "identity": "inventory.warehouse", "version": "1.0.0"}
       ]
     }
@@ -134,7 +138,7 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
         {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
       ],
       "links": [],
-      "implements": []
+      "implements": [{"identity": "inventory.supply_head", "version": "1.0.0"}]
     },
     {
       "identity": "inventory.warehouse",
@@ -146,7 +150,7 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
         {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
       ],
       "links": [],
-      "implements": []
+      "implements": [{"identity": "inventory.supply_head", "version": "1.0.0"}]
     }
   ],
   "values": [
@@ -181,8 +185,30 @@ Diagnostics có code ổn định và JSON Pointer (RFC 6901) trỏ đúng nơi 
       ]
     }
   ],
-  "interfaces": [],
-  "compositions": [],
+  "interfaces": [
+    {
+      "identity": "inventory.supply_head",
+      "version": "1.0.0",
+      "kind": "Interface",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "fields": [
+        {"name": "name", "type": {"kind": "scalar", "name": "str"}, "required": true, "nullable": false}
+      ]
+    }
+  ],
+  "compositions": [
+    {
+      "identity": "inventory.supply_heads",
+      "version": "1.0.0",
+      "kind": "Composition",
+      "owner": {"identity": "inventory.supply", "version": "1.0.0"},
+      "contract": {"identity": "inventory.supply_head", "version": "1.0.0"},
+      "members": [
+        {"identity": "inventory.supplier", "version": "1.0.0"},
+        {"identity": "inventory.warehouse", "version": "1.0.0"}
+      ]
+    }
+  ],
   "extensions": {"org.example.note/1": {"purpose": "documentation-only"}}
 }
 ```
@@ -209,6 +235,6 @@ The existing reader surface is exact and deliberately not upgraded by this docum
 | `codology.ir.minimal/1` | Python `src/codology/model/ir.py` | Produces v1 through `project_ir` / `canonical_ir_bytes`; it is not a general-purpose v1 document reader. |
 | `codology.ir.minimal/1` | Python Rust/TypeScript domain generators | `rust_domain_gen.generate` and `ts_domain_gen.generate` consume and validate v1 as generator input; they are not the dynamic IR reader APIs. |
 | `codology.ir.minimal/2` | Python `codology.model.module_projection.project_module_boundaries` | Projects only the v2 module/export records for selected roots and their resolved closure; it is not a complete v2 document writer. No v2 dynamic reader or language generator is claimed. |
-| `codology.ir.minimal/2` | Python `codology.model.object_projection.project_object_values` | Projects ObjectType identity/version/owner/key type and fields, named Link metadata, and named/context-local inline Value shapes from linked declarations. It is a partial definition slice; `implements`, full document generation, and v2 readers/generators remain separate work. |
+| `codology.ir.minimal/2` | Python `codology.model.object_projection.project_object_values` | Projects linked ObjectType/Value/Interface/Composition slices, including Interface fields, exact `implements` edges and explicit Composition contract/member pins. It is still a partial definition slice; full document generation and v2 readers/generators remain separate work. |
 
 Keep historical bytes and expectations unchanged: `conformance/ir-minimal/**`, `conformance/corpus-a/ir/replenishment.ir.json`, the v1 IR documents in `conformance/evolution/fixtures/b/` and `c/`, and checked-in generated source carrying the v1 provenance header. Those are old-profile evidence, not v2 fixtures. A v2 conformance set must be additive and separately pinned; it must not be made to pass by rewriting v1 inputs, oracle expectations, payloads or generated consumer history. The `/1` Rust and TypeScript readers continue to reject `/2`; no automatic reinterpretation, downgrade or fallback is permitted.

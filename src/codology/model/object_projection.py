@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping
 from typing import cast
 
-from codology.declarations import Declaration, FieldSpec, ObjectType, Value
+from codology.declarations import Composition, Declaration, FieldSpec, Interface, ObjectType, Value
 from codology.model.ir import (
     IrMissingFact,
     IrNotExported,
@@ -34,11 +34,11 @@ def project_object_values(
     linked: LinkedDeclarations,
     roots: Iterable[DefinitionKey],
 ) -> dict[str, list[dict[str, object]]]:
-    """Project ObjectType, named Value, field, key, and inline-value slices.
+    """Project linked ObjectType, Value, Interface, and Composition slices.
 
-    Named Value types resolve by exact declaration identity and version. An
-    anonymous Value is expanded at its field context, without a global identity
-    or deduplication by class name or shape.
+    Field and relationship edges come from declarations and their exact linked
+    targets. Named Value types resolve by identity and version; anonymous Values
+    are expanded at their field context without deduplication by class or shape.
     """
     if not isinstance(cast(object, linked), LinkedDeclarations):
         raise TypeError(
@@ -68,7 +68,7 @@ def project_object_values(
         processed.add(key)
         item = graph.definitions[key]
         declaration = item.definition.declaration
-        if not issubclass(declaration, ObjectType | Value):
+        if not issubclass(declaration, ObjectType | Interface | Value):
             continue
         for name, spec, hint, has_hint in _field_shapes(item):
             path = f"{_definition_path(key, declaration)}.fields.{name}.type"
@@ -112,7 +112,22 @@ def project_object_values(
         for key in sorted(final_closure)
         if issubclass(graph.definitions[key].definition.declaration, Value)
     ]
-    return {"objectTypes": object_types, "values": values}
+    interfaces = [
+        _project_interface(graph, key, anonymous_values)
+        for key in sorted(final_closure)
+        if issubclass(graph.definitions[key].definition.declaration, Interface)
+    ]
+    compositions = [
+        _project_composition(graph, key)
+        for key in sorted(final_closure)
+        if issubclass(graph.definitions[key].definition.declaration, Composition)
+    ]
+    return {
+        "objectTypes": object_types,
+        "values": values,
+        "interfaces": interfaces,
+        "compositions": compositions,
+    }
 
 
 def _field_shapes(
@@ -134,7 +149,14 @@ def _field_shapes(
 
 
 def _definition_path(key: DefinitionKey, declaration: type[Declaration]) -> str:
-    section = "objectTypes" if issubclass(declaration, ObjectType) else "values"
+    if issubclass(declaration, ObjectType):
+        section = "objectTypes"
+    elif issubclass(declaration, Interface):
+        section = "interfaces"
+    elif issubclass(declaration, Composition):
+        section = "compositions"
+    else:
+        section = "values"
     return f"{section}[{projection_label(key)}]"
 
 
@@ -335,7 +357,128 @@ def _project_object_type(
         result["keyType"] = key_type
     result["fields"] = _project_fields(graph, item, key, anonymous_values, ())
     result["links"] = _project_links(graph, item, key)
+    implements = _project_pinned_reference_keys(
+        graph,
+        item,
+        key,
+        "implements",
+        declaration.implements,
+        Interface,
+    )
+    result["implements"] = [_reference_document(target) for target in sorted(implements)]
     return result
+
+
+def _project_interface(
+    graph: ProjectionGraph,
+    key: DefinitionKey,
+    anonymous_values: Mapping[type[Declaration], LinkedDefinition],
+) -> dict[str, object]:
+    item = graph.definitions[key]
+    result = _definition_base(graph, key)
+    result["fields"] = _project_fields(graph, item, key, anonymous_values, ())
+    return result
+
+
+def _project_composition(graph: ProjectionGraph, key: DefinitionKey) -> dict[str, object]:
+    item = graph.definitions[key]
+    declaration = cast(Composition, item.definition.declaration)
+    contracts = _project_pinned_reference_keys(
+        graph,
+        item,
+        key,
+        "contract",
+        (declaration.contract,),
+        Interface,
+    )
+    members = _project_pinned_reference_keys(
+        graph,
+        item,
+        key,
+        "member",
+        declaration.members,
+        ObjectType,
+    )
+    result = _definition_base(graph, key)
+    result["contract"] = _reference_document(contracts[0])
+    result["members"] = [_reference_document(member) for member in sorted(members)]
+    return result
+
+
+def _project_pinned_reference_keys(
+    graph: ProjectionGraph,
+    item: LinkedDefinition,
+    source_key: DefinitionKey,
+    field: str,
+    declared: tuple[object, ...],
+    expected_kind: type[Declaration],
+) -> list[DefinitionKey]:
+    references = tuple(reference for reference in item.references if reference.field == field)
+    section = _definition_path(source_key, item.definition.declaration).partition("[")[0]
+    output_field = "members" if field == "member" else field
+    path = f"{section}[{projection_label(source_key)}].{output_field}"
+    if len(references) != len(declared):
+        raise IrMissingFact(
+            f"expected {len(declared)} resolved {field!r} edge(s), found {len(references)}.",
+            path=path,
+            identity=source_key.identity,
+            version=source_key.version,
+            expected=len(declared),
+            actual=len(references),
+        )
+
+    target_keys: list[DefinitionKey] = []
+    for raw, reference in zip(declared, references, strict=True):
+        if reference.raw != raw:
+            raise IrUnsupportedFact(
+                "resolved edge does not match the authoritative declaration.",
+                path=path,
+                identity=source_key.identity,
+                version=source_key.version,
+                expected=_type_name(raw),
+                actual=_type_name(reference.raw),
+            )
+        target_item = graph.by_loaded.get(reference.target)
+        if target_item is None:
+            raise IrUnknownDefinition(
+                "resolved edge target is absent from the linked model.",
+                path=path,
+                identity=reference.target.identity,
+                version=reference.target.version,
+                expected="exact target in linked model",
+                actual=reference.target.declaration.__qualname__,
+            )
+        target_declaration = target_item.definition.declaration
+        if not issubclass(target_declaration, expected_kind):
+            raise IrWrongKind(
+                "resolved edge target has the wrong definition kind.",
+                path=path,
+                identity=target_item.definition.identity,
+                version=target_item.definition.version,
+                expected=definition_kind(expected_kind),
+                actual=definition_kind(target_declaration),
+            )
+        target_key = projection_key_of(target_item.definition, path)
+        pin_matches = (
+            raw == f"{target_key.identity}@{target_key.version}"
+            if isinstance(raw, str)
+            else raw is target_declaration
+        )
+        if not pin_matches:
+            raise IrUnsupportedFact(
+                "declared exact pin disagrees with its resolved target.",
+                path=path,
+                identity=source_key.identity,
+                version=source_key.version,
+                expected=f"{target_key.identity}@{target_key.version}",
+                actual=_type_name(raw),
+            )
+        target_keys.append(target_key)
+    return target_keys
+
+
+def _reference_document(key: DefinitionKey) -> dict[str, str]:
+    return {"identity": key.identity, "version": key.version}
 
 
 def _project_links(

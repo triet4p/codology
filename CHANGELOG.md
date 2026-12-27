@@ -4,6 +4,7 @@
 
 ### Added
 - Added an experimental native Rust workspace: `codology-ir` loads minimal-IR documents and `codology-wire` encodes and decodes seed payloads against them, with conformance cases linked to `conformance/corpus-a/`. This is an unpublished development slice, not a published 1.x SDK.
+- The Python structural IR v2 definition projection now preserves Interface field contracts, exact `ObjectType.implements` edges, and explicit Composition contract/member pins from linked declarations.
 - The experimental native Rust workspace now also includes `replenishment-domain`, a dependency-free generated crate for replenishment domain structs and typed references; `codology.author.rust_domain_gen` regenerates it from minimal IR. This remains an unpublished development slice, not a published SDK.
 - The experimental native Rust workspace now includes `replenishment-consumer`, a binary that decodes Corpus A seed payloads, computes checked stock availability and shortage, prints dynamic IR metadata, and can write validated seed data back through the wire codec without requiring Python at runtime.
 - Added an experimental native TypeScript workspace (`native/typescript/`): `@codology/minimal-ir` loads minimal-IR documents with exact identity/version resolution and graph/export validation, and `@codology/wire-seed` encodes and decodes seed payloads with exact `bigint` Int64 handling, with conformance cases linked to `conformance/corpus-a/`. This is an unpublished development slice, not a published 1.x SDK.
