@@ -16,6 +16,7 @@
 
 ## Hiểu hệ thống
 - [Hồ sơ giá trị số, đơn vị và thời gian](numeric-unit-time-profile.md) — hợp đồng portable cho Int64, Decimal/scale, Money, Date, Instant và Duration; có vector biên dùng chung cho ba target.
+- [Hồ sơ wire cấu trúc](structural-wire-profile.md) — profile instance độc lập với model/IR versions; chốt presence/nullability, enum, Value lồng, ref/Link, collection và unknown fields với vector dùng chung.
 
 - [Hồ sơ IR hành vi](behavior-ir-profile.md) — hợp đồng `org.codology.behavior/1` trên structural `/2`; Python `export_behavior_ir()` xuất Function, Action, Effect và Approval AST metadata từ Load/Link; Python `read_behavior_ir()`, Rust `BehaviorIrDocument::load_str()` và TypeScript `BehaviorIrDocument.parse()` validate fail-closed, trả catalog/query typed theo exact ref. Reader giữ order có nghĩa, exact references, payload/dedup fields, permission labels và approval tree; scalar type của literal tuân theo giá trị số JSON, không theo token int/float, trong khi bool không bao giờ là số; chỉ đọc metadata, không import declaration hay chạy handler, và permission metadata không thay grant live của host.
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.

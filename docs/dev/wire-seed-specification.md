@@ -1,8 +1,8 @@
 # Wire seed format cho lát cắt Replenishment
 
-[← Tài liệu developer](README.md) · [Đặc tả IR tối thiểu](minimal-ir-specification.md) · [Hệ kiểu, dữ liệu JSON và kiểm tra hợp lệ](../next-roadmap/types-and-validation.md)
+[← Tài liệu developer](README.md) · [Structural wire profile](structural-wire-profile.md) · [Đặc tả IR tối thiểu](minimal-ir-specification.md) · [Hệ kiểu, dữ liệu JSON và kiểm tra hợp lệ](../next-roadmap/types-and-validation.md)
 
-**Phạm vi:** hợp đồng wire cho một object instance thuộc lát cắt Replenishment. Đây là đặc tả payload, không phải đặc tả tài liệu IR, schema JSON đã phát hành hay mã codec. IR mô tả định nghĩa; payload dưới đây mang giá trị của một instance. Codec T02 phải thực hiện đúng hợp đồng này, không được suy luận thêm từ tên lớp Python.
+**Phạm vi:** hợp đồng wire seed lịch sử cho một object instance thuộc lát cắt Replenishment. Đây là đặc tả payload `codology.wire.seed/1`, không phải đặc tả tài liệu IR, schema JSON đã phát hành hay mã codec. IR mô tả định nghĩa; payload dưới đây mang giá trị của một instance. Reader/writer seed phải tuân theo đúng profile này, không được suy luận thêm từ tên lớp Python; payload structural hiện hành có profile riêng.
 
 Nguồn đối chiếu là [`Product` và các khai báo đích](../../examples/replenishment/model.py), [IR tối thiểu S62](minimal-ir-specification.md) và [fixture IR Replenishment](../../conformance/ir-minimal/samples/valid/replenishment.ir.json). Trong fixture, `Product@1.0.0` có các field logic `name: str`, `on_hand: int`, `reserved_stock: int`, `target_stock: int`; hai Link bắt buộc trỏ chính xác tới `Warehouse@1.0.0` và `Supplier@1.0.0`. Tài liệu IR mẫu có `irFormat`, không phải wire payload.
 
@@ -148,4 +148,4 @@ Các ví dụ `...` trong bảng chỉ là ký hiệu rút gọn cho các field 
 | Tập logical type | [`LogicalType`](../../src/codology/model/value_types.py) |
 | Codec revision khác trục và signed 64-bit range hiện hành | [`CODEC_REVISION`, `_I64_MIN`, `_I64_MAX`](../../src/codology/adapters/value_codec.py); miền Int64 và lý do dùng chuỗi trong [roadmap §3](../next-roadmap/types-and-validation.md) |
 
-Các wire ID, grammar Int64, typed-ref shape và presence rules ở đây là quyết định của seed contract; mã codec hiện hữu không phải nguồn wire encoding. T02 là consumer tiếp theo của hợp đồng này.
+Các wire ID, grammar Int64, typed-ref shape và presence rules ở đây là quyết định của seed contract; mã codec hiện hữu không phải nguồn wire encoding. Hợp đồng này vẫn là lane lịch sử riêng; [structural wire profile](structural-wire-profile.md) chốt dạng payload mới mà không diễn giải lại hay đổi nhãn seed payload.
