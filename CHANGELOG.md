@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added a Python authoring path that exports complete structural IR `/2` documents from Load/Link through canonical UTF-8 bytes, including field-referenced Values and exact module/export closure. The new CLI route and shared fixture are consumed by independent Python, Rust and TypeScript readers; historical `/1` export, generators and payloads remain separate and unchanged.
 - The experimental native Rust SDK now includes a separate structural IR `/2` reader for untrusted documents, with exact graph validation and revision lookups before metadata is exposed. Its standalone consumer reads the shared hand-authored fixture without Python; the `/1` `IrDocument` contract remains unchanged.
 - Added a strict Python structural IR `/2` document reader that validates exact identities, versions, kinds, owners, dependencies, interface contracts, composition members and export visibility before exposing typed exact-revision queries. Non-UTF-8 inputs, duplicate properties and excessive inlineValue nesting receive structured diagnostics; historical `/1` documents are not reinterpreted.
 - Added a strict native TypeScript structural IR `/2` reader with exact typed metadata and graph/export validation before identity/version queries. Its standalone metadata consumer reads the shared hand-authored fixture without Python; the historical TypeScript `/1` `IrDocument` remains separate.
