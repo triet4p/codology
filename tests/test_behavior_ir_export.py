@@ -17,6 +17,9 @@ from codology.model.structural_ir import read_structural_ir
 _MODEL_PATH = Path(__file__).parent / "fixtures" / "behavior_ir_function_model.py"
 _QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-function-query.json"
 _ACTION_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-action-query.json"
+_EFFECT_IDENTITY = "behavior.submit_order"
+_EFFECT_ACTION_IDENTITY = "behavior.send_order"
+_EFFECT_QUERY_FIXTURE = Path(__file__).parent / "fixtures" / "behavior-ir-effect-query.json"
 _FUNCTION_IDENTITY = "behavior.available_stock"
 _ACTION_PARENT_IDENTITY = "behavior.place_order"
 _ACTION_CHILD_IDENTITY = "behavior.create_order"
@@ -50,6 +53,20 @@ class _ActionFixture(Protocol):
         duplicate_write: bool = False,
         duplicate_call: bool = False,
     ) -> _GroupsAndRoots: ...
+
+
+class _EffectFixture(Protocol):
+    def build_effect_model(
+        self,
+        *,
+        dedup_key: tuple[str, ...] = ("local_order_key",),
+        effect_owner: str = "behavior.effect_owner",
+        effect_exported: bool = True,
+        payload_target: Literal["valid", "missing", "wrong_kind"] = "valid",
+        duplicate_effect: bool = False,
+    ) -> _GroupsAndRoots: ...
+
+
 
 
 def _fixture_module() -> _FunctionFixture:
@@ -88,6 +105,46 @@ def _action_records(payload: bytes) -> list[dict[str, object]]:
 
 def _action_record(payload: bytes, identity: str) -> dict[str, object]:
     return next(record for record in _action_records(payload) if record["identity"] == identity)
+
+
+def _effect_fixture_module() -> _EffectFixture:
+    model_path = Path(__file__).parent / "fixtures" / "behavior_ir_effect_model.py"
+    spec = importlib.util.spec_from_file_location("_behavior_ir_effect_model", model_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return cast(_EffectFixture, module)
+
+
+def _effect_records(payload: bytes) -> list[dict[str, object]]:
+    document = cast(dict[str, object], json.loads(payload))
+    extensions = cast(Mapping[str, object], document["extensions"])
+    behavior = cast(Mapping[str, object], extensions[_EXTENSION])
+    return cast(list[dict[str, object]], behavior["effects"])
+
+
+def _effect_record(payload: bytes, identity: str = _EFFECT_IDENTITY) -> dict[str, object]:
+    return next(record for record in _effect_records(payload) if record["identity"] == identity)
+
+
+def _projected_effect_payload(
+    *,
+    dedup_key: tuple[str, ...] = ("local_order_key",),
+    effect_owner: str = "behavior.effect_owner",
+    effect_exported: bool = True,
+    payload_target: Literal["valid", "missing", "wrong_kind"] = "valid",
+    duplicate_effect: bool = False,
+) -> bytes:
+    fixture = _effect_fixture_module()
+    groups, roots = fixture.build_effect_model(
+        dedup_key=dedup_key,
+        effect_owner=effect_owner,
+        effect_exported=effect_exported,
+        payload_target=payload_target,
+        duplicate_effect=duplicate_effect,
+    )
+    return export_behavior_ir(groups, roots)
 
 
 def _projected_action_payload(
@@ -294,3 +351,103 @@ def test_duplicate_action_set_edges_are_rejected_before_export(
     diagnostic = raised.value.diagnostics[0]
     assert diagnostic.group == "ir-unsupported-fact"
     assert diagnostic.location == expected_location
+
+def test_effect_projection_matches_query_oracle_and_keeps_payload_metadata_static() -> None:
+    payload = _projected_effect_payload()
+    expected = json.loads(_EFFECT_QUERY_FIXTURE.read_bytes())
+    action = _action_record(payload, _EFFECT_ACTION_IDENTITY)
+    effect = _effect_record(payload)
+
+    assert read_structural_ir(payload).module("behavior.effect_action_owner", "1.0.0") is not None
+
+    raw = cast(dict[str, object], json.loads(payload))
+    values = cast(list[dict[str, object]], raw["values"])
+    payload_value = next(
+        record for record in values if record["identity"] == "behavior.order_payload"
+    )
+    fields = cast(list[dict[str, object]], payload_value["fields"])
+    assert {"action": action, "effect": effect, "payloadFields": fields} == expected
+
+    extensions = cast(Mapping[str, object], raw["extensions"])
+    behavior = cast(Mapping[str, object], extensions[_EXTENSION])
+    assert behavior["behaviorExports"] == [
+        {"kind": "Action", "identity": _EFFECT_ACTION_IDENTITY, "version": "1.0.0"},
+        {"kind": "Effect", "identity": _EFFECT_IDENTITY, "version": "1.0.0"},
+    ]
+    assert read_structural_ir(payload).module("behavior.effect_owner", "1.0.0") is not None
+
+
+def test_effect_dedup_key_changes_only_its_query_fact() -> None:
+    baseline = _effect_record(_projected_effect_payload())
+    changed = _effect_record(_projected_effect_payload(dedup_key=("request_key",)))
+
+    assert baseline["dedupKey"] == ["local_order_key"]
+    assert changed["dedupKey"] == ["request_key"]
+    assert {key: value for key, value in baseline.items() if key != "dedupKey"} == {
+        key: value for key, value in changed.items() if key != "dedupKey"
+    }
+
+
+def test_effect_owner_change_changes_only_its_owner_query_fact() -> None:
+    baseline_payload = _projected_effect_payload()
+    changed_payload = _projected_effect_payload(effect_owner="behavior.effect_owner_alt")
+    baseline = _effect_record(baseline_payload)
+    changed = _effect_record(changed_payload)
+
+    assert baseline["owner"] == {"identity": "behavior.effect_owner", "version": "1.0.0"}
+    assert changed["owner"] == {"identity": "behavior.effect_owner_alt", "version": "1.0.0"}
+    assert {key: value for key, value in baseline.items() if key != "owner"} == {
+        key: value for key, value in changed.items() if key != "owner"
+    }
+    assert _action_record(baseline_payload, _EFFECT_ACTION_IDENTITY)["effects"] == _action_record(
+        changed_payload, _EFFECT_ACTION_IDENTITY
+    )["effects"]
+
+
+@pytest.mark.parametrize(
+    ("payload_target", "effect_exported", "expected_group"),
+    (
+        ("missing", True, "unresolved-reference"),
+        ("wrong_kind", True, "wrong-kind"),
+        ("valid", False, "not-exported"),
+    ),
+)
+def test_effect_payload_and_owner_edges_fail_closed(
+    payload_target: Literal["valid", "missing", "wrong_kind"],
+    effect_exported: bool,
+    expected_group: str,
+) -> None:
+    fixture = _effect_fixture_module()
+    groups, roots = fixture.build_effect_model(
+        payload_target=payload_target,
+        effect_exported=effect_exported,
+    )
+
+    with pytest.raises(CompilerExportError) as raised:
+        export_behavior_ir(groups, roots)
+
+    assert raised.value.diagnostics[0].group == expected_group
+
+
+def test_effect_dedup_key_must_name_a_payload_field() -> None:
+    fixture = _effect_fixture_module()
+    groups, roots = fixture.build_effect_model(dedup_key=("missing_field",))
+
+    with pytest.raises(CompilerExportError) as raised:
+        export_behavior_ir(groups, roots)
+
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert diagnostic.location == f"effects[{_EFFECT_IDENTITY}@1.0.0].dedupKey"
+
+
+def test_duplicate_action_effect_edges_are_rejected_before_export() -> None:
+    fixture = _effect_fixture_module()
+    groups, roots = fixture.build_effect_model(duplicate_effect=True)
+
+    with pytest.raises(CompilerExportError) as raised:
+        export_behavior_ir(groups, roots)
+
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert diagnostic.location == f"actions[{_EFFECT_ACTION_IDENTITY}@1.0.0].effects"

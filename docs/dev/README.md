@@ -15,7 +15,7 @@
 - [Cấu trúc nguồn](source-layout.md) — bản đồ thư mục cấp repo, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 
 ## Hiểu hệ thống
-- [Hồ sơ IR hành vi](behavior-ir-profile.md) — hợp đồng `org.codology.behavior/1` trên structural `/2`; Python `export_behavior_ir()` xuất Function và Action records từ Load/Link, với approval `null` và không có Effect edges; Effect projection và reader behavior-aware chưa được hỗ trợ.
+- [Hồ sơ IR hành vi](behavior-ir-profile.md) — hợp đồng `org.codology.behavior/1` trên structural `/2`; Python `export_behavior_ir()` xuất Function, Action và Effect records từ Load/Link, gồm payload Value ref, dedup fields có thứ tự và cạnh Effect của Action. Approval expressions và reader behavior-aware chưa được hỗ trợ.
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
 - [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2`; Python xuất toàn bộ structural closure từ Load/Link bằng `export_structural_ir()` hoặc `codology export-structural`, với reader `/2` strict; Rust và TypeScript có reader độc lập kiểm fixture do exporter tạo. Cả ba reader dùng chung giới hạn 1024 containers JSON, tính cả root và extension wrappers. Lane `/1`, generators và payload lịch sử vẫn riêng.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.

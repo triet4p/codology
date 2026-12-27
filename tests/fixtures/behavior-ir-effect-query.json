@@ -1,0 +1,50 @@
+{
+  "action": {
+    "identity": "behavior.send_order",
+    "version": "1.0.0",
+    "kind": "Action",
+    "owner": {
+      "identity": "behavior.effect_action_owner",
+      "version": "1.0.0"
+    },
+    "params": [],
+    "reads": [],
+    "writes": [],
+    "calls": [],
+    "permission": "behavior.orders.submit",
+    "commitRequirement": null,
+    "approval": null,
+    "effects": [
+      {
+        "kind": "Effect",
+        "identity": "behavior.submit_order",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "effect": {
+    "identity": "behavior.submit_order",
+    "version": "1.0.0",
+    "kind": "Effect",
+    "owner": {
+      "identity": "behavior.effect_owner",
+      "version": "1.0.0"
+    },
+    "payload": {
+      "kind": "Value",
+      "identity": "behavior.order_payload",
+      "version": "1.0.0"
+    },
+    "dedupKey": ["local_order_key"]
+  },
+  "payloadFields": [
+    {
+      "name": "local_order_key",
+      "type": {"kind": "scalar", "name": "str"}
+    },
+    {
+      "name": "request_key",
+      "type": {"kind": "scalar", "name": "str"}
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Extended Python `export_behavior_ir()` to emit linked Action contracts alongside Functions on structural IR `/2`, including typed params, direct reads/writes/calls, permission labels and commit requirements. Non-null approval expressions and Action Effect edges remain fail-closed; the existing structural-only export and historical bytes remain unchanged.
+- Extended Python `export_behavior_ir()` to emit linked Action and Effect contracts alongside Functions on structural IR `/2`, including direct reads/writes/calls, typed payload Value refs, ordered dedup fields and Action-to-Effect edges. Non-null approval expressions remain fail-closed; Effect delivery is not performed, and structural-only export plus historical bytes remain unchanged.
 - Python, Rust and TypeScript structural IR `/2` readers now share a 1024-container JSON nesting limit, including the root and extension wrappers, with matching `invalid_json` boundary facts; the historical `/1` reader remains unchanged.
 - Added a Python authoring path that exports complete structural IR `/2` documents from Load/Link through canonical UTF-8 bytes, including field-referenced Values and exact module/export closure. The new CLI route and shared fixture are consumed by independent Python, Rust and TypeScript readers; historical `/1` export, generators and payloads remain separate and unchanged.
 - The experimental native Rust SDK now includes a separate structural IR `/2` reader for untrusted documents, with exact graph validation and revision lookups before metadata is exposed. Its standalone consumer reads the shared hand-authored fixture without Python; the `/1` `IrDocument` contract remains unchanged.
