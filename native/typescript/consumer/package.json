@@ -8,6 +8,8 @@
     "@codology/replenishment-domain": "file:../generated/replenishment-domain"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test dist/structural-consumer.test.js",
+    "structural-reader": "node dist/structural-reader.js"
   }
 }
