@@ -20,15 +20,24 @@ fn oracle_sample(category: &str) -> serde_json::Value {
 
 fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_json::Value) {
     let root = &observations["root"];
-    let identity = root["identity"].as_str().expect("oracle identity should be a string");
-    let version = root["version"].as_str().expect("oracle version should be a string");
+    let identity = root["identity"]
+        .as_str()
+        .expect("oracle identity should be a string");
+    let version = root["version"]
+        .as_str()
+        .expect("oracle version should be a string");
     let product = document
         .object_type(identity, version)
         .expect("oracle Product revision should exist");
 
     assert_eq!(product.identity, identity);
     assert_eq!(product.version, version);
-    assert_eq!(product.kind, root["kind"].as_str().expect("oracle kind should be a string"));
+    assert_eq!(
+        product.kind,
+        root["kind"]
+            .as_str()
+            .expect("oracle kind should be a string")
+    );
     assert_eq!(
         product.owner.identity,
         observations["owner"]["identity"]
@@ -43,7 +52,9 @@ fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_jso
     );
     assert_eq!(
         product.exported,
-        observations["exported"].as_bool().expect("oracle export flag should be boolean")
+        observations["exported"]
+            .as_bool()
+            .expect("oracle export flag should be boolean")
     );
 
     let expected_fields = observations["fields"]
@@ -51,7 +62,12 @@ fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_jso
         .expect("oracle fields should be an array");
     assert_eq!(product.fields.len(), expected_fields.len());
     for (field, expected) in product.fields.iter().zip(expected_fields) {
-        assert_eq!(field.name, expected["name"].as_str().expect("field name should be a string"));
+        assert_eq!(
+            field.name,
+            expected["name"]
+                .as_str()
+                .expect("field name should be a string")
+        );
         assert_eq!(
             field.logical_type,
             expected["logicalType"]
@@ -65,7 +81,9 @@ fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_jso
         .expect("oracle links should be an array");
     assert_eq!(product.links.len(), expected_links.len());
     for expected in expected_links {
-        let name = expected["name"].as_str().expect("link name should be a string");
+        let name = expected["name"]
+            .as_str()
+            .expect("link name should be a string");
         let link = product
             .links
             .iter()
@@ -79,11 +97,15 @@ fn assert_product_matches_oracle(document: &IrDocument, observations: &serde_jso
         );
         assert_eq!(
             link.required,
-            expected["required"].as_bool().expect("link required should be boolean")
+            expected["required"]
+                .as_bool()
+                .expect("link required should be boolean")
         );
         assert_eq!(
             link.navigable,
-            expected["navigable"].as_bool().expect("link navigable should be boolean")
+            expected["navigable"]
+                .as_bool()
+                .expect("link navigable should be boolean")
         );
         assert_eq!(
             link.visibility,
