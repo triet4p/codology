@@ -12,6 +12,23 @@
 //! for linkless types. Corpus/IR digest pins provide tamper evidence for omissions; codecs and
 //! consumers must still reject payload references to undeclared links. `implements` may be absent.
 
+mod structural_common;
+mod structural_fields;
+mod structural_graph;
+mod structural_ir;
+mod structural_json;
+mod structural_parser;
+mod structural_types;
+
+pub use structural_common::StructuralIrError;
+pub use structural_ir::StructuralIrDocument;
+pub use structural_types::{
+    Cardinality, CompositionDefinition, InterfaceDefinition, ObjectTypeDefinition, ScalarName,
+    StructuralDefinitionRef, StructuralField, StructuralFieldType, StructuralKey, StructuralKind,
+    StructuralLink, StructuralModule, StructuralReference, ValueDefinition, Visibility,
+    STRUCTURAL_IR_FORMAT,
+};
+
 use std::collections::HashSet;
 use std::fmt;
 
@@ -557,3 +574,7 @@ fn format_json_value(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "structural_tests.rs"]
+mod structural_tests;
