@@ -1,11 +1,11 @@
-"""Project linked Function declarations into the behavior IR extension."""
+"""Project linked Function and Action declarations into the behavior IR extension."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from typing import cast
 
-from codology.declarations import Action, Effect, Function, ObjectRef, Value
+from codology.declarations import Action, CommitRequirement, Effect, Function, ObjectRef, Value
 from codology.model.ir import IrMissingFact, IrNotExported, IrUnsupportedFact, IrWrongKind
 from codology.model.linking import LinkedDeclarations, LinkedDefinition, ResolvedReference
 from codology.model.loading import LoadedModule
@@ -20,7 +20,7 @@ from codology.model.snapshot import DefinitionKey, definition_kind
 from codology.model.structural_ir_export import IR_FORMAT_V2, project_structural_ir
 
 _BEHAVIOR_EXTENSION = "org.codology.behavior/1"
-_FUNCTION_SCALARS = ((bool, "bool"), (bytes, "bytes"), (float, "float"), (int, "int"), (str, "str"))
+_BEHAVIOR_SCALARS = ((bool, "bool"), (bytes, "bytes"), (float, "float"), (int, "int"), (str, "str"))
 _STRUCTURAL_KINDS = frozenset({"Composition", "ObjectType", "Value"})
 
 
@@ -28,11 +28,12 @@ def project_behavior_ir(
     linked: LinkedDeclarations,
     roots: Iterable[DefinitionKey],
 ) -> dict[str, object]:
-    """Project the structural roots plus exported Function facts in their modules.
+    """Project linked Function and Action facts across the structural root closure.
 
-    Structural references from those Functions extend the structural closure.
-    Calls may target other exported Functions; Action and Effect export records
-    remain unsupported until their behavior projection is implemented.
+    Structural references from behavior params, results, and direct access sets
+    extend the structural closure. Calls add the target behavior module; effect
+    edges and non-null approval expressions remain unsupported until their
+    dedicated projections can preserve the complete behavior contract.
     """
     root_keys = tuple(roots)
     graph = build_projection_graph(linked)
@@ -41,30 +42,34 @@ def project_behavior_ir(
         _module_key(record) for record in cast(list[dict[str, object]], seed["modules"])
     }
     functions: dict[DefinitionKey, LinkedDefinition] = {}
+    actions: dict[DefinitionKey, LinkedDefinition] = {}
 
     while True:
-        functions.update(_exported_functions(graph, selected_modules))
+        found_functions, found_actions = _exported_behaviors(graph, selected_modules)
+        functions.update(found_functions)
+        actions.update(found_actions)
         structural_targets: set[DefinitionKey] = set()
         call_modules: set[DefinitionKey] = set()
-        for item in functions.values():
+        for item in (*functions.values(), *actions.values()):
+            kind = definition_kind(item.definition.declaration)
             for reference in item.references:
                 if reference.field == "calls":
                     target = graph.by_loaded.get(reference.target)
                     if target is None:
                         raise IrMissingFact(
-                            "linked Function call target is absent from the projection graph.",
+                            "linked behavior call target is absent from the projection graph.",
                             path=_definition_path(item, "calls"),
                             identity=item.definition.identity,
                             version=item.definition.version,
                         )
                     target_kind = definition_kind(target.definition.declaration)
-                    if target_kind != "Function":
-                        raise IrUnsupportedFact(
-                            "Function calls to Action are not projected by this behavior exporter.",
+                    if target_kind not in {"Function", "Action"}:
+                        raise IrWrongKind(
+                            "linked behavior call has an unsupported target kind.",
                             path=_definition_path(item, "calls"),
                             identity=item.definition.identity,
                             version=item.definition.version,
-                            expected="Function",
+                            expected="Function or Action",
                             actual=target_kind,
                         )
                     owner = _owner_module(linked, target, _definition_path(item, "calls"))
@@ -73,7 +78,7 @@ def project_behavior_ir(
                             target.definition, _definition_path(item, "calls")
                         )
                         raise IrNotExported(
-                            "a Function call targets an unexported same-module definition.",
+                            "a behavior call targets an unexported same-module definition.",
                             path=_definition_path(item, "calls"),
                             identity=target_key.identity,
                             version=target_key.version,
@@ -83,15 +88,32 @@ def project_behavior_ir(
                     call_modules.add(DefinitionKey(owner.identity, owner.version))
                     continue
 
-                if reference.field not in {"dependency", "reads", "result"} and not (
-                    reference.field.startswith("params.")
+                if reference.field == "effects":
+                    raise IrUnsupportedFact(
+                        "Action Effect edges are not projected without Effect records.",
+                        path=_definition_path(item, "effects"),
+                        identity=item.definition.identity,
+                        version=item.definition.version,
+                        expected="no Action Effect edges",
+                        actual=definition_kind(reference.target.declaration),
+                    )
+
+                allowed_fields = {"reads"}
+                if kind == "Action":
+                    allowed_fields.add("writes")
+                elif kind == "Function":
+                    allowed_fields.update({"dependency", "result"})
+                if reference.field not in allowed_fields and not reference.field.startswith(
+                    "params."
                 ):
                     raise IrUnsupportedFact(
-                        "Function has a linked edge not represented by the behavior profile.",
+                        "behavior declaration has a linked edge not represented by the "
+                        "profile projection.",
                         path=_definition_path(item, reference.field),
                         identity=item.definition.identity,
                         version=item.definition.version,
-                        expected="params, result, reads, calls, or dependency",
+                        expected="params, direct reads/writes, calls, and Function "
+                        "result/dependency",
                         actual=reference.field,
                     )
                 target_key = projection_key_of(
@@ -101,7 +123,7 @@ def project_behavior_ir(
                 expected = _expected_reference_kinds(reference.field)
                 if target_kind not in expected:
                     raise IrWrongKind(
-                        "linked Function edge has an unsupported target kind.",
+                        "linked behavior edge has an unsupported target kind.",
                         path=_definition_path(item, reference.field),
                         identity=target_key.identity,
                         version=target_key.version,
@@ -143,9 +165,25 @@ def project_behavior_ir(
     function_records = [
         _project_function(linked, item) for _, item in sorted(functions.items())
     ]
+    action_records = [_project_action(linked, item) for _, item in sorted(actions.items())]
+    behaviors = (*functions.values(), *actions.values())
     behavior_exports = [
-        {"kind": "Function", "identity": key.identity, "version": key.version}
-        for key in sorted(functions)
+        {
+            "kind": kind,
+            "identity": key.identity,
+            "version": key.version,
+        }
+        for kind, key, _item in sorted(
+            (
+                (
+                    definition_kind(candidate.definition.declaration),
+                    projection_key_of(candidate.definition, "behaviorExports"),
+                    candidate,
+                )
+                for candidate in behaviors
+            ),
+            key=lambda entry: (entry[0], entry[1]),
+        )
     ]
     modules = [module_records_by_key[key] for key in sorted(module_records_by_key)]
     return {
@@ -156,18 +194,19 @@ def project_behavior_ir(
             _BEHAVIOR_EXTENSION: {
                 "behaviorExports": behavior_exports,
                 "functions": function_records,
-                "actions": [],
+                "actions": action_records,
                 "effects": [],
             }
         },
     }
 
 
-def _exported_functions(
+def _exported_behaviors(
     graph: ProjectionGraph,
     module_keys: set[DefinitionKey],
-) -> dict[DefinitionKey, LinkedDefinition]:
-    result: dict[DefinitionKey, LinkedDefinition] = {}
+) -> tuple[dict[DefinitionKey, LinkedDefinition], dict[DefinitionKey, LinkedDefinition]]:
+    functions: dict[DefinitionKey, LinkedDefinition] = {}
+    actions: dict[DefinitionKey, LinkedDefinition] = {}
     for module_key in sorted(module_keys):
         module = graph.modules[module_key]
         exported = set(module.exports)
@@ -176,28 +215,41 @@ def _exported_functions(
             if declaration not in exported:
                 continue
             kind = definition_kind(declaration)
-            if issubclass(declaration, Action | Effect):
+            if issubclass(declaration, Effect):
                 raise IrUnsupportedFact(
-                    f"exported {kind} behavior records are not supported by this exporter.",
+                    "exported Effect records are not supported by this exporter.",
                     path=f"modules[{module.identity}@{module.version}].exports",
                     identity=module.identity,
                     version=module.version,
-                    expected="Function exports only",
+                    expected="Function and Action exports only",
                     actual=kind,
                 )
-            if not issubclass(declaration, Function):
+            if not issubclass(declaration, Function | Action):
                 continue
             item = graph.by_loaded.get(loaded)
             if item is None:
                 raise IrMissingFact(
-                    "exported Function is absent from the linked graph.",
+                    f"exported {kind} is absent from the linked graph.",
                     path=f"modules[{module.identity}@{module.version}].exports",
                     identity=loaded.identity,
                     version=loaded.version,
                 )
             key = projection_key_of(loaded, "behaviorExports")
-            result[key] = item
-    return result
+            if issubclass(declaration, Function):
+                functions[key] = item
+            else:
+                actions[key] = item
+    return functions, actions
+
+
+def _parameter_records(item: LinkedDefinition) -> list[dict[str, object]]:
+    declaration = item.definition.declaration
+    if not issubclass(declaration, Function | Action):
+        raise TypeError("_parameter_records() expects a linked behavior definition.")
+    return [
+        {"name": name, "type": _parameter_type(item, name, item.hints.get(name))}
+        for name in declaration.properties
+    ]
 
 
 def _project_function(
@@ -217,18 +269,10 @@ def _project_function(
             version=key.version,
         )
     owner = _owner_module(linked, item, f"functions[{key.identity}@{key.version}].owner")
-    params: list[dict[str, object]] = []
-    for name in declaration.properties:
-        hint = item.hints.get(name)
-        params.append(
-            {
-                "name": name,
-                "type": _parameter_type(item, name, hint),
-            }
-        )
+    params = _parameter_records(item)
     result = _result_type(item, getattr(declaration, "result", None))
     reads = _edge_records(item, "reads", "ObjectType")
-    calls = _edge_records(item, "calls", "Function")
+    calls = _edge_records(item, "calls", ("Function", "Action"))
     dependency_reference = _optional_reference(item, "dependency")
     dependency = (
         None
@@ -249,17 +293,75 @@ def _project_function(
     }
 
 
+def _project_action(
+    linked: LinkedDeclarations,
+    item: LinkedDefinition,
+) -> dict[str, object]:
+    declaration = item.definition.declaration
+    if not issubclass(declaration, Action):
+        raise TypeError("_project_action() expects a linked Action definition.")
+    key = projection_key_of(item.definition, "actions")
+    path = f"actions[{key.identity}@{key.version}]"
+    permission = getattr(declaration, "permission", None)
+    if not isinstance(permission, str) or not permission.strip():
+        raise IrMissingFact(
+            "Action has no non-empty declared permission label.",
+            path=f"{path}.permission",
+            identity=key.identity,
+            version=key.version,
+        )
+    owner = _owner_module(linked, item, f"{path}.owner")
+    commit_requirement = getattr(declaration, "commitRequirement", None)
+    if commit_requirement is None:
+        commit_value = None
+    elif isinstance(commit_requirement, CommitRequirement):
+        commit_value = commit_requirement.value
+    else:
+        raise IrUnsupportedFact(
+            "Action commit requirement has no behavior IR descriptor.",
+            path=f"{path}.commitRequirement",
+            identity=key.identity,
+            version=key.version,
+            expected="ATOMIC or null",
+            actual=commit_requirement,
+        )
+    if getattr(declaration, "approval", None) is not None:
+        raise IrUnsupportedFact(
+            "non-null Action approval expressions are not represented by this projection.",
+            path=f"{path}.approval",
+            identity=key.identity,
+            version=key.version,
+            expected="null",
+            actual="approval expression",
+        )
+    return {
+        "identity": key.identity,
+        "version": key.version,
+        "kind": "Action",
+        "owner": {"identity": owner.identity, "version": owner.version},
+        "params": _parameter_records(item),
+        "reads": _edge_records(item, "reads", "ObjectType"),
+        "writes": _edge_records(item, "writes", "ObjectType"),
+        "calls": _edge_records(item, "calls", ("Function", "Action")),
+        "permission": permission,
+        "commitRequirement": commit_value,
+        "approval": None,
+        "effects": [],
+    }
+
+
 def _parameter_type(
     item: LinkedDefinition,
     name: str,
     hint: object,
 ) -> dict[str, object]:
+    kind = definition_kind(item.definition.declaration)
     field = f"params.{name}"
     scalar = _scalar_name(hint)
     if scalar is not None:
         if _optional_reference(item, field) is not None:
             raise IrUnsupportedFact(
-                "scalar Function parameter unexpectedly has a linked definition edge.",
+                f"scalar {kind} parameter unexpectedly has a linked definition edge.",
                 path=_definition_path(item, field),
                 identity=item.definition.identity,
                 version=item.definition.version,
@@ -274,7 +376,7 @@ def _parameter_type(
     if isinstance(hint, type) and issubclass(hint, Value):
         return _typed_reference(reference, "Value", "valueRef")
     raise IrUnsupportedFact(
-        "Function parameter type has no behavior IR descriptor.",
+        f"{kind} parameter type has no behavior IR descriptor.",
         path=_definition_path(item, field),
         identity=item.definition.identity,
         version=item.definition.version,
@@ -315,7 +417,7 @@ def _result_type(item: LinkedDefinition, declared: object) -> dict[str, object]:
 def _edge_records(
     item: LinkedDefinition,
     field: str,
-    expected_kind: str,
+    expected_kind: str | tuple[str, ...],
 ) -> list[dict[str, str]]:
     references = sorted(
         (reference for reference in item.references if reference.field == field),
@@ -331,8 +433,9 @@ def _edge_records(
         record = _reference_record(reference, expected_kind)
         edge_key = (record["kind"], record["identity"], record["version"])
         if edge_key in seen:
+            kind = definition_kind(item.definition.declaration)
             raise IrUnsupportedFact(
-                "Function set edge contains a duplicate exact target.",
+                f"{kind} set edge contains a duplicate exact target.",
                 path=_definition_path(item, field),
                 identity=item.definition.identity,
                 version=item.definition.version,
@@ -344,16 +447,20 @@ def _edge_records(
     return records
 
 
-def _reference_record(reference: ResolvedReference, expected_kind: str) -> dict[str, str]:
+def _reference_record(
+    reference: ResolvedReference,
+    expected_kind: str | tuple[str, ...],
+) -> dict[str, str]:
     actual_kind = definition_kind(reference.target.declaration)
     key = projection_key_of(reference.target, reference.field)
-    if actual_kind != expected_kind:
+    expected_kinds = (expected_kind,) if isinstance(expected_kind, str) else expected_kind
+    if actual_kind not in expected_kinds:
         raise IrWrongKind(
             "linked behavior edge has the wrong target kind.",
             path=reference.field,
             identity=key.identity,
             version=key.version,
-            expected=expected_kind,
+            expected=" or ".join(expected_kinds),
             actual=actual_kind,
         )
     return {"kind": actual_kind, "identity": key.identity, "version": key.version}
@@ -371,8 +478,9 @@ def _typed_reference(
 def _optional_reference(item: LinkedDefinition, field: str) -> ResolvedReference | None:
     matches = tuple(reference for reference in item.references if reference.field == field)
     if len(matches) > 1:
+        kind = definition_kind(item.definition.declaration)
         raise IrMissingFact(
-            "Function has ambiguous linked references for a typed field.",
+            f"{kind} has ambiguous linked references for a typed field.",
             path=_definition_path(item, field),
             identity=item.definition.identity,
             version=item.definition.version,
@@ -385,8 +493,9 @@ def _optional_reference(item: LinkedDefinition, field: str) -> ResolvedReference
 def _required_reference(item: LinkedDefinition, field: str) -> ResolvedReference:
     matches = tuple(reference for reference in item.references if reference.field == field)
     if len(matches) != 1:
+        kind = definition_kind(item.definition.declaration)
         raise IrMissingFact(
-            "Function has a missing or ambiguous linked reference for a typed field.",
+            f"{kind} has a missing or ambiguous linked reference for a typed field.",
             path=_definition_path(item, field),
             identity=item.definition.identity,
             version=item.definition.version,
@@ -397,19 +506,23 @@ def _required_reference(item: LinkedDefinition, field: str) -> ResolvedReference
 
 
 def _scalar_name(value: object) -> str | None:
-    for candidate, name in _FUNCTION_SCALARS:
+    for candidate, name in _BEHAVIOR_SCALARS:
         if value is candidate:
             return name
     return None
 
 
 def _expected_reference_kinds(field: str) -> tuple[str, ...]:
-    if field == "reads":
+    if field in {"reads", "writes"}:
         return ("ObjectType",)
     if field == "dependency":
         return ("Composition",)
     if field == "result":
         return ("ObjectType", "Value")
+    if field == "calls":
+        return ("Action", "Function")
+    if field == "effects":
+        return ("Effect",)
     if field.startswith("params."):
         return ("ObjectType", "Value")
     return tuple(sorted(_STRUCTURAL_KINDS))
@@ -440,4 +553,6 @@ def _module_key(record: Mapping[str, object]) -> DefinitionKey:
 def _definition_path(item: LinkedDefinition, field: str) -> str:
     identity = item.definition.identity or "<anonymous>"
     version = item.definition.version or "<unversioned>"
-    return f"functions[{identity}@{version}].{field}"
+    kind = definition_kind(item.definition.declaration)
+    collection = "actions" if kind == "Action" else "functions"
+    return f"{collection}[{identity}@{version}].{field}"

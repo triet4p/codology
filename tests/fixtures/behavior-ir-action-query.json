@@ -1,0 +1,52 @@
+{
+  "identity": "behavior.place_order",
+  "version": "1.0.0",
+  "kind": "Action",
+  "owner": {
+    "identity": "behavior.action_inventory",
+    "version": "1.0.0"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": {
+        "kind": "objectRef",
+        "target": {
+          "kind": "ObjectType",
+          "identity": "behavior.inventory_item",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "name": "request",
+      "type": {
+        "kind": "valueRef",
+        "target": {
+          "kind": "Value",
+          "identity": "behavior.order_request",
+          "version": "1.0.0"
+        }
+      }
+    }
+  ],
+  "reads": [
+    {
+      "kind": "ObjectType",
+      "identity": "behavior.inventory_item",
+      "version": "1.0.0"
+    }
+  ],
+  "writes": [],
+  "calls": [
+    {
+      "kind": "Action",
+      "identity": "behavior.create_order",
+      "version": "1.0.0"
+    }
+  ],
+  "permission": "behavior.orders.place",
+  "commitRequirement": null,
+  "approval": null,
+  "effects": []
+}
