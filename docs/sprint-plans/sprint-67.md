@@ -36,7 +36,7 @@ Mỗi hàng phải nối được khai báo → IR → truy vấn quan sát đư
 - [x] **S67-T06 · Mở rộng bộ đọc cấu trúc Python — F.** Đọc và khám phá các hàng trong bảng từ tài liệu trung lập, không import module tác giả. **Kiểm:** fixture viết tay hợp lệ trả đúng metadata; tài liệu version lạ, ID trùng, thiếu thuộc tính, phụ thuộc vắng hay sai kind bị từ chối trước khi query.
 - [x] **S67-T07 · Mở rộng bộ đọc cấu trúc Rust — F.** Cung cấp cùng khả năng khám phá và phân giải chính xác bằng SDK Rust. **Kiểm:** cho cùng kết quả kỳ vọng trên sổ đối chiếu (kể cả lỗi), không phụ thuộc registry nội bộ, runtime Python hay thủ thuật trả version gần nhất.
 - [x] **S67-T08 · Mở rộng bộ đọc cấu trúc TypeScript — F.** Trả metadata đã kiểm tra từ IR chưa đáng tin. **Kiểm:** cùng fixture, gồm thay đổi hợp lệ nhìn thấy trong consumer và IR sai bị từ chối; ép kiểu object JSON không tính là kiểm.
-- [~] **S67-T09 · Chuyển lane cấu trúc hiện hành sang hồ sơ mới — F.** Đối chiếu hết bảng từ khai báo đến ba reader, xác nhận xuất lại từ đường dẫn khác giống byte chuẩn với cùng đầu vào đã ghim. **Kiểm:** lane mới bắt ca bỏ metadata, sai owner/đích/version; lane lát cắt cũ và payload/consumer lịch sử giữ nguyên như đối chứng riêng, không tính thay cho lane mới.
+- [x] **S67-T09 · Chuyển lane cấu trúc hiện hành sang hồ sơ mới — F.** Đối chiếu hết bảng từ khai báo đến ba reader, xác nhận xuất lại từ đường dẫn khác giống byte chuẩn với cùng đầu vào đã ghim. **Kiểm:** lane mới bắt ca bỏ metadata, sai owner/đích/version; lane lát cắt cũ và payload/consumer lịch sử giữ nguyên như đối chứng riêng, không tính thay cho lane mới.
 
 ## Quyết định, rủi ro và điều kiện qua sprint
 
