@@ -19,6 +19,11 @@ const fixturePath = fileURLToPath(
   new URL("../../../../tests/fixtures/structural-ir-v2-reader.json", import.meta.url),
 );
 const fixtureText = readFileSync(fixturePath, "utf8");
+const exportedFixturePath = fileURLToPath(
+  new URL("../../../../tests/fixtures/structural-ir-v2-export.json", import.meta.url),
+);
+const exportedFixtureText = readFileSync(exportedFixturePath, "utf8");
+
 
 function extensionPurpose(value: string): string {
   const updated = fixtureText.replace('"purpose": "documentation-only"', `"purpose": ${value}`);
@@ -66,6 +71,17 @@ function expectError(run: () => unknown, code: StructuralIrErrorCode, path: stri
     return true;
   });
 }
+
+function exportedRawDocument(): JsonObject {
+  const value: unknown = JSON.parse(exportedFixtureText);
+  if (!isJsonValue(value)) throw new Error("exporter fixture was not valid JSON data");
+  return jsonObject(value);
+}
+
+function indexOfIdentity(values: JsonValue[], identity: string): number {
+  return values.findIndex((value) => jsonObject(value).identity === identity);
+}
+
 
 test("shared hand-authored fixture exposes every structural metadata family", () => {
   const document = StructuralIrDocument.parse(fixtureText);
@@ -487,5 +503,208 @@ test("rejects empty and nonconforming composition membership", () => {
     assert.equal(error.identity, "inventory.supplier");
     assert.ok(error.path.startsWith("/objectTypes/"));
     return true;
+  });
+});
+
+test("Python-exported structural fixture matches the complete independent ledger oracle", () => {
+  const document = StructuralIrDocument.parse(exportedFixtureText);
+  const catalog = document.module("inventory.catalog", "1.0.0");
+  const supply = document.module("inventory.supply", "1.0.0");
+  assert.ok(catalog && supply);
+  assert.equal(catalog.exports.length, 6);
+  assert.equal(supply.exports.length, 5);
+  assert.equal(document.module("inventory.supply", "1.1.0"), undefined);
+
+  const product = document.objectType("inventory.product", "1.0.0");
+  assert.ok(product);
+  assert.equal(product.keyType, "SKU");
+  assert.deepEqual(product.owner, { identity: "inventory.catalog", version: "1.0.0" });
+  const fields = new Map(product.fields.map((field) => [field.name, field]));
+  assert.deepEqual(fields.get("credit_limit")?.type, {
+    kind: "valueRef",
+    target: { identity: "inventory.money", version: "1.0.0" },
+  });
+  assert.equal(fields.get("credit_limit")?.required, true);
+  assert.equal(fields.get("credit_limit")?.nullable, false);
+  assert.deepEqual(fields.get("backup_limit")?.type, {
+    kind: "valueRef",
+    target: { identity: "inventory.money_alt", version: "1.0.0" },
+  });
+  const receipt = fields.get("receipt_label");
+  const shipping = fields.get("shipping_label");
+  assert.ok(receipt?.type.kind === "inlineValue" && shipping?.type.kind === "inlineValue");
+  assert.deepEqual(receipt.type.fields[0], {
+    name: "code",
+    type: { kind: "scalar", name: "str" },
+    required: true,
+    nullable: false,
+  });
+  assert.deepEqual(shipping.type.fields[0], {
+    name: "code",
+    type: { kind: "scalar", name: "str" },
+    required: false,
+    nullable: true,
+  });
+  assert.equal(receipt.required, false);
+  assert.equal(receipt.nullable, true);
+  assert.equal(shipping.required, false);
+  assert.equal(shipping.nullable, true);
+  assert.deepEqual(fields.get("tree")?.type, {
+    kind: "valueRef",
+    target: { identity: "inventory.tree_node", version: "1.0.0" },
+  });
+
+  const links = new Map(product.links.map((link) => [link.name, link]));
+  assert.deepEqual(links.get("warehouse")?.target, {
+    kind: "ObjectType",
+    identity: "inventory.warehouse",
+    version: "1.0.0",
+  });
+  assert.equal(links.get("warehouse")?.cardinality, "one");
+  assert.equal(links.get("warehouse")?.required, true);
+  assert.equal(links.get("warehouse")?.navigable, true);
+  assert.equal(links.get("warehouse")?.visibility, "exported");
+  assert.deepEqual(links.get("audit")?.target, {
+    kind: "ObjectType",
+    identity: "inventory.private_note",
+    version: "1.0.0",
+  });
+  assert.equal(links.get("audit")?.cardinality, "many");
+  assert.equal(links.get("audit")?.required, false);
+  assert.equal(links.get("audit")?.navigable, false);
+  assert.equal(links.get("audit")?.visibility, "internal");
+
+  const catalogWarehouse = document.objectType("inventory.catalog_warehouse", "1.0.0");
+  const warehouse = document.objectType("inventory.warehouse", "1.0.0");
+  const supplier = document.objectType("inventory.supplier", "1.0.0");
+  const alternate = document.objectType("inventory.alternate_supplier", "1.0.0");
+  const lookalike = document.objectType("inventory.lookalike", "1.0.0");
+  assert.ok(catalogWarehouse && warehouse && supplier && alternate && lookalike);
+  assert.equal(catalogWarehouse.keyType, "LOCAL-WH");
+  assert.equal(warehouse.keyType, "WH");
+  assert.notDeepEqual(catalogWarehouse.owner, warehouse.owner);
+  assert.deepEqual(supplier.implements, [{ identity: "inventory.supply_head", version: "1.0.0" }]);
+  assert.deepEqual(alternate.implements, supplier.implements);
+  assert.deepEqual(lookalike.fields, supplier.fields);
+  assert.deepEqual(lookalike.implements, []);
+
+  const money = document.value("inventory.money", "1.0.0");
+  const moneyAlt = document.value("inventory.money_alt", "1.0.0");
+  const tree = document.value("inventory.tree_node", "1.0.0");
+  assert.ok(money && moneyAlt && tree);
+  assert.equal(money.fields.find((field) => field.name === "amount")?.unit, "cents");
+  assert.deepEqual(tree.fields.find((field) => field.name === "next")?.type, {
+    kind: "valueRef",
+    target: { identity: "inventory.tree_node", version: "1.0.0" },
+  });
+  const contract = document.interface("inventory.supply_head", "1.0.0");
+  const composition = document.composition("inventory.supply_heads", "1.0.0");
+  assert.ok(contract && composition);
+  assert.deepEqual(composition.contract, { identity: contract.identity, version: contract.version });
+  assert.deepEqual(composition.members, [
+    { identity: "inventory.supplier", version: "1.0.0" },
+    { identity: "inventory.warehouse", version: "1.0.0" },
+  ]);
+  assert.equal(
+    composition.members.some((member) => member.identity === "inventory.alternate_supplier"),
+    false,
+  );
+  assert.equal(document.objectType("inventory.product", "1.1.0"), undefined);
+});
+
+test("Python-exported structural fixture keeps valid changes visible and rejects exact edge errors", () => {
+  const original = exportedRawDocument();
+  const objectTypes = jsonArray(original.objectTypes);
+  const productIndex = indexOfIdentity(objectTypes, "inventory.product");
+  const product = jsonObject(objectTypes[productIndex]);
+  const productPath = `/objectTypes/${productIndex}`;
+
+  const missingOwner = exportedRawDocument();
+  const missingOwnerProduct = jsonObject(jsonArray(missingOwner.objectTypes)[productIndex]);
+  delete missingOwnerProduct.owner;
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(missingOwner)),
+    "invalid_document",
+    `${productPath}/owner`,
+  );
+
+  const wrongOwner = exportedRawDocument();
+  const wrongOwnerProduct = jsonObject(jsonArray(wrongOwner.objectTypes)[productIndex]);
+  wrongOwnerProduct.owner = { identity: "inventory.supply", version: "1.0.0" };
+  const modules = jsonArray(wrongOwner.modules);
+  const catalogIndex = indexOfIdentity(modules, "inventory.catalog");
+  const catalogExports = jsonArray(jsonObject(modules[catalogIndex]).exports);
+  const productExportIndex = indexOfIdentity(catalogExports, "inventory.product");
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(wrongOwner)),
+    "invalid_document",
+    `/modules/${catalogIndex}/exports/${productExportIndex}`,
+  );
+
+  const wrongOwnerVersion = exportedRawDocument();
+  const wrongVersionProduct = jsonObject(jsonArray(wrongOwnerVersion.objectTypes)[productIndex]);
+  jsonObject(wrongVersionProduct.owner).version = "9.9.9";
+  const versionModules = jsonArray(wrongOwnerVersion.modules);
+  const versionCatalogIndex = indexOfIdentity(versionModules, "inventory.catalog");
+  const versionExports = jsonArray(jsonObject(versionModules[versionCatalogIndex]).exports);
+  versionExports.splice(indexOfIdentity(versionExports, "inventory.product"), 1);
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(wrongOwnerVersion)),
+    "missing_target",
+    `${productPath}/owner/version`,
+  );
+
+  const warehouseIndex = jsonArray(product.links).findIndex(
+    (value) => jsonObject(value).name === "warehouse",
+  );
+  const linkPath = `${productPath}/links/${warehouseIndex}/target`;
+  const wrongTarget = exportedRawDocument();
+  const wrongTargetProduct = jsonObject(jsonArray(wrongTarget.objectTypes)[productIndex]);
+  jsonObject(jsonArray(wrongTargetProduct.links)[warehouseIndex]).target = {
+    kind: "ObjectType",
+    identity: "inventory.missing_warehouse",
+    version: "1.0.0",
+  };
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(wrongTarget)),
+    "missing_target",
+    `${linkPath}/version`,
+  );
+
+  const wrongTargetVersion = exportedRawDocument();
+  const wrongVersionLink = jsonObject(
+    jsonArray(jsonObject(jsonArray(wrongTargetVersion.objectTypes)[productIndex]).links)[warehouseIndex],
+  );
+  jsonObject(wrongVersionLink.target).version = "9.9.9";
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(wrongTargetVersion)),
+    "missing_target",
+    `${linkPath}/version`,
+  );
+
+  const wrongKind = exportedRawDocument();
+  const wrongKindLink = jsonObject(
+    jsonArray(jsonObject(jsonArray(wrongKind.objectTypes)[productIndex]).links)[warehouseIndex],
+  );
+  jsonObject(wrongKindLink.target).kind = "Value";
+  expectError(
+    () => StructuralIrDocument.parse(JSON.stringify(wrongKind)),
+    "wrong_kind",
+    `${linkPath}/kind`,
+  );
+
+  const changed = exportedRawDocument();
+  const changedProduct = jsonObject(jsonArray(changed.objectTypes)[productIndex]);
+  const credit = findObject(jsonArray(changedProduct.fields), "name", "credit_limit");
+  credit.required = false;
+  jsonObject(credit.type).target = { identity: "inventory.money_alt", version: "1.0.0" };
+  const changedDocument = StructuralIrDocument.parse(JSON.stringify(changed));
+  const changedField = changedDocument
+    .objectType("inventory.product", "1.0.0")
+    ?.fields.find((field) => field.name === "credit_limit");
+  assert.equal(changedField?.required, false);
+  assert.deepEqual(changedField?.type, {
+    kind: "valueRef",
+    target: { identity: "inventory.money_alt", version: "1.0.0" },
   });
 });
