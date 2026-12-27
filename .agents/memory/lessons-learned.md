@@ -41,3 +41,10 @@
 **Root cause:** Its standalone declaration group and bindings were not migrated with the runtime graph and new required Action reference.
 **Fix / workaround:** Include `BudgetLimit` and `SetBudgetLimit`, bind the limit resource, and resolve and pass the limit reference in the author fixture.
 **Watch out for:** When adding cross-module dependencies or required Action parameters, update independent author-kit graphs and invocation fixtures as well as the main example wiring.
+
+## [2026-12-26] Windows snapshot mode can disagree with the Git index
+
+**Symptom:** A reviewed snapshot recorded regular files as `100755`, preventing an exact checkpoint although their content hashes matched.
+**Root cause:** Filesystem executable-bit observations on Windows did not represent the Git modes in a repository with `core.fileMode=false`.
+**Fix / workaround:** Independently recapture and review the snapshot using Git's effective modes, cross-checking the index, base tree and worktree; checkpoint only the corrected manifest.
+**Watch out for:** On Windows, do not infer committable Git modes from executable-bit probes alone, especially with `core.fileMode=false`.
