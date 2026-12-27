@@ -12,7 +12,7 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 
 ## Active sprints
 
-Chưa có sprint nào đang thực hiện. [S67](sprint-plans/sprint-67.md) đã hoàn tất 9/9; S68 là sprint tiếp theo. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
+Chưa có sprint nào đang thực hiện. [S68](sprint-plans/sprint-68.md) đã hoàn tất 9/9; S69 là sprint tiếp theo. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
 
 ## Từ Developer Preview 0.1.0 tới 1.0.0
 
@@ -28,7 +28,7 @@ Nguồn phạm vi: [Định hướng 1.0.0](next-roadmap/index.md) · [Mô hình
 
 ### Thứ tự sprint 1.0.0
 
-**S61–S67 đã hoàn tất**; các sprint còn lại đều chưa bắt đầu. Phụ thuộc chi tiết nằm trong từng sprint.
+**S61–S68 đã hoàn tất**; các sprint còn lại đều chưa bắt đầu. Phụ thuộc chi tiết nằm trong từng sprint.
 
 - [S61 — Kiểm kê hợp đồng và chốt lát cắt](sprint-plans/sprint-61.md): HOÀN TẤT 6/6.
 - [S62 — IR tối thiểu và xuất xác định](sprint-plans/sprint-62.md): HOÀN TẤT 4/4.
@@ -37,7 +37,7 @@ Nguồn phạm vi: [Định hướng 1.0.0](next-roadmap/index.md) · [Mô hình
 - [S65 — Gói domain sinh, bộ đọc IR và codec TypeScript](sprint-plans/sprint-65.md): HOÀN TẤT 4/4.
 - [S66 — Tích hợp không Python, trao đổi chéo và thử tiến hóa sớm](sprint-plans/sprint-66.md): HOÀN TẤT 6/6.
 - [S67 — Cấu trúc công khai, visibility, interface và composition](sprint-plans/sprint-67.md): HOÀN TẤT 9/9.
-- [S68 — Metadata hành vi và quản trị, từ chối khi không hiểu](sprint-plans/sprint-68.md).
+- [S68 — Metadata hành vi và quản trị, từ chối khi không hiểu](sprint-plans/sprint-68.md): HOÀN TẤT 9/9.
 - [S69 — Kiểu vô hướng chính xác, đơn vị và trạng thái field](sprint-plans/sprint-69.md).
 - [S70 — Sinh mã Rust/TypeScript đầy đủ và API/CLI generate](sprint-plans/sprint-70.md).
 - [S71 — JSON Schema và validator bản địa độc lập](sprint-plans/sprint-71.md).
