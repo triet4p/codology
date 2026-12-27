@@ -16,7 +16,7 @@
 
 ## Hiểu hệ thống
 - [Khai báo cấu trúc và hành vi](declarations.md) — `ObjectType`/`Value`/`Link`/`Module`, `Action`/`Function` và governance.
-- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2`; Python xuất toàn bộ structural closure từ Load/Link bằng `export_structural_ir()` hoặc `codology export-structural`, với reader `/2` strict; Rust và TypeScript có reader độc lập kiểm fixture do exporter tạo. Lane `/1`, generators và payload lịch sử vẫn riêng.
+- [Hồ sơ IR cấu trúc](structural-ir-profile.md) — hợp đồng `codology.ir.minimal/2`; Python xuất toàn bộ structural closure từ Load/Link bằng `export_structural_ir()` hoặc `codology export-structural`, với reader `/2` strict; Rust và TypeScript có reader độc lập kiểm fixture do exporter tạo. Cả ba reader dùng chung giới hạn 1024 containers JSON, tính cả root và extension wrappers. Lane `/1`, generators và payload lịch sử vẫn riêng.
 - [Luồng thực thi và engine](engine.md) — Load/Link/Snapshot, manifest, chờ duyệt, decision, resume, outbox, relay, binding, transaction, đọc có policy, codec/typed object, child action và sổ yêu cầu.
 - [M2–M3 implementation guide](m2-m3-implementation-guide.md) — sequence, shared Function/Action authorization contract, candidate runner requirements, and evidence limits.
 
