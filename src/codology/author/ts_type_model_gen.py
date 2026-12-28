@@ -671,4 +671,23 @@ def _field_base_type(
     return aux_name
 
 
-__all__ = ["GENERATOR_VERSION", "IR_FORMAT", "TsTypeModelError", "generate_ts_type_model"]
+# Public projection seam shared with generated codec adapters.
+TypeModelContext = _Context
+aux_key = _Context.aux_key
+native_member = _native_member
+presence_property = _presence_property
+field_base_type = _field_base_type
+ts_string = _ts_string
+
+__all__ = [
+    "GENERATOR_VERSION",
+    "IR_FORMAT",
+    "TsTypeModelError",
+    "TypeModelContext",
+    "aux_key",
+    "field_base_type",
+    "generate_ts_type_model",
+    "native_member",
+    "presence_property",
+    "ts_string",
+]
