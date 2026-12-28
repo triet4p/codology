@@ -2,6 +2,7 @@ import { parseStructuralShape } from "./structural-parser.js";
 import { validateStructuralGraph } from "./structural-graph.js";
 import {
   keyOf,
+  type DescriptorFormat,
   type StructuralComposition,
   type StructuralDefinition,
   type StructuralField,
@@ -14,8 +15,24 @@ import {
   type StructuralValue,
 } from "./structural-types.js";
 
-export { STRUCTURAL_IR_FORMAT, StructuralIrError } from "./structural-types.js";
+export {
+  DESCRIPTOR_FORMAT_V1,
+  DESCRIPTOR_FORMAT_V2,
+  STRUCTURAL_IR_FORMAT,
+  StructuralIrError,
+} from "./structural-types.js";
+export { validateScalarPayload } from "./structural-payload-validation.js";
 export type {
+  DescriptorFormat,
+  StructuralDescriptorScalarFieldType,
+  StructuralDescriptorScalarName,
+  StructuralDurationFieldType,
+  StructuralEnumFieldType,
+  StructuralInt64FieldType,
+  StructuralMoneyFieldType,
+  StructuralDecimalFieldType,
+  StructuralDateFieldType,
+  StructuralInstantFieldType,
   StructuralCardinality,
   StructuralComposition,
   StructuralDefinition,
@@ -137,6 +154,7 @@ function normalizeShape(shape: StructuralIrShape): StructuralIrShape {
     )
     .sort(compareKey);
   return Object.freeze({
+    descriptorFormat: shape.descriptorFormat,
     modules: Object.freeze(modules),
     objectTypes: Object.freeze(objectTypes),
     values: Object.freeze(values),
@@ -147,6 +165,7 @@ function normalizeShape(shape: StructuralIrShape): StructuralIrShape {
 
 export class StructuralIrDocument implements StructuralIrShape {
   readonly irFormat = "codology.ir.minimal/2" as const;
+  readonly descriptorFormat: DescriptorFormat;
   readonly modules: readonly StructuralModule[];
   readonly objectTypes: readonly StructuralObjectType[];
   readonly values: readonly StructuralValue[];
@@ -156,6 +175,7 @@ export class StructuralIrDocument implements StructuralIrShape {
   readonly #moduleIndex: ReadonlyMap<string, StructuralModule>;
 
   private constructor(shape: StructuralIrShape) {
+    this.descriptorFormat = shape.descriptorFormat;
     this.modules = shape.modules;
     this.objectTypes = shape.objectTypes;
     this.values = shape.values;

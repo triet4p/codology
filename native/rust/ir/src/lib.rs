@@ -24,6 +24,7 @@ mod structural_graph;
 mod structural_ir;
 mod structural_json;
 mod structural_parser;
+mod structural_payload_validation;
 mod structural_types;
 
 pub use behavior_ir::BehaviorIrDocument;
@@ -36,11 +37,13 @@ pub use behavior_types::{
 };
 pub use structural_common::StructuralIrError;
 pub use structural_ir::StructuralIrDocument;
+pub use structural_payload_validation::validate_scalar_payload;
 pub use structural_types::{
-    Cardinality, CompositionDefinition, InterfaceDefinition, ObjectTypeDefinition, ScalarName,
-    StructuralDefinitionRef, StructuralField, StructuralFieldType, StructuralKey, StructuralKind,
-    StructuralLink, StructuralModule, StructuralReference, ValueDefinition, Visibility,
-    STRUCTURAL_IR_FORMAT,
+    Cardinality, CompositionDefinition, DescriptorFormat, InterfaceDefinition,
+    ObjectTypeDefinition, ScalarName, StructuralDefinitionRef, StructuralField,
+    StructuralFieldType, StructuralKey, StructuralKind, StructuralLink, StructuralModule,
+    StructuralReference, ValueDefinition, Visibility, DESCRIPTOR_IR_FORMAT_V1,
+    DESCRIPTOR_IR_FORMAT_V2, STRUCTURAL_IR_FORMAT,
 };
 
 use std::collections::HashSet;

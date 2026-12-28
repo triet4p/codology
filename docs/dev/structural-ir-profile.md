@@ -20,6 +20,7 @@ Profile mới nhận diện bằng đúng `irFormat: "codology.ir.minimal/2"`. M
 | Trục | Ví dụ | Ý nghĩa |
 |---|---|---|
 | Định dạng IR | `codology.ir.minimal/2` | Hợp đồng biểu diễn/đọc tài liệu cấu trúc |
+| Định dạng descriptor | `codology.ir.descriptor/1` hoặc `/2` | Hợp đồng metadata field độc lập với `irFormat` và payload wire |
 | Definition | `inventory.product` + `1.0.0` | Danh tính và revision của một definition |
 | Module owner | `inventory.catalog` + `1.0.0` | Danh tính và revision của biên sở hữu |
 | Manifest | `codology.manifest/1` hoặc `/2` | Ghim revision/digest; không phải IR |
@@ -27,6 +28,22 @@ Profile mới nhận diện bằng đúng `irFormat: "codology.ir.minimal/2"`. M
 
 Một tài liệu `/2` có thể chứa nhiều definition identity, nhưng cùng một `Load` set chỉ có một revision cho mỗi identity theo hợp đồng hiện tại. Đổi `Product@1.0.0` thành `Product@1.1.0` là đổi revision definition; đổi `irFormat` là đổi profile. Hai thay đổi không kéo theo nhau.
 Root object `/2` bắt buộc có `irFormat`, `modules`, `objectTypes`, `values`, `interfaces` và `compositions`; sáu trường này luôn là JSON arrays/values đúng kiểu, kể cả khi collection rỗng. `extensions` tùy chọn; trường core bắt buộc không được thay bằng mặc định khi vắng.
+
+### Descriptor metadata versioned độc lập
+
+`descriptorFormat` là trục riêng trong cùng document: `"codology.ir.descriptor/1"` được dùng khi field bị bỏ trống hoặc ghi rõ `/1`; `"codology.ir.descriptor/2"` opt-in metadata shape mới. Thiếu property giữ nguyên hành vi reader cũ và không làm đổi bytes của fixture cũ. Đây không phải `irFormat` mới và không đổi `codology.wire.structural/1`.
+
+Descriptor `/2` chỉ bổ sung metadata đã chốt cho field:
+- Mọi field ghi `required` và `nullable` tường minh dưới dạng boolean; thiếu một trong hai là IR-invalid, không suy mặc định.
+- Scalar mở rộng theo tên exact: `int64`; `decimal` với `constraints.precision` trong `1..38` và `constraints.scale` trong `0..38`; `money` với `constraints.currency` theo `[A-Z]{3}` và `constraints.minor_unit_scale` trong `0..38`; `date`; `instant`; `duration`, có `unit: "microsecond"` trên field.
+- Enum dùng `{"kind":"enum","open":boolean,"members":[...]}`; members là token string duy nhất, thứ tự không có nghĩa. Open enum giữ token chưa biết; closed enum chỉ nhận members đã khai báo.
+- Reference/collection tiếp tục dùng field/link facts hiện có: `valueRef` target là Value identity/version chính xác; Link target giữ kind/identity/version; `ObjectType.keyType` giữ key shape; `Link.cardinality` (`one`/`many`) giữ collection kind. Không suy target revision gần nhất hay mất key/cardinality.
+
+Reader/projection/link fail-closed: typed metadata vắng hoặc sai trong IR trả `invalid_descriptor` tại JSON Pointer trước khi xét payload; format không biết trả `unsupported_descriptor_format`. Public declaration không biểu diễn được bằng descriptor v1 hoặc v2 trả diagnostic có tên ở projection/link, không hạ thành `str`, `any`, hay bỏ constraint. Ngược lại, khi descriptor hợp lệ nhưng payload vi phạm scale, currency, enum hoặc unit, validator trả `payload_invalid` tại value path. Đây là kiểm tra constraint, không phải codec; encode/decode và normalization vẫn thuộc các lát codec sau.
+
+**Supersession có lý do:** phần scope của hồ sơ số T01 và status của hồ sơ wire T02 từng nói không thêm field/schema descriptor. Câu đó được supersede chỉ ở lớp descriptor: T03 chốt một `descriptorFormat/2` độc lập để mang metadata T01/T02 đã định nghĩa mà descriptor cũ chưa thể biểu diễn. Không đổi version payload/wire, không sửa fixture v1 đã pin, không thay grammar số/enum của T01/T02, và không đổi `codology.ir.minimal/2`.
+
+***
 
 **Đối chứng một thuộc tính:** giữ nguyên toàn bộ tài liệu hợp lệ ở §7, chỉ đổi `irFormat` từ `/2` thành `/1`. Tài liệu đó không còn là `/2`; `/2` reader phải báo `unsupported_ir_format`, không diễn giải lại body theo version gần nhất. Ngược lại, chỉ đổi `target.version` từ `1.0.0` sang `1.1.0` trong khi closure chỉ có Warehouse `1.0.0` thì thất bại ở resolution, dù `irFormat` không đổi.
 

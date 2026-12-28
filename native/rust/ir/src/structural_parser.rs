@@ -4,9 +4,9 @@ use super::structural_common::{
 };
 use super::structural_fields::parse_fields;
 use super::structural_types::{
-    Cardinality, CompositionDefinition, InterfaceDefinition, ObjectTypeDefinition,
-    StructuralDefinition, StructuralKey, StructuralKind, StructuralLink, StructuralModule,
-    StructuralReference, ValueDefinition, Visibility,
+    Cardinality, CompositionDefinition, DescriptorFormat, InterfaceDefinition,
+    ObjectTypeDefinition, StructuralDefinition, StructuralKey, StructuralKind, StructuralLink,
+    StructuralModule, StructuralReference, ValueDefinition, Visibility,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -173,6 +173,7 @@ pub(super) fn parse_modules(value: &Value) -> Result<Vec<ParsedModule>, Structur
 pub(super) fn parse_object_types(
     value: &Value,
     pending: &mut Vec<PendingEdge>,
+    descriptor_format: DescriptorFormat,
 ) -> Result<Vec<ParsedDefinition>, StructuralIrError> {
     let entries = array(value, "/objectTypes", Context::default())?;
     let mut result = Vec::with_capacity(entries.len());
@@ -224,6 +225,7 @@ pub(super) fn parse_object_types(
             context,
             &owner,
             pending,
+            descriptor_format,
             0,
         )?;
         let links_raw = array(
@@ -279,6 +281,7 @@ pub(super) fn parse_object_types(
 pub(super) fn parse_values(
     value: &Value,
     pending: &mut Vec<PendingEdge>,
+    descriptor_format: DescriptorFormat,
 ) -> Result<Vec<ParsedDefinition>, StructuralIrError> {
     let entries = array(value, "/values", Context::default())?;
     let mut result = Vec::with_capacity(entries.len());
@@ -309,6 +312,7 @@ pub(super) fn parse_values(
             context,
             &owner,
             pending,
+            descriptor_format,
             0,
         )?;
         result.push(ParsedDefinition {
@@ -329,6 +333,7 @@ pub(super) fn parse_values(
 pub(super) fn parse_interfaces(
     value: &Value,
     pending: &mut Vec<PendingEdge>,
+    descriptor_format: DescriptorFormat,
 ) -> Result<Vec<ParsedDefinition>, StructuralIrError> {
     let entries = array(value, "/interfaces", Context::default())?;
     let mut result = Vec::with_capacity(entries.len());
@@ -359,6 +364,7 @@ pub(super) fn parse_interfaces(
             context,
             &owner,
             pending,
+            descriptor_format,
             0,
         )?;
         result.push(ParsedDefinition {

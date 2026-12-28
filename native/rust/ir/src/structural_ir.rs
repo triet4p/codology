@@ -5,13 +5,15 @@ use super::structural_parser::{
     parse_values,
 };
 use super::structural_types::{
-    CompositionDefinition, InterfaceDefinition, ObjectTypeDefinition, StructuralDefinition,
-    StructuralDefinitionRef, StructuralModule, ValueDefinition, STRUCTURAL_IR_FORMAT,
+    CompositionDefinition, DescriptorFormat, InterfaceDefinition, ObjectTypeDefinition,
+    StructuralDefinition, StructuralDefinitionRef, StructuralModule, ValueDefinition,
+    DESCRIPTOR_IR_FORMAT_V1, DESCRIPTOR_IR_FORMAT_V2, STRUCTURAL_IR_FORMAT,
 };
 use crate::structural_json;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StructuralIrDocument {
+    descriptor_format: DescriptorFormat,
     modules: Vec<StructuralModule>,
     object_types: Vec<ObjectTypeDefinition>,
     values: Vec<ValueDefinition>,
@@ -43,6 +45,7 @@ impl StructuralIrDocument {
             "",
             &[
                 "irFormat",
+                "descriptorFormat",
                 "modules",
                 "objectTypes",
                 "values",
@@ -75,6 +78,35 @@ impl StructuralIrDocument {
                 Some(format.to_owned()),
             ));
         }
+        let descriptor_format = match root.get("descriptorFormat") {
+            None => DescriptorFormat::V1,
+            Some(value) => {
+                let raw = value.as_str().ok_or_else(|| {
+                    super::structural_common::diagnostic(
+                        "invalid_descriptor",
+                        "/descriptorFormat",
+                        "descriptorFormat must be a string.",
+                        Context::default(),
+                        Some(format!(
+                            "{DESCRIPTOR_IR_FORMAT_V1} or {DESCRIPTOR_IR_FORMAT_V2}"
+                        )),
+                        Some(value.to_string()),
+                    )
+                })?;
+                DescriptorFormat::parse(raw).ok_or_else(|| {
+                    super::structural_common::diagnostic(
+                        "unsupported_descriptor_format",
+                        "/descriptorFormat",
+                        "reader accepts only the exact descriptor profiles it defines.",
+                        Context::default(),
+                        Some(format!(
+                            "{DESCRIPTOR_IR_FORMAT_V1} or {DESCRIPTOR_IR_FORMAT_V2}"
+                        )),
+                        Some(raw.to_owned()),
+                    )
+                })?
+            }
+        };
         if let Some(extensions) = root.get("extensions") {
             parse_extensions(extensions)?;
         }
@@ -85,14 +117,17 @@ impl StructuralIrDocument {
         definitions.extend(parse_object_types(
             root.get("objectTypes").expect("required objectTypes"),
             &mut pending,
+            descriptor_format,
         )?);
         definitions.extend(parse_values(
             root.get("values").expect("required values"),
             &mut pending,
+            descriptor_format,
         )?);
         definitions.extend(parse_interfaces(
             root.get("interfaces").expect("required interfaces"),
             &mut pending,
+            descriptor_format,
         )?);
         definitions.extend(parse_compositions(
             root.get("compositions").expect("required compositions"),
@@ -101,6 +136,7 @@ impl StructuralIrDocument {
         validate_graph(&modules, &definitions, &pending)?;
 
         let mut document = Self {
+            descriptor_format,
             modules: modules.into_iter().map(|parsed| parsed.module).collect(),
             object_types: Vec::new(),
             values: Vec::new(),
@@ -144,6 +180,10 @@ impl StructuralIrDocument {
             )
         })?;
         Self::load_str(source)
+    }
+
+    pub fn descriptor_format(&self) -> DescriptorFormat {
+        self.descriptor_format
     }
 
     pub fn modules(&self) -> &[StructuralModule] {

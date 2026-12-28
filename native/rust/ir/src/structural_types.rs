@@ -1,5 +1,30 @@
 pub const STRUCTURAL_IR_FORMAT: &str = "codology.ir.minimal/2";
+pub const DESCRIPTOR_IR_FORMAT_V1: &str = "codology.ir.descriptor/1";
+pub const DESCRIPTOR_IR_FORMAT_V2: &str = "codology.ir.descriptor/2";
 pub(super) const MAX_INLINE_VALUE_DEPTH: usize = 128;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DescriptorFormat {
+    V1,
+    V2,
+}
+
+impl DescriptorFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V1 => DESCRIPTOR_IR_FORMAT_V1,
+            Self::V2 => DESCRIPTOR_IR_FORMAT_V2,
+        }
+    }
+
+    pub(super) fn parse(value: &str) -> Option<Self> {
+        match value {
+            DESCRIPTOR_IR_FORMAT_V1 => Some(Self::V1),
+            DESCRIPTOR_IR_FORMAT_V2 => Some(Self::V2),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StructuralKey {
@@ -93,6 +118,22 @@ impl ScalarName {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StructuralFieldType {
     Scalar(ScalarName),
+    Int64,
+    Decimal {
+        precision: u8,
+        scale: u8,
+    },
+    Money {
+        currency: String,
+        minor_unit_scale: u8,
+    },
+    Date,
+    Instant,
+    Duration,
+    Enum {
+        open: bool,
+        members: Vec<String>,
+    },
     ValueRef(StructuralKey),
     InlineValue(Vec<StructuralField>),
 }

@@ -1,7 +1,8 @@
 use super::structural_common::{diagnostic, pointer, Context, StructuralIrError};
 use super::structural_parser::{ParsedDefinition, ParsedModule, PendingEdge};
 use super::structural_types::{
-    StructuralDefinition, StructuralKey, StructuralKind, StructuralReference, Visibility,
+    StructuralDefinition, StructuralField, StructuralFieldType, StructuralKey, StructuralKind,
+    StructuralReference, Visibility,
 };
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -221,6 +222,48 @@ pub(super) fn validate_graph(
     validate_compositions(definitions, &definition_keys, pending)
 }
 
+fn same_field_type(left: &StructuralFieldType, right: &StructuralFieldType) -> bool {
+    match (left, right) {
+        (
+            StructuralFieldType::Enum {
+                open: left_open,
+                members: left_members,
+            },
+            StructuralFieldType::Enum {
+                open: right_open,
+                members: right_members,
+            },
+        ) => {
+            left_open == right_open
+                && left_members.len() == right_members.len()
+                && left_members
+                    .iter()
+                    .all(|member| right_members.contains(member))
+        }
+        (
+            StructuralFieldType::InlineValue(left_fields),
+            StructuralFieldType::InlineValue(right_fields),
+        ) => {
+            left_fields.len() == right_fields.len()
+                && left_fields.iter().all(|left_field| {
+                    right_fields
+                        .iter()
+                        .find(|right_field| right_field.name == left_field.name)
+                        .is_some_and(|right_field| same_field_facts(left_field, right_field))
+                })
+        }
+        _ => left == right,
+    }
+}
+
+fn same_field_facts(left: &StructuralField, right: &StructuralField) -> bool {
+    left.name == right.name
+        && left.required == right.required
+        && left.nullable == right.nullable
+        && left.unit == right.unit
+        && same_field_type(&left.field_type, &right.field_type)
+}
+
 fn validate_interface_conformance(
     definitions: &[ParsedDefinition],
     definition_keys: &HashMap<StructuralKey, usize>,
@@ -277,7 +320,7 @@ fn validate_interface_conformance(
                         Some("missing field".to_owned()),
                     ));
                 };
-                if actual != expected {
+                if !same_field_facts(actual, expected) {
                     return Err(diagnostic(
                         "invalid_document",
                         parsed

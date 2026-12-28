@@ -7,9 +7,13 @@ from collections.abc import Mapping, Sequence
 
 from codology.model._structural_ir_types import (
     CompositionDefinition,
+    EnumFieldType,
+    FieldType,
+    InlineValueType,
     InterfaceDefinition,
     ObjectTypeDefinition,
     StructuralDefinition,
+    StructuralField,
     StructuralKey,
     StructuralModule,
     StructuralReference,
@@ -213,6 +217,27 @@ def _validate_edges(
                 )
 
 
+def _same_field_facts(left: StructuralField, right: StructuralField) -> bool:
+    return (
+        left.name == right.name
+        and left.required == right.required
+        and left.nullable == right.nullable
+        and left.unit == right.unit
+        and _same_field_type(left.type, right.type)
+    )
+
+
+def _same_field_type(left: FieldType, right: FieldType) -> bool:
+    if isinstance(left, EnumFieldType) and isinstance(right, EnumFieldType):
+        return left.open == right.open and set(left.members) == set(right.members)
+    if isinstance(left, InlineValueType) and isinstance(right, InlineValueType):
+        return len(left.fields) == len(right.fields) and all(
+            _same_field_facts(left_field, right_field)
+            for left_field, right_field in zip(left.fields, right.fields, strict=True)
+        )
+    return left == right
+
+
 def _validate_interface_conformance(
     parsed: Sequence[tuple[StructuralDefinition, str]],
     definitions: Mapping[StructuralKey, StructuralDefinition],
@@ -259,7 +284,12 @@ def _validate_interface_conformance(
                     expected.unit,
                 )
                 actual_facts = (actual.type, actual.required, actual.nullable, actual.unit)
-                if actual_facts != expected_facts:
+                if (
+                    not _same_field_type(actual.type, expected.type)
+                    or actual.required != expected.required
+                    or actual.nullable != expected.nullable
+                    or actual.unit != expected.unit
+                ):
                     _fail(
                         "invalid_document",
                         "implemented Interface field type, requiredness, nullability, "

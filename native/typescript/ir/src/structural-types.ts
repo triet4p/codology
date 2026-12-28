@@ -1,8 +1,13 @@
 export const STRUCTURAL_IR_FORMAT = "codology.ir.minimal/2" as const;
+export const DESCRIPTOR_FORMAT_V1 = "codology.ir.descriptor/1" as const;
+export const DESCRIPTOR_FORMAT_V2 = "codology.ir.descriptor/2" as const;
 
 export type StructuralIrErrorCode =
   | "invalid_json"
   | "unsupported_ir_format"
+  | "unsupported_descriptor_format"
+  | "invalid_descriptor"
+  | "payload_invalid"
   | "invalid_document"
   | "duplicate_identity"
   | "missing_target"
@@ -16,7 +21,9 @@ export interface StructuralKey {
 }
 
 export type StructuralKind = "ObjectType" | "Value" | "Interface" | "Composition";
+export type DescriptorFormat = typeof DESCRIPTOR_FORMAT_V1 | typeof DESCRIPTOR_FORMAT_V2;
 export type StructuralScalarName = "bool" | "bytes" | "float" | "int" | "str";
+export type StructuralDescriptorScalarName = "int64" | "decimal" | "money" | "date" | "instant" | "duration";
 export type StructuralCardinality = "one" | "many";
 export type StructuralVisibility = "exported" | "internal";
 
@@ -33,6 +40,54 @@ export interface StructuralScalarFieldType {
   readonly name: StructuralScalarName;
 }
 
+export interface StructuralInt64FieldType {
+  readonly kind: "scalar";
+  readonly name: "int64";
+}
+
+export interface StructuralDecimalFieldType {
+  readonly kind: "scalar";
+  readonly name: "decimal";
+  readonly precision: number;
+  readonly scale: number;
+}
+
+export interface StructuralMoneyFieldType {
+  readonly kind: "scalar";
+  readonly name: "money";
+  readonly currency: string;
+  readonly minorUnitScale: number;
+}
+
+export interface StructuralDateFieldType {
+  readonly kind: "scalar";
+  readonly name: "date";
+}
+
+export interface StructuralInstantFieldType {
+  readonly kind: "scalar";
+  readonly name: "instant";
+}
+
+export interface StructuralDurationFieldType {
+  readonly kind: "scalar";
+  readonly name: "duration";
+}
+
+export type StructuralDescriptorScalarFieldType =
+  | StructuralInt64FieldType
+  | StructuralDecimalFieldType
+  | StructuralMoneyFieldType
+  | StructuralDateFieldType
+  | StructuralInstantFieldType
+  | StructuralDurationFieldType;
+
+export interface StructuralEnumFieldType {
+  readonly kind: "enum";
+  readonly open: boolean;
+  readonly members: readonly string[];
+}
+
 export interface StructuralValueReferenceType {
   readonly kind: "valueRef";
   readonly target: StructuralKey;
@@ -45,6 +100,8 @@ export interface StructuralInlineValueType {
 
 export type StructuralFieldType =
   | StructuralScalarFieldType
+  | StructuralDescriptorScalarFieldType
+  | StructuralEnumFieldType
   | StructuralValueReferenceType
   | StructuralInlineValueType;
 
@@ -149,6 +206,7 @@ export interface PendingEdge {
 }
 
 export interface StructuralIrShape {
+  readonly descriptorFormat: DescriptorFormat;
   readonly modules: readonly StructuralModule[];
   readonly objectTypes: readonly StructuralObjectType[];
   readonly values: readonly StructuralValue[];

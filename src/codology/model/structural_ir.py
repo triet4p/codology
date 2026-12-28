@@ -1,10 +1,15 @@
 """Typed reader API for complete structural IR v2 documents."""
 
 from codology.model._structural_ir_parser import read_structural_ir
+from codology.model._structural_ir_payload_validation import validate_scalar_payload
 from codology.model._structural_ir_types import (
+    DESCRIPTOR_FORMAT_V1,
+    DESCRIPTOR_FORMAT_V2,
     IR_FORMAT_V2,
     Cardinality,
     CompositionDefinition,
+    DescriptorFormat,
+    EnumFieldType,
     FieldType,
     InlineValueType,
     InterfaceDefinition,
@@ -19,6 +24,7 @@ from codology.model._structural_ir_types import (
     StructuralLink,
     StructuralModule,
     StructuralReference,
+    StructuralScalarName,
     ValueDefinition,
     ValueReferenceType,
     Visibility,
@@ -27,6 +33,10 @@ from codology.model._structural_ir_types import (
 __all__ = [
     "Cardinality",
     "CompositionDefinition",
+    "DESCRIPTOR_FORMAT_V1",
+    "DESCRIPTOR_FORMAT_V2",
+    "DescriptorFormat",
+    "EnumFieldType",
     "FieldType",
     "InlineValueType",
     "InterfaceDefinition",
@@ -42,8 +52,10 @@ __all__ = [
     "StructuralLink",
     "StructuralModule",
     "StructuralReference",
+    "StructuralScalarName",
     "ValueDefinition",
     "ValueReferenceType",
     "Visibility",
     "read_structural_ir",
+    "validate_scalar_payload",
 ]

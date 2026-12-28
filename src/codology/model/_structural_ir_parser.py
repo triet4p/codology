@@ -8,6 +8,7 @@ import re
 from types import MappingProxyType
 from typing import Final, cast, overload
 
+from codology.model._structural_ir_descriptor import parse_fields as _parse_fields
 from codology.model._structural_ir_graph import validate_graph
 from codology.model._structural_ir_json import (
     _decode_constant,
@@ -16,16 +17,14 @@ from codology.model._structural_ir_json import (
     _validate_json_tree,
 )
 from codology.model._structural_ir_types import (
+    DESCRIPTOR_FORMAT_V1,
+    DESCRIPTOR_FORMAT_V2,
     IR_FORMAT_V2,
     CompositionDefinition,
-    FieldType,
-    InlineValueType,
+    DescriptorFormat,
     InterfaceDefinition,
     ObjectTypeDefinition,
-    ScalarFieldType,
-    ScalarName,
     StructuralDefinition,
-    StructuralField,
     StructuralIrDocument,
     StructuralIrError,
     StructuralKey,
@@ -34,12 +33,10 @@ from codology.model._structural_ir_types import (
     StructuralModule,
     StructuralReference,
     ValueDefinition,
-    ValueReferenceType,
     _array,
     _boolean,
     _fail,
     _object,
-    _optional_bool,
     _ParsedModule,
     _PendingEdge,
     _pointer,
@@ -122,7 +119,7 @@ def _read_structural_ir_with_root(
         required=frozenset(
             {"irFormat", "modules", "objectTypes", "values", "interfaces", "compositions"}
         ),
-        optional=frozenset({"extensions"}),
+        optional=frozenset({"descriptorFormat", "extensions"}),
     )
     ir_format = root_fields["irFormat"]
     if not isinstance(ir_format, str):
@@ -141,14 +138,35 @@ def _read_structural_ir_with_root(
             expected=IR_FORMAT_V2,
             actual=ir_format,
         )
+    descriptor_format = root_fields.get("descriptorFormat", DESCRIPTOR_FORMAT_V1)
+    if not isinstance(descriptor_format, str):
+        _fail(
+            "invalid_descriptor",
+            "descriptorFormat must be a string.",
+            path="/descriptorFormat",
+            expected=(DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2),
+            actual=descriptor_format,
+        )
+    if descriptor_format not in {DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2}:
+        _fail(
+            "unsupported_descriptor_format",
+            "the reader accepts only the exact descriptor profiles it defines.",
+            path="/descriptorFormat",
+            expected=(DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2),
+            actual=descriptor_format,
+        )
     if "extensions" in root_fields:
         _parse_extensions(root_fields["extensions"])
 
     pending_edges: list[_PendingEdge] = []
     parsed_modules = _parse_modules(root_fields["modules"])
-    parsed_objects = _parse_object_types(root_fields["objectTypes"], pending_edges)
-    parsed_values = _parse_values(root_fields["values"], pending_edges)
-    parsed_interfaces = _parse_interfaces(root_fields["interfaces"], pending_edges)
+    parsed_objects = _parse_object_types(
+        root_fields["objectTypes"], pending_edges, descriptor_format
+    )
+    parsed_values = _parse_values(root_fields["values"], pending_edges, descriptor_format)
+    parsed_interfaces = _parse_interfaces(
+        root_fields["interfaces"], pending_edges, descriptor_format
+    )
     parsed_compositions = _parse_compositions(root_fields["compositions"], pending_edges)
     parsed_definitions: list[tuple[StructuralDefinition, str]] = [
         *parsed_objects,
@@ -158,6 +176,7 @@ def _read_structural_ir_with_root(
     ]
     modules, definitions = validate_graph(parsed_modules, parsed_definitions, pending_edges)
     document = StructuralIrDocument(
+        descriptor_format=cast(DescriptorFormat, descriptor_format),
         modules=tuple(sorted(modules.values(), key=lambda item: item.key)),
         object_types=tuple(sorted((item for item, _ in parsed_objects), key=lambda item: item.key)),
         values=tuple(sorted((item for item, _ in parsed_values), key=lambda item: item.key)),
@@ -233,7 +252,7 @@ def _parse_modules(raw: object) -> list[_ParsedModule]:
 
 
 def _parse_object_types(
-    raw: object, pending: list[_PendingEdge]
+    raw: object, pending: list[_PendingEdge], descriptor_format: str
 ) -> list[tuple[ObjectTypeDefinition, str]]:
     entries = _array(raw, "/objectTypes")
     result: list[tuple[ObjectTypeDefinition, str]] = []
@@ -255,7 +274,13 @@ def _parse_object_types(
             else None
         )
         fields = _parse_fields(
-            item["fields"], _pointer(path, "fields"), identity, version, owner, pending
+            item["fields"],
+            _pointer(path, "fields"),
+            identity,
+            version,
+            owner,
+            pending,
+            descriptor_format,
         )
         links_raw = _array(item["links"], _pointer(path, "links"))
         links: list[StructuralLink] = []
@@ -303,7 +328,9 @@ def _parse_object_types(
     return result
 
 
-def _parse_values(raw: object, pending: list[_PendingEdge]) -> list[tuple[ValueDefinition, str]]:
+def _parse_values(
+    raw: object, pending: list[_PendingEdge], descriptor_format: str
+) -> list[tuple[ValueDefinition, str]]:
     entries = _array(raw, "/values")
     result: list[tuple[ValueDefinition, str]] = []
     for index, value in enumerate(entries):
@@ -316,14 +343,20 @@ def _parse_values(raw: object, pending: list[_PendingEdge]) -> list[tuple[ValueD
         identity, version = _definition_identity(item, path, "Value")
         owner = _key(item["owner"], _pointer(path, "owner"), identity, version)
         fields = _parse_fields(
-            item["fields"], _pointer(path, "fields"), identity, version, owner, pending
+            item["fields"],
+            _pointer(path, "fields"),
+            identity,
+            version,
+            owner,
+            pending,
+            descriptor_format,
         )
         result.append((ValueDefinition(identity, version, owner, fields), path))
     return result
 
 
 def _parse_interfaces(
-    raw: object, pending: list[_PendingEdge]
+    raw: object, pending: list[_PendingEdge], descriptor_format: str
 ) -> list[tuple[InterfaceDefinition, str]]:
     entries = _array(raw, "/interfaces")
     result: list[tuple[InterfaceDefinition, str]] = []
@@ -337,7 +370,13 @@ def _parse_interfaces(
         identity, version = _definition_identity(item, path, "Interface")
         owner = _key(item["owner"], _pointer(path, "owner"), identity, version)
         fields = _parse_fields(
-            item["fields"], _pointer(path, "fields"), identity, version, owner, pending
+            item["fields"],
+            _pointer(path, "fields"),
+            identity,
+            version,
+            owner,
+            pending,
+            descriptor_format,
         )
         result.append((InterfaceDefinition(identity, version, owner, fields), path))
     return result
@@ -380,172 +419,6 @@ def _parse_compositions(
         )
         result.append((CompositionDefinition(identity, version, owner, contract, members), path))
     return result
-
-
-def _parse_fields(
-    raw: object,
-    path: str,
-    identity: str,
-    version: str,
-    owner: StructuralKey,
-    pending: list[_PendingEdge],
-    inline_depth: int = 0,
-) -> tuple[StructuralField, ...]:
-    entries = _array(raw, path, identity, version)
-    fields: list[StructuralField] = []
-    names: set[str] = set()
-    for index, value in enumerate(entries):
-        item_path = _pointer(path, index)
-        item = _object(
-            value,
-            path=item_path,
-            required=frozenset({"name", "type"}),
-            optional=frozenset({"required", "nullable", "unit"}),
-            identity=identity,
-            version=version,
-        )
-        name = _text(item["name"], _pointer(item_path, "name"), identity, version)
-        if name in names:
-            _fail(
-                "invalid_document",
-                "field names must be unique within their definition.",
-                path=_pointer(item_path, "name"),
-                identity=identity,
-                version=version,
-                expected="unique field name",
-                actual=name,
-            )
-        names.add(name)
-        field_type = _field_type(
-            item["type"],
-            _pointer(item_path, "type"),
-            identity,
-            version,
-            owner,
-            pending,
-            inline_depth,
-        )
-        required = _optional_bool(item, "required", item_path, identity, version)
-        nullable = _optional_bool(item, "nullable", item_path, identity, version)
-        unit = (
-            _text(item["unit"], _pointer(item_path, "unit"), identity, version)
-            if "unit" in item
-            else None
-        )
-        fields.append(StructuralField(name, field_type, required, nullable, unit, item_path))
-    return tuple(sorted(fields, key=lambda field_item: field_item.name))
-
-
-def _field_type(
-    raw: object,
-    path: str,
-    identity: str,
-    version: str,
-    owner: StructuralKey,
-    pending: list[_PendingEdge],
-    inline_depth: int,
-) -> FieldType:
-    if not isinstance(raw, dict):
-        _fail(
-            "invalid_document",
-            "field type must be an object.",
-            path=path,
-            identity=identity,
-            version=version,
-            expected="object",
-            actual=type(raw).__name__,
-        )
-    value = cast(dict[str, object], raw)
-    raw_kind = value.get("kind")
-    if not isinstance(raw_kind, str):
-        _fail(
-            "invalid_document",
-            "field type requires a string kind discriminator.",
-            path=_pointer(path, "kind"),
-            identity=identity,
-            version=version,
-            expected=("scalar", "valueRef", "inlineValue"),
-            actual=raw_kind,
-        )
-    if raw_kind == "scalar":
-        item = _object(
-            value,
-            path=path,
-            required=frozenset({"kind", "name"}),
-            identity=identity,
-            version=version,
-        )
-        name = _text(item["name"], _pointer(path, "name"), identity, version)
-        if name not in _SCALAR_NAMES:
-            _fail(
-                "unsupported_fact",
-                "the field scalar has no faithful representation in structural IR v2.",
-                path=_pointer(path, "name"),
-                identity=identity,
-                version=version,
-                expected=tuple(sorted(_SCALAR_NAMES)),
-                actual=name,
-            )
-        return ScalarFieldType(cast(ScalarName, name))
-    if raw_kind == "valueRef":
-        item = _object(
-            value,
-            path=path,
-            required=frozenset({"kind", "target"}),
-            identity=identity,
-            version=version,
-        )
-        target_path = _pointer(path, "target")
-        target = _key(item["target"], target_path, identity, version)
-        pending.append(
-            _PendingEdge(
-                target,
-                "Value",
-                owner,
-                _pointer(target_path, "version"),
-                identity,
-                version,
-            )
-        )
-        return ValueReferenceType(target)
-    if raw_kind == "inlineValue":
-        if inline_depth >= _MAX_INLINE_VALUE_DEPTH:
-            _fail(
-                "invalid_document",
-                "inlineValue nesting exceeds the reader's safety limit.",
-                path=path,
-                identity=identity,
-                version=version,
-                expected=f"at most {_MAX_INLINE_VALUE_DEPTH} inlineValue levels",
-                actual=inline_depth + 1,
-            )
-        item = _object(
-            value,
-            path=path,
-            required=frozenset({"kind", "fields"}),
-            identity=identity,
-            version=version,
-        )
-        return InlineValueType(
-            _parse_fields(
-                item["fields"],
-                _pointer(path, "fields"),
-                identity,
-                version,
-                owner,
-                pending,
-                inline_depth + 1,
-            )
-        )
-    _fail(
-        "invalid_document",
-        "field type kind is not defined by structural IR v2.",
-        path=_pointer(path, "kind"),
-        identity=identity,
-        version=version,
-        expected=("scalar", "valueRef", "inlineValue"),
-        actual=raw_kind,
-    )
 
 
 def _parse_link(

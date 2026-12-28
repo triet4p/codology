@@ -433,7 +433,15 @@ fn inline_value_depth(field_type: &StructuralFieldType) -> usize {
                 .first()
                 .map_or(0, |field| inline_value_depth(&field.field_type))
         }
-        StructuralFieldType::Scalar(_) | StructuralFieldType::ValueRef(_) => 0,
+        StructuralFieldType::Scalar(_)
+        | StructuralFieldType::Int64
+        | StructuralFieldType::Decimal { .. }
+        | StructuralFieldType::Money { .. }
+        | StructuralFieldType::Date
+        | StructuralFieldType::Instant
+        | StructuralFieldType::Duration
+        | StructuralFieldType::Enum { .. }
+        | StructuralFieldType::ValueRef(_) => 0,
     }
 }
 

@@ -1,4 +1,6 @@
 import {
+  DESCRIPTOR_FORMAT_V1,
+  DESCRIPTOR_FORMAT_V2,
   EXTENSION_KEY,
   MAX_INLINE_VALUE_DEPTH,
   SCALAR_NAMES,
@@ -17,6 +19,7 @@ import {
   parseReference,
   pointer,
   text,
+  type DescriptorFormat,
   type ErrorDetails,
   type PendingEdge,
   type StructuralComposition,
@@ -31,6 +34,11 @@ import {
   type StructuralReference,
   type StructuralValue,
 } from "./structural-types.js";
+import {
+  descriptorBoolean,
+  parseDescriptorScalar,
+  parseEnumDescriptor,
+} from "./structural-descriptor.js";
 
 function parseModule(value: unknown, index: number): StructuralModule {
   const path = pointer("/modules", index);
@@ -67,21 +75,33 @@ function parseFieldType(
   depth: number,
   pending: PendingEdge[],
   sourceOwner: StructuralKey,
+  descriptorFormat: DescriptorFormat,
 ): StructuralFieldType {
-  const discriminator = object(value, path, ["kind"], ["name", "target", "fields"], details);
+  const discriminator = object(
+    value,
+    path,
+    ["kind"],
+    ["name", "target", "fields", "constraints", "open", "members"],
+    details,
+  );
   const kind = text(discriminator.kind, pointer(path, "kind"), details);
   if (kind === "scalar") {
-    const record = object(value, path, ["kind", "name"], [], details);
+    const record = object(value, path, ["kind", "name"], ["constraints"], details);
     const name = text(record.name, pointer(path, "name"), details);
-    if (!isScalarName(name)) {
-      return fail("unsupported_fact", pointer(path, "name"), "unsupported structural scalar", {
-        ...details,
-        expected: SCALAR_NAMES.join(" or "),
-        actual: name,
-      });
+    if (isScalarName(name)) {
+      if (hasOwn(record, "constraints")) {
+        return fail(
+          "invalid_descriptor",
+          pointer(path, "constraints"),
+          "legacy scalar descriptors do not accept v2 constraint metadata",
+          { ...details, expected: "no constraints property", actual: "present" },
+        );
+      }
+      return Object.freeze({ kind, name });
     }
-    return Object.freeze({ kind, name });
+    return parseDescriptorScalar(name, record, path, details, descriptorFormat);
   }
+  if (kind === "enum") return parseEnumDescriptor(value, path, details, descriptorFormat);
   if (kind === "valueRef") {
     const record = object(value, path, ["kind", "target"], [], details);
     const target = parseKey(record.target, pointer(path, "target"), details);
@@ -104,12 +124,13 @@ function parseFieldType(
       depth + 1,
       pending,
       sourceOwner,
+      descriptorFormat,
     );
     return Object.freeze({ kind, fields: Object.freeze(fields) });
   }
-  return fail("unsupported_fact", pointer(path, "kind"), "unsupported field type", {
+  return fail("invalid_document", pointer(path, "kind"), "unsupported field type kind", {
     ...details,
-    expected: "scalar, valueRef, or inlineValue",
+    expected: "scalar, enum, valueRef, or inlineValue",
     actual: kind,
   });
 }
@@ -121,6 +142,7 @@ function parseFields(
   depth: number,
   pending: PendingEdge[],
   sourceOwner: StructuralKey,
+  descriptorFormat: DescriptorFormat,
 ): StructuralField[] {
   const result: StructuralField[] = [];
   const names = new Set<string>();
@@ -143,10 +165,25 @@ function parseFields(
       depth,
       pending,
       sourceOwner,
+      descriptorFormat,
     );
-    const required = optionalBoolean(record, "required", fieldPath, details);
-    const nullable = optionalBoolean(record, "nullable", fieldPath, details);
+    const required =
+      descriptorFormat === DESCRIPTOR_FORMAT_V2
+        ? descriptorBoolean(record.required, pointer(fieldPath, "required"), details)
+        : optionalBoolean(record, "required", fieldPath, details);
+    const nullable =
+      descriptorFormat === DESCRIPTOR_FORMAT_V2
+        ? descriptorBoolean(record.nullable, pointer(fieldPath, "nullable"), details)
+        : optionalBoolean(record, "nullable", fieldPath, details);
     const unit = optionalText(record, "unit", fieldPath, details);
+    if (fieldType.kind === "scalar" && fieldType.name === "duration" && unit !== "microsecond") {
+      fail(
+        "invalid_descriptor",
+        pointer(fieldPath, "unit"),
+        "Duration fields require the exact microsecond unit",
+        { ...details, expected: "microsecond", actual: unit ?? "missing" },
+      );
+    }
     result.push(Object.freeze({
       name,
       type: fieldType,
@@ -237,6 +274,7 @@ function parseObjectType(
   value: unknown,
   index: number,
   pending: PendingEdge[],
+  descriptorFormat: DescriptorFormat,
 ): StructuralObjectType {
   const path = pointer("/objectTypes", index);
   const record = object(
@@ -258,7 +296,7 @@ function parseObjectType(
   }
   const owner = parseKey(record.owner, pointer(path, "owner"), details);
   const keyType = optionalText(record, "keyType", path, details);
-  const fields = parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner);
+  const fields = parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner, descriptorFormat);
   const links: StructuralLink[] = [];
   const linkNames = new Set<string>();
   for (const [linkIndex, rawLink] of array(record.links, pointer(path, "links"), details).entries()) {
@@ -286,7 +324,12 @@ function parseObjectType(
   });
 }
 
-function parseValue(value: unknown, index: number, pending: PendingEdge[]): StructuralValue {
+function parseValue(
+  value: unknown,
+  index: number,
+  pending: PendingEdge[],
+  descriptorFormat: DescriptorFormat,
+): StructuralValue {
   const path = pointer("/values", index);
   const record = object(value, path, ["identity", "version", "kind", "owner", "fields"]);
   const identity = text(record.identity, pointer(path, "identity"));
@@ -306,7 +349,7 @@ function parseValue(value: unknown, index: number, pending: PendingEdge[]): Stru
     identity,
     version,
     owner,
-    fields: Object.freeze(parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner)),
+    fields: Object.freeze(parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner, descriptorFormat)),
   });
 }
 
@@ -314,6 +357,7 @@ function parseInterface(
   value: unknown,
   index: number,
   pending: PendingEdge[],
+  descriptorFormat: DescriptorFormat,
 ): StructuralInterface {
   const path = pointer("/interfaces", index);
   const record = object(value, path, ["identity", "version", "kind", "owner", "fields"]);
@@ -334,7 +378,7 @@ function parseInterface(
     identity,
     version,
     owner,
-    fields: Object.freeze(parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner)),
+    fields: Object.freeze(parseFields(record.fields, pointer(path, "fields"), details, 0, pending, owner, descriptorFormat)),
   });
 }
 
@@ -619,7 +663,7 @@ export function parseStructuralShape(input: string): { shape: StructuralIrShape;
     parsed,
     "",
     ["irFormat", "modules", "objectTypes", "values", "interfaces", "compositions"],
-    ["extensions"],
+    ["descriptorFormat", "extensions"],
   );
   const format = text(root.irFormat, "/irFormat", { expected: STRUCTURAL_IR_FORMAT });
   if (format !== STRUCTURAL_IR_FORMAT) {
@@ -628,19 +672,36 @@ export function parseStructuralShape(input: string): { shape: StructuralIrShape;
       actual: format,
     });
   }
+  const descriptorValue = hasOwn(root, "descriptorFormat") ? root.descriptorFormat : DESCRIPTOR_FORMAT_V1;
+  if (typeof descriptorValue !== "string") {
+    return fail("invalid_descriptor", "/descriptorFormat", "descriptorFormat must be a string", {
+      expected: `${DESCRIPTOR_FORMAT_V1} or ${DESCRIPTOR_FORMAT_V2}`,
+      actual: descriptorValue === null ? "null" : typeof descriptorValue,
+    });
+  }
+  if (descriptorValue !== DESCRIPTOR_FORMAT_V1 && descriptorValue !== DESCRIPTOR_FORMAT_V2) {
+    return fail(
+      "unsupported_descriptor_format",
+      "/descriptorFormat",
+      "reader accepts only the supported descriptor format profiles",
+      { expected: `${DESCRIPTOR_FORMAT_V1} or ${DESCRIPTOR_FORMAT_V2}`, actual: descriptorValue },
+    );
+  }
+  const descriptorFormat: DescriptorFormat = descriptorValue;
   if (hasOwn(root, "extensions")) parseExtensions(root.extensions);
 
   const pending: PendingEdge[] = [];
   const shape: StructuralIrShape = {
+    descriptorFormat,
     modules: Object.freeze(array(root.modules, "/modules").map(parseModule)),
     objectTypes: Object.freeze(
-      array(root.objectTypes, "/objectTypes").map((item, index) => parseObjectType(item, index, pending)),
+      array(root.objectTypes, "/objectTypes").map((item, index) => parseObjectType(item, index, pending, descriptorFormat)),
     ),
     values: Object.freeze(
-      array(root.values, "/values").map((item, index) => parseValue(item, index, pending)),
+      array(root.values, "/values").map((item, index) => parseValue(item, index, pending, descriptorFormat)),
     ),
     interfaces: Object.freeze(
-      array(root.interfaces, "/interfaces").map((item, index) => parseInterface(item, index, pending)),
+      array(root.interfaces, "/interfaces").map((item, index) => parseInterface(item, index, pending, descriptorFormat)),
     ),
     compositions: Object.freeze(array(root.compositions, "/compositions").map(parseComposition)),
   };

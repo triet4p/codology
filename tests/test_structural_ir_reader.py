@@ -7,6 +7,8 @@ from typing import cast
 import pytest
 
 from codology.model.structural_ir import (
+    DESCRIPTOR_FORMAT_V2,
+    EnumFieldType,
     InlineValueType,
     ScalarFieldType,
     StructuralField,
@@ -14,9 +16,11 @@ from codology.model.structural_ir import (
     StructuralKey,
     ValueReferenceType,
     read_structural_ir,
+    validate_scalar_payload,
 )
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "structural-ir-v2-reader.json"
+_DESCRIPTOR_FIXTURE = Path(__file__).parent / "fixtures" / "structural-ir-v2-descriptor.json"
 
 
 def _raw_document() -> dict[str, object]:
@@ -418,3 +422,211 @@ def test_extreme_mixed_extension_depth_keeps_context_and_ignores_string_delimite
     assert raised.value.path == "/extensions/org.example.depth~11" + "/0/next" * 511
     assert raised.value.expected == "at most 1024 JSON container levels"
     assert raised.value.actual == "1025"
+
+
+def _descriptor_raw_document() -> dict[str, object]:
+    decoded = json.loads(_DESCRIPTOR_FIXTURE.read_text(encoding="utf-8"))
+    assert isinstance(decoded, dict)
+    return cast(dict[str, object], decoded)
+
+
+def _attach_descriptor_interface(raw: dict[str, object], fields: list[dict[str, object]]) -> None:
+    key = {"identity": "descriptor.contract", "version": "1.0.0"}
+    module = _mapping(_array(raw["modules"])[0])
+    _array(module["exports"]).append({"kind": "Interface", **key})
+    object_type = _mapping(_array(raw["objectTypes"])[0])
+    _array(object_type["implements"]).append(key)
+    _array(raw["interfaces"]).append(
+        {
+            **key,
+            "kind": "Interface",
+            "owner": {"identity": "descriptor.example", "version": "1.0.0"},
+            "fields": fields,
+        }
+    )
+
+
+def _inline_enum_field(members: list[str], is_open: bool) -> dict[str, object]:
+    return {
+        "name": "package",
+        "type": {
+            "kind": "inlineValue",
+            "fields": [
+                {
+                    "name": "state",
+                    "type": {"kind": "enum", "open": is_open, "members": members},
+                    "required": True,
+                    "nullable": False,
+                }
+            ],
+        },
+        "required": True,
+        "nullable": False,
+    }
+
+
+def test_descriptor_v2_preserves_numeric_and_enum_metadata() -> None:
+    document = read_structural_ir(_DESCRIPTOR_FIXTURE.read_bytes())
+    assert document.descriptor_format == DESCRIPTOR_FORMAT_V2
+    record = document.object_type("descriptor.record", "1.0.0")
+    assert record is not None
+    fields = {field.name: field for field in record.fields}
+
+    decimal = fields["amount"]
+    assert decimal.required is True
+    assert decimal.nullable is False
+    assert decimal.unit == "USD"
+    assert isinstance(decimal.type, ScalarFieldType)
+    assert decimal.type.name == "decimal"
+    assert (decimal.type.precision, decimal.type.scale) == (10, 2)
+
+    money = fields["money"].type
+    assert isinstance(money, ScalarFieldType)
+    assert (money.currency, money.minor_unit_scale) == ("USD", 2)
+
+    closed = fields["status"].type
+    opened = fields["legacy_status"].type
+    assert isinstance(closed, EnumFieldType) and closed.open is False
+    assert closed.members == ("ready", "done")
+    assert isinstance(opened, EnumFieldType) and opened.open is True
+
+
+def test_descriptor_v2_missing_required_metadata_is_ir_invalid_at_its_path() -> None:
+    cases = (
+        ("descriptorFormat", "/descriptorFormat"),
+        ("precision-scale", "/objectTypes/0/fields/0/type/constraints/scale"),
+        ("presence", "/objectTypes/0/fields/0/required"),
+        ("duration-unit", "/objectTypes/0/fields/5/unit"),
+        ("enum-policy", "/objectTypes/0/fields/6/type/open"),
+    )
+    for missing, expected_path in cases:
+        raw = _descriptor_raw_document()
+        if missing == "descriptorFormat":
+            del raw["descriptorFormat"]
+        else:
+            fields = _array(_mapping(_array(raw["objectTypes"])[0])["fields"])
+            if missing == "precision-scale":
+                del _mapping(_mapping(_mapping(fields[0])["type"])["constraints"])["scale"]
+            elif missing == "presence":
+                del _mapping(fields[0])["required"]
+            elif missing == "duration-unit":
+                del _mapping(fields[5])["unit"]
+            else:
+                del _mapping(_mapping(fields[6])["type"])["open"]
+        with pytest.raises(StructuralIrError) as raised:
+            read_structural_ir(_payload(raw))
+        assert raised.value.code == "invalid_descriptor"
+        assert raised.value.path == expected_path
+
+
+def test_interface_conformance_compares_constraints_and_enum_member_sets() -> None:
+    reordered_enum = _descriptor_raw_document()
+    _attach_descriptor_interface(
+        reordered_enum,
+        [
+            {
+                "name": "status",
+                "type": {"kind": "enum", "open": False, "members": ["done", "ready"]},
+                "required": True,
+                "nullable": False,
+            }
+        ],
+    )
+    read_structural_ir(_payload(reordered_enum))
+
+    decimal_mismatch = _descriptor_raw_document()
+    _attach_descriptor_interface(
+        decimal_mismatch,
+        [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "scalar",
+                    "name": "decimal",
+                    "constraints": {"precision": 10, "scale": 3},
+                },
+                "required": True,
+                "nullable": False,
+                "unit": "USD",
+            }
+        ],
+    )
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(decimal_mismatch))
+    assert raised.value.code == "invalid_document"
+
+
+def test_nested_inline_enum_conformance_uses_member_sets_and_policy() -> None:
+    reordered_members = _descriptor_raw_document()
+    _array(_mapping(_array(reordered_members["objectTypes"])[0])["fields"]).append(
+        _inline_enum_field(["ready", "done"], is_open=False)
+    )
+    _attach_descriptor_interface(
+        reordered_members,
+        [_inline_enum_field(["done", "ready"], is_open=False)],
+    )
+    read_structural_ir(_payload(reordered_members))
+
+    for interface_field in (
+        _inline_enum_field(["ready", "other"], is_open=False),
+        _inline_enum_field(["ready", "done"], is_open=True),
+    ):
+        mismatched = _descriptor_raw_document()
+        _array(_mapping(_array(mismatched["objectTypes"])[0])["fields"]).append(
+            _inline_enum_field(["ready", "done"], is_open=False)
+        )
+        _attach_descriptor_interface(mismatched, [interface_field])
+        with pytest.raises(StructuralIrError) as raised:
+            read_structural_ir(_payload(mismatched))
+        assert raised.value.code == "invalid_document"
+
+
+def test_instant_rejects_offset_minutes_outside_profile_range() -> None:
+    document = read_structural_ir(_DESCRIPTOR_FIXTURE.read_bytes())
+    record = document.object_type("descriptor.record", "1.0.0")
+    assert record is not None
+    instant = {field.name: field.type for field in record.fields}["occurred"]
+    assert isinstance(instant, ScalarFieldType)
+    for value in (
+        "2026-01-01T00:00:00+01:60",
+        "2026-01-01T00:00:00-00:60",
+    ):
+        with pytest.raises(StructuralIrError) as raised:
+            validate_scalar_payload(instant, value, path="/fields/occurred")
+        assert raised.value.code == "payload_invalid"
+        assert raised.value.path == "/fields/occurred"
+
+
+def test_valid_descriptor_payload_violations_are_distinct_and_path_located() -> None:
+    document = read_structural_ir(_DESCRIPTOR_FIXTURE.read_bytes())
+    record = document.object_type("descriptor.record", "1.0.0")
+    assert record is not None
+    fields = {field.name: field for field in record.fields}
+
+    amount = fields["amount"].type
+    assert isinstance(amount, ScalarFieldType)
+    validate_scalar_payload(amount, "12.30", path="/fields/amount")
+    with pytest.raises(StructuralIrError) as raised:
+        validate_scalar_payload(amount, "12.3", path="/fields/amount")
+    assert raised.value.code == "payload_invalid"
+    assert raised.value.path == "/fields/amount"
+
+    money = fields["money"].type
+    assert isinstance(money, ScalarFieldType)
+    with pytest.raises(StructuralIrError) as raised:
+        validate_scalar_payload(
+            money,
+            {"minor_units": "1250", "currency": "EUR", "minor_unit_scale": "2"},
+            path="/fields/money",
+        )
+    assert raised.value.code == "payload_invalid"
+    assert raised.value.path == "/fields/money"
+
+    closed = fields["status"].type
+    opened = fields["legacy_status"].type
+    assert isinstance(closed, EnumFieldType) and isinstance(opened, EnumFieldType)
+    with pytest.raises(StructuralIrError) as raised:
+        validate_scalar_payload(closed, "legacy", path="/fields/status")
+    assert raised.value.code == "payload_invalid"
+    assert raised.value.path == "/fields/status"
+    validate_scalar_payload(opened, "legacy", path="/fields/legacy_status")

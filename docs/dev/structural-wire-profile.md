@@ -3,7 +3,7 @@
 [← Developer docs](README.md) · [Seed wire format](wire-seed-specification.md) · [Numeric, unit and time profile](numeric-unit-time-profile.md) · [Shared vectors](../../tests/fixtures/structural-wire-vectors.json)
 
 **Profile identifier:** `codology.wire.structural/1`  
-**Status:** normative design for an instance-payload profile; it is not a codec implementation, a JSON Schema, or a change to the structural IR descriptor schema.
+**Status:** normative design for an instance-payload profile; it is not a codec implementation or a JSON Schema. This profile pins `codology.wire.structural/1`; descriptor metadata is versioned independently in the [structural IR profile](structural-ir-profile.md).
 
 This profile fixes how a supported, exact structural definition is represented as instance data. The linked model/IR supplies field types, constraints, presence, enum policy, target identity/version, key shape and collection semantics. A reader or writer must fail closed when those facts are missing or unsupported; it must not guess from a Python class, a JSON shape, or a newer definition. The shared fixture is the decision oracle.
 
@@ -31,6 +31,8 @@ A complete object-instance payload has this envelope:
 
 A change to a wire profile, structural IR format, object-definition version or instance revision is independent. Do not infer one from another. There is no `latest`, nearest-version fallback, implicit alias, or default definition version. Missing `wireFormat`, `identity` or `version`, a mismatching definition pair, and unknown profile IDs are errors.
 
+**Descriptor-boundary supersession:** the former status wording that this design did not change the IR descriptor schema is superseded only at that separate boundary: `descriptorFormat/2` now carries the field metadata required by this wire profile. The payload profile remains `codology.wire.structural/1`; no wire version or payload grammar changes here.
+
 The historical `codology.wire.seed/1` profile remains a separate legacy contract. A `codology.wire.structural/1` reader **rejects** a seed payload as `unsupported_wire_format`; it does not reinterpret the seed body. A product may retain a version-specific seed reader that accepts only the original seed contract, but that is a separate dispatch branch and its acceptance is not implied by this profile. Migration must read the seed under its exact profile and construct/validate a new structural payload before assigning the new profile ID. Never relabel a payload or reference to pass a version check.
 
 ## 2. Field presence, nullability and exact round-trip
@@ -48,7 +50,7 @@ For every accepted state, decode then encode preserves that state: a missing opt
 
 ## 3. Enum wire values
 
-The supported enum wire form is a JSON string containing the exact member token. Member spelling is case-sensitive; no numeric ordinal, case folding, whitespace trimming, aliasing or fallback is permitted. Enum member tokens and open/closed policy come from the exact definition/descriptor; this document does not add or rename an IR descriptor field.
+The supported enum wire form is a JSON string containing the exact member token. Member spelling is case-sensitive; no numeric ordinal, case folding, whitespace trimming, aliasing or fallback is permitted. Enum member tokens and open/closed policy come from the exact definition/descriptor; this wire profile does not rename a descriptor field. The independent descriptor `/2` shape is documented in the [structural IR profile](structural-ir-profile.md).
 
 - A **closed** enum accepts only a listed member token. A string not in the exact member set is rejected as `closed_enum_unknown_member` at that field path. Non-string values are rejected as `invalid_value`.
 - An **open** enum accepts a listed member or any other JSON string. An unknown token is retained verbatim alongside the same exact enum definition/version and open-enum rule; decode/re-encode emits the same token. It must never be replaced by the first listed member, a default, null, or a guessed alias. A value that is unknown under a closed rule cannot be accepted merely because another enum has the same token.

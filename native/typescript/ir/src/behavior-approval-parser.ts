@@ -349,11 +349,11 @@ function resolveParameterScalar(
       });
     }
     if (index === pathParts.length - 1) {
-      if (field.type.kind === "scalar") return field.type.name;
-      behaviorFail("invalid_behavior_value", path, "approval field path must resolve to a scalar.", {
+      if (field.type.kind === "scalar" && isLiteralScalar(field.type.name)) return field.type.name;
+      behaviorFail("invalid_behavior_value", path, "approval field path must resolve to a supported scalar.", {
         ...context,
-        expected: "scalar field",
-        actual: field.type.kind,
+        expected: LITERAL_SCALAR_NAMES,
+        actual: field.type.kind === "scalar" ? field.type.name : field.type.kind,
       });
     }
     fields = fieldsForFieldType(field.type, structural);

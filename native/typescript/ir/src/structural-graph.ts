@@ -213,7 +213,21 @@ function sameFieldType(left: StructuralFieldType, right: StructuralFieldType): b
   if (left.kind !== right.kind) return false;
   switch (left.kind) {
     case "scalar":
-      return right.kind === "scalar" && left.name === right.name;
+      if (right.kind !== "scalar" || left.name !== right.name) return false;
+      if (left.name === "decimal") {
+        return right.name === "decimal" && left.precision === right.precision && left.scale === right.scale;
+      }
+      if (left.name === "money") {
+        return right.name === "money" && left.currency === right.currency && left.minorUnitScale === right.minorUnitScale;
+      }
+      return true;
+    case "enum":
+      return (
+        right.kind === "enum" &&
+        left.open === right.open &&
+        left.members.length === right.members.length &&
+        left.members.every((member) => right.members.includes(member))
+      );
     case "valueRef":
       return (
         right.kind === "valueRef" &&

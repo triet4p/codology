@@ -7,13 +7,16 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 from typing import cast
 
 import pytest
 
-from codology.author.compiler_api import export_structural_ir
+from codology.author.compiler_api import CompilerExportError, export_structural_ir
+from codology.declarations import Module, ObjectType
+from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey
 from codology.model.structural_ir import StructuralIrError, ValueReferenceType, read_structural_ir
 from examples.replenishment import model as replenishment
@@ -538,3 +541,25 @@ def test_legacy_export_remains_separate_from_the_structural_v2_route() -> None:
         (replenishment.PRODUCT,),
     )
     assert json.loads(structural)["irFormat"] == "codology.ir.minimal/2"
+
+
+def test_exporter_rejects_unrepresentable_decimal_declaration_without_fallback() -> None:
+    class DecimalRecord(ObjectType):
+        identity = "descriptor.decimal_record"
+        version = "1.0.0"
+        amount: Decimal
+
+    class DescriptorModule(Module):
+        identity = "descriptor.module"
+        version = "1.0.0"
+        exports = (DecimalRecord,)
+
+    group = ModuleDeclarations(DescriptorModule, (DecimalRecord,))
+    with pytest.raises(CompilerExportError) as raised:
+        export_structural_ir(
+            (group,),
+            (DefinitionKey("descriptor.decimal_record", "1.0.0"),),
+        )
+    diagnostic = raised.value.diagnostics[0]
+    assert diagnostic.group == "ir-unsupported-fact"
+    assert "faithful structural IR" in diagnostic.message

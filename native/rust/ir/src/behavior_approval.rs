@@ -547,7 +547,14 @@ fn fields_for_field_type<'a>(
     structural: &'a StructuralIrDocument,
 ) -> Option<&'a [StructuralField]> {
     match field_type {
-        StructuralFieldType::Scalar(_) => None,
+        StructuralFieldType::Scalar(_)
+        | StructuralFieldType::Int64
+        | StructuralFieldType::Decimal { .. }
+        | StructuralFieldType::Money { .. }
+        | StructuralFieldType::Date
+        | StructuralFieldType::Instant
+        | StructuralFieldType::Duration
+        | StructuralFieldType::Enum { .. } => None,
         StructuralFieldType::InlineValue(fields) => Some(fields),
         StructuralFieldType::ValueRef(key) => structural
             .value(&key.identity, &key.version)
@@ -588,6 +595,13 @@ fn normalize_float_number(number: &Number) -> Option<Number> {
 fn field_type_name(field_type: &StructuralFieldType) -> &'static str {
     match field_type {
         StructuralFieldType::Scalar(_) => "scalar",
+        StructuralFieldType::Int64
+        | StructuralFieldType::Decimal { .. }
+        | StructuralFieldType::Money { .. }
+        | StructuralFieldType::Date
+        | StructuralFieldType::Instant
+        | StructuralFieldType::Duration => "typed scalar",
+        StructuralFieldType::Enum { .. } => "enum",
         StructuralFieldType::InlineValue(_) => "inline Value",
         StructuralFieldType::ValueRef(_) => "Value reference",
     }

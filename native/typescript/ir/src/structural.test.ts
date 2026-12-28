@@ -81,8 +81,6 @@ function exportedRawDocument(): JsonObject {
 function indexOfIdentity(values: JsonValue[], identity: string): number {
   return values.findIndex((value) => jsonObject(value).identity === identity);
 }
-
-
 test("shared hand-authored fixture exposes every structural metadata family", () => {
   const document = StructuralIrDocument.parse(fixtureText);
   const catalog = document.module("inventory.catalog", "1.0.0");

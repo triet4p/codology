@@ -9,10 +9,15 @@ from dataclasses import dataclass, field
 from typing import Final, Literal, NoReturn, cast
 
 IR_FORMAT_V2: Final = "codology.ir.minimal/2"
+DESCRIPTOR_FORMAT_V1: Final = "codology.ir.descriptor/1"
+DESCRIPTOR_FORMAT_V2: Final = "codology.ir.descriptor/2"
 type StructuralKind = Literal["ObjectType", "Value", "Interface", "Composition"]
 type ScalarName = Literal["bool", "bytes", "float", "int", "str"]
+type DescriptorScalarName = Literal["int64", "decimal", "money", "date", "instant", "duration"]
+type StructuralScalarName = ScalarName | DescriptorScalarName
 type Cardinality = Literal["one", "many"]
 type Visibility = Literal["exported", "internal"]
+type DescriptorFormat = Literal["codology.ir.descriptor/1", "codology.ir.descriptor/2"]
 _UNSET: Final = object()
 
 
@@ -92,10 +97,23 @@ class StructuralModule:
 
 @dataclass(frozen=True, slots=True)
 class ScalarFieldType:
-    """One supported logical scalar type."""
+    """One supported logical scalar type and its required exact constraints."""
 
-    name: ScalarName
+    name: StructuralScalarName
+    precision: int | None = None
+    scale: int | None = None
+    currency: str | None = None
+    minor_unit_scale: int | None = None
     kind: Literal["scalar"] = field(default="scalar", init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class EnumFieldType:
+    """An open or closed enum with its exact member tokens."""
+
+    open: bool
+    members: tuple[str, ...]
+    kind: Literal["enum"] = field(default="enum", init=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +132,7 @@ class InlineValueType:
     kind: Literal["inlineValue"] = field(default="inlineValue", init=False)
 
 
-type FieldType = ScalarFieldType | ValueReferenceType | InlineValueType
+type FieldType = ScalarFieldType | EnumFieldType | ValueReferenceType | InlineValueType
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,6 +233,7 @@ type StructuralDefinition = (
 class StructuralIrDocument:
     """A fully validated /2 document with deterministic, exact typed queries."""
 
+    descriptor_format: DescriptorFormat
     modules: tuple[StructuralModule, ...]
     object_types: tuple[ObjectTypeDefinition, ...]
     values: tuple[ValueDefinition, ...]
