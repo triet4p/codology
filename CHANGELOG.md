@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Python now provides a portable structural payload codec for `codology.wire.structural/1`: reads and writes distinguish absent fields from explicit null, preserve exact Int64, Decimal, Money, Date, Instant and Duration precision/scale/currency/UTC microsecond values without rounding or coercion, and reject unknown fields, invalid typed refs and out-of-domain native values with JSON Pointer diagnostics.
 - Structural IR readers accept opt-in descriptor `/2` metadata for exact numeric/time constraints, field presence/nullability, and open/closed enums; omitted `descriptorFormat` preserves descriptor `/1`. Additive scalar/enum payload validation reports invalid values at their paths without changing `codology.wire.structural/1`. Public declarations lacking required descriptor metadata fail with a named diagnostic rather than falling back to a legacy scalar.
 - Python and the native Rust `codology-ir` crate now expose strict typed behavior `/1` catalogs for Function signatures/edges/permissions, Action read-write/call/commit/approval metadata, Effect payload/dedup metadata, and non-executable Approval trees; both validate the complete extension and exact structural `/2` dependencies before returning query results.
 - The native TypeScript `@codology/minimal-ir` package now exposes typed behavior `/1` Function, Action, Effect, Approval, and permission queries after closed extension and exact structural `/2` validation; unknown behavior facts fail with located diagnostics, and metadata queries do not execute handlers.

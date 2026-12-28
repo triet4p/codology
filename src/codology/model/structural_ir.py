@@ -1,5 +1,24 @@
-"""Typed reader API for complete structural IR v2 documents."""
+"""Typed reader API for structural IR v2 documents and structural payload codec."""
 
+from codology.model._structural_ir_codec import decode_payload, encode_payload
+from codology.model._structural_ir_codec_types import (
+    MISSING,
+    UNDEFINED,
+    WIRE_FORMAT,
+    CodecCollectionType,
+    CodecDefinition,
+    CodecEnumType,
+    CodecField,
+    CodecFieldType,
+    CodecKeyShape,
+    CodecLinkType,
+    CodecValueType,
+    CompositeKeyShape,
+    Money,
+    ScalarKeyShape,
+    WireRef,
+    codec_definition_from_structural,
+)
 from codology.model._structural_ir_parser import read_structural_ir
 from codology.model._structural_ir_payload_validation import validate_scalar_payload
 from codology.model._structural_ir_types import (
@@ -31,7 +50,19 @@ from codology.model._structural_ir_types import (
 )
 
 __all__ = [
+    "MISSING",
+    "UNDEFINED",
+    "WIRE_FORMAT",
     "Cardinality",
+    "CodecCollectionType",
+    "CodecDefinition",
+    "CodecEnumType",
+    "CodecField",
+    "CodecFieldType",
+    "CodecKeyShape",
+    "CodecLinkType",
+    "CodecValueType",
+    "CompositeKeyShape",
     "CompositionDefinition",
     "DESCRIPTOR_FORMAT_V1",
     "DESCRIPTOR_FORMAT_V2",
@@ -41,8 +72,10 @@ __all__ = [
     "InlineValueType",
     "InterfaceDefinition",
     "IR_FORMAT_V2",
+    "Money",
     "ObjectTypeDefinition",
     "ScalarFieldType",
+    "ScalarKeyShape",
     "StructuralDefinition",
     "StructuralField",
     "StructuralIrDocument",
@@ -56,6 +89,10 @@ __all__ = [
     "ValueDefinition",
     "ValueReferenceType",
     "Visibility",
+    "WireRef",
+    "codec_definition_from_structural",
+    "decode_payload",
+    "encode_payload",
     "read_structural_ir",
     "validate_scalar_payload",
 ]

@@ -32,7 +32,7 @@ def validate_scalar_payload(
     """
     if isinstance(field_type, EnumFieldType):
         if not isinstance(value, str):
-            _invalid(path, "enum value must be a string", "string", type(value).__name__)
+            _invalid(path, "enum value must be a string", "string", value)
         if not field_type.open and value not in field_type.members:
             _invalid(path, "closed enum value is not a declared member", field_type.members, value)
         return
@@ -55,16 +55,14 @@ def validate_scalar_payload(
         return
     if name == "duration":
         if not isinstance(value, dict):
-            _invalid(
-                path, "Duration requires value and unit members", "{value, unit}", _shape(value)
-            )
+            _invalid(path, "Duration requires value and unit members", "{value, unit}", value)
         duration = cast(dict[str, object], value)
         if set(duration) != {"value", "unit"}:
             _invalid(
                 path,
                 "Duration requires value and unit members",
                 "{value, unit}",
-                _shape(duration),
+                duration,
             )
         if duration.get("unit") != "microsecond":
             _invalid(f"{path}/unit", "Duration unit is exact", "microsecond", duration.get("unit"))
@@ -72,19 +70,15 @@ def validate_scalar_payload(
         return
     if name == "bool":
         if type(value) is not bool:
-            _invalid(
-                path, "boolean scalar has the wrong JSON type", "boolean", type(value).__name__
-            )
+            _invalid(path, "boolean scalar has the wrong JSON type", "boolean", value)
         return
     if name == "str":
         if not isinstance(value, str):
-            _invalid(path, "string scalar has the wrong JSON type", "string", type(value).__name__)
+            _invalid(path, "string scalar has the wrong JSON type", "string", value)
         return
     if name == "int":
         if type(value) is not int:
-            _invalid(
-                path, "integer scalar has the wrong JSON type", "integer", type(value).__name__
-            )
+            _invalid(path, "integer scalar has the wrong JSON type", "integer", value)
         return
     if name == "float":
         if (
@@ -96,7 +90,7 @@ def validate_scalar_payload(
                 path,
                 "float scalar must be a finite JSON number",
                 "finite number",
-                type(value).__name__,
+                value,
             )
         return
     _invalid(
@@ -110,41 +104,48 @@ def _int64(value: object, path: str) -> None:
             path,
             "Int64 requires canonical signed decimal text",
             "Int64 string",
-            type(value).__name__,
+            value,
         )
-    number = int(value)
+    try:
+        number = int(value)
+    except ValueError:
+        _invalid(path, "Int64 value is out of range", "signed 64-bit integer", "too many digits")
     if not -(2**63) <= number <= 2**63 - 1:
         _invalid(path, "Int64 value is out of range", "signed 64-bit integer", value)
 
 
 def _decimal(value: object, precision: int | None, scale: int | None, path: str) -> None:
     if not isinstance(value, str):
-        _invalid(
-            path, "Decimal requires exact decimal text", "Decimal string", type(value).__name__
-        )
+        _invalid(path, "Decimal requires exact decimal text", "Decimal string", value)
     match = _DECIMAL.fullmatch(value)
     if match is None:
         _invalid(
             path,
             "Decimal text is not in the exact profile grammar",
             "plain decimal text",
-            type(value).__name__,
+            value,
         )
     sign, integer, fraction = match.groups()
     fraction = fraction or ""
     if sign == "-" and not any(char != "0" for char in integer + fraction):
         _invalid(
-            path, "negative zero is not an exact Decimal value", "non-negative zero spelling", value
+            path,
+            "negative zero is not an exact Decimal value",
+            "non-negative zero spelling",
+            value,
         )
     actual_scale = len(fraction)
     coefficient = (integer + fraction).lstrip("0") or "0"
     actual_precision = len(coefficient)
-    if precision is None or scale is None or actual_precision > precision or actual_scale != scale:
+    max_precision = 38 if precision is None else precision
+    scale_ok = actual_scale <= 38 if scale is None else actual_scale == scale
+    if actual_precision > max_precision or not scale_ok:
+        expected_scale = "scale <= 38" if scale is None else f"exact scale {scale}"
         _invalid(
             path,
             "Decimal value violates its declared precision or scale",
-            f"precision <= {precision}, exact scale {scale}",
-            f"precision {actual_precision}, scale {actual_scale}",
+            f"precision <= {max_precision}, {expected_scale}",
+            value,
         )
 
 
@@ -154,7 +155,7 @@ def _money(value: object, currency: str | None, minor_unit_scale: int | None, pa
             path,
             "Money requires exactly its three profile members",
             "{minor_units, currency, minor_unit_scale}",
-            _shape(value),
+            value,
         )
     money = cast(dict[str, object], value)
     if set(money) != {"minor_units", "currency", "minor_unit_scale"}:
@@ -162,7 +163,7 @@ def _money(value: object, currency: str | None, minor_unit_scale: int | None, pa
             path,
             "Money requires exactly its three profile members",
             "{minor_units, currency, minor_unit_scale}",
-            _shape(money),
+            money,
         )
     _int64(money.get("minor_units"), f"{path}/minor_units")
     scale = money.get("minor_unit_scale")
@@ -171,24 +172,52 @@ def _money(value: object, currency: str | None, minor_unit_scale: int | None, pa
             f"{path}/minor_unit_scale",
             "Money scale is not canonical unsigned text",
             "0..38",
-            type(scale).__name__,
+            scale,
         )
-    if money.get("currency") != currency or scale != str(minor_unit_scale):
+    currency_wire = money.get("currency")
+    if currency is None:
+        if not isinstance(currency_wire, str) or re.fullmatch(r"[A-Z]{3}", currency_wire) is None:
+            _invalid(
+                f"{path}/currency",
+                "Money currency is not a three-letter uppercase ASCII code",
+                "[A-Z]{3}",
+                currency_wire,
+            )
+    elif currency_wire != currency:
         _invalid(
             path,
             "Money value does not match its exact currency and unit scale",
             f"{currency} / {minor_unit_scale}",
-            f"{money.get('currency')} / {scale}",
+            "money value",
+        )
+    if minor_unit_scale is None:
+        if len(scale) > 2 or int(scale) > 38:
+            _invalid(
+                f"{path}/minor_unit_scale",
+                "Money scale is out of range",
+                "0..38",
+                scale,
+            )
+    elif scale != str(minor_unit_scale):
+        _invalid(
+            path,
+            "Money value does not match its exact currency and unit scale",
+            f"{currency} / {minor_unit_scale}",
+            "money value",
         )
 
 
 def _date(value: object, path: str) -> None:
     if not isinstance(value, str) or _DATE.fullmatch(value) is None:
-        _invalid(path, "Date requires exact YYYY-MM-DD text", "YYYY-MM-DD", type(value).__name__)
+        _invalid(path, "Date requires exact YYYY-MM-DD text", "YYYY-MM-DD", value)
     try:
         date.fromisoformat(value)
     except ValueError:
         _invalid(path, "Date is not a Gregorian calendar day", "valid YYYY-MM-DD", value)
+
+
+def _safe_actual(value: object) -> str:
+    return type(value).__name__
 
 
 def _instant(value: object, path: str) -> None:
@@ -197,7 +226,7 @@ def _instant(value: object, path: str) -> None:
             path,
             "Instant requires offset-qualified timestamp text",
             "Instant string",
-            type(value).__name__,
+            value,
         )
     match = _INSTANT.fullmatch(value)
     if match is None:
@@ -205,7 +234,7 @@ def _instant(value: object, path: str) -> None:
             path,
             "Instant text is outside the exact profile grammar",
             "offset-qualified microsecond timestamp",
-            type(value).__name__,
+            value,
         )
     day, hour, minute, second, _fraction, zone = match.groups()
     if zone != "Z":
@@ -246,15 +275,11 @@ def _instant(value: object, path: str) -> None:
         )
 
 
-def _shape(value: object) -> str:
-    return type(value).__name__
-
-
 def _invalid(path: str, message: str, expected: object, actual: object) -> Never:
     raise StructuralIrError(
         "payload_invalid",
         message,
         path=path,
         expected=expected,
-        actual=actual,
+        actual=_safe_actual(actual),
     )
