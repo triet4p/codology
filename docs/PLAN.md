@@ -12,7 +12,7 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 
 ## Active sprints
 
-Chưa có sprint nào đang thực hiện. [S68](sprint-plans/sprint-68.md) đã hoàn tất 9/9; S69 là sprint tiếp theo. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
+[S69](sprint-plans/sprint-69.md) đã hoàn tất 7/7; [S68](sprint-plans/sprint-68.md) đã hoàn tất 9/9. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
 
 ## Từ Developer Preview 0.1.0 tới 1.0.0
 
