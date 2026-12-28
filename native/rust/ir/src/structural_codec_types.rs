@@ -315,7 +315,7 @@ pub(super) fn json_type(value: &Value) -> &'static str {
 }
 
 /// RFC 8785-style canonical bytes: UTF-16 code-unit key order, compact separators,
-/// uppercase `\\uXXXX` escapes. Used for exact set/Link duplicate detection and ordering.
+/// lowercase `\\u00xx` control escapes. Used for exact set/Link duplicate detection and ordering.
 pub(super) fn canonical_bytes(value: &Value) -> Vec<u8> {
     let mut text = String::new();
     write_canonical(value, &mut text);

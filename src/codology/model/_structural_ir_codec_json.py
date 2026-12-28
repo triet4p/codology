@@ -13,13 +13,46 @@ from codology.model._structural_ir_codec_types import _pointer
 from codology.model._structural_ir_types import StructuralIrError
 
 _WS: Final = " \t\r\n"
+_SURROGATE: Final = re.compile("[\ud800-\udfff]")
+_SIMPLE_ESCAPES: Final = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\f": "\\f",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+}
 
 
-def _canonical_bytes(wire: object) -> bytes:
-    return _canonical_text(wire).encode("utf-8")
+def _canonical_bytes(wire: object, path: str = "") -> bytes:
+    return _canonical_text(wire, path).encode("utf-8")
 
 
-def _canonical_text(wire: object) -> str:
+def _canonical_string(wire: str, path: str) -> str:
+    """Escape from decoded characters, preserving exact values and lower control hex."""
+    if _SURROGATE.search(wire) is not None:
+        _fail(
+            "invalid_value",
+            "string contains invalid Unicode",
+            path,
+            "well-formed Unicode string",
+            wire,
+        )
+    parts = ['"']
+    for ch in wire:
+        escaped = _SIMPLE_ESCAPES.get(ch)
+        if escaped is not None:
+            parts.append(escaped)
+        elif ord(ch) < 0x20:
+            parts.append(f"\\u{ord(ch):04x}")
+        else:
+            parts.append(ch)
+    parts.append('"')
+    return "".join(parts)
+
+
+def _canonical_text(wire: object, path: str = "") -> str:
     if wire is None:
         return "null"
     if wire is True:
@@ -27,8 +60,7 @@ def _canonical_text(wire: object) -> str:
     if wire is False:
         return "false"
     if isinstance(wire, str):
-        escaped = json.dumps(wire, ensure_ascii=False)
-        return re.sub(r"\\u([0-9a-f]{4})", lambda match: "\\u" + match.group(1).upper(), escaped)
+        return _canonical_string(wire, path)
     if isinstance(wire, int):
         return str(wire)
     if isinstance(wire, float):
@@ -40,13 +72,22 @@ def _canonical_text(wire: object) -> str:
         )
         return (
             "{"
-            + ",".join(f"{_canonical_text(key)}:{_canonical_text(value)}" for key, value in items)
+            + ",".join(
+                f"{_canonical_text(key, path)}:{_canonical_text(value, _pointer(path, key))}"
+                for key, value in items
+            )
             + "}"
         )
     if isinstance(wire, (list, tuple)):
         sequence = cast(Sequence[object], wire)
-        return "[" + ",".join(_canonical_text(item) for item in sequence) + "]"
-    _fail("invalid_value", "value has no canonical wire form", "", "JSON-safe value", wire)
+        return (
+            "["
+            + ",".join(
+                _canonical_text(item, _pointer(path, index)) for index, item in enumerate(sequence)
+            )
+            + "]"
+        )
+    _fail("invalid_value", "value has no canonical wire form", path, "JSON-safe value", wire)
 
 
 def _loads_unique(payload: str | bytes) -> object:
@@ -114,6 +155,14 @@ def _parse_at(
                     "string member",
                     key,
                 )
+            if _SURROGATE.search(key) is not None:
+                _fail(
+                    "invalid_json",
+                    "JSON string contains invalid Unicode",
+                    path,
+                    "well-formed Unicode string",
+                    key,
+                )
             key_text = key
             child_path = _pointer(path, key_text)
             pos = _skip_ws(text, key_end)
@@ -165,6 +214,14 @@ def _parse_at(
         scalar, end = decoder.raw_decode(text, pos)
     except json.JSONDecodeError as exc:
         _fail("invalid_json", "malformed JSON value", path, "valid JSON value", exc.msg)
+    if isinstance(scalar, str) and _SURROGATE.search(scalar) is not None:
+        _fail(
+            "invalid_json",
+            "JSON string contains invalid Unicode",
+            path,
+            "well-formed Unicode string",
+            scalar,
+        )
     return scalar, end
 
 

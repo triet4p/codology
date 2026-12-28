@@ -286,7 +286,7 @@ fn parse_type_atom<'a>(
                         "legacy scalar descriptors do not accept v2 constraint metadata.",
                         context,
                         Some("no constraints property".to_owned()),
-                        scalar_fields.get("constraints").map(Value::to_string),
+                        Some("present".to_owned()),
                     ));
                 }
                 return Ok(TypeAtom::Ready(StructuralFieldType::Scalar(scalar)));
@@ -448,7 +448,7 @@ fn parse_typed_scalar(
                     "Int64 has no per-field constraint object.",
                     context,
                     Some("no constraints property".to_owned()),
-                    constraints.map(Value::to_string),
+                    Some("present".to_owned()),
                 ));
             }
             Ok(StructuralFieldType::Int64)
@@ -565,7 +565,7 @@ fn no_constraints(
             format!("{name} uses fixed profile constraints."),
             context,
             Some("no constraints property".to_owned()),
-            constraints.map(Value::to_string),
+            Some("present".to_owned()),
         ));
     }
     Ok(field_type)

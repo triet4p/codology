@@ -419,7 +419,7 @@ export function scanJsonSource(source: string): void {
   const skipWhitespace = (): void => {
     while (offset < source.length && /\s/.test(source[offset] ?? "")) offset += 1;
   };
-  const readString = (): string => {
+  const readString = (path: string): string => {
     const start = offset;
     offset += 1;
     while (offset < source.length) {
@@ -429,13 +429,15 @@ export function scanJsonSource(source: string): void {
       } else if (character === '"') {
         offset += 1;
         const decoded: unknown = JSON.parse(source.slice(start, offset));
-        if (typeof decoded !== "string") return fail("invalid_json", "", "invalid JSON string token");
+        if (typeof decoded !== "string" || !wellFormedUnicode(decoded)) {
+          fail("invalid_json", path, "invalid JSON string token");
+        }
         return decoded;
       } else {
         offset += 1;
       }
     }
-    return fail("invalid_json", "", "unterminated JSON string");
+    return fail("invalid_json", path, "unterminated JSON string");
   };
   const validateNumberToken = (token: string, path: string): void => {
     if (!Number.isFinite(Number(token))) {
@@ -480,7 +482,7 @@ export function scanJsonSource(source: string): void {
         continue;
       }
       if (character === '"') {
-        readString();
+        readString(valuePath);
         continue;
       }
       const start = offset;
@@ -510,7 +512,7 @@ export function scanJsonSource(source: string): void {
           frames.pop();
           continue;
         }
-        const property = readString();
+        const property = readString(frame.path);
         const propertyPath = pointer(frame.path, property);
         if (frame.seen.has(property)) {
           fail("invalid_json", propertyPath, "duplicate JSON object property", { actual: property });

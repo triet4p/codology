@@ -14,6 +14,7 @@ from codology.model._structural_ir_types import (
     InlineValueType,
     ScalarFieldType,
     StructuralField,
+    StructuralIrError,
     StructuralKey,
     StructuralScalarName,
     ValueReferenceType,
@@ -30,9 +31,55 @@ from codology.model._structural_ir_types import (
 _SCALAR_NAMES = frozenset({"bool", "bytes", "float", "int", "str"})
 _V2_SCALAR_NAMES = frozenset({"int64", "decimal", "money", "date", "instant", "duration"})
 _MAX_INLINE_VALUE_DEPTH = 128
+_V2_SAFE_ACTUAL = frozenset(
+    {
+        "dict",
+        "list",
+        "str",
+        "int",
+        "bool",
+        "float",
+        "NoneType",
+        "_JsonObject",
+        "_JsonArray",
+        "present",
+        "missing",
+    }
+)
 
 
 def parse_fields(
+    raw: object,
+    path: str,
+    identity: str,
+    version: str,
+    owner: StructuralKey,
+    pending: list[_PendingEdge],
+    descriptor_format: str,
+    inline_depth: int = 0,
+) -> tuple[StructuralField, ...]:
+    try:
+        return _parse_fields(
+            raw, path, identity, version, owner, pending, descriptor_format, inline_depth
+        )
+    except StructuralIrError as error:
+        actual = error.actual
+        safe_actual: object = (
+            actual
+            if isinstance(actual, str) and actual in _V2_SAFE_ACTUAL
+            else type(actual).__name__
+        )
+        if safe_actual is actual:
+            raise
+        error.actual = safe_actual
+        detail = str(error)
+        tail = f", got {actual!r}"
+        if detail.endswith(tail):
+            error.args = (detail[: -len(tail)] + f", got {safe_actual!r}",)
+        raise
+
+
+def _parse_fields(
     raw: object,
     path: str,
     identity: str,
@@ -460,5 +507,5 @@ def _descriptor_fail(
         identity=identity,
         version=version,
         expected=expected,
-        actual=actual,
+        actual=type(actual).__name__,
     )

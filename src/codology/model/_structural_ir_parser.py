@@ -145,7 +145,7 @@ def _read_structural_ir_with_root(
             "descriptorFormat must be a string.",
             path="/descriptorFormat",
             expected=(DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2),
-            actual=descriptor_format,
+            actual=type(descriptor_format).__name__,
         )
     if descriptor_format not in {DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2}:
         _fail(

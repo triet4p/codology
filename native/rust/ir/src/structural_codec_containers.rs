@@ -56,9 +56,9 @@ pub(super) fn decode_collection(
                 error
             }
         })?;
-        natives.push(native);
         if kind == CollectionKind::Set {
-            let digest = canonical_bytes(item);
+            let normalized = encode_field_type(element, &native, &item_path)?;
+            let digest = canonical_bytes(&normalized);
             if canonical.contains(&digest) {
                 return Err(codec_error(
                     "duplicate_collection_item",
@@ -70,6 +70,7 @@ pub(super) fn decode_collection(
             }
             canonical.push(digest);
         }
+        natives.push(native);
     }
     if kind == CollectionKind::Set {
         let mut paired: Vec<(Vec<u8>, NativeValue)> = canonical.into_iter().zip(natives).collect();
@@ -191,7 +192,8 @@ pub(super) fn decode_link(
             for (index, item) in items.iter().enumerate() {
                 let item_path = pointer(path, index);
                 let native = decode_ref(link, item, &item_path)?;
-                let digest = canonical_bytes(item);
+                let normalized = encode_ref(link, &native, &item_path)?;
+                let digest = canonical_bytes(&Value::Object(normalized));
                 if canonical.contains(&digest) {
                     return Err(codec_error(
                         "duplicate_collection_item",

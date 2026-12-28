@@ -1,0 +1,841 @@
+{
+  "profile": "codology.wire.structural/1",
+  "definition": {
+    "identity": "fixture.cross_codec",
+    "version": "1.0.0"
+  },
+  "caseCount": 35,
+  "cases": [
+    {
+      "id": "presence.missing",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": true,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {},
+        "nativeKinds": {
+          "cost": "missing"
+        }
+      },
+      "native": {}
+    },
+    {
+      "id": "presence.null",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": true,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "cost": null
+        },
+        "nativeKinds": {
+          "cost": "null"
+        }
+      },
+      "native": {
+        "cost": null
+      }
+    },
+    {
+      "id": "presence.value",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": true,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "cost": "12.50"
+        },
+        "nativeKinds": {
+          "cost": "decimal"
+        }
+      },
+      "native": {
+        "cost": "12.50"
+      }
+    },
+    {
+      "id": "int64.unsafe-positive",
+      "contract": {
+        "field": "count",
+        "type": "Int64",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "count": "9007199254740993"
+        },
+        "nativeKinds": {
+          "count": "int64"
+        }
+      },
+      "native": {
+        "count": "9007199254740993"
+      }
+    },
+    {
+      "id": "int64.max",
+      "contract": {
+        "field": "count",
+        "type": "Int64",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "count": "9223372036854775807"
+        },
+        "nativeKinds": {
+          "count": "int64"
+        }
+      },
+      "native": {
+        "count": "9223372036854775807"
+      }
+    },
+    {
+      "id": "int64.min",
+      "contract": {
+        "field": "count",
+        "type": "Int64",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "count": "-9223372036854775808"
+        },
+        "nativeKinds": {
+          "count": "int64"
+        }
+      },
+      "native": {
+        "count": "-9223372036854775808"
+      }
+    },
+    {
+      "id": "int64.overflow-raw",
+      "contract": {
+        "field": "count",
+        "type": "Int64",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_value",
+        "path": "/fields/count"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":\"9223372036854775808\"}}"
+    },
+    {
+      "id": "int64.json-number-raw",
+      "contract": {
+        "field": "count",
+        "type": "Int64",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_value",
+        "path": "/fields/count"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":9007199254740993}}"
+    },
+    {
+      "id": "decimal.tiny",
+      "contract": {
+        "field": "amount",
+        "type": "Decimal",
+        "required": true,
+        "nullable": false,
+        "constraints": {
+          "precision": 38,
+          "scale": 13
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "amount": "0.0000123456789"
+        },
+        "nativeKinds": {
+          "amount": "decimal"
+        }
+      },
+      "native": {
+        "amount": "0.0000123456789"
+      }
+    },
+    {
+      "id": "decimal.scale-two",
+      "contract": {
+        "field": "amount",
+        "type": "Decimal",
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "amount": "12.50"
+        },
+        "nativeKinds": {
+          "amount": "decimal"
+        }
+      },
+      "native": {
+        "amount": "12.50"
+      }
+    },
+    {
+      "id": "decimal.scale-one",
+      "contract": {
+        "field": "amount",
+        "type": "Decimal",
+        "constraints": {
+          "precision": 38,
+          "scale": 1
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "amount": "12.5"
+        },
+        "nativeKinds": {
+          "amount": "decimal"
+        }
+      },
+      "native": {
+        "amount": "12.5"
+      }
+    },
+    {
+      "id": "decimal.duplicate-scale-raw",
+      "contract": {
+        "field": "amounts",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": {
+          "type": "Decimal",
+          "constraints": {
+            "precision": 38,
+            "scale": 2
+          }
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "duplicate_collection_item",
+        "path": "/fields/amounts/1"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amounts\":[\"12.50\",\"12.50\"]}}"
+    },
+    {
+      "id": "decimal.exact-scale-constraint-raw",
+      "contract": {
+        "field": "amount",
+        "type": "Decimal",
+        "constraints": {
+          "precision": 4,
+          "scale": 2
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_value",
+        "path": "/fields/amount"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amount\":\"12.5\"}}"
+    },
+    {
+      "id": "money.exact",
+      "contract": {
+        "field": "price",
+        "type": "Money",
+        "constraints": {
+          "currency": "USD",
+          "minor_unit_scale": 2
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "price": {
+            "minor_units": "1250",
+            "currency": "USD",
+            "minor_unit_scale": "2"
+          }
+        },
+        "nativeKinds": {
+          "price": "money"
+        }
+      },
+      "native": {
+        "price": {
+          "minor_units": "1250",
+          "currency": "USD",
+          "minor_unit_scale": "2"
+        }
+      }
+    },
+    {
+      "id": "money.currency-mismatch-raw",
+      "contract": {
+        "field": "price",
+        "type": "Money",
+        "constraints": {
+          "currency": "USD",
+          "minor_unit_scale": 2
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_value",
+        "path": "/fields/price"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"price\":{\"minor_units\":\"1250\",\"currency\":\"EUR\",\"minor_unit_scale\":\"2\"}}}"
+    },
+    {
+      "id": "instant.equivalent-set-duplicate-raw",
+      "contract": {
+        "field": "instants",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": "Instant",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "duplicate_collection_item",
+        "path": "/fields/instants/1"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"instants\":[\"2026-01-01T00:00:00Z\",\"2026-01-01T01:00:00+01:00\"]}}"
+    },
+    {
+      "id": "instant.equivalent-set-duplicate-write",
+      "contract": {
+        "field": "instants",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": "Instant",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "duplicate_collection_item",
+        "path": "/fields/instants/1"
+      },
+      "native": {
+        "instants": [
+          "2026-01-01T00:00:00Z",
+          "2026-01-01T01:00:00+01:00"
+        ]
+      }
+    },
+    {
+      "id": "instant.set-distinct-crossing-day",
+      "contract": {
+        "field": "instants",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": "Instant",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "instants": [
+            "2025-12-31T23:30:00.000000Z",
+            "2026-01-01T00:00:00.000000Z"
+          ]
+        },
+        "nativeKinds": {
+          "instants": "set<instant>"
+        }
+      },
+      "native": {
+        "instants": [
+          "2026-01-01T00:30:00+01:00",
+          "2026-01-01T00:00:00Z"
+        ]
+      }
+    },
+    {
+      "id": "enum.open-unknown",
+      "contract": {
+        "field": "state",
+        "type": "Enum",
+        "open": true,
+        "members": [
+          "draft",
+          "paid"
+        ],
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "state": "archived"
+        },
+        "nativeKinds": {
+          "state": "enum"
+        }
+      },
+      "native": {
+        "state": "archived"
+      }
+    },
+    {
+      "id": "enum.closed-unknown-raw",
+      "contract": {
+        "field": "state",
+        "type": "Enum",
+        "open": false,
+        "members": [
+          "draft",
+          "paid"
+        ],
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "closed_enum_unknown_member",
+        "path": "/fields/state"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"state\":\"archived\"}}"
+    },
+    {
+      "id": "enum.policy-missing-raw",
+      "contract": {
+        "field": "state",
+        "type": "Enum"
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "unsupported_descriptor",
+        "path": "/fields/state"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"state\":\"draft\"}}"
+    },
+    {
+      "id": "ref.exact",
+      "contract": {
+        "field": "warehouse",
+        "type": "Link",
+        "target": {
+          "kind": "ObjectType",
+          "identity": "replenishment.warehouse",
+          "version": "1.0.0",
+          "key": {
+            "name": "str"
+          }
+        },
+        "cardinality": "one",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "warehouse": {
+            "kind": "ObjectType",
+            "identity": "replenishment.warehouse",
+            "version": "1.0.0",
+            "key": {
+              "name": "WH-01"
+            }
+          }
+        },
+        "nativeKinds": {
+          "warehouse": "WireRef"
+        }
+      },
+      "native": {
+        "warehouse": {
+          "kind": "ObjectType",
+          "identity": "replenishment.warehouse",
+          "version": "1.0.0",
+          "key": {
+            "name": "WH-01"
+          }
+        }
+      }
+    },
+    {
+      "id": "ref.wrong-version-raw",
+      "contract": {
+        "field": "warehouse",
+        "type": "Link",
+        "target": {
+          "kind": "ObjectType",
+          "identity": "replenishment.warehouse",
+          "version": "1.0.0",
+          "key": {
+            "name": "str"
+          }
+        },
+        "cardinality": "one",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "wrong_ref_version",
+        "path": "/fields/warehouse/version"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"warehouse\":{\"kind\":\"ObjectType\",\"identity\":\"replenishment.warehouse\",\"version\":\"1.1.0\",\"key\":{\"name\":\"WH-01\"}}}}"
+    },
+    {
+      "id": "ref.wrong-kind-raw",
+      "contract": {
+        "field": "warehouse",
+        "type": "Link",
+        "target": {
+          "kind": "ObjectType",
+          "identity": "replenishment.warehouse",
+          "version": "1.0.0",
+          "key": {
+            "name": "str"
+          }
+        },
+        "cardinality": "one",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "wrong_ref_kind",
+        "path": "/fields/warehouse/kind"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"warehouse\":{\"kind\":\"Supplier\",\"identity\":\"replenishment.warehouse\",\"version\":\"1.0.0\",\"key\":{\"name\":\"WH-01\"}}}}"
+    },
+    {
+      "id": "nested.invalid-scalar-raw",
+      "contract": {
+        "field": "line",
+        "type": "Value",
+        "valueFields": [
+          {
+            "field": "amount",
+            "type": "Int64",
+            "required": true,
+            "nullable": false
+          }
+        ],
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_value",
+        "path": "/fields/line/amount"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"line\":{\"amount\":\"9223372036854775808\"}}}"
+    },
+    {
+      "id": "nested.collection-invalid-scalar-pointer-raw",
+      "contract": {
+        "field": "lines",
+        "type": "Collection",
+        "collectionKind": "sequence",
+        "elementType": {
+          "type": "Value",
+          "valueFields": [
+            {
+              "field": "amount",
+              "type": "Int64",
+              "required": true,
+              "nullable": false
+            }
+          ]
+        },
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_collection_item",
+        "path": "/fields/lines/0/amount"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"lines\":[{\"amount\":\"9223372036854775808\"}]}}"
+    },
+    {
+      "id": "unknown-field.read-raw",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": false,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "unknown_field",
+        "path": "/fields/future"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":\"12.50\",\"future\":\"x\"}}"
+    },
+    {
+      "id": "unknown-field.write",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": false,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "unknown_field",
+        "path": "/fields/future"
+      },
+      "native": {
+        "cost": "12.50",
+        "future": "x"
+      }
+    },
+    {
+      "id": "__proto__.field",
+      "contract": {
+        "field": "__proto__",
+        "type": "String",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "__proto__": "ok"
+        },
+        "nativeKinds": {
+          "__proto__": "str"
+        }
+      },
+      "native": {
+        "__proto__": "ok"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"__proto__\":\"ok\"}}"
+    },
+    {
+      "id": "set.escape-literals-distinct",
+      "contract": {
+        "field": "labels",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": "String",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "accept",
+        "reencodedFields": {
+          "labels": [
+            "\\u00AF",
+            "\\u00af"
+          ]
+        },
+        "nativeKinds": {
+          "labels": "set<str>"
+        }
+      },
+      "native": {
+        "labels": [
+          "\\u00af",
+          "\\u00AF"
+        ]
+      }
+    },
+    {
+      "id": "set.lone-surrogate-raw",
+      "contract": {
+        "field": "labels",
+        "type": "Collection",
+        "collectionKind": "set",
+        "elementType": "String",
+        "required": true,
+        "nullable": false
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_json",
+        "path": "/fields/labels/0"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"labels\":[\"\\ud800\"]}}"
+    },
+    {
+      "id": "version.legacy-seed-raw",
+      "contract": {
+        "field": "cost",
+        "type": "Decimal",
+        "required": false,
+        "nullable": true,
+        "constraints": {
+          "precision": 38,
+          "scale": 2
+        }
+      },
+      "expected": {
+        "decision": "reject",
+        "code": "unsupported_wire_format",
+        "path": "/wireFormat"
+      },
+      "rawWire": "{\"wireFormat\":\"codology.wire.seed/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":\"12.50\"}}"
+    },
+    {
+      "id": "descriptor.unknown-decimal-constraint",
+      "readerKind": "descriptor",
+      "descriptorDocument": "{\"irFormat\":\"codology.ir.minimal/2\",\"descriptorFormat\":\"codology.ir.descriptor/2\",\"modules\":[{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\",\"exports\":[{\"kind\":\"ObjectType\",\"identity\":\"descriptor.record\",\"version\":\"1.0.0\"}]}],\"objectTypes\":[{\"identity\":\"descriptor.record\",\"version\":\"1.0.0\",\"kind\":\"ObjectType\",\"owner\":{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\"},\"keyType\":\"SKU\",\"fields\":[{\"name\":\"amount\",\"type\":{\"kind\":\"scalar\",\"name\":\"decimal\",\"constraints\":{\"precision\":10,\"scale\":2,\"minInclusive\":0}},\"required\":true,\"nullable\":false},{\"name\":\"status\",\"type\":{\"kind\":\"enum\",\"open\":false,\"members\":[\"ready\",\"done\"]},\"required\":true,\"nullable\":false}],\"links\":[],\"implements\":[]}],\"values\":[],\"interfaces\":[],\"compositions\":[]}",
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_descriptor",
+        "path": "/objectTypes/0/fields/0/type/constraints/minInclusive"
+      }
+    },
+    {
+      "id": "descriptor.unknown-enum-constraint",
+      "readerKind": "descriptor",
+      "descriptorDocument": "{\"irFormat\":\"codology.ir.minimal/2\",\"descriptorFormat\":\"codology.ir.descriptor/2\",\"modules\":[{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\",\"exports\":[{\"kind\":\"ObjectType\",\"identity\":\"descriptor.record\",\"version\":\"1.0.0\"}]}],\"objectTypes\":[{\"identity\":\"descriptor.record\",\"version\":\"1.0.0\",\"kind\":\"ObjectType\",\"owner\":{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\"},\"keyType\":\"SKU\",\"fields\":[{\"name\":\"amount\",\"type\":{\"kind\":\"scalar\",\"name\":\"decimal\",\"constraints\":{\"precision\":10,\"scale\":2}},\"required\":true,\"nullable\":false},{\"name\":\"status\",\"type\":{\"kind\":\"enum\",\"open\":false,\"members\":[\"ready\",\"done\"],\"format\":\"uppercase\"},\"required\":true,\"nullable\":false}],\"links\":[],\"implements\":[]}],\"values\":[],\"interfaces\":[],\"compositions\":[]}",
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_descriptor",
+        "path": "/objectTypes/0/fields/1/type/format",
+        "byLanguage": {
+          "python": "invalid_descriptor",
+          "rust": "invalid_document",
+          "typescript": "invalid_document"
+        }
+      }
+    },
+    {
+      "id": "descriptor.unknown-decimal-currency-constraint",
+      "readerKind": "descriptor",
+      "descriptorDocument": "{\"irFormat\":\"codology.ir.minimal/2\",\"descriptorFormat\":\"codology.ir.descriptor/2\",\"modules\":[{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\",\"exports\":[{\"kind\":\"ObjectType\",\"identity\":\"descriptor.record\",\"version\":\"1.0.0\"}]}],\"objectTypes\":[{\"identity\":\"descriptor.record\",\"version\":\"1.0.0\",\"kind\":\"ObjectType\",\"owner\":{\"identity\":\"descriptor.example\",\"version\":\"1.0.0\"},\"keyType\":\"SKU\",\"fields\":[{\"name\":\"amount\",\"type\":{\"kind\":\"scalar\",\"name\":\"decimal\",\"constraints\":{\"precision\":10,\"scale\":2,\"currency\":\"SECRET_PROBE\"}},\"required\":true,\"nullable\":false},{\"name\":\"status\",\"type\":{\"kind\":\"enum\",\"open\":false,\"members\":[\"ready\",\"done\"]},\"required\":true,\"nullable\":false}],\"links\":[],\"implements\":[]}],\"values\":[],\"interfaces\":[],\"compositions\":[]}",
+      "expected": {
+        "decision": "reject",
+        "code": "invalid_descriptor",
+        "path": "/objectTypes/0/fields/0/type/constraints/currency"
+      }
+    }
+  ],
+  "oracleDocuments": [
+    {
+      "caseId": "int64.overflow-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":\"9223372036854775808\"}}"
+    },
+    {
+      "caseId": "int64.json-number-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":9007199254740993}}"
+    },
+    {
+      "caseId": "decimal.duplicate-scale-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amounts\":[\"12.50\",\"12.50\"]}}"
+    },
+    {
+      "caseId": "decimal.exact-scale-constraint-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amount\":\"12.5\"}}"
+    },
+    {
+      "caseId": "money.currency-mismatch-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"price\":{\"minor_units\":\"1250\",\"currency\":\"EUR\",\"minor_unit_scale\":\"2\"}}}"
+    },
+    {
+      "caseId": "instant.equivalent-set-duplicate-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"instants\":[\"2026-01-01T00:00:00Z\",\"2026-01-01T01:00:00+01:00\"]}}"
+    },
+    {
+      "caseId": "enum.closed-unknown-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"state\":\"archived\"}}"
+    },
+    {
+      "caseId": "enum.policy-missing-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"state\":\"draft\"}}"
+    },
+    {
+      "caseId": "ref.wrong-version-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"warehouse\":{\"kind\":\"ObjectType\",\"identity\":\"replenishment.warehouse\",\"version\":\"1.1.0\",\"key\":{\"name\":\"WH-01\"}}}}"
+    },
+    {
+      "caseId": "ref.wrong-kind-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"warehouse\":{\"kind\":\"Supplier\",\"identity\":\"replenishment.warehouse\",\"version\":\"1.0.0\",\"key\":{\"name\":\"WH-01\"}}}}"
+    },
+    {
+      "caseId": "nested.invalid-scalar-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"line\":{\"amount\":\"9223372036854775808\"}}}"
+    },
+    {
+      "caseId": "nested.collection-invalid-scalar-pointer-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"lines\":[{\"amount\":\"9223372036854775808\"}]}}"
+    },
+    {
+      "caseId": "unknown-field.read-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":\"12.50\",\"future\":\"x\"}}"
+    },
+    {
+      "caseId": "__proto__.field",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"__proto__\":\"ok\"}}"
+    },
+    {
+      "caseId": "set.lone-surrogate-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"labels\":[\"\\ud800\"]}}"
+    },
+    {
+      "caseId": "version.legacy-seed-raw",
+      "payload": "{\"wireFormat\":\"codology.wire.seed/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":\"12.50\"}}"
+    }
+  ]
+}

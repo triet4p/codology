@@ -1,0 +1,65 @@
+{
+  "writer": "typescript",
+  "documents": [
+    {
+      "caseId": "presence.missing",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{}}"
+    },
+    {
+      "caseId": "presence.null",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":null}}"
+    },
+    {
+      "caseId": "presence.value",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"cost\":\"12.50\"}}"
+    },
+    {
+      "caseId": "int64.unsafe-positive",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":\"9007199254740993\"}}"
+    },
+    {
+      "caseId": "int64.max",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":\"9223372036854775807\"}}"
+    },
+    {
+      "caseId": "int64.min",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"count\":\"-9223372036854775808\"}}"
+    },
+    {
+      "caseId": "decimal.tiny",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amount\":\"0.0000123456789\"}}"
+    },
+    {
+      "caseId": "decimal.scale-two",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amount\":\"12.50\"}}"
+    },
+    {
+      "caseId": "decimal.scale-one",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"amount\":\"12.5\"}}"
+    },
+    {
+      "caseId": "money.exact",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"price\":{\"minor_units\":\"1250\",\"currency\":\"USD\",\"minor_unit_scale\":\"2\"}}}"
+    },
+    {
+      "caseId": "instant.set-distinct-crossing-day",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"instants\":[\"2025-12-31T23:30:00.000000Z\",\"2026-01-01T00:00:00.000000Z\"]}}"
+    },
+    {
+      "caseId": "enum.open-unknown",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"state\":\"archived\"}}"
+    },
+    {
+      "caseId": "ref.exact",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"warehouse\":{\"kind\":\"ObjectType\",\"identity\":\"replenishment.warehouse\",\"version\":\"1.0.0\",\"key\":{\"name\":\"WH-01\"}}}}"
+    },
+    {
+      "caseId": "__proto__.field",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"__proto__\":\"ok\"}}"
+    },
+    {
+      "caseId": "set.escape-literals-distinct",
+      "payload": "{\"wireFormat\":\"codology.wire.structural/1\",\"identity\":\"fixture.cross_codec\",\"version\":\"1.0.0\",\"fields\":{\"labels\":[\"\\\\u00AF\",\"\\\\u00af\"]}}"
+    }
+  ]
+}

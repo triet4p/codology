@@ -31,7 +31,7 @@ _REF_KEYS: Final = frozenset({"kind", "identity", "version", "key"})
 
 
 def _decode_collection(field_type: CodecCollectionType, wire: object, path: str) -> object:
-    from codology.model._structural_ir_codec import _decode_field_type
+    from codology.model._structural_ir_codec import _decode_field_type, _encode_field_type
 
     if field_type.kind is None or field_type.element is None:
         _fail(
@@ -63,7 +63,9 @@ def _decode_collection(field_type: CodecCollectionType, wire: object, path: str)
             raise
         native_items.append(native)
         if field_type.kind == "set":
-            digest = _canonical_bytes(item)
+            digest = _canonical_bytes(
+                _encode_field_type(field_type.element, native, item_path), item_path
+            )
             if digest in seen:
                 _fail(
                     "duplicate_collection_item",
@@ -123,7 +125,7 @@ def _encode_collection(field_type: CodecCollectionType, native: object, path: st
             raise
         wire_items.append(wire_item)
         if field_type.kind == "set":
-            digest = _canonical_bytes(wire_item)
+            digest = _canonical_bytes(wire_item, item_path)
             if digest in seen:
                 _fail(
                     "duplicate_collection_item",
@@ -168,7 +170,7 @@ def _decode_link(field_type: CodecLinkType, wire: object, path: str) -> object:
     for index, item in enumerate(cast(list[object], wire)):
         item_path = _pointer(path, index)
         native = _decode_ref(field_type, cast(Mapping[str, object], item), item_path)
-        digest = _canonical_bytes(item)
+        digest = _canonical_bytes(_encode_ref(field_type, native, item_path), item_path)
         if digest in seen:
             _fail(
                 "duplicate_collection_item",
@@ -222,7 +224,7 @@ def _encode_link(field_type: CodecLinkType, native: object, path: str) -> object
                 item,
             )
         wire_ref = _encode_ref(field_type, item, item_path)
-        digest = _canonical_bytes(wire_ref)
+        digest = _canonical_bytes(wire_ref, item_path)
         if digest in seen:
             _fail(
                 "duplicate_collection_item",
