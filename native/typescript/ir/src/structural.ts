@@ -22,6 +22,42 @@ export {
   StructuralIrError,
 } from "./structural-types.js";
 export { validateScalarPayload } from "./structural-payload-validation.js";
+export {
+  codecDefinitionFromStructural,
+  decodePayload,
+  decodePayloadText,
+  encodeFields,
+  encodePayload,
+} from "./structural-codec.js";
+export {
+  ExactDate,
+  ExactDecimal,
+  ExactDuration,
+  ExactInstant,
+  ExactMoney,
+  MISSING,
+  NULL,
+  WIRE_FORMAT,
+  canonicalBytes,
+  present,
+} from "./structural-codec-types.js";
+export type {
+  CodecCollectionDescriptor,
+  CodecDefinition,
+  CodecEnumDescriptor,
+  CodecField,
+  CodecFieldType,
+  CodecKeyShape,
+  CodecLinkDescriptor,
+  CompositeKeyShape,
+  NativeCollection,
+  NativeKey,
+  NativeRecord,
+  NativeValue,
+  ScalarKeyShape,
+  WireEnvelope,
+  WireRef,
+} from "./structural-codec-types.js";
 export type {
   DescriptorFormat,
   StructuralDescriptorScalarFieldType,

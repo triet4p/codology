@@ -13,7 +13,24 @@ export type StructuralIrErrorCode =
   | "missing_target"
   | "wrong_kind"
   | "not_exported"
-  | "unsupported_fact";
+  | "unsupported_fact"
+  | "unsupported_wire_format"
+  | "wrong_definition"
+  | "missing_required"
+  | "null_not_allowed"
+  | "invalid_value"
+  | "unsupported_descriptor"
+  | "closed_enum_unknown_member"
+  | "wrong_ref_kind"
+  | "wrong_ref_identity"
+  | "wrong_ref_version"
+  | "invalid_key_shape"
+  | "invalid_cardinality"
+  | "invalid_collection_item"
+  | "duplicate_collection_item"
+  | "unknown_field"
+  | "duplicate_json_member"
+  | "undefined_not_json";
 
 export interface StructuralKey {
   readonly identity: string;

@@ -412,7 +412,7 @@ type JsonScanFrame =
 
 const MAX_JSON_DEPTH = 1024;
 
-function scanJsonSource(source: string): void {
+export function scanJsonSource(source: string): void {
   let offset = 0;
   let nextPath: string | undefined = "";
   const frames: JsonScanFrame[] = [];
@@ -553,7 +553,7 @@ function scanJsonSource(source: string): void {
   }
 }
 
-function wellFormedUnicode(value: string): boolean {
+export function wellFormedUnicode(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code >= 0xd800 && code <= 0xdbff) {

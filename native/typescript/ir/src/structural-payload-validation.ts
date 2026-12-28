@@ -1,4 +1,21 @@
-import { fail, isRecord, type StructuralDescriptorScalarFieldType, type StructuralEnumFieldType } from "./structural-types.js";
+import {
+  fail,
+  isRecord,
+  type StructuralDescriptorScalarName,
+  type StructuralDescriptorScalarFieldType,
+  type StructuralEnumFieldType,
+} from "./structural-types.js";
+
+export interface ScalarProfileDescriptor {
+  readonly kind: "scalar";
+  readonly name: StructuralDescriptorScalarName | "str" | "bool";
+  readonly precision?: number | undefined;
+  readonly scale?: number | undefined;
+  readonly currency?: string | undefined;
+  readonly minorUnitScale?: number | undefined;
+}
+
+export type PayloadScalarDescriptor = StructuralDescriptorScalarFieldType | ScalarProfileDescriptor;
 
 const INT64 = /^(?:0|[1-9][0-9]*|-[1-9][0-9]*)$/;
 const DECIMAL = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
@@ -8,7 +25,7 @@ const INT64_MAX = "9223372036854775807";
 const INT64_MIN_MAGNITUDE = "9223372036854775808";
 
 export function validateScalarPayload(
-  fieldType: StructuralDescriptorScalarFieldType | StructuralEnumFieldType,
+  fieldType: PayloadScalarDescriptor | StructuralEnumFieldType,
   value: unknown,
   path: string,
 ): void {
@@ -23,6 +40,16 @@ export function validateScalarPayload(
   }
 
   switch (fieldType.name) {
+    case "str":
+      if (typeof value !== "string") {
+        invalid(path, "string scalar has the wrong JSON type", "string", kindOf(value));
+      }
+      return;
+    case "bool":
+      if (typeof value !== "boolean") {
+        invalid(path, "boolean scalar has the wrong JSON type", "boolean", kindOf(value));
+      }
+      return;
     case "int64":
       validateInt64(value, path);
       return;
@@ -62,7 +89,12 @@ function validateInt64(value: unknown, path: string): void {
   }
 }
 
-function validateDecimal(value: unknown, precision: number, scale: number, path: string): void {
+function validateDecimal(
+  value: unknown,
+  precision: number | undefined,
+  scale: number | undefined,
+  path: string,
+): void {
   if (typeof value !== "string") {
     invalid(path, "Decimal requires exact decimal text", "Decimal string", kindOf(value));
   }
@@ -79,17 +111,24 @@ function validateDecimal(value: unknown, precision: number, scale: number, path:
   const coefficient = `${integer}${fraction}`.replace(/^0+/, "") || "0";
   const actualPrecision = coefficient.length;
   const actualScale = fraction.length;
-  if (actualPrecision > precision || actualScale !== scale) {
+  const maxPrecision = precision ?? 38;
+  const scaleValid = scale === undefined ? actualScale <= 38 : actualScale === scale;
+  if (actualPrecision > maxPrecision || !scaleValid) {
     invalid(
       path,
       "Decimal value violates its declared precision or scale",
-      `precision <= ${precision}, exact scale ${scale}`,
-      `precision ${actualPrecision}, scale ${actualScale}`,
+      `precision <= ${maxPrecision}, ${scale === undefined ? "scale <= 38" : `exact scale ${scale}`}`,
+      "decimal",
     );
   }
 }
 
-function validateMoney(value: unknown, currency: string, minorUnitScale: number, path: string): void {
+function validateMoney(
+  value: unknown,
+  currency: string | undefined,
+  minorUnitScale: number | undefined,
+  path: string,
+): void {
   if (!isRecord(value) || !hasExactKeys(value, ["minor_units", "currency", "minor_unit_scale"])) {
     invalid(
       path,
@@ -102,13 +141,20 @@ function validateMoney(value: unknown, currency: string, minorUnitScale: number,
   if (typeof value.minor_unit_scale !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(value.minor_unit_scale)) {
     invalid(`${path}/minor_unit_scale`, "Money scale is not canonical unsigned text", "0..38", kindOf(value.minor_unit_scale));
   }
-  if (value.currency !== currency || value.minor_unit_scale !== String(minorUnitScale)) {
-    invalid(
-      path,
-      "Money value does not match its exact currency and unit scale",
-      `${currency} / ${minorUnitScale}`,
-      `${String(value.currency)} / ${value.minor_unit_scale}`,
-    );
+  if (currency === undefined) {
+    if (typeof value.currency !== "string" || !/^[A-Z]{3}$/.test(value.currency)) {
+      invalid(`${path}/currency`, "Money currency is not a three-letter uppercase ASCII code", "[A-Z]{3}", "string");
+    }
+  } else if (value.currency !== currency) {
+    invalid(path, "Money value does not match its exact currency", "declared currency", "string");
+  }
+  const scaleNumber = Number(value.minor_unit_scale);
+  if (minorUnitScale === undefined) {
+    if (scaleNumber > 38) {
+      invalid(`${path}/minor_unit_scale`, "Money scale is out of range", "0..38", "number");
+    }
+  } else if (value.minor_unit_scale !== String(minorUnitScale)) {
+    invalid(path, "Money value does not match its exact unit scale", "declared minor unit scale", "string");
   }
 }
 
