@@ -18,6 +18,10 @@ mod behavior_ir;
 mod behavior_parser;
 mod behavior_types;
 mod behavior_validation;
+mod structural_codec;
+mod structural_codec_containers;
+mod structural_codec_scalars;
+mod structural_codec_types;
 mod structural_common;
 mod structural_fields;
 mod structural_graph;
@@ -34,6 +38,15 @@ pub use behavior_types::{
     BehaviorDefinitionRef, BehaviorDescriptorKind, BehaviorKind, BehaviorParameter,
     BehaviorReference, BehaviorTypeDescriptor, CommitRequirement, EffectDefinition,
     FunctionDefinition,
+};
+pub use structural_codec::{
+    canonical_wire_bytes, decode_payload, decode_payload_str, encode_payload,
+};
+pub use structural_codec_types::{
+    codec_definition_from_structural, CodecCollectionType, CodecDefinition, CodecEnumType,
+    CodecField, CodecFieldType, CodecKeyShape, CodecLinkType, CodecScalarType, CodecValueType,
+    CollectionKind, Duration, ExactDate, ExactDecimal, ExactInstant, FieldState, Money, NativeKey,
+    NativeRecord, NativeValue, WireRef, WIRE_FORMAT,
 };
 pub use structural_common::StructuralIrError;
 pub use structural_ir::StructuralIrDocument;
