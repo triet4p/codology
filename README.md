@@ -29,6 +29,21 @@ uv run --locked --no-dev python -m examples.replenishment decide --db .tmp/quick
 
 Success: `decide` prints proposals with quantities **7** (`product-1`: 3 on hand against a target of 10) and **0** (`product-2`: 12 on hand, already at target). `decide` only prints proposals — **no order is written**. The full journey (typed `read` with Link traversal, `preview`, `order`, and safe replay by request key) is in the [replenishment quickstart](docs/dev/replenishment-quickstart.md).
 
+## Generating domain packages
+
+From one checked structural IR `/2` document, the public Python API generates a complete Rust or TypeScript domain package in memory with deterministic file bytes and generation metadata:
+
+```python
+from codology import generate_package
+
+package = generate_package(ir_bytes, target="typescript")
+for path, content in package.files.items():
+    print(path, len(content))
+print(package.metadata.source_ir_identity, package.metadata.generator_version)
+```
+
+`target` is `"rust"` or `"typescript"`, and optional `options` accepts `GenerateOptions` or a validated option mapping. Invalid IR versions, targets, options or backend generation raise `GenerateError` with a structured `diagnostic` and never return a package.
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.
