@@ -1,0 +1,60 @@
+{
+  "irFormat": "codology.ir.minimal/2",
+  "descriptorFormat": "codology.ir.descriptor/2",
+  "modules": [
+    {
+      "identity": "finance.ledger",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "ObjectType", "identity": "finance.entry", "version": "1.0.0"}
+      ]
+    }
+  ],
+  "objectTypes": [
+    {
+      "identity": "finance.entry",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "finance.ledger", "version": "1.0.0"},
+      "keyType": "ENTRY",
+      "implements": [],
+      "fields": [
+        {"name": "count", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "int64"}},
+        {
+          "name": "amount",
+          "required": true,
+          "nullable": false,
+          "type": {"kind": "scalar", "name": "decimal", "constraints": {"precision": 18, "scale": 4}}
+        },
+        {
+          "name": "price",
+          "required": true,
+          "nullable": false,
+          "type": {"kind": "scalar", "name": "money", "constraints": {"currency": "USD", "minor_unit_scale": 2}}
+        },
+        {"name": "day", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "date"}},
+        {"name": "created_at", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "instant"}},
+        {"name": "elapsed", "required": true, "nullable": false, "unit": "microsecond", "type": {"kind": "scalar", "name": "duration"}},
+        {"name": "ratio", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "float"}},
+        {"name": "digest", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "bytes"}},
+        {"name": "constructor", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {
+          "name": "state",
+          "required": true,
+          "nullable": false,
+          "type": {"kind": "enum", "open": false, "members": ["open", "closed"]}
+        },
+        {
+          "name": "tag",
+          "required": false,
+          "nullable": true,
+          "type": {"kind": "enum", "open": true, "members": ["beta"]}
+        }
+      ],
+      "links": []
+    }
+  ],
+  "values": [],
+  "interfaces": [],
+  "compositions": []
+}
