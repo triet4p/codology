@@ -1,0 +1,235 @@
+{
+  "irFormat": "codology.ir.minimal/2",
+  "descriptorFormat": "codology.ir.descriptor/2",
+  "modules": [
+    {
+      "identity": "domain.catalog",
+      "version": "1.0.0",
+      "exports": [
+        {"kind": "ObjectType", "identity": "domain.product", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "domain.warehouse", "version": "1.0.0"},
+        {"kind": "ObjectType", "identity": "domain.supplier", "version": "1.0.0"},
+        {"kind": "Value", "identity": "domain.stock_line", "version": "1.0.0"},
+        {"kind": "Value", "identity": "domain.tree_node", "version": "1.0.0"}
+      ]
+    }
+  ],
+  "objectTypes": [
+    {
+      "identity": "domain.product",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "domain.catalog", "version": "1.0.0"},
+      "keyType": "SKU",
+      "implements": [],
+      "fields": [
+        {"name": "sku", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {"name": "seq", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "int64"}},
+        {"name": "active_flag", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "bool"}},
+        {
+          "name": "unit_price",
+          "required": true,
+          "nullable": false,
+          "unit": "USD",
+          "type": {
+            "kind": "scalar",
+            "name": "money",
+            "constraints": {"currency": "USD", "minor_unit_scale": 2}
+          }
+        },
+        {
+          "name": "on_hand",
+          "required": true,
+          "nullable": false,
+          "unit": "units",
+          "type": {
+            "kind": "scalar",
+            "name": "decimal",
+            "constraints": {"precision": 18, "scale": 2}
+          }
+        },
+        {
+          "name": "status",
+          "required": true,
+          "nullable": false,
+          "type": {"kind": "enum", "open": false, "members": ["active", "back_order", "discontinued"]}
+        },
+        {
+          "name": "channel",
+          "required": false,
+          "nullable": false,
+          "type": {"kind": "enum", "open": true, "members": ["web", "retail"]}
+        },
+        {
+          "name": "note",
+          "required": false,
+          "nullable": true,
+          "type": {"kind": "scalar", "name": "str"}
+        },
+        {
+          "name": "backorder_reason",
+          "required": true,
+          "nullable": true,
+          "type": {"kind": "scalar", "name": "str"}
+        },
+        {"name": "type", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {"name": "order-id", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {
+          "name": "stock",
+          "required": true,
+          "nullable": false,
+          "type": {"kind": "valueRef", "target": {"identity": "domain.stock_line", "version": "1.0.0"}}
+        },
+        {
+          "name": "dimensions",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "inlineValue",
+            "fields": [
+              {"name": "size", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "int64"}},
+              {
+                "name": "label",
+                "required": true,
+                "nullable": false,
+                "type": {
+                  "kind": "inlineValue",
+                  "fields": [
+                    {"name": "type", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}}
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {"name": "received_on", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "date"}},
+        {
+          "name": "lead_time",
+          "required": false,
+          "nullable": false,
+          "unit": "microsecond",
+          "type": {"kind": "scalar", "name": "duration"}
+        }
+      ],
+      "links": [
+        {
+          "name": "warehouse",
+          "target": {"kind": "ObjectType", "identity": "domain.warehouse", "version": "1.0.0"},
+          "cardinality": "one",
+          "required": true,
+          "navigable": true,
+          "visibility": "exported"
+        },
+        {
+          "name": "supplier",
+          "target": {"kind": "ObjectType", "identity": "domain.supplier", "version": "1.0.0"},
+          "cardinality": "one",
+          "required": true,
+          "navigable": true,
+          "visibility": "exported"
+        },
+        {
+          "name": "backups",
+          "target": {"kind": "ObjectType", "identity": "domain.warehouse", "version": "1.0.0"},
+          "cardinality": "many",
+          "required": true,
+          "navigable": true,
+          "visibility": "exported"
+        }
+      ]
+    },
+    {
+      "identity": "domain.warehouse",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "domain.catalog", "version": "1.0.0"},
+      "keyType": "WH",
+      "implements": [],
+      "fields": [
+        {"name": "name", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {"name": "capacity", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "int64"}}
+      ],
+      "links": [
+        {
+          "name": "supplier",
+          "target": {"kind": "ObjectType", "identity": "domain.supplier", "version": "1.0.0"},
+          "cardinality": "one",
+          "required": false,
+          "navigable": true,
+          "visibility": "exported"
+        }
+      ]
+    },
+    {
+      "identity": "domain.supplier",
+      "version": "1.0.0",
+      "kind": "ObjectType",
+      "owner": {"identity": "domain.catalog", "version": "1.0.0"},
+      "keyType": "SU",
+      "implements": [],
+      "fields": [
+        {"name": "name", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}}
+      ],
+      "links": [
+        {
+          "name": "home_warehouse",
+          "target": {"kind": "ObjectType", "identity": "domain.warehouse", "version": "1.0.0"},
+          "cardinality": "one",
+          "required": false,
+          "navigable": true,
+          "visibility": "exported"
+        }
+      ]
+    }
+  ],
+  "values": [
+    {
+      "identity": "domain.stock_line",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "domain.catalog", "version": "1.0.0"},
+      "fields": [
+        {
+          "name": "reserved",
+          "required": true,
+          "nullable": false,
+          "unit": "units",
+          "type": {
+            "kind": "scalar",
+            "name": "decimal",
+            "constraints": {"precision": 18, "scale": 2}
+          }
+        },
+        {
+          "name": "backorder",
+          "required": true,
+          "nullable": false,
+          "unit": "units",
+          "type": {
+            "kind": "scalar",
+            "name": "decimal",
+            "constraints": {"precision": 18, "scale": 2}
+          }
+        },
+        {"name": "updated_at", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "instant"}}
+      ]
+    },
+    {
+      "identity": "domain.tree_node",
+      "version": "1.0.0",
+      "kind": "Value",
+      "owner": {"identity": "domain.catalog", "version": "1.0.0"},
+      "fields": [
+        {"name": "label", "required": true, "nullable": false, "type": {"kind": "scalar", "name": "str"}},
+        {
+          "name": "next",
+          "required": false,
+          "nullable": false,
+          "type": {"kind": "valueRef", "target": {"identity": "domain.tree_node", "version": "1.0.0"}}
+        }
+      ]
+    }
+  ],
+  "interfaces": [],
+  "compositions": []
+}

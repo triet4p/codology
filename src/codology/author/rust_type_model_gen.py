@@ -756,8 +756,37 @@ def _field_base_type(
     return aux_name
 
 
+# Public projection seam shared with generated codec adapters.
+AuxType = _AuxType
+TypeModelContext = _Context
+checked_source = _checked_source
+constant_prefix = _constant_prefix
+definition_sort_key = _definition_sort_key
+field_base_type = _field_base_type
+field_definitions = _field_definitions
+find_inline = _find_inline
+native_member = _native_member
+presence_type = _presence_type
+rust_string = _rust_string
+scope_of_segments = _scope_of_segments
+variant_name = _variant_name
+
+
 __all__ = [
     "GENERATOR_VERSION",
     "RustTypeModelError",
+    "AuxType",
+    "TypeModelContext",
+    "checked_source",
+    "constant_prefix",
+    "definition_sort_key",
+    "field_base_type",
+    "field_definitions",
+    "find_inline",
     "generate_rust_type_model",
+    "native_member",
+    "presence_type",
+    "rust_string",
+    "scope_of_segments",
+    "variant_name",
 ]
