@@ -158,7 +158,7 @@ pub(super) fn object<'a>(
             "unknown core properties are not allowed.",
             context,
             Some(allowed.join(", ")),
-            Some(key.clone()),
+            Some("string".to_owned()),
         ));
     }
     if let Some(key) = required
@@ -211,11 +211,7 @@ pub(super) fn text<'a>(
                 "structural string must be non-empty.",
                 context,
                 Some("non-empty string".to_owned()),
-                Some(if value.is_string() {
-                    value.as_str().unwrap_or_default().to_owned()
-                } else {
-                    json_type(value).to_owned()
-                }),
+                Some(json_type(value).to_owned()),
             )
         })
 }
@@ -300,7 +296,7 @@ pub(super) fn reference(
             "reference kind is not a structural definition kind.",
             context,
             Some("ObjectType, Value, Interface, or Composition".to_owned()),
-            Some(raw_kind.to_owned()),
+            Some("string".to_owned()),
         ));
     };
     if let Some(expected) = expected_kind.filter(|expected| *expected != kind) {
@@ -366,11 +362,11 @@ pub(super) fn definition_identity(
             Context {
                 identity: Some(&identity),
                 version: Some(&version),
-                kind: actual,
+                kind: None,
                 owner: None,
             },
             Some(expected_kind.as_str().to_owned()),
-            Some(actual.map_or_else(|| json_type(kind_value).to_owned(), str::to_owned)),
+            Some(json_type(kind_value).to_owned()),
         ));
     }
     Ok((identity, version))

@@ -75,7 +75,7 @@ impl StructuralIrDocument {
                 "reader accepts only the exact structural IR /2 profile.",
                 Context::default(),
                 Some(STRUCTURAL_IR_FORMAT.to_owned()),
-                Some(format.to_owned()),
+                Some("string".to_owned()),
             ));
         }
         let descriptor_format = match root.get("descriptorFormat") {
@@ -90,7 +90,7 @@ impl StructuralIrDocument {
                         Some(format!(
                             "{DESCRIPTOR_IR_FORMAT_V1} or {DESCRIPTOR_IR_FORMAT_V2}"
                         )),
-                        Some(value.to_string()),
+                        Some(super::structural_common::json_type(value).to_owned()),
                     )
                 })?;
                 DescriptorFormat::parse(raw).ok_or_else(|| {
@@ -102,7 +102,7 @@ impl StructuralIrDocument {
                         Some(format!(
                             "{DESCRIPTOR_IR_FORMAT_V1} or {DESCRIPTOR_IR_FORMAT_V2}"
                         )),
-                        Some(raw.to_owned()),
+                        Some("string".to_owned()),
                     )
                 })?
             }
@@ -166,11 +166,11 @@ impl StructuralIrDocument {
     }
 
     pub fn load_bytes(input: &[u8]) -> Result<Self, StructuralIrError> {
-        let source = std::str::from_utf8(input).map_err(|error| {
+        let source = std::str::from_utf8(input).map_err(|_| {
             StructuralIrError::new(
                 "invalid_json",
                 "",
-                format!("document bytes are not valid UTF-8: {error}"),
+                "document bytes are not valid UTF-8.",
                 None,
                 None,
                 None,

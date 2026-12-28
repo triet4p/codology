@@ -257,3 +257,112 @@ fn inline_duration_requires_exact_microsecond_unit() {
         assert_descriptor_error(&value, "/objectTypes/0/fields/8/type/fields/0/unit");
     }
 }
+
+const SECRET_PRECISION: &str = "SECRET-PRECISION-OBJ";
+const SECRET_CURRENCY: &str = "SECRET-CUR";
+const SECRET_FORMAT: &str = "SECRET-FORMAT-999";
+const SECRET_NESTED_OBJECT: &str = "SECRET-NESTED-OBJ";
+const SECRET_NESTED_ARRAY: &str = "SECRET-NESTED-ARR";
+
+fn assert_value_free(error: &codology_ir::StructuralIrError, code: &str, path: &str, actual: &str) {
+    assert_eq!(error.code, code, "{error}");
+    assert_eq!(error.path, path, "{error}");
+    assert_eq!(error.actual.as_deref(), Some(actual), "{error}");
+    let rendered = format!("{error}");
+    for secret in [
+        SECRET_PRECISION,
+        SECRET_CURRENCY,
+        SECRET_FORMAT,
+        SECRET_NESTED_OBJECT,
+        SECRET_NESTED_ARRAY,
+        "7391",
+    ] {
+        assert!(!rendered.contains(secret), "leaked {secret}: {error}");
+        assert!(!error.message.contains(secret), "message leaked {secret}");
+    }
+}
+
+#[test]
+fn descriptor_constraint_errors_never_embed_rejected_values() {
+    let precision_path = "/objectTypes/0/fields/0/type/constraints/precision";
+    for (rejected, actual) in [
+        (
+            json!({"note": SECRET_PRECISION, "nested": {"pin": "7391"}}),
+            "object",
+        ),
+        (json!("ZQ7"), "string"),
+    ] {
+        let mut value = document_value();
+        value["objectTypes"][0]["fields"][0]["type"]["constraints"]["precision"] = rejected;
+        let error = StructuralIrDocument::load_str(&value.to_string())
+            .expect_err("malformed Decimal precision must be rejected");
+        assert_value_free(&error, "invalid_descriptor", precision_path, actual);
+    }
+
+    let currency_path = "/objectTypes/0/fields/2/type/constraints/currency";
+    let mut invalid_string = document_value();
+    invalid_string["objectTypes"][0]["fields"][2]["type"]["constraints"]["currency"] =
+        json!(SECRET_CURRENCY);
+    let error = StructuralIrDocument::load_str(&invalid_string.to_string())
+        .expect_err("invalid Money currency string must be rejected");
+    assert_value_free(&error, "invalid_descriptor", currency_path, "string");
+
+    let mut invalid_dict = document_value();
+    invalid_dict["objectTypes"][0]["fields"][2]["type"]["constraints"]["currency"] =
+        json!({"note": SECRET_CURRENCY});
+    let error = StructuralIrDocument::load_str(&invalid_dict.to_string())
+        .expect_err("non-string Money currency must be rejected");
+    assert_value_free(&error, "invalid_descriptor", currency_path, "non-string");
+}
+
+#[test]
+fn descriptor_format_errors_never_embed_untrusted_values() {
+    for (rejected, code, actual) in [
+        (
+            json!(SECRET_FORMAT),
+            "unsupported_descriptor_format",
+            "string",
+        ),
+        (
+            json!({"note": SECRET_NESTED_OBJECT}),
+            "invalid_descriptor",
+            "object",
+        ),
+        (json!([SECRET_NESTED_ARRAY]), "invalid_descriptor", "array"),
+    ] {
+        let mut value = document_value();
+        value["descriptorFormat"] = rejected;
+        let error = StructuralIrDocument::load_str(&value.to_string())
+            .expect_err("malformed descriptorFormat must be rejected");
+        assert_value_free(&error, code, "/descriptorFormat", actual);
+    }
+}
+
+#[test]
+fn root_json_scanner_diagnostics_never_embed_input_values() {
+    const SECRET_DUP: &str = "SECRET_DUP_438";
+    const SECRET_STRING: &str = "SECRET_STRING_438";
+    let prefix = FIXTURE.strip_suffix('}').expect("fixture root close");
+
+    let duplicated = format!("{prefix},\"{SECRET_DUP}\":1,\"{SECRET_DUP}\":2}}");
+    let error = StructuralIrDocument::load_str(&duplicated)
+        .expect_err("duplicate JSON property must be rejected");
+    assert_eq!(error.code, "invalid_json", "{error}");
+    assert_eq!(error.path, format!("/{SECRET_DUP}"), "{error}");
+    assert_eq!(error.actual.as_deref(), Some("string"), "{error}");
+    assert!(!error.message.contains(SECRET_DUP), "{error}");
+    let display_prefix = format!("invalid_json at JSON Pointer {:?}: ", error.path);
+    let without_path = format!("{error}")
+        .strip_prefix(&display_prefix)
+        .expect("Display prefix")
+        .to_owned();
+    assert!(!without_path.contains(SECRET_DUP), "leaked: {error}");
+
+    let bad_escape = format!("{prefix},\"token\":\"{SECRET_STRING}\\q\"}}");
+    let error = StructuralIrDocument::load_str(&bad_escape)
+        .expect_err("invalid JSON string token must be rejected");
+    assert_eq!(error.code, "invalid_json", "{error}");
+    assert_eq!(error.path, "/token", "{error}");
+    assert!(!format!("{error}").contains(SECRET_STRING), "{error}");
+    assert!(!error.message.contains(SECRET_STRING), "{error}");
+}

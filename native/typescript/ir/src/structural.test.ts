@@ -290,7 +290,7 @@ test("rejects unsupported profile and missing required facts without reinterpret
     assert.equal(error.code, "unsupported_ir_format");
     assert.equal(error.path, "/irFormat");
     assert.equal(error.expected, "codology.ir.minimal/2");
-    assert.equal(error.actual, "codology.ir.minimal/1");
+    assert.equal(error.actual, "string");
     return true;
   });
 
@@ -384,11 +384,45 @@ test("rejects duplicate JSON properties and unsupported nested JSON edge cases",
       assert.ok(error instanceof StructuralIrError);
       assert.equal(error.code, "invalid_json");
       assert.equal(error.path, "/document/a~1b/~0identity");
-      assert.equal(error.actual, "~identity");
+      assert.equal(error.actual, "string");
+      return true;
+    },
+  );
+});
+
+test("JSON scanner and parse diagnostics never embed input sentinels", () => {
+  const secretDup = "SECRET_DUP_438";
+  const duplicateText = `${fixtureText.trimEnd().slice(0, -1)},"${secretDup}":1,"${secretDup}":2}`;
+  assert.throws(
+    () => StructuralIrDocument.parse(duplicateText),
+    (error: unknown) => {
+      assert.ok(error instanceof StructuralIrError);
+      assert.equal(error.code, "invalid_json");
+      assert.equal(error.path, `/${secretDup}`);
+      assert.equal(error.actual, "string");
+      const prefix = `/${secretDup}: `;
+      assert.ok(error.message.startsWith(prefix));
+      assert.ok(!error.message.slice(prefix.length).includes(secretDup), error.message);
       return true;
     },
   );
 
+  assert.throws(
+    () => StructuralIrDocument.parse('{"SECRET_PARSE_438": [1,'),
+    (error: unknown) => {
+      assert.ok(error instanceof StructuralIrError);
+      assert.equal(error.code, "invalid_json");
+      assert.equal(error.path, "/SECRET_PARSE_438");
+      assert.equal(error.actual, undefined);
+      const prefix = "/SECRET_PARSE_438: ";
+      assert.ok(error.message.startsWith(prefix));
+      assert.ok(!error.message.slice(prefix.length).includes("SECRET_PARSE_438"), error.message);
+      return true;
+    },
+  );
+});
+
+test("rejects unsupported nested JSON edge cases", () => {
   const tooDeep = rawDocument();
   const product = findObject(jsonArray(tooDeep.objectTypes), "identity", "inventory.product");
   const receipt = findObject(jsonArray(product.fields), "name", "receipt_label");

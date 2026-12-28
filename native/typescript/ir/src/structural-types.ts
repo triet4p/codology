@@ -295,7 +295,7 @@ export function object(
       fail("invalid_document", pointer(path, property), "unknown core property", {
         ...details,
         expected: [...allowed].join(", "),
-        actual: property,
+        actual: "string",
       });
     }
   }
@@ -327,7 +327,7 @@ export function text(value: unknown, path: string, details: ErrorDetails = {}): 
     return fail("invalid_document", path, "expected a non-empty, non-whitespace string", {
       ...details,
       expected: "non-empty, non-whitespace string",
-      actual: typeof value === "string" ? value : value === null ? "null" : typeof value,
+      actual: value === null ? "null" : Array.isArray(value) ? "array" : typeof value,
     });
   }
   return value;
@@ -399,7 +399,7 @@ export function parseReference(
     return fail("unsupported_fact", pointer(path, "kind"), "unknown structural kind", {
       ...details,
       expected: STRUCTURAL_KINDS.join(" or "),
-      actual: kind,
+      actual: "string",
     });
   }
   return Object.freeze({

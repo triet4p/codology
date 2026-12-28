@@ -208,7 +208,7 @@ def _validate_json_tree(root: object) -> None:
                     "invalid_json",
                     "JSON object properties must not be repeated.",
                     path=_pointer(path, duplicate),
-                    actual=duplicate,
+                    actual="str",
                 )
             items = list(cast(dict[str, object], value).items())
             for key, child in reversed(items):
@@ -217,7 +217,7 @@ def _validate_json_tree(root: object) -> None:
                         "invalid_json",
                         "JSON object property contains an unpaired Unicode surrogate.",
                         path=_pointer(path, key),
-                        actual=key,
+                        actual="str",
                     )
                 pending.append((child, _pointer(path, key), depth))
         elif isinstance(value, list):
@@ -239,7 +239,7 @@ def _validate_json_tree(root: object) -> None:
                     "invalid_json",
                     "JSON string contains an unpaired Unicode surrogate.",
                     path=path,
-                    actual=value,
+                    actual="str",
                 )
         elif isinstance(value, float) and not math.isfinite(value):
             _fail(
@@ -247,7 +247,7 @@ def _validate_json_tree(root: object) -> None:
                 "JSON numbers must have finite JCS representations.",
                 path=path,
                 expected="finite JSON number",
-                actual=value,
+                actual=type(value).__name__,
             )
         elif isinstance(value, int) and not isinstance(value, bool):
             try:
@@ -260,7 +260,7 @@ def _validate_json_tree(root: object) -> None:
                     "JSON numbers must have finite JCS representations.",
                     path=path,
                     expected="finite JSON number",
-                    actual=value,
+                    actual=type(value).__name__,
                 )
 
 

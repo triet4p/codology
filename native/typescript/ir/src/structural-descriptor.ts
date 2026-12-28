@@ -39,7 +39,7 @@ export function parseDescriptorScalar(
     });
   }
   if (name === "int64") {
-    noConstraints(record, path, details, name);
+    noConstraints(record, path, details);
     return Object.freeze({ kind: "scalar", name });
   }
   if (name === "decimal") {
@@ -73,7 +73,7 @@ export function parseDescriptorScalar(
     return Object.freeze({ kind: "scalar", name, currency: constraints.currency, minorUnitScale });
   }
   if (name === "date" || name === "instant" || name === "duration") {
-    noConstraints(record, path, details, name);
+    noConstraints(record, path, details);
     return Object.freeze({ kind: "scalar", name });
   }
   return fail("unsupported_fact", pointer(path, "name"), "unsupported structural scalar descriptor", {
@@ -129,10 +129,9 @@ function noConstraints(
   record: Record<string, unknown>,
   path: string,
   details: ErrorDetails,
-  name: string,
 ): void {
   if (Object.hasOwn(record, "constraints")) {
-    fail("invalid_descriptor", pointer(path, "constraints"), `${name} uses fixed profile constraints`, {
+    fail("invalid_descriptor", pointer(path, "constraints"), "this scalar uses fixed profile constraints", {
       ...details,
       expected: "no constraints property",
       actual: "present",
@@ -158,7 +157,7 @@ function descriptorRecord(
       fail("invalid_descriptor", pointer(path, property), "unknown descriptor metadata property", {
         ...details,
         expected: required.join(", "),
-        actual: property,
+        actual: "string",
       });
     }
   }

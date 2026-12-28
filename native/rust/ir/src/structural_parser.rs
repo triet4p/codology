@@ -57,7 +57,7 @@ pub(super) fn parse_extensions(value: &Value) -> Result<(), StructuralIrError> {
                 "extension keys must be reverse-DNS namespaces with a numeric version.",
                 Context::default(),
                 Some("reverse-DNS namespace/version".to_owned()),
-                Some(key.clone()),
+                Some("string".to_owned()),
             ));
         }
     }
@@ -139,7 +139,7 @@ pub(super) fn parse_modules(value: &Value) -> Result<Vec<ParsedModule>, Structur
                         owner: None,
                     },
                     Some("unique export reference".to_owned()),
-                    Some(format!("{}@{}", export.identity, export.version)),
+                    Some("present".to_owned()),
                 ));
             }
             export_paths.insert(export.clone(), export_path);
@@ -245,7 +245,7 @@ pub(super) fn parse_object_types(
                     "Link names must be unique within an ObjectType.",
                     context,
                     Some("unique Link name".to_owned()),
-                    Some(link.name),
+                    Some("string".to_owned()),
                 ));
             }
             link_paths.insert(link.name.clone(), link_path);
@@ -510,7 +510,7 @@ fn parse_link(
                 "Link cardinality must be one or many.",
                 context,
                 Some("one or many".to_owned()),
-                Some(cardinality_raw.to_owned()),
+                Some("string".to_owned()),
             ));
         }
     };
@@ -540,7 +540,7 @@ fn parse_link(
                 "Link visibility must be exported or internal.",
                 context,
                 Some("exported or internal".to_owned()),
-                Some(visibility_raw.to_owned()),
+                Some("string".to_owned()),
             ));
         }
     };
@@ -590,7 +590,7 @@ fn parse_key_set(
                     owner: Some(owner),
                 },
                 Some("unique reference".to_owned()),
-                Some(format!("{}@{}", target.identity, target.version)),
+                Some("present".to_owned()),
             ));
         }
         pending.push(PendingEdge {

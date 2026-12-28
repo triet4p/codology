@@ -1,5 +1,6 @@
 use super::structural_common::{
-    array, diagnostic, key, object, optional_bool, pointer, text, Context, StructuralIrError,
+    array, diagnostic, json_type, key, object, optional_bool, pointer, text, Context,
+    StructuralIrError,
 };
 use super::structural_parser::PendingEdge;
 use super::structural_types::{
@@ -89,14 +90,14 @@ fn parse_field_parts<'a>(
     })
 }
 
-fn duplicate_field(path: &str, name: &str, context: Context<'_>) -> StructuralIrError {
+fn duplicate_field(path: &str, context: Context<'_>) -> StructuralIrError {
     diagnostic(
         "invalid_document",
         pointer(path, "name"),
         "field names must be unique within their definition.",
         context,
         Some("unique field name".to_owned()),
-        Some(name.to_owned()),
+        Some("string".to_owned()),
     )
 }
 
@@ -117,7 +118,7 @@ pub(super) fn parse_fields(
         let field_path = pointer(path, index);
         let parts = parse_field_parts(raw, &field_path, context, descriptor_format)?;
         if !names.insert(parts.name.clone()) {
-            return Err(duplicate_field(&field_path, &parts.name, context));
+            return Err(duplicate_field(&field_path, context));
         }
         let field_type = parse_field_type(
             parts.raw_type,
@@ -137,7 +138,14 @@ pub(super) fn parse_fields(
                 "Duration fields require the exact microsecond unit.",
                 context,
                 Some("microsecond".to_owned()),
-                parts.unit,
+                Some(
+                    if parts.unit.is_some() {
+                        "string"
+                    } else {
+                        "missing"
+                    }
+                    .to_owned(),
+                ),
             ));
         }
         field_paths.insert(parts.name.clone(), field_path);
@@ -196,7 +204,7 @@ fn parse_field_type(
         };
         let parts = parse_field_parts(raw_field, &field_path, context, descriptor_format)?;
         if !frames[frame_index].names.insert(parts.name.clone()) {
-            return Err(duplicate_field(&field_path, &parts.name, context));
+            return Err(duplicate_field(&field_path, context));
         }
         match parse_type_atom(
             parts.raw_type,
@@ -217,7 +225,14 @@ fn parse_field_type(
                         "Duration fields require the exact microsecond unit.",
                         context,
                         Some("microsecond".to_owned()),
-                        parts.unit,
+                        Some(
+                            if parts.unit.is_some() {
+                                "string"
+                            } else {
+                                "missing"
+                            }
+                            .to_owned(),
+                        ),
                     ));
                 }
                 frames[frame_index].fields.push(parts.finish(field_type));
@@ -345,7 +360,7 @@ fn parse_type_atom<'a>(
                         "enum member token must be a string.",
                         context,
                         Some("string".to_owned()),
-                        Some(raw_member.to_string()),
+                        Some(json_type(raw_member).to_owned()),
                     )
                 })?;
                 if !seen.insert(member.to_owned()) {
@@ -355,7 +370,7 @@ fn parse_type_atom<'a>(
                         "enum member tokens must be unique.",
                         context,
                         Some("unique member token".to_owned()),
-                        Some(member.to_owned()),
+                        Some("string".to_owned()),
                     ));
                 }
                 members.push(member.to_owned());
@@ -429,7 +444,7 @@ fn parse_type_atom<'a>(
             "field type kind is not defined by the selected descriptor profile.",
             context,
             Some("scalar, enum, valueRef, or inlineValue".to_owned()),
-            Some(raw_kind.to_owned()),
+            Some("string".to_owned()),
         )),
     }
 }
@@ -510,7 +525,7 @@ fn parse_typed_scalar(
                     "Money currency must be three uppercase ASCII letters.",
                     context,
                     Some("[A-Z]{3}".to_owned()),
-                    Some(currency.to_owned()),
+                    Some("string".to_owned()),
                 ));
             }
             let minor_unit_scale = descriptor_integer(
@@ -525,34 +540,21 @@ fn parse_typed_scalar(
                 minor_unit_scale,
             })
         }
-        "date" => no_constraints(name, constraints, path, context, StructuralFieldType::Date),
-        "instant" => no_constraints(
-            name,
-            constraints,
-            path,
-            context,
-            StructuralFieldType::Instant,
-        ),
-        "duration" => no_constraints(
-            name,
-            constraints,
-            path,
-            context,
-            StructuralFieldType::Duration,
-        ),
+        "date" => no_constraints(constraints, path, context, StructuralFieldType::Date),
+        "instant" => no_constraints(constraints, path, context, StructuralFieldType::Instant),
+        "duration" => no_constraints(constraints, path, context, StructuralFieldType::Duration),
         _ => Err(diagnostic(
             "unsupported_fact",
             pointer(path, "name"),
             "the field scalar has no faithful representation in descriptor v2.",
             context,
             Some("int64, decimal, money, date, instant, or duration".to_owned()),
-            Some(name.to_owned()),
+            Some("string".to_owned()),
         )),
     }
 }
 
 fn no_constraints(
-    name: &str,
     constraints: Option<&Value>,
     path: &str,
     context: Context<'_>,
@@ -562,7 +564,7 @@ fn no_constraints(
         return Err(diagnostic(
             "invalid_descriptor",
             pointer(path, "constraints"),
-            format!("{name} uses fixed profile constraints."),
+            "this scalar uses fixed profile constraints.",
             context,
             Some("no constraints property".to_owned()),
             Some("present".to_owned()),
@@ -584,7 +586,7 @@ fn descriptor_record<'a>(
             "required descriptor metadata must be an object.",
             context,
             Some("object".to_owned()),
-            Some(value.to_string()),
+            Some(json_type(value).to_owned()),
         )
     })?;
     for property in record.keys() {
@@ -595,7 +597,7 @@ fn descriptor_record<'a>(
                 "descriptor metadata contains an unknown property.",
                 context,
                 Some(required.join(", ")),
-                Some(property.clone()),
+                Some("string".to_owned()),
             ));
         }
     }
@@ -628,11 +630,7 @@ fn descriptor_integer(
             "descriptor constraint must be an integer.",
             context,
             Some(format!("{minimum}..={maximum}")),
-            Some(
-                value
-                    .map(Value::to_string)
-                    .unwrap_or_else(|| "missing".to_owned()),
-            ),
+            Some(value.map_or("missing", json_type).to_owned()),
         )
     })?;
     if !(minimum..=maximum).contains(&number) {
@@ -642,7 +640,7 @@ fn descriptor_integer(
             "descriptor constraint is outside its supported exact range.",
             context,
             Some(format!("{minimum}..={maximum}")),
-            Some(number.to_string()),
+            Some("number".to_owned()),
         ));
     }
     Ok(number as u8)
@@ -660,11 +658,7 @@ fn descriptor_boolean(
             "descriptor presence metadata must be boolean and explicitly present.",
             context,
             Some("boolean".to_owned()),
-            Some(
-                value
-                    .map(Value::to_string)
-                    .unwrap_or_else(|| "missing".to_owned()),
-            ),
+            Some(value.map_or("missing", json_type).to_owned()),
         )
     })
 }

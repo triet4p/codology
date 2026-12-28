@@ -59,7 +59,7 @@ function parseModule(value: unknown, index: number): StructuralModule {
         kind: exported.kind,
         owner,
         expected: "unique export reference",
-        actual: `${exported.kind} ${exported.identity}@${exported.version}`,
+        actual: "present",
       });
     }
     seen.add(referenceKey);
@@ -131,7 +131,7 @@ function parseFieldType(
   return fail("invalid_document", pointer(path, "kind"), "unsupported field type kind", {
     ...details,
     expected: "scalar, enum, valueRef, or inlineValue",
-    actual: kind,
+    actual: "string",
   });
 }
 
@@ -154,7 +154,7 @@ function parseFields(
       fail("invalid_document", pointer(fieldPath, "name"), "field set contains a duplicate name", {
         ...details,
         expected: "unique field name",
-        actual: name,
+        actual: "string",
       });
     }
     names.add(name);
@@ -181,7 +181,7 @@ function parseFields(
         "invalid_descriptor",
         pointer(fieldPath, "unit"),
         "Duration fields require the exact microsecond unit",
-        { ...details, expected: "microsecond", actual: unit ?? "missing" },
+        { ...details, expected: "microsecond", actual: unit === undefined ? "missing" : "string" },
       );
     }
     result.push(Object.freeze({
@@ -217,7 +217,7 @@ function parseLink(
     return fail("invalid_document", pointer(path, "cardinality"), "unsupported Link cardinality", {
       ...details,
       expected: "one or many",
-      actual: cardinality,
+      actual: "string",
     });
   }
   const visibility = text(record.visibility, pointer(path, "visibility"), details);
@@ -225,7 +225,7 @@ function parseLink(
     return fail("invalid_document", pointer(path, "visibility"), "unsupported Link visibility", {
       ...details,
       expected: "exported or internal",
-      actual: visibility,
+      actual: "string",
     });
   }
   pending.push({
@@ -261,7 +261,7 @@ function uniqueKeys(value: unknown, path: string, details: ErrorDetails): { iden
         identity: parsed.identity,
         version: parsed.version,
         expected: "unique exact reference",
-        actual: `${parsed.identity}@${parsed.version}`,
+        actual: "present",
       });
     }
     seen.add(exact);
@@ -291,7 +291,7 @@ function parseObjectType(
     return fail("wrong_kind", pointer(path, "kind"), "definition kind does not match its collection", {
       ...details,
       expected: "ObjectType",
-      actual: foundKind,
+      actual: "string",
     });
   }
   const owner = parseKey(record.owner, pointer(path, "owner"), details);
@@ -306,7 +306,7 @@ function parseObjectType(
       fail("invalid_document", pointer(linkPath, "name"), "Link set contains a duplicate name", {
         ...details,
         expected: "unique Link name",
-        actual: link.name,
+        actual: "string",
       });
     }
     linkNames.add(link.name);
@@ -340,7 +340,7 @@ function parseValue(
     return fail("wrong_kind", pointer(path, "kind"), "definition kind does not match its collection", {
       ...details,
       expected: "Value",
-      actual: foundKind,
+      actual: "string",
     });
   }
   const owner = parseKey(record.owner, pointer(path, "owner"), details);
@@ -369,7 +369,7 @@ function parseInterface(
     return fail("wrong_kind", pointer(path, "kind"), "definition kind does not match its collection", {
       ...details,
       expected: "Interface",
-      actual: foundKind,
+      actual: "string",
     });
   }
   const owner = parseKey(record.owner, pointer(path, "owner"), details);
@@ -393,7 +393,7 @@ function parseComposition(value: unknown, index: number): StructuralComposition 
     return fail("wrong_kind", pointer(path, "kind"), "definition kind does not match its collection", {
       ...details,
       expected: "Composition",
-      actual: foundKind,
+      actual: "string",
     });
   }
   return Object.freeze({
@@ -443,7 +443,7 @@ export function scanJsonSource(source: string): void {
     if (!Number.isFinite(Number(token))) {
       fail("invalid_json", path, "JSON numbers must have finite JCS representations", {
         expected: "finite JSON number",
-        actual: token,
+        actual: "string",
       });
     }
   };
@@ -515,7 +515,7 @@ export function scanJsonSource(source: string): void {
         const property = readString(frame.path);
         const propertyPath = pointer(frame.path, property);
         if (frame.seen.has(property)) {
-          fail("invalid_json", propertyPath, "duplicate JSON object property", { actual: property });
+          fail("invalid_json", propertyPath, "duplicate JSON object property", { actual: "string" });
         }
         frame.seen.add(property);
         skipWhitespace();
@@ -608,7 +608,7 @@ function parseExtensions(value: unknown): void {
     if (!EXTENSION_KEY.test(property)) {
       fail("invalid_document", pointer("/extensions", property), "extension key must be a versioned reverse-DNS namespace", {
         expected: "reverse-DNS namespace/version",
-        actual: property,
+        actual: "string",
       });
     }
   }
@@ -650,15 +650,13 @@ export function parseStructuralShape(input: string): { shape: StructuralIrShape;
     scanJsonSource(input);
   } catch (error) {
     if (error instanceof StructuralIrError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    return fail("invalid_json", "", `document is not valid JSON: ${message}`);
+    return fail("invalid_json", "", "document is not valid JSON.");
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(input);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return fail("invalid_json", "", `document is not valid JSON: ${message}`);
+    return fail("invalid_json", "", "document is not valid JSON.");
   }
   validateJsonTree(parsed, "");
   const root = object(
@@ -671,14 +669,19 @@ export function parseStructuralShape(input: string): { shape: StructuralIrShape;
   if (format !== STRUCTURAL_IR_FORMAT) {
     return fail("unsupported_ir_format", "/irFormat", "reader accepts only the exact structural IR v2 profile", {
       expected: STRUCTURAL_IR_FORMAT,
-      actual: format,
+      actual: "string",
     });
   }
   const descriptorValue = hasOwn(root, "descriptorFormat") ? root.descriptorFormat : DESCRIPTOR_FORMAT_V1;
   if (typeof descriptorValue !== "string") {
     return fail("invalid_descriptor", "/descriptorFormat", "descriptorFormat must be a string", {
       expected: `${DESCRIPTOR_FORMAT_V1} or ${DESCRIPTOR_FORMAT_V2}`,
-      actual: descriptorValue === null ? "null" : typeof descriptorValue,
+      actual:
+        descriptorValue === null
+          ? "null"
+          : Array.isArray(descriptorValue)
+            ? "array"
+            : typeof descriptorValue,
     });
   }
   if (descriptorValue !== DESCRIPTOR_FORMAT_V1 && descriptorValue !== DESCRIPTOR_FORMAT_V2) {
@@ -686,7 +689,7 @@ export function parseStructuralShape(input: string): { shape: StructuralIrShape;
       "unsupported_descriptor_format",
       "/descriptorFormat",
       "reader accepts only the supported descriptor format profiles",
-      { expected: `${DESCRIPTOR_FORMAT_V1} or ${DESCRIPTOR_FORMAT_V2}`, actual: descriptorValue },
+      { expected: `${DESCRIPTOR_FORMAT_V1} or ${DESCRIPTOR_FORMAT_V2}`, actual: "string" },
     );
   }
   const descriptorFormat: DescriptorFormat = descriptorValue;

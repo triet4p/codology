@@ -373,7 +373,7 @@ def _parse_scalar(
         return ScalarFieldType("money", currency=currency, minor_unit_scale=minor_unit_scale)
     if "constraints" in item:
         _descriptor_fail(
-            f"{name} descriptors do not define additional constraint metadata.",
+            "this scalar descriptor does not define additional constraint metadata.",
             _pointer(path, "constraints"),
             identity,
             version,

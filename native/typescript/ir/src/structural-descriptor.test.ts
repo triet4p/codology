@@ -218,3 +218,30 @@ test("interface conformance compares numeric constraints and treats enum members
   ]);
   assert.doesNotThrow(() => StructuralIrDocument.parse(JSON.stringify(reorderedEnum)));
 });
+
+test("descriptorFormat diagnostics never embed untrusted strings or objects", () => {
+  const secrets = ["SECRET-DESCRIPTOR-999", "SECRET-NESTED-OBJ", "SECRET-NESTED-ARR"];
+  const cases: readonly [JsonValue, StructuralIrErrorCode, string][] = [
+    ["SECRET-DESCRIPTOR-999", "unsupported_descriptor_format", "string"],
+    [{ note: "SECRET-NESTED-OBJ" }, "invalid_descriptor", "object"],
+    [["SECRET-NESTED-ARR"], "invalid_descriptor", "array"],
+  ];
+  for (const [format, code, actual] of cases) {
+    const raw = descriptorRawDocument();
+    raw.descriptorFormat = format;
+    assert.throws(
+      () => StructuralIrDocument.parse(JSON.stringify(raw)),
+      (error: unknown) => {
+        assert.ok(error instanceof StructuralIrError);
+        assert.equal(error.code, code);
+        assert.equal(error.path, "/descriptorFormat");
+        assert.equal(error.actual, actual);
+        const rendered = [error.message, error.expected ?? "", error.actual ?? ""].join(" | ");
+        for (const secret of secrets) {
+          assert.ok(!rendered.includes(secret), `diagnostic leaked ${secret}: ${rendered}`);
+        }
+        return true;
+      },
+    );
+  }
+});

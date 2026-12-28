@@ -128,7 +128,7 @@ def _read_structural_ir_with_root(
             "irFormat must be a string.",
             path="/irFormat",
             expected=IR_FORMAT_V2,
-            actual=ir_format,
+            actual=type(ir_format).__name__,
         )
     if ir_format != IR_FORMAT_V2:
         _fail(
@@ -136,7 +136,7 @@ def _read_structural_ir_with_root(
             "the reader accepts only the exact structural IR v2 profile.",
             path="/irFormat",
             expected=IR_FORMAT_V2,
-            actual=ir_format,
+            actual="str",
         )
     descriptor_format = root_fields.get("descriptorFormat", DESCRIPTOR_FORMAT_V1)
     if not isinstance(descriptor_format, str):
@@ -153,7 +153,7 @@ def _read_structural_ir_with_root(
             "the reader accepts only the exact descriptor profiles it defines.",
             path="/descriptorFormat",
             expected=(DESCRIPTOR_FORMAT_V1, DESCRIPTOR_FORMAT_V2),
-            actual=descriptor_format,
+            actual="str",
         )
     if "extensions" in root_fields:
         _parse_extensions(root_fields["extensions"])
@@ -208,7 +208,7 @@ def _parse_extensions(raw: object) -> None:
                 "extension keys must be reverse-DNS namespaces followed by a version.",
                 path=_pointer("/extensions", key),
                 expected="reverse-DNS namespace/version",
-                actual=key,
+                actual="str",
             )
 
 
@@ -298,7 +298,7 @@ def _parse_object_types(
                     kind="ObjectType",
                     owner=owner,
                     expected="unique Link name",
-                    actual=link.name,
+                    actual="str",
                 )
             link_names.add(link.name)
             links.append(link)
@@ -458,7 +458,7 @@ def _parse_link(
             kind="ObjectType",
             owner=owner,
             expected=("one", "many"),
-            actual=cardinality_raw,
+            actual="str",
         )
     required = _boolean(item["required"], _pointer(path, "required"), identity, version)
     navigable = _boolean(item["navigable"], _pointer(path, "navigable"), identity, version)
@@ -473,7 +473,7 @@ def _parse_link(
             kind="ObjectType",
             owner=owner,
             expected=("exported", "internal"),
-            actual=visibility_raw,
+            actual="str",
         )
     pending.append(
         _PendingEdge(
@@ -522,7 +522,7 @@ def _parse_key_set(
                 identity=target.identity,
                 version=target.version,
                 expected="unique reference",
-                actual=target,
+                actual="present",
             )
         seen.add(target)
         pending.append(
@@ -552,9 +552,9 @@ def _definition_identity(
             path=_pointer(path, "kind"),
             identity=identity,
             version=version,
-            kind=kind_raw if isinstance(kind_raw, str) else None,
+            kind=None,
             expected=expected_kind,
-            actual=kind_raw,
+            actual=type(kind_raw).__name__,
         )
     return identity, version
 
@@ -583,7 +583,7 @@ def _reference(
             identity=identity,
             version=version,
             expected=tuple(sorted(_SUPPORTED_KINDS)),
-            actual=actual_kind,
+            actual=type(actual_kind).__name__,
         )
     if expected_kind is not None and actual_kind != expected_kind:
         _fail(

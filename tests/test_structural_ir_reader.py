@@ -179,7 +179,7 @@ def test_unknown_profile_is_rejected_without_v1_reinterpretation() -> None:
     assert raised.value.code == "unsupported_ir_format"
     assert raised.value.path == "/irFormat"
     assert raised.value.expected == "codology.ir.minimal/2"
-    assert raised.value.actual == "codology.ir.minimal/1"
+    assert raised.value.actual == "str"
 
 
 def test_duplicate_definition_identity_is_rejected_before_query() -> None:
@@ -284,7 +284,7 @@ def test_duplicate_json_properties_report_the_exact_escaped_pointer() -> None:
         read_structural_ir(r'{"document":{"a/b":{"~identity":1,"~identity":2}}}')
     assert raised.value.code == "invalid_json"
     assert raised.value.path == "/document/a~1b/~0identity"
-    assert raised.value.actual == "~identity"
+    assert raised.value.actual == "str"
 
 
 def test_deep_inline_value_nesting_is_rejected_with_context() -> None:
@@ -630,3 +630,117 @@ def test_valid_descriptor_payload_violations_are_distinct_and_path_located() -> 
     assert raised.value.code == "payload_invalid"
     assert raised.value.path == "/fields/status"
     validate_scalar_payload(opened, "legacy", path="/fields/legacy_status")
+
+
+def test_descriptor_format_diagnostics_never_embed_untrusted_values() -> None:
+    secrets = ("SECRET-DESCRIPTOR-999", "SECRET-NESTED-OBJ", "SECRET-NESTED-ARR")
+    cases: list[tuple[object, str, str]] = [
+        ("SECRET-DESCRIPTOR-999", "unsupported_descriptor_format", "str"),
+        ({"token": "SECRET-NESTED-OBJ"}, "invalid_descriptor", "_JsonObject"),
+        (["SECRET-NESTED-ARR"], "invalid_descriptor", "list"),
+    ]
+    for raw_format, expected_code, expected_actual in cases:
+        raw = _raw_document()
+        raw["descriptorFormat"] = raw_format
+        with pytest.raises(StructuralIrError) as raised:
+            read_structural_ir(_payload(raw))
+        error = raised.value
+        assert error.code == expected_code
+        assert error.path == "/descriptorFormat"
+        assert error.actual == expected_actual
+        rendered = str(error)
+        for secret in secrets:
+            assert secret not in rendered
+            assert secret not in error.args[0]
+
+
+def _detail_without_path(error: StructuralIrError) -> str:
+    prefix = f"{error.code} at JSON Pointer {error.path!r}: "
+    detail = str(error)
+    assert detail.startswith(prefix)
+    return detail[len(prefix) :]
+
+
+def test_root_json_validation_diagnostics_never_embed_rejected_values() -> None:
+    sentinel_dup = "SECRET_DUP_438"
+    raw = json.dumps(_raw_document(), ensure_ascii=False)
+    duplicated = raw[:-1] + f',"{sentinel_dup}":1,"{sentinel_dup}":2}}'
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(duplicated)
+    error = raised.value
+    assert error.code == "invalid_json"
+    assert error.path == f"/{sentinel_dup}"
+    assert error.actual == "str"
+    assert sentinel_dup not in _detail_without_path(error)
+
+    for sentinel, payload_text, expected_path in (
+        (
+            "SECRET_SURROGATE_438",
+            _payload({**_raw_document(), "descriptorFormat": "SECRET_SURROGATE_438\ud800"}),
+            "/descriptorFormat",
+        ),
+        (
+            "SECRET_KEY_SURROGATE_438",
+            '{"SECRET_KEY_SURROGATE_438\ud800":1}',
+            "/SECRET_KEY_SURROGATE_438\ud800",
+        ),
+    ):
+        with pytest.raises(StructuralIrError) as raised:
+            read_structural_ir(payload_text)
+        error = raised.value
+        assert error.code == "invalid_json"
+        assert error.path == expected_path
+        assert error.actual == "str"
+        assert sentinel not in _detail_without_path(error)
+
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir('{"huge":' + "9" * 400 + "}")
+    error = raised.value
+    assert error.code == "invalid_json"
+    assert error.path == "/huge"
+    assert error.actual == "int"
+    assert "9" * 400 not in str(error)
+
+
+def _assert_root_helper_error(doc: dict[str, object], expected_path: str, forbidden: str) -> None:
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(doc))
+    error = raised.value
+    assert error.code == "invalid_document"
+    assert error.path == expected_path
+    assert error.actual in {"_JsonObject", "str"}
+    assert forbidden not in str(error)
+
+
+def test_root_helper_diagnostics_never_embed_rejected_values() -> None:
+    sentinel_dup = "SECRET_PROP_438"
+    unknown = _raw_document()
+    unknown[sentinel_dup] = {"secret": "VALUE_438"}
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(unknown))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == f"/{sentinel_dup}"
+    assert raised.value.actual == "str"
+    assert sentinel_dup not in _detail_without_path(raised.value)
+
+    module_identity = _raw_document()
+    _array(module_identity["modules"])[0]["identity"] = {"secret": "VALUE_875"}  # type: ignore[index]
+    _assert_root_helper_error(module_identity, "/modules/0/identity", "VALUE_875")
+
+    link_dict = _raw_document()
+    link = _array(_mapping(_array(link_dict["objectTypes"])[0])["links"])[0]
+    _mapping(link)["required"] = {"secret": "BOOL_875"}
+    _assert_root_helper_error(link_dict, "/objectTypes/0/links/0/required", "BOOL_875")
+
+    link_text = _raw_document()
+    link = _array(_mapping(_array(link_text["objectTypes"])[0])["links"])[0]
+    _mapping(link)["required"] = "BOOLEAN_875"
+    _assert_root_helper_error(link_text, "/objectTypes/0/links/0/required", "BOOLEAN_875")
+
+    whitespace = _raw_document()
+    _mapping(_mapping(_array(whitespace["objectTypes"])[0])["owner"])["version"] = "   "
+    with pytest.raises(StructuralIrError) as raised:
+        read_structural_ir(_payload(whitespace))
+    assert raised.value.code == "invalid_document"
+    assert raised.value.path == "/objectTypes/0/owner/version"
+    assert raised.value.actual == "str"

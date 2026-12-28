@@ -337,7 +337,7 @@ def _object(
             identity=identity,
             version=version,
             expected=tuple(sorted(allowed)),
-            actual=key,
+            actual="str",
         )
     missing = sorted(required.difference(item))
     if missing:
@@ -363,7 +363,7 @@ def _text(value: object, path: str, identity: str | None = None, version: str | 
             identity=identity,
             version=version,
             expected="non-empty string",
-            actual=value,
+            actual=type(value).__name__,
         )
     return value
 
@@ -379,7 +379,7 @@ def _boolean(
             identity=identity,
             version=version,
             expected="boolean",
-            actual=value,
+            actual=type(value).__name__,
         )
     return value
 

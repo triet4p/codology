@@ -188,7 +188,11 @@ fn scan_json(source: &str) -> Result<JsonDocument, JsonIssue> {
                 let key_path = pointer(&frame_path, &key);
                 let frame = stack.last_mut().expect("object frame exists");
                 if !frame.keys.insert(key.clone()) {
-                    return Err(invalid_json(key_path, "duplicate JSON property", Some(key)));
+                    return Err(invalid_json(
+                        key_path,
+                        "duplicate JSON property",
+                        Some("string".to_owned()),
+                    ));
                 }
                 frame.pending_key = Some(key);
                 frame.state = ScanState::ObjectColon;
@@ -468,8 +472,9 @@ fn scan_string(source: &str, cursor: &mut usize, path: &str) -> Result<String, J
             b'"' => {
                 index += 1;
                 let token = &source[start..index];
-                let value = serde_json::from_str::<String>(token)
-                    .map_err(|error| invalid_json(path.to_owned(), error.to_string(), None))?;
+                let value = serde_json::from_str::<String>(token).map_err(|_| {
+                    invalid_json(path.to_owned(), "invalid JSON string token", None)
+                })?;
                 *cursor = index;
                 return Ok(value);
             }

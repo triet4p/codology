@@ -283,7 +283,7 @@ fn wrong_format_is_not_reinterpreted_as_another_profile() {
     document["irFormat"] = json!("codology.ir.minimal/1");
     let error = assert_error(&payload(&document), "unsupported_ir_format", "/irFormat");
     assert_eq!(error.expected.as_deref(), Some("codology.ir.minimal/2"));
-    assert_eq!(error.actual.as_deref(), Some("codology.ir.minimal/1"));
+    assert_eq!(error.actual.as_deref(), Some("string"));
 }
 
 #[test]
@@ -423,7 +423,7 @@ fn duplicate_json_properties_use_escaped_json_pointer() {
         "invalid_json",
         "/document/a~1b/~0identity",
     );
-    assert_eq!(error.actual.as_deref(), Some("~identity"));
+    assert_eq!(error.actual.as_deref(), Some("string"));
 }
 
 fn inline_value_depth(field_type: &StructuralFieldType) -> usize {
