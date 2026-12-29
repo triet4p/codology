@@ -52,6 +52,67 @@ _DEPENDENCY_PATH: Final = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$")
 _LABEL: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _READER_SOURCE: Final = "codology.model.structural_ir.StructuralIrError"
 
+_ABSOLUTE_PATH_SEGMENT: Final = r"[ \t]*[^\s\\/'\"=:;,][^\\/'\"=:;,]*"
+_EMBEDDED_PATH_SEGMENT: Final = r"[ \t]*[^\s\\/'\";,:][^\\/'\"=:;,]*"
+_ABSOLUTE_DRIVE_OR_UNC: Final = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\)")
+_ABSOLUTE_SLASH: Final = re.compile(rf"(?:^|[^A-Za-z0-9_.\s-])([\\/]){_ABSOLUTE_PATH_SEGMENT}")
+_EMBEDDED_SLASH: Final = re.compile(rf"[\\/='\";,:]([\\/]){_EMBEDDED_PATH_SEGMENT}")
+_RELATIVE_PREFIX: Final = re.compile(r"(?:\.\.?/)+")
+_MULTI_TOKEN_PATH: Final = re.compile(
+    r"(?<=\s)([\\/])[ \t]+[^\s\\/'\"=:;,]+(?:[\\/][^\s\\/'\"=:;,]+)+"
+)
+
+
+def starts_with_absolute_root(value: str) -> bool:
+    """Recognise '/'/'\\'/drive/UNC roots regardless of the following character."""
+    return (value.startswith(("/", "\\")) and len(value) > 1) or (
+        _ABSOLUTE_DRIVE_OR_UNC.match(value) is not None
+    )
+
+
+def contains_absolute_path_text(value: str) -> bool:
+    """Recognise absolute POSIX/drive/UNC paths, including Unicode and space-leading segments."""
+    return _absolute_path_start(value) is not None
+
+
+def _absolute_path_start(value: str) -> int | None:
+    if starts_with_absolute_root(value):
+        return 0
+    relative = _RELATIVE_PREFIX.match(value)
+    candidates: list[int] = []
+    drive = _ABSOLUTE_DRIVE_OR_UNC.search(value)
+    if drive is not None:
+        candidates.append(drive.start())
+    slash = (
+        _EMBEDDED_SLASH.search(value, relative.end() - 1)
+        if relative is not None
+        else _ABSOLUTE_SLASH.search(value)
+    )
+    if slash is not None:
+        candidates.append(slash.start(1))
+    if not candidates:
+        return None
+    start = min(candidates)
+    while start < len(value) and value[start] in "\\/='\";:,":
+        start += 1
+    return start
+
+
+def scrub_absolute_path_text(value: str) -> str:
+    """Replace an absolute path span in free text with a value-free token."""
+    start = _absolute_path_start(value)
+    return value if start is None else value[:start] + "absolute-path-string"
+
+
+def scrub_absolute_path_message(message: str) -> str:
+    """Scrub multi-token paths, path spans and whitespace-delimited path tokens."""
+    multi_token = _MULTI_TOKEN_PATH.sub("absolute-path-string", message)
+    spans_scrubbed = scrub_absolute_path_text(multi_token)
+    return " ".join(
+        "absolute-path-string" if contains_absolute_path_text(token) else token
+        for token in spans_scrubbed.split(" ")
+    )
+
 
 def _canonical_json(value: object) -> bytes:
     return json.dumps(
@@ -133,7 +194,11 @@ class GenerateOptions:
     def from_mapping(cls, mapping: Mapping[str, object]) -> GenerateOptions:
         """Validate a machine-supplied option mapping or raise ``GenerateError``."""
         known = frozenset(item.name for item in fields(cls))
-        unknown = sorted(str(key) for key in mapping if key not in known)
+        unknown = sorted(
+            "absolute-path-string" if contains_absolute_path_text(str(key)) else str(key)
+            for key in mapping
+            if key not in known
+        )
         if unknown:
             raise GenerateError(
                 GenerateDiagnostic(
@@ -171,6 +236,13 @@ def _validate_option_values(values: Mapping[str, object]) -> None:
     _check_label(values["package_label"])
 
 
+def _option_actual_token(value: object) -> str:
+    """Value-free diagnostic token: type, plus absoluteness for path-like strings."""
+    if isinstance(value, str) and contains_absolute_path_text(value):
+        return "absolute-path-string"
+    return type(value).__name__
+
+
 def _option_error(name: str, message: str, expected: str, actual: object) -> GenerateError:
     return GenerateError(
         GenerateDiagnostic(
@@ -178,7 +250,7 @@ def _option_error(name: str, message: str, expected: str, actual: object) -> Gen
             message=message,
             path=f"options.{name}",
             stage="options",
-            details={"expected": expected, "actual": repr(actual)},
+            details={"expected": expected, "actual": _option_actual_token(actual)},
         )
     )
 
@@ -399,7 +471,10 @@ def _require_target(target: str) -> GenerateTarget:
                 message="target must be one of the closed generate targets",
                 path="target",
                 stage="input",
-                details={"expected": sorted(GENERATE_TARGETS), "actual": repr(target)},
+                details={
+                    "expected": sorted(GENERATE_TARGETS),
+                    "actual": _option_actual_token(target),
+                },
             )
         )
     return cast(GenerateTarget, target)

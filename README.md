@@ -44,6 +44,15 @@ print(package.metadata.source_ir_identity, package.metadata.generator_version)
 
 `target` is `"rust"` or `"typescript"`, and optional `options` accepts `GenerateOptions` or a validated option mapping. Invalid IR versions, targets, options or backend generation raise `GenerateError` with a structured `diagnostic` and never return a package.
 
+The same operation is available through the author CLI:
+
+```bash
+uv run python -m codology.author.cli generate \
+  --ir path/to/checked-ir.json --target typescript --out path/to/consumer
+```
+
+`--ir` reads one checked structural IR `/2` document; `--target` is `rust` or `typescript`; `--out` is the consumer package directory; repeatable `--option NAME=VALUE` passes typed `GenerateOptions` entries (JSON literals or plain strings). Add `--json` for machine-readable canonical JSON on stdout (`GeneratedPackage` on success, `GenerateDiagnostic` on failure); without it, human text goes to stdout on success and stderr on failure. Exit codes are `0` for success, `1` for invalid input (target, options, IR or malformed `--option`), and `2` for cannot-complete failures (generation or filesystem) or CLI usage errors. Diagnostics use value-free tokens for untrusted options, keys, targets and usage arguments so paths are never echoed. Files are staged before writing, so any failure leaves the output directory unchanged.
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.

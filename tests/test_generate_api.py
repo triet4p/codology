@@ -25,7 +25,12 @@ from codology import (
     generate_package,
 )
 from codology.author import generate_package as author_generate_package
-from codology.author.generate_api import GENERATE_API_VERSION
+from codology.author.generate_api import (
+    GENERATE_API_VERSION,
+    contains_absolute_path_text,
+    scrub_absolute_path_message,
+    starts_with_absolute_root,
+)
 from codology.author.generate_api import generate_package as api_generate_package
 from codology.author.rust_codec_gen import generate_rust_codec_package
 from codology.author.rust_type_model_gen import generate_rust_type_model
@@ -252,7 +257,18 @@ def test_wrong_ir_version_and_bad_target_have_distinct_structured_diagnostics() 
         assert diagnostic.details["expected"] == IR_FORMAT_V2
         version_codes.add(diagnostic.code)
 
-    for bad_target in ("go", "", "Rust", None, 42):
+    bad_targets: tuple[tuple[object, str], ...] = (
+        ("go", "str"),
+        ("", "str"),
+        ("Rust", "str"),
+        (None, "NoneType"),
+        (42, "int"),
+        ("/private/workspace/.tmp/secret-ir", "absolute-path-string"),
+        ("F:/private/workspace/.tmp/secret-ir", "absolute-path-string"),
+        ("C:\\private\\workspace\\.tmp\\secret-ir", "absolute-path-string"),
+        ("\\\\server\\share\\secret-ir", "absolute-path-string"),
+    )
+    for bad_target, expected_actual in bad_targets:
         with pytest.raises(GenerateError) as raised:
             generate_package(document, target=cast(str, bad_target))
         diagnostic = _diagnostic(raised.value)
@@ -260,30 +276,40 @@ def test_wrong_ir_version_and_bad_target_have_distinct_structured_diagnostics() 
         assert diagnostic.path == "target"
         assert diagnostic.stage == "input"
         assert diagnostic.details["expected"] == ["rust", "typescript"]
-        assert diagnostic.details["actual"] == repr(bad_target)
+        assert diagnostic.details["actual"] == expected_actual
+        if isinstance(bad_target, str) and bad_target:
+            assert bad_target not in diagnostic.to_json().decode("utf-8")
 
     assert version_codes == {"unsupported_ir_version"}
     assert "unsupported_ir_version" != "unsupported_target"
 
 
-_INVALID_OPTION_VECTORS: tuple[tuple[str, str, object, str], ...] = (
-    ("include_source_ir_int", "include_source_ir", 1, "options.include_source_ir"),
-    ("include_source_ir_str", "include_source_ir", "true", "options.include_source_ir"),
+_INVALID_OPTION_VECTORS: tuple[tuple[str, str, object, str, str], ...] = (
+    ("include_source_ir_int", "include_source_ir", 1, "options.include_source_ir", "int"),
+    ("include_source_ir_str", "include_source_ir", "true", "options.include_source_ir", "str"),
     (
         "dependency_absolute",
         "rust_ir_dependency_path",
         "/absolute/ir",
         "options.rust_ir_dependency_path",
+        "absolute-path-string",
     ),
     (
         "dependency_windows",
         "rust_ir_dependency_path",
         "C:\\ir",
         "options.rust_ir_dependency_path",
+        "absolute-path-string",
     ),
-    ("dependency_empty", "rust_ir_dependency_path", "", "options.rust_ir_dependency_path"),
-    ("label_spaces", "package_label", "bad label", "options.package_label"),
-    ("label_int", "package_label", 42, "options.package_label"),
+    (
+        "dependency_empty",
+        "rust_ir_dependency_path",
+        "",
+        "options.rust_ir_dependency_path",
+        "str",
+    ),
+    ("label_spaces", "package_label", "bad label", "options.package_label", "str"),
+    ("label_int", "package_label", 42, "options.package_label", "int"),
 )
 
 
@@ -307,13 +333,113 @@ def test_unknown_option_and_wrong_options_type_are_structured() -> None:
     assert diagnostic.stage == "options"
 
 
+def test_path_shaped_unknown_option_keys_use_value_free_token() -> None:
+    raw = CODEC_FIXTURE.read_bytes()
+    for key in (
+        "F:/private/workspace/.tmp/secret-ir",
+        "C:\\private\\workspace\\.tmp\\secret-ir",
+        "/private/workspace/.tmp/secret-ir",
+        "\\\\server\\share\\secret-ir",
+        "prefix/F:/private/workspace/.tmp/secret-ir",
+        "/秘密/文書",
+        "/秘密/private/doc",
+        "F:/秘密/文書",
+    ):
+        with pytest.raises(GenerateError) as raised:
+            generate_package(raw, target="rust", options={key: 1})
+        diagnostic = _diagnostic(raised.value)
+        assert diagnostic.code == "unknown_option"
+        assert diagnostic.path == "options.absolute-path-string"
+        assert diagnostic.stage == "options"
+        assert diagnostic.message == "unknown generate option: absolute-path-string"
+        assert diagnostic.details["unknown_options"] == ["absolute-path-string"]
+        assert key not in diagnostic.to_json().decode("utf-8")
+
+
+def test_relative_and_ordinary_keys_are_not_treated_as_absolute_paths() -> None:
+    for value in (
+        "../../ir",
+        "./秘密/文書",
+        "foo/bar",
+        "nope",
+        "bad label",
+        "bogus",
+        "words / more",
+    ):
+        assert not contains_absolute_path_text(value)
+
+
+def test_detector_handles_space_leading_and_embedded_paths() -> None:
+    for value in (
+        "/ private",
+        "/ private/customer",
+        "/ private/customer/orders",
+        "--unknown=/ private/customer",
+        "--unknown// private/customer",
+        "../../notes;/private/customer",
+        "../../notes;/ private/customer",
+        "../../notes;/秘密/文書",
+    ):
+        assert contains_absolute_path_text(value)
+
+
+def test_root_boundary_accepts_punctuation_leading_segments() -> None:
+    raw = CODEC_FIXTURE.read_bytes()
+    paths = (
+        "/=private",
+        "/-private",
+        "/_private",
+        "/.private",
+        "/+private",
+        "/@private",
+        "/%private",
+        "/(private",
+        "/~private",
+    )
+    for path in paths:
+        assert starts_with_absolute_root(path)
+        assert contains_absolute_path_text(path)
+        for target, options in (
+            ("rust", {"rust_ir_dependency_path": path}),
+            ("rust", {path: 1}),
+            (path, None),
+        ):
+            with pytest.raises(GenerateError) as raised:
+                generate_package(raw, target=target, options=options)
+            assert path not in raised.value.diagnostic.to_json().decode("utf-8")
+    assert not starts_with_absolute_root("words")
+    assert not contains_absolute_path_text("words / more")
+
+
+def test_message_scrub_covers_separate_path_tokens_and_keeps_prose() -> None:
+    for message, marker in (
+        ("unrecognized arguments: --bogus /private/customer", "/private/customer"),
+        ("unrecognized arguments: --bogus / private/customer", "/ private/customer"),
+        ("unrecognized arguments: --bogus / 秘密/文書", "/ 秘密/文書"),
+        ("unrecognized arguments: --bogus F:/abs/path", "F:/abs/path"),
+        ("unrecognized arguments: --bogus /秘密/文書", "/秘密/文書"),
+        (
+            "unrecognized arguments: --bogus ../../notes;/private/customer",
+            "../../notes;/private/customer",
+        ),
+        ("unrecognized arguments: --unknown=/ private/customer", "/ private/customer"),
+    ):
+        assert marker not in scrub_absolute_path_message(message)
+    for prose in (
+        "invalid choice: 'words / more'",
+        "unrecognized arguments: words / more and / stuff",
+        "the following arguments are required: --target",
+    ):
+        assert scrub_absolute_path_message(prose) == prose
+
+
 @pytest.mark.parametrize(
-    ("name", "field", "value", "expected_path"),
+    ("name", "field", "value", "expected_path", "expected_actual"),
     _INVALID_OPTION_VECTORS,
     ids=[item[0] for item in _INVALID_OPTION_VECTORS],
 )
 def test_invalid_options_rejected_identically_across_all_input_forms(
-    name: str, field: str, value: object, expected_path: str
+    name: str, field: str, value: object, expected_path: str, expected_actual: str
 ) -> None:
     del name
     raw = CODEC_FIXTURE.read_bytes()
@@ -323,7 +449,10 @@ def test_invalid_options_rejected_identically_across_all_input_forms(
     assert reference.code == "invalid_option"
     assert reference.path == expected_path
     assert reference.stage == "options"
-    assert reference.details["actual"] == repr(value)
+    assert reference.details["actual"] == expected_actual
+    encoded = json.dumps(reference.to_dict())
+    if isinstance(value, str) and value:
+        assert value not in encoded
 
     with pytest.raises(GenerateError) as raised:
         GenerateOptions(**cast(dict[str, Any], {field: value}))
