@@ -244,7 +244,7 @@ def test_generate_options_match_api_mapping(tmp_path: Path, target: str) -> None
             "unknown_option",
             ("--option", "bogus=1"),
             "unknown_option",
-            "options.bogus",
+            "/options",
             {"bogus": 1},
         ),
         (
@@ -429,3 +429,372 @@ def test_generate_json_usage_error_stays_pure_json(tmp_path: Path) -> None:
     assert human_usage.stdout == b""
     assert b"required" in human_usage.stderr
     assert b"Traceback" not in human_usage.stderr
+
+
+def test_usage_error_templates_tokenize_quoted_values_and_unrecognized_args() -> None:
+    base = ["--ir", "example.json", "--target", "rust", "--out", "output"]
+    secret = "SECRET_BOOLEAN_867"
+    path_secret = "F:/private/workspace/.tmp/secret-ir"
+
+    for json_mode in (True, False):
+        flags = ["--json"] if json_mode else []
+
+        def check(expected: str, *arguments: str, is_json: bool = json_mode) -> None:
+            result = _cli(*arguments)
+            assert result.returncode == 2
+            combined = result.stdout + result.stderr
+            assert b"SECRET" not in combined
+            assert secret.encode("utf-8") not in combined
+            assert path_secret.encode("utf-8") not in combined
+            if is_json:
+                assert result.stderr == b""
+                assert json.loads(result.stdout)["message"] == expected
+            else:
+                assert result.stdout == b""
+                assert expected.encode("utf-8") in result.stderr
+
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            f"--json={secret}",
+        )
+        check(
+            "argument --json: ignored explicit argument 'absolute-path-string'",
+            "generate",
+            *flags,
+            *base,
+            f"--json={path_secret}",
+        )
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            "--json=SECRET_SINGLE'QUOTE_847",
+        )
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            """--json=SECRET'BOTH"QUOTE_847""",
+        )
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            r"--json=SECRET\BACKSLASH_847",
+        )
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            "--json=SECRET (choose from PRIVATE_847",
+        )
+        crafted = (
+            "SECRET (choose from 'check', 'export', 'export-structural', 'generate', 'verify')"
+        )
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            f"--json={crafted}",
+        )
+        check(
+            "argument -h/--help: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            f"--help={secret}",
+        )
+        check(
+            "unrecognized arguments: redacted-argument redacted-argument",
+            "generate",
+            *flags,
+            *base,
+            "--model",
+            secret,
+        )
+        check(
+            "unrecognized arguments: redacted-argument redacted-argument",
+            "generate",
+            *flags,
+            *base,
+            "--bogus",
+            secret,
+        )
+        check(
+            "the following arguments are required: --target",
+            "generate",
+            *flags,
+            "--ir",
+            "a",
+            "--out",
+            "b",
+        )
+        check(
+            "the following arguments are required: --target",
+            "generate",
+            *flags,
+            "--ir",
+            "get",
+            "--out",
+            "arg",
+        )
+
+    choice = _cli(secret)
+    assert choice.returncode == 2
+    assert secret.encode("utf-8") not in choice.stdout + choice.stderr
+    assert (
+        b"invalid choice: 'redacted-argument' "
+        b"(choose from 'check', 'export', 'export-structural', 'generate', 'verify')"
+    ) in choice.stderr
+
+    spoof_choice = _cli("SECRET (choose from PRIVATE_847")
+    assert spoof_choice.returncode == 2
+    assert b"SECRET" not in spoof_choice.stdout + spoof_choice.stderr
+    assert (
+        b"invalid choice: 'redacted-argument' "
+        b"(choose from 'check', 'export', 'export-structural', 'generate', 'verify')"
+    ) in spoof_choice.stderr
+
+    root_error = _cli("export", "--model", "m.py", "--root", secret)
+    assert root_error.returncode == 2
+    assert secret.encode("utf-8") not in root_error.stdout + root_error.stderr
+    assert b"root must be formatted as identity@version" in root_error.stderr
+
+
+def test_usage_error_names_offending_flag_in_argv_order() -> None:
+    base = ["--ir", "example.json", "--target", "rust", "--out", "output"]
+    sentinels = (b"SECRET_FIRST_9341", b"SECRET_SECOND_9341")
+
+    def check(expected: str, *arguments: str, is_json: bool = False) -> None:
+        result = _cli(*arguments)
+        assert result.returncode == 2
+        combined = result.stdout + result.stderr
+        assert not any(sentinel in combined for sentinel in sentinels)
+        assert expected.encode("utf-8") in combined
+        if is_json:
+            assert result.stderr == b""
+            assert json.loads(result.stdout)["message"] == expected
+        else:
+            assert result.stdout == b""
+
+    missing = [
+        ("argument --ir: expected one argument", ["--ir", "--target", "rust", "--out", "out"]),
+        ("argument --target: expected one argument", ["--ir", "a", "--target", "--out", "out"]),
+        ("argument --out: expected one argument", ["--ir", "a", "--target", "rust", "--out"]),
+        ("argument --ir: expected one argument", ["--ir", "--target", "--out", "out"]),
+        ("argument --target: expected one argument", ["--ir", "-1", "--target", "--out", "out"]),
+        ("argument --target: expected one argument", ["--ir", "-1.5", "--target", "--out", "out"]),
+        ("argument --target: expected one argument", ["--ir", "-", "--target", "--out", "out"]),
+        (
+            "argument --ir: expected one argument",
+            ["--ir", "--", "--target", "rust", "--out", "out"],
+        ),
+        ("argument --target: expected one argument", ["--ir", "x", "--tar", "--out", "out"]),
+        ("argument --target: expected one argument", ["--ir", "x", "--t", "--out", "out"]),
+        (
+            "argument --manifest: expected one argument",
+            ["--ir", "x", "--target", "rust", "--out", "out", "--manifest"],
+        ),
+    ]
+    for expected, rest in missing:
+        for json_mode in (True, False):
+            check(
+                expected, "generate", *(["--json"] if json_mode else []), *rest, is_json=json_mode
+            )
+
+    for json_mode in (True, False):
+        flags = ["--json"] if json_mode else []
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            "--json=SECRET_FIRST_9341",
+            "--help=SECRET_SECOND_9341",
+            is_json=json_mode,
+        )
+        check(
+            "argument -h/--help: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            "--help=SECRET_FIRST_9341",
+            "--json=SECRET_SECOND_9341",
+            is_json=json_mode,
+        )
+
+    for json_mode in (True, False):
+        flags = ["--json"] if json_mode else []
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            "--json=SECRET_FIRST_9341",
+            "--help=SECRET_SECOND_9341",
+            *base,
+            is_json=json_mode,
+        )
+        check(
+            "argument -h/--help: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            *base,
+            "-h=SECRET_FIRST_9341",
+            "--json=SECRET_SECOND_9341",
+            is_json=json_mode,
+        )
+        check(
+            "ambiguous option: redacted-argument",
+            "generate",
+            *flags,
+            *base,
+            "--o=SECRET_FIRST_9341",
+            is_json=json_mode,
+        )
+        check(
+            "unrecognized arguments: redacted-argument redacted-argument",
+            "generate",
+            *flags,
+            *base,
+            "--",
+            "SECRET_FIRST_9341",
+            is_json=json_mode,
+        )
+
+    check(
+        "argument --model: expected one argument",
+        "export",
+        "--model",
+        "--root",
+        "domain.catalog@1.0.0",
+    )
+
+
+def test_required_flag_list_uses_owned_literals_only() -> None:
+    def check(expected: str, *arguments: str, is_json: bool = False) -> None:
+        result = _cli(*arguments)
+        assert result.returncode == 2
+        combined = result.stdout + result.stderr
+        assert b"SECRET_SPOOF_9341" not in combined
+        assert expected.encode("utf-8") in combined
+        if is_json:
+            assert result.stderr == b""
+            assert json.loads(result.stdout)["message"] == expected
+        else:
+            assert result.stdout == b""
+
+    required: list[tuple[str, list[str]]] = [
+        ("the following arguments are required: --out", ["--ir", "x", "--tar", "rust"]),
+        ("the following arguments are required: --out", ["--ir", "x", "--t", "rust"]),
+        ("the following arguments are required: --out", ["--i", "x", "--tar", "rust"]),
+        ("the following arguments are required: --out", ["--ir=x", "--tar=rust"]),
+        ("the following arguments are required: --target", ["--ir", "a", "--out", "b"]),
+        ("the following arguments are required: --ir, --target, --out", []),
+        (
+            "the following arguments are required: --target, --out",
+            ["--ir", "x", "--", "--target", "rust"],
+        ),
+    ]
+    for expected, rest in required:
+        for json_mode in (True, False):
+            check(
+                expected, "generate", *(["--json"] if json_mode else []), *rest, is_json=json_mode
+            )
+
+    check(
+        "argument --root: expected one argument",
+        "export",
+        "--model",
+        "m.py",
+        "--root",
+        "--",
+    )
+    for json_mode in (True, False):
+        flags = ["--json"] if json_mode else []
+        check(
+            "argument --json: ignored explicit argument 'redacted-argument'",
+            "generate",
+            *flags,
+            "--ir",
+            "x",
+            "--target",
+            "rust",
+            "--out",
+            "out",
+            "--json=the following arguments are required: SECRET_SPOOF_9341",
+            is_json=json_mode,
+        )
+
+    check("the following arguments are required: command")
+
+
+def test_unrecognized_tail_never_echoes_owned_literal_spellings() -> None:
+    base = ["--ir", "x", "--target", "rust", "--out", "out"]
+    literals = ("verify", "generate", "check", "--target", "--json", "--model", "--help")
+    for json_mode in (True, False):
+        flags = ["--json"] if json_mode else []
+        for literal in literals:
+            for tail in ([literal], [f"SECRET {literal} PRIVATE"], [f"--bogus={literal}"]):
+                result = _cli("generate", *flags, *base, "--", "--bogus", *tail)
+                assert result.returncode == 2
+                combined = result.stdout + result.stderr
+                assert b"SECRET" not in combined and b"PRIVATE" not in combined
+                assert b"unrecognized arguments: " in combined
+                for word in (
+                    "verify",
+                    "generate",
+                    "check",
+                    "--target",
+                    "--json",
+                    "--model",
+                    "--help",
+                ):
+                    assert (
+                        word.encode("utf-8") not in combined.split(b"unrecognized arguments: ")[1]
+                    )
+                if json_mode:
+                    assert result.stderr == b""
+                    decoded = json.loads(result.stdout)["message"]
+                    assert set(decoded.split(": ", 1)[1].split()) <= {
+                        "redacted-argument",
+                        "absolute-path-string",
+                    }
+
+
+def test_unrecognized_extras_preserve_exact_argv_element_counts() -> None:
+    base = ["--ir", "x", "--target", "rust", "--out", "out"]
+    cases = [
+        (["--bogus", "A B"], 2),
+        (["--bogus", "A", "B"], 3),
+        (["--bogus", ""], 2),
+        (["--bogus", "SECRET --model verify"], 2),
+        (["--bogus", "--model"], 2),
+        (["--model=SECRET_CROSS_EQ_9F3A"], 1),
+        (["--", "-1", "A B"], 3),
+    ]
+    for tail, count in cases:
+        for json_mode in (True, False):
+            args = ["generate", *(["--json"] if json_mode else []), *base, *tail]
+            result = _cli(*args)
+            assert result.returncode == 2
+            combined = result.stdout + result.stderr
+            assert (
+                b"SECRET" not in combined
+                and b"--model" not in combined.split(b"unrecognized arguments: ")[1]
+            )
+            message = (
+                json.loads(result.stdout)["message"]
+                if json_mode
+                else combined.decode("utf-8").splitlines()[-1]
+            )
+            tokens = message.split("unrecognized arguments: ", 1)[1].split()
+            assert len(tokens) == count
+            assert set(tokens) <= {"redacted-argument", "absolute-path-string"}

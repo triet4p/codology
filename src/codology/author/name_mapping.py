@@ -112,6 +112,13 @@ _DEFINITION_KINDS: Final[Mapping[str, NameKind]] = {
 class NameMappingError(ValueError):
     """An IR document cannot be projected into valid native names for a target."""
 
+    def __init__(
+        self, message: str, *, code: str = "name_mapping_error", path: str | None = None
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.path = path
+
 
 @dataclass(frozen=True, slots=True, order=True)
 class NameSource:
@@ -484,16 +491,24 @@ def _native_member_name(target: Target, wire_name: str, path: str) -> str:
     base = _WORD_SEPARATOR.sub("_", wire_name).strip("_")
     if not base or base[0].isdigit():
         expected = "valid Rust field name" if target == "rust" else "valid TypeScript identifier"
-        raise NameMappingError(f"{path}.name {wire_name!r} is not a {expected}.")
+        raise NameMappingError(
+            f"{path}.name {wire_name!r} is not a {expected}.", code="invalid_member_name"
+        )
     if target == "rust":
         snake = _CAMEL_BOUNDARY.sub("_", base).lower()
         if not _RUST_FIELD_NAME.fullmatch(snake):
-            raise NameMappingError(f"{path}.name {wire_name!r} is not a valid Rust field name.")
+            raise NameMappingError(
+                f"{path}.name {wire_name!r} is not a valid Rust field name.",
+                code="invalid_member_name",
+            )
         if snake in _RUST_KEYWORDS:
             return f"{snake}_" if snake in _RUST_NON_RAW_KEYWORDS else f"r#{snake}"
         return snake
     if not _TS_FIELD_NAME.fullmatch(base):
-        raise NameMappingError(f"{path}.name {wire_name!r} is not a valid TypeScript identifier.")
+        raise NameMappingError(
+            f"{path}.name {wire_name!r} is not a valid TypeScript identifier.",
+            code="invalid_member_name",
+        )
     if base in _UNSAFE_PROPERTY_NAMES:
         return f"{base}_"
     return base

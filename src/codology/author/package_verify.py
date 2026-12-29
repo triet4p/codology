@@ -289,7 +289,7 @@ def check_protected_files(
             raise PackageVerifyError(
                 GenerateDiagnostic(
                     code="generated_file_modified",
-                    message=f"output path resolves outside workspace: {relative}",
+                    message="output path resolves outside workspace",
                     path=relative,
                     stage="generation",
                     details={"reason": "output_escape"},
@@ -299,7 +299,7 @@ def check_protected_files(
             raise PackageVerifyError(
                 GenerateDiagnostic(
                     code="generated_file_modified",
-                    message=f"output path is not a regular file: {relative}",
+                    message="output path is not a regular file",
                     path=relative,
                     stage="generation",
                     details={"reason": "not_regular_file"},
@@ -310,7 +310,7 @@ def check_protected_files(
             raise PackageVerifyError(
                 GenerateDiagnostic(
                     code="generated_file_modified",
-                    message=f"untracked output path exists in workspace: {relative}",
+                    message="untracked output path exists in workspace",
                     path=relative,
                     stage="generation",
                     details={"reason": "untracked_collision", "actual_sha256": actual},
@@ -320,7 +320,7 @@ def check_protected_files(
             raise PackageVerifyError(
                 GenerateDiagnostic(
                     code="generated_file_modified",
-                    message=f"generated file changed since generation: {relative}",
+                    message="generated file changed since generation",
                     path=relative,
                     stage="generation",
                     details={"expected_sha256": recorded, "actual_sha256": actual},

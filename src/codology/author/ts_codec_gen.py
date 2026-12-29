@@ -64,6 +64,11 @@ _SCALAR_CONVERTER: Final[Mapping[str, str]] = {
 class TsCodecError(ValueError):
     """A checked IR cannot be projected into an exact TypeScript codec adapter."""
 
+    def __init__(self, message: str, *, code: str = "codec_error", path: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.path = path
+
 
 @dataclass(frozen=True, slots=True)
 class _Member:
@@ -185,15 +190,24 @@ def _assert_supported(context: TypeModelContext) -> None:
         for link in definition.links:
             path = f"/links/{link.name}"
             if link.target.kind != "ObjectType":
-                raise TsCodecError(f"link {link.name!r} at {path} does not target an ObjectType")
+                raise TsCodecError(
+                    f"link {link.name!r} at {path} does not target an ObjectType",
+                    code="invalid_link",
+                    path=path,
+                )
             target = context.document.object_type(link.target.identity, link.target.version)
             if target is None:
                 raise TsCodecError(
-                    f"link {link.name!r} at {path} has no resolved ObjectType target"
+                    f"link {link.name!r} at {path} has no resolved ObjectType target",
+                    code="unresolved_link",
+                    path=path,
                 )
             if target.key_type is None:
                 raise TsCodecError(
-                    f"link {link.name!r} at {path} targets an ObjectType without a declared keyType"
+                    f"link {link.name!r} at {path} targets an ObjectType "
+                    "without a declared keyType",
+                    code="missing_link_key_type",
+                    path=path,
                 )
             context.ref_name(StructuralKey(target.identity, target.version))
         _check_fields(context, definition.fields, "/fields", (), ())
@@ -215,15 +229,27 @@ def _check_fields(
                 reason = _NON_PORTABLE_SCALARS.get(
                     field_type.name, "scalar has no exact payload grammar"
                 )
-                raise TsCodecError(f"scalar {field_type.name!r} at {field_path}: {reason}")
+                raise TsCodecError(
+                    f"scalar {field_type.name!r} at {field_path}: {reason}",
+                    code="unsupported_scalar",
+                    path=field_path,
+                )
         elif isinstance(field_type, InlineValueType):
             _check_fields(context, field_type.fields, field_path, field_segments, active_values)
         elif isinstance(field_type, ValueReferenceType):
             target = context.document.value(field_type.target.identity, field_type.target.version)
             if target is None:
-                raise TsCodecError(f"valueRef at {field_path} has no resolved Value target")
+                raise TsCodecError(
+                    f"valueRef at {field_path} has no resolved Value target",
+                    code="unresolved_value_ref",
+                    path=field_path,
+                )
             if field_type.target in active_values:
-                raise TsCodecError(f"cyclic named Value projection at {field_path}")
+                raise TsCodecError(
+                    f"cyclic named Value projection at {field_path}",
+                    code="cyclic_value_ref",
+                    path=field_path,
+                )
             _check_fields(
                 context,
                 target.fields,

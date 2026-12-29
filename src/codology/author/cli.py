@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import ClassVar, NoReturn, TextIO
+from typing import Any, ClassVar, NoReturn, TextIO, cast
 
 from codology.author.compiler_api import (
     CompilerExportError,
@@ -33,6 +33,7 @@ from codology.author.generate_api import (
     generate_package,
     scrub_absolute_path_message,
     starts_with_absolute_root,
+    synthesize_usage_message,
 )
 from codology.author.package_verify import (
     MANIFEST_NAME,
@@ -53,20 +54,18 @@ _MANIFEST_SEGMENT = re.compile(r"^[A-Za-z0-9_.-][A-Za-z0-9_. -]*$")
 
 _GENERATE_EPILOG = (
     "Exit codes: 0 success; 1 invalid input (target, options, IR or malformed --option); "
-    "2 cannot-complete (generation, protected generated file, manifest or filesystem "
-    "failure) or CLI usage. With --json, stdout carries only canonical JSON: "
-    "GeneratedPackage on success, GenerateDiagnostic on failure. Without --json, "
-    "human text goes to stdout (success) or stderr (failure). "
-    "--manifest writes a relative generation manifest sidecar and protects recorded "
-    "generated files from local edits on later regeneration."
+    "2 cannot-complete (generation, protected generated file, manifest or filesystem failure) "
+    "or CLI usage. With --json, stdout carries only canonical JSON: GeneratedPackage on success, "
+    "GenerateDiagnostic on failure. Without --json, human text goes to stdout (success) or "
+    "stderr (failure). --manifest writes a relative generation manifest sidecar and protects "
+    "recorded generated files from local edits on later regeneration."
 )
 
 _VERIFY_EPILOG = (
     "Exit codes: 0 fresh; 1 stale, modified, missing or unverified; "
-    "2 cannot-complete (invalid input, manifest or read failure) or CLI usage. "
-    "With --json, stdout carries only canonical JSON: PackageVerification on "
-    "comparison, GenerateDiagnostic on failure. Hand-written files are reported "
-    "but never overwritten."
+    "2 cannot-complete (invalid input, manifest or read failure) or CLI usage. With --json, "
+    "stdout carries only canonical JSON: PackageVerification on comparison, GenerateDiagnostic "
+    "on failure. Hand-written files are reported but never overwritten."
 )
 
 
@@ -162,32 +161,47 @@ def _relative_manifest_name(value: str) -> tuple[str | None, GenerateDiagnostic 
     return value, None
 
 
-def _argv_element_is_path_like(element: str) -> bool:
-    if contains_absolute_path_text(element):
-        return True
-    key, separator, value = element.partition("=")
-    return bool(separator) and key.startswith("-") and starts_with_absolute_root(value)
+class _ProbeAbort(Exception):
+    """Internal signal to abandon an owned-parser extras classification probe."""
 
 
-def _scrub_usage_message(message: str, argv: Sequence[str] = ()) -> str:
-    """Replace verbatim path-like argv elements, then apply text-layer scrubbing."""
-    safe = message
-    path_elements = sorted(
-        {element for element in argv if element and _argv_element_is_path_like(element)},
-        key=len,
-        reverse=True,
-    )
-    for element in path_elements:
-        safe = safe.replace(element, "absolute-path-string")
-    return scrub_absolute_path_message(safe)
+def _unrecognized_extras(tokens: Sequence[str]) -> tuple[str, ...] | None:
+    """Ask argparse's owned parser for element-preserving extras; never emit caller text."""
+    parser = _parser()
+    probes: list[argparse.ArgumentParser] = [parser]
+
+    def abort(self: argparse.ArgumentParser, message: str) -> NoReturn:
+        raise _ProbeAbort
+
+    for action in parser._actions:
+        choices: object = getattr(action, "choices", None)
+        if isinstance(choices, dict):
+            subparsers = cast("Mapping[str, argparse.ArgumentParser]", choices)
+            probes.extend(subparsers.values())
+    try:
+        for probe in probes:
+            probe.exit_on_error = False
+            probe.error = abort  # type: ignore[method-assign]
+        _, extras = parser.parse_known_args(list(tokens), namespace=_Arguments())
+    except (argparse.ArgumentError, SystemExit, _ProbeAbort):
+        return None
+    return tuple(extras)
 
 
 class _CliParser(argparse.ArgumentParser):
     machine_json: ClassVar[bool] = False
-    argv_tokens: ClassVar[tuple[str, ...]] = ()
+
+    def __init__(self, *args: Any, argv_tokens: Sequence[str] = (), **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.argv_tokens = tuple(argv_tokens)
 
     def error(self, message: str) -> NoReturn:
-        safe_message = _scrub_usage_message(message, _CliParser.argv_tokens)
+        extras = (
+            _unrecognized_extras(self.argv_tokens)
+            if message.startswith("unrecognized arguments: ")
+            else None
+        )
+        safe_message = synthesize_usage_message(message, extras=extras)
         if _CliParser.machine_json:
             _write_machine(
                 GenerateDiagnostic(
@@ -212,8 +226,8 @@ def _parse_root(value: str) -> DefinitionKey:
     return DefinitionKey(identity, version)
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = _CliParser(prog="codology")
+def _parser(argv_tokens: Sequence[str] = ()) -> argparse.ArgumentParser:
+    parser = _CliParser(prog="codology", argv_tokens=argv_tokens)
     commands = parser.add_subparsers(dest="command", required=True, parser_class=_CliParser)
 
     check_parser = commands.add_parser("check", help="validate a model")
@@ -593,15 +607,23 @@ def _run_verify(arguments: _Arguments, json_mode: bool) -> int:
     return 0 if verification.status == "fresh" else 1
 
 
+def _model_display_name(path: Path) -> str:
+    text = str(path)
+    if starts_with_absolute_root(text) or contains_absolute_path_text(text):
+        return "absolute-path-string"
+    return "model-file"
+
+
 def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
+    display = _model_display_name(path)
     if not path.is_file():
-        raise _ModelLoadError(f"model file does not exist: {path}")
+        raise _ModelLoadError(f"model file does not exist: {display}")
 
     module_name = f"_codology_model_{uuid.uuid4().hex}"
     try:
         spec = importlib.util.spec_from_file_location(module_name, path)
         if spec is None or spec.loader is None:
-            raise _ModelLoadError(f"cannot load model file: {path}")
+            raise _ModelLoadError(f"cannot load model file: {display}")
         model = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = model
         spec.loader.exec_module(model)
@@ -610,7 +632,10 @@ def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
         raise
     except Exception as error:
         sys.modules.pop(module_name, None)
-        raise _ModelLoadError(f"could not import model {path}: {error}") from None
+        message = scrub_absolute_path_message(
+            f"could not import model {display}: {type(error).__name__}"
+        )
+        raise _ModelLoadError(message) from None
 
     groups = tuple(value for value in vars(model).values() if isinstance(value, ModuleDeclarations))
     if groups:
@@ -626,7 +651,7 @@ def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
         ):
             module_classes.append(value)
     if not module_classes:
-        raise _ModelLoadError(f"model file has no Module declaration: {path}")
+        raise _ModelLoadError(f"model file has no Module declaration: {display}")
     return tuple(
         ModuleDeclarations(module_class, module_class.exports) for module_class in module_classes
     )
@@ -649,9 +674,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return its slice-level process exit code."""
     tokens = tuple(argv) if argv is not None else tuple(sys.argv[1:])
     _CliParser.machine_json = "--json" in tokens and ("generate" in tokens or "verify" in tokens)
-    _CliParser.argv_tokens = tokens
     try:
-        arguments = _parser().parse_args(list(tokens), namespace=_Arguments())
+        arguments = _parser(argv_tokens=tokens).parse_args(list(tokens), namespace=_Arguments())
         if arguments.command == "generate":
             return _run_generate(arguments, arguments.json_output)
         if arguments.command == "verify":
@@ -688,14 +712,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     arguments.out.write_bytes(payload)
             except OSError as error:
-                print(f"codology: could not write output: {error}", file=sys.stderr)
+                detail = scrub_absolute_path_message(
+                    f"could not write output: {error.strerror or type(error).__name__}"
+                )
+                print(f"codology: {detail}", file=sys.stderr)
                 return 2
             return 0
 
         raise AssertionError(f"unexpected command: {arguments.command}")
     finally:
         _CliParser.machine_json = False
-        _CliParser.argv_tokens = ()
 
 
 if __name__ == "__main__":

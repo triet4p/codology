@@ -321,9 +321,9 @@ def test_unknown_option_and_wrong_options_type_are_structured() -> None:
         )
     unknown = _diagnostic(raised.value)
     assert unknown.code == "unknown_option"
-    assert unknown.path == "options.bogus"
+    assert unknown.path == "/options"
     assert unknown.stage == "options"
-    assert unknown.details["unknown_options"] == ["bogus", "nope"]
+    assert unknown.details["unknown_options"] == ["redacted-option", "redacted-option"]
 
     with pytest.raises(GenerateError) as raised:
         generate_package(raw, target="typescript", options=cast(Any, []))
@@ -349,10 +349,10 @@ def test_path_shaped_unknown_option_keys_use_value_free_token() -> None:
             generate_package(raw, target="rust", options={key: 1})
         diagnostic = _diagnostic(raised.value)
         assert diagnostic.code == "unknown_option"
-        assert diagnostic.path == "options.absolute-path-string"
+        assert diagnostic.path == "/options"
         assert diagnostic.stage == "options"
-        assert diagnostic.message == "unknown generate option: absolute-path-string"
-        assert diagnostic.details["unknown_options"] == ["absolute-path-string"]
+        assert diagnostic.message == "unknown generate option: redacted-option"
+        assert diagnostic.details["unknown_options"] == ["redacted-option"]
         assert key not in diagnostic.to_json().decode("utf-8")
 
 
@@ -498,7 +498,9 @@ def test_invalid_ir_passthrough_and_backend_failure_are_distinct_with_no_package
         assert diagnostic.stage == "generation"
         assert diagnostic.details["backend"] == target
         assert diagnostic.details["backend_error_type"] == backend_type
-        assert "bytes" in diagnostic.message
+        assert diagnostic.details["backend_code"] == "unsupported_scalar"
+        assert diagnostic.message == f"{target} package generation failed: unsupported_scalar"
+        assert "bytes" not in diagnostic.message
 
     codes = {
         "unsupported_ir_version",

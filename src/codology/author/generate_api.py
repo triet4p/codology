@@ -9,10 +9,11 @@ and never emit a partial-looking package.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from types import MappingProxyType
 from typing import Final, Literal, cast
@@ -50,6 +51,8 @@ _BACKEND_VERSIONS: Final[Mapping[str, str]] = {
 }
 _DEPENDENCY_PATH: Final = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$")
 _LABEL: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_BACKEND_CODE: Final = re.compile(r"^[a-z][a-z0-9_]*$")
+_UNRECOGNIZED_OPTION_TOKEN: Final = "redacted-option"
 _READER_SOURCE: Final = "codology.model.structural_ir.StructuralIrError"
 
 _ABSOLUTE_PATH_SEGMENT: Final = r"[ \t]*[^\s\\/'\"=:;,][^\\/'\"=:;,]*"
@@ -194,17 +197,13 @@ class GenerateOptions:
     def from_mapping(cls, mapping: Mapping[str, object]) -> GenerateOptions:
         """Validate a machine-supplied option mapping or raise ``GenerateError``."""
         known = frozenset(item.name for item in fields(cls))
-        unknown = sorted(
-            "absolute-path-string" if contains_absolute_path_text(str(key)) else str(key)
-            for key in mapping
-            if key not in known
-        )
+        unknown = sorted(_UNRECOGNIZED_OPTION_TOKEN for key in mapping if key not in known)
         if unknown:
             raise GenerateError(
                 GenerateDiagnostic(
                     code="unknown_option",
                     message=f"unknown generate option: {unknown[0]}",
-                    path=f"options.{unknown[0]}",
+                    path="/options",
                     stage="options",
                     details={"unknown_options": unknown},
                 )
@@ -375,15 +374,7 @@ def _reader_details(error: StructuralIrError) -> dict[str, object]:
     if error.expected is not None:
         details["expected"] = _jsonable(error.expected)
     if error.actual is not None:
-        details["actual"] = _jsonable(error.actual)
-    if error.identity is not None:
-        details["identity"] = error.identity
-    if error.version is not None:
-        details["version"] = error.version
-    if error.kind is not None:
-        details["kind"] = error.kind
-    if error.owner is not None:
-        details["owner"] = f"{error.owner.identity}@{error.owner.version}"
+        details["actual"] = _option_actual_token(error.actual)
     return details
 
 
@@ -399,7 +390,7 @@ def _classify_reader_error(error: StructuralIrError) -> GenerateError:
         )
     return _ir_diagnostic(
         "invalid_ir",
-        str(error),
+        f"checked IR rejected by reader code {error.code}",
         path=error.path,
         details=_reader_details(error),
     )
@@ -511,13 +502,30 @@ def _generation_error(target: GenerateTarget, error: Exception) -> GenerateError
         "backend_error_type": type(error).__name__,
     }
     path: str | None = None
+    code = "generator_error"
     if isinstance(error, (StructuralIrError, IrNonCanonicalValue)):
-        details["reader_code"] = getattr(error, "code", "non_canonical_ir")
-        path = getattr(error, "path", None)
+        reader_code = getattr(error, "code", "non_canonical_ir")
+        if not (isinstance(reader_code, str) and _BACKEND_CODE.fullmatch(reader_code)):
+            reader_code = "non_canonical_ir"
+        details["reader_code"] = reader_code
+        code = f"reader_{reader_code}"
+        candidate_path = getattr(error, "path", None)
+        if isinstance(candidate_path, str):
+            path = candidate_path
+    else:
+        backend_code = getattr(error, "code", None)
+        if isinstance(backend_code, str) and _BACKEND_CODE.fullmatch(backend_code):
+            code = backend_code
+            details["backend_code"] = backend_code
+        candidate_path = getattr(error, "path", None)
+        if isinstance(candidate_path, str) and (
+            candidate_path == "" or candidate_path.startswith("/")
+        ):
+            path = candidate_path
     return GenerateError(
         GenerateDiagnostic(
             code="generation_failed",
-            message=f"{target} package generation failed: {error}",
+            message=f"{target} package generation failed: {code}",
             path=path,
             stage="generation",
             source=f"{type(error).__module__}.{type(error).__name__}",
@@ -587,6 +595,91 @@ def generate_package(
     )
 
 
+_VALUE_FLAGS: Final = frozenset(
+    {"--model", "--root", "--out", "--ir", "--target", "--option", "--manifest"}
+)
+_USAGE_FLAGS: Final = _VALUE_FLAGS | frozenset({"--json", "-h", "--help"})
+_USAGE_COMMANDS: Final = frozenset({"check", "export", "export-structural", "generate", "verify"})
+_ABSOLUTE: Final = "absolute-path-string"
+_UNKNOWN: Final = "redacted-argument"
+_INVALID_ARGS: Final = "invalid command-line arguments"
+_ARGUMENT_PREFIX: Final = re.compile(r"^argument ([A-Za-z0-9_/-]+): ")
+_REQUIRED_PREFIX: Final = "the following arguments are required: "
+_UNRECOGNIZED_PREFIX: Final = "unrecognized arguments: "
+_IGNORED_EXPLICIT_PREFIX: Final = "ignored explicit argument "
+_REPR_QUOTED: Final = re.compile(r"^(?:'((?:\\.|[^'\\])*)'|\"((?:\\.|[^\"\\])*)\")$")
+_OWNED_ARGUMENT_LITERALS: Final = frozenset(_USAGE_FLAGS | {"command", "-h/--help"})
+
+
+def _argv_element_is_path_like(element: str) -> bool:
+    if contains_absolute_path_text(element):
+        return True
+    key, separator, value = element.partition("=")
+    return bool(separator) and key.startswith("-") and starts_with_absolute_root(value)
+
+
+def _owned_argument_literal(message: str) -> str | None:
+    """Return an argparse action literal only when it is an owned flag/dest spelling."""
+    match = _ARGUMENT_PREFIX.match(message)
+    return match.group(1) if match and match.group(1) in _OWNED_ARGUMENT_LITERALS else None
+
+
+def _owned_required_literals(message: str) -> list[str]:
+    """Return only owned required-flag literals from argparse's required list."""
+    _, separator, tail = message.partition(_REQUIRED_PREFIX)
+    if not separator:
+        return []
+    return [token for token in tail.split(", ") if token in _OWNED_ARGUMENT_LITERALS]
+
+
+def _ignored_explicit_token(message: str) -> str:
+    """Classify a Python-repr quoted value structurally; never emit the caller value."""
+    _, separator, tail = message.partition(_IGNORED_EXPLICIT_PREFIX)
+    if not separator:
+        return _UNKNOWN
+    match = _REPR_QUOTED.fullmatch(tail.strip())
+    if match is None:
+        return _UNKNOWN
+    value = ast.literal_eval(tail.strip())
+    return _ABSOLUTE if isinstance(value, str) and _argv_element_is_path_like(value) else _UNKNOWN
+
+
+def _tokenize_extras(extras: Sequence[str]) -> list[str]:
+    """Emit exactly one fixed token per argparse extras element, preserving boundaries."""
+    return [_ABSOLUTE if _argv_element_is_path_like(element) else _UNKNOWN for element in extras]
+
+
+def synthesize_usage_message(message: str, *, extras: Sequence[str] | None = None) -> str:
+    """Synthesize usage_error from argparse's structural templates and owned literals only."""
+    literal = _owned_argument_literal(message)
+    if message.startswith(_REQUIRED_PREFIX):
+        return _REQUIRED_PREFIX + ", ".join(_owned_required_literals(message))
+    if message.startswith(_UNRECOGNIZED_PREFIX):
+        return (
+            _UNRECOGNIZED_PREFIX + " ".join(_tokenize_extras(extras))
+            if extras is not None
+            else _INVALID_ARGS
+        )
+    if literal is not None and _IGNORED_EXPLICIT_PREFIX in message:
+        return f"argument {literal}: {_IGNORED_EXPLICIT_PREFIX}'{_ignored_explicit_token(message)}'"
+    if literal is not None and "expected one argument" in message:
+        return f"argument {literal}: expected one argument"
+    if "invalid choice:" in message:
+        subject = literal if literal == "command" else "command"
+        choices = ", ".join(repr(command) for command in sorted(_USAGE_COMMANDS))
+        return f"argument {subject}: invalid choice: '{_UNKNOWN}' (choose from {choices})"
+    if "root must be formatted" in message or "invalid _parse_root value" in message:
+        return "argument --root: root must be formatted as identity@version"
+    if message.startswith("ambiguous option:"):
+        return f"ambiguous option: {_UNKNOWN}"
+    blockers = ("not allowed with argument", "mutually exclusive", "one of the arguments")
+    return (
+        "invalid argument combination"
+        if any(map(message.__contains__, blockers))
+        else _INVALID_ARGS
+    )
+
+
 __all__ = [
     "GENERATE_API_VERSION",
     "GENERATE_ERROR_CODES",
@@ -599,4 +692,5 @@ __all__ = [
     "GeneratedPackage",
     "GenerationMetadata",
     "generate_package",
+    "synthesize_usage_message",
 ]

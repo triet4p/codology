@@ -51,6 +51,11 @@ _NON_PORTABLE_SCALARS: Final[Mapping[str, str]] = {
 class RustCodecError(ValueError):
     """A checked IR cannot be projected into an exact Rust codec adapter."""
 
+    def __init__(self, message: str, *, code: str = "codec_error", path: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.path = path
+
 
 @dataclass(frozen=True, slots=True)
 class _Member:
@@ -140,7 +145,9 @@ def _check_fields(
                     field_type.name, "no portable exact wire grammar is declared"
                 )
                 raise RustCodecError(
-                    f"scalar {field_type.name!r} has no exact Rust codec projection: {reason}."
+                    f"scalar {field_type.name!r} has no exact Rust codec projection: {reason}.",
+                    code="unsupported_scalar",
+                    path="/" + "/".join(field_segments),
                 )
         elif isinstance(field_type, InlineValueType):
             _check_fields(
