@@ -15,6 +15,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from types import ModuleType
 from typing import Any, ClassVar, NoReturn, TextIO, cast
 
 from codology.author.compiler_api import (
@@ -620,6 +621,8 @@ def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
         raise _ModelLoadError(f"model file does not exist: {display}")
 
     module_name = f"_codology_model_{uuid.uuid4().hex}"
+    model: ModuleType | None = None
+    load_failure: _ModelLoadError | None = None
     try:
         spec = importlib.util.spec_from_file_location(module_name, path)
         if spec is None or spec.loader is None:
@@ -627,15 +630,18 @@ def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
         model = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = model
         spec.loader.exec_module(model)
-    except _ModelLoadError:
+    except _ModelLoadError as error:
         sys.modules.pop(module_name, None)
-        raise
+        load_failure = error
     except Exception as error:
         sys.modules.pop(module_name, None)
         message = scrub_absolute_path_message(
             f"could not import model {display}: {type(error).__name__}"
         )
-        raise _ModelLoadError(message) from None
+        load_failure = _ModelLoadError(message)
+    if load_failure is not None:
+        raise load_failure
+    assert model is not None
 
     groups = tuple(value for value in vars(model).values() if isinstance(value, ModuleDeclarations))
     if groups:

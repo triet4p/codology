@@ -348,12 +348,14 @@ def _native_member(
     context: _Context, owner: StructuralKey, wire_name: str, kind: NameKind, scope: str
 ) -> str:
     owner_key = f"{owner.identity}@{owner.version}"
+    failure: TsTypeModelError
     try:
         return context.mapping.native_for(
             owner_key, wire_name, category="field", kind=kind, scope=scope
         )
     except NameMappingError as error:
-        raise TsTypeModelError(str(error)) from error
+        failure = TsTypeModelError(str(error))
+    raise failure
 
 
 def _metadata_declarations(context: _Context) -> list[str]:

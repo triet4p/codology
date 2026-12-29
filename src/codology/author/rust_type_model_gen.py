@@ -273,22 +273,24 @@ class _Context:
 def _checked_source(
     source: str | bytes | Mapping[str, object],
 ) -> tuple[StructuralIrDocument, bytes]:
-    if isinstance(source, bytes):
-        try:
+    failure: StructuralIrError | None = None
+    raw_json = ""
+    try:
+        if isinstance(source, bytes):
             raw_json = source.decode("utf-8")
-        except UnicodeDecodeError as error:
-            raise StructuralIrError(
-                "invalid_json", "document bytes must be valid UTF-8.", path=""
-            ) from error
-    elif isinstance(source, str):
-        raw_json = source
-    else:
-        try:
+        elif isinstance(source, str):
+            raw_json = source
+        else:
             raw_json = json.dumps(source, ensure_ascii=False)
-        except (TypeError, ValueError) as error:
-            raise StructuralIrError(
-                "invalid_json", "document has no valid JSON encoding.", path=""
-            ) from error
+    except (UnicodeDecodeError, TypeError, ValueError):
+        message = (
+            "document bytes must be valid UTF-8."
+            if isinstance(source, bytes)
+            else "document has no valid JSON encoding."
+        )
+        failure = StructuralIrError("invalid_json", message, path="")
+    if failure is not None:
+        raise failure
     checked = read_checked_document(raw_json)
     if isinstance(checked, StructuralIrError):
         raise checked
@@ -296,8 +298,10 @@ def _checked_source(
     try:
         mapping = json.loads(raw_json)
     except json.JSONDecodeError as error:
-        raise StructuralIrError("invalid_json", str(error), path="") from error
-    return document, canonical_structural_ir_bytes(cast(Mapping[str, object], mapping))
+        failure = StructuralIrError("invalid_json", str(error), path="")
+    else:
+        return document, canonical_structural_ir_bytes(cast(Mapping[str, object], mapping))
+    raise failure
 
 
 def _owner_type_names(mapping: NameMapping) -> dict[StructuralKey, str]:
@@ -439,7 +443,8 @@ def _native_member(
             owner_key, wire_name, category="field", kind=kind, scope=scope
         )
     except NameMappingError as error:
-        raise RustTypeModelError(str(error)) from error
+        failure = RustTypeModelError(str(error))
+    raise failure
 
 
 def _relationship_lines(rel: _Relationship) -> list[str]:

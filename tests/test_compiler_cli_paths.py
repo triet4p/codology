@@ -608,11 +608,20 @@ def test_backend_generation_errors_never_echo_sensitive_names_in_free_text(
         for secret in secrets:
             assert secret not in diagnostic.message
             assert secret not in json.dumps(diagnostic.details)
+        # Contract intentionally updated: backend codec error paths are real
+        # source-order JSON Pointers into the input IR, never IR scalar values.
+        for secret in secrets:
+            assert secret not in str(raised.value)
+            assert secret not in diagnostic.to_json().decode("utf-8")
         if expected_code == "invalid_member_name":
             assert diagnostic.path is None
         else:
             assert diagnostic.path is not None and diagnostic.path.startswith("/")
-            assert any(secret in diagnostic.path for secret in secrets)
+            assert all(secret not in diagnostic.path for secret in secrets)
+            node = case
+            for segment in diagnostic.path[1:].split("/"):
+                node = node[int(segment)] if segment.isdigit() else node[segment]
+            assert node["name"] in secrets
 
         ir_path = tmp_path / "checked.json"
         ir_path.write_bytes(raw)
@@ -625,6 +634,7 @@ def test_backend_generation_errors_never_echo_sensitive_names_in_free_text(
         for secret in secrets:
             assert secret not in decoded["message"]
             assert secret not in json.dumps(decoded["details"])
+            assert secret.encode("utf-8") not in machine.stdout
         assert _snapshot(workspace) == sentinels
 
         human = _generate(ir_path, target, workspace, json_mode=False)

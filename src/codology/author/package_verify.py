@@ -111,10 +111,14 @@ class PackageManifest:
                 )
             )
 
+        decoded: object = None
+        failure: PackageVerifyError | None = None
         try:
             decoded = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError, RecursionError) as error:
-            raise invalid("invalid_json") from error
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            failure = invalid("invalid_json")
+        if failure is not None:
+            raise failure
         if not isinstance(decoded, dict):
             raise invalid("invalid_document")
         document = cast(dict[str, object], decoded)
@@ -194,10 +198,12 @@ def build_manifest(package: GeneratedPackage) -> PackageManifest:
 
 def load_manifest(path: Path) -> PackageManifest:
     """Read one generation manifest, or raise ``PackageVerifyError``."""
+    raw = b""
+    failure: PackageVerifyError | None = None
     try:
         raw = path.read_bytes()
     except OSError as error:
-        raise PackageVerifyError(
+        failure = PackageVerifyError(
             GenerateDiagnostic(
                 code="invalid_manifest",
                 message=f"could not read generation manifest: {type(error).__name__}",
@@ -205,7 +211,9 @@ def load_manifest(path: Path) -> PackageManifest:
                 stage="generation",
                 details={"reason": "read_failed"},
             )
-        ) from error
+        )
+    if failure is not None:
+        raise failure
     return PackageManifest.from_bytes(raw)
 
 

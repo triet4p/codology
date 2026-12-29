@@ -121,17 +121,20 @@ def check(modules: Sequence[ModuleDeclarations]) -> CheckReport:
 
 def export(modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]) -> bytes:
     """Load, link, project, and canonically encode ``roots`` or raise diagnostics."""
+    failure: CompilerExportError
     try:
         linked = link(load(*modules))
         return canonical_ir_bytes(project_ir(linked, roots))
     except (LoadError, LinkError, IrError) as error:
-        raise CompilerExportError((_diagnostic(error),)) from error
+        failure = CompilerExportError((_diagnostic(error),))
+    raise failure
 
 
 def export_structural_ir(
     modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
 ) -> bytes:
     """Load, link, project, validate, and canonically encode structural IR v2 roots."""
+    failure: CompilerExportError
     try:
         linked = link(load(*modules))
         payload = canonical_structural_ir_bytes(project_structural_ir(linked, roots))
@@ -144,15 +147,17 @@ def export_structural_ir(
             expected="valid codology.ir.minimal/2 document",
             actual=error.code,
         )
-        raise CompilerExportError((_diagnostic(invalid_export),)) from error
+        failure = CompilerExportError((_diagnostic(invalid_export),))
     except (LoadError, LinkError, IrError) as error:
-        raise CompilerExportError((_diagnostic(error),)) from error
+        failure = CompilerExportError((_diagnostic(error),))
+    raise failure
 
 
 def export_behavior_ir(
     modules: Sequence[ModuleDeclarations], roots: Sequence[DefinitionKey]
 ) -> bytes:
     """Export linked Function, Action, Effect, and Approval metadata for structural roots."""
+    failure: CompilerExportError
     try:
         linked = link(load(*modules))
         payload = canonical_structural_ir_bytes(project_behavior_ir(linked, roots))
@@ -165,29 +170,25 @@ def export_behavior_ir(
             expected="valid codology.ir.minimal/2 document",
             actual=error.code,
         )
-        raise CompilerExportError((_diagnostic(invalid_export),)) from error
+        failure = CompilerExportError((_diagnostic(invalid_export),))
     except (LoadError, LinkError, IrError) as error:
-        raise CompilerExportError((_diagnostic(error),)) from error
+        failure = CompilerExportError((_diagnostic(error),))
+    raise failure
 
 
 def _diagnostic(error: Exception) -> Diagnostic:
     group = _GROUPS.get(type(error), _kebab_case(type(error).__name__))
-    return Diagnostic(group=group, message=str(error), location=_location(error))
+    return Diagnostic(
+        group=group,
+        message=f"model rejected by {group} ({type(error).__name__}).",
+        location=_location(error),
+    )
 
 
 def _location(error: Exception) -> str | None:
     path = getattr(error, "path", None)
-    if isinstance(path, str):
+    if isinstance(path, str) and (path == "" or path.startswith("/")):
         return path
-
-    field = getattr(error, "field", None)
-    identity = getattr(error, "identity", None)
-    if field == "identity" and isinstance(identity, str):
-        return identity
-    if isinstance(field, str):
-        return field
-    if isinstance(identity, str):
-        return identity
     return None
 
 

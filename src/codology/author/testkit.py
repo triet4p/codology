@@ -267,14 +267,17 @@ def check_equal(actual: object, expected: object, label: str) -> None:
 
 def check_raises(error: type[Exception], call: Callable[[], object], label: str) -> Exception:
     """Fail unless a scenario raises the exact refusal the author declared."""
+    unexpected: Exception | None = None
     try:
         call()
     except error as caught:
         return caught
     except Exception as caught:
+        unexpected = caught
+    if unexpected is not None:
         raise AuthorCheckError(
-            f"{label}: expected {error.__name__}, observed {type(caught).__name__}"
-        ) from None
+            f"{label}: expected {error.__name__}, observed {type(unexpected).__name__}"
+        )
     raise AuthorCheckError(f"{label}: expected {error.__name__}, no refusal was raised")
 
 

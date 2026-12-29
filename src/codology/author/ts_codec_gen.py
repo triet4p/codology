@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Final, cast
 
 from codology.author import ts_type_model_gen as model_gen
+from codology.author.backend_error_paths import canonical_field_pointer, canonical_link_pointer
 from codology.author.name_mapping import build_name_mapping
 from codology.author.rust_type_model_gen import (
     checked_source,
@@ -179,17 +180,25 @@ class _CodecContext(TypeModelContext):
     def __init__(self, document: StructuralIrDocument, canonical: bytes) -> None:
         self.document = document
         self.digest: str = hashlib.sha256(canonical).hexdigest()
-        super().__init__(
-            document,
-            build_name_mapping("typescript", cast(Mapping[str, object], json.loads(canonical))),
-        )
+        self.canonical_document = cast(Mapping[str, object], json.loads(canonical))
+        super().__init__(document, build_name_mapping("typescript", self.canonical_document))
 
 
-def _assert_supported(context: TypeModelContext) -> None:
+def _link_error_path(context: _CodecContext, owner: StructuralKey, name: str) -> str:
+    return canonical_link_pointer(context.canonical_document, owner, name) or ""
+
+
+def _field_error_path(
+    context: _CodecContext, owner: StructuralKey, chain: tuple[StructuralField, ...]
+) -> str:
+    return canonical_field_pointer(context.canonical_document, owner, chain) or ""
+
+
+def _assert_supported(context: _CodecContext) -> None:
     for definition in context.document.object_types:
         for link in definition.links:
-            path = f"/links/{link.name}"
             if link.target.kind != "ObjectType":
+                path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
                     f"link {link.name!r} at {path} does not target an ObjectType",
                     code="invalid_link",
@@ -197,12 +206,14 @@ def _assert_supported(context: TypeModelContext) -> None:
                 )
             target = context.document.object_type(link.target.identity, link.target.version)
             if target is None:
+                path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
                     f"link {link.name!r} at {path} has no resolved ObjectType target",
                     code="unresolved_link",
                     path=path,
                 )
             if target.key_type is None:
+                path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
                     f"link {link.name!r} at {path} targets an ObjectType "
                     "without a declared keyType",
@@ -210,18 +221,19 @@ def _assert_supported(context: TypeModelContext) -> None:
                     path=path,
                 )
             context.ref_name(StructuralKey(target.identity, target.version))
-        _check_fields(context, definition.fields, "/fields", (), ())
+        _check_fields(context, definition.key, definition.fields, (), (), ())
 
 
 def _check_fields(
-    context: TypeModelContext,
+    context: _CodecContext,
+    owner: StructuralKey,
     fields: Sequence[StructuralField],
-    path: str,
+    chain: tuple[StructuralField, ...],
     segments: tuple[str, ...],
     active_values: tuple[StructuralKey, ...],
 ) -> None:
     for field in sorted(fields, key=lambda item: item.name):
-        field_path = f"{path}/{field.name}"
+        field_chain = (*chain, field)
         field_segments = (*segments, field.name)
         field_type = field.type
         if isinstance(field_type, ScalarFieldType):
@@ -229,22 +241,27 @@ def _check_fields(
                 reason = _NON_PORTABLE_SCALARS.get(
                     field_type.name, "scalar has no exact payload grammar"
                 )
+                field_path = _field_error_path(context, owner, field_chain)
                 raise TsCodecError(
                     f"scalar {field_type.name!r} at {field_path}: {reason}",
                     code="unsupported_scalar",
                     path=field_path,
                 )
         elif isinstance(field_type, InlineValueType):
-            _check_fields(context, field_type.fields, field_path, field_segments, active_values)
+            _check_fields(
+                context, owner, field_type.fields, field_chain, field_segments, active_values
+            )
         elif isinstance(field_type, ValueReferenceType):
             target = context.document.value(field_type.target.identity, field_type.target.version)
             if target is None:
+                field_path = _field_error_path(context, owner, field_chain)
                 raise TsCodecError(
                     f"valueRef at {field_path} has no resolved Value target",
                     code="unresolved_value_ref",
                     path=field_path,
                 )
             if field_type.target in active_values:
+                field_path = _field_error_path(context, owner, field_chain)
                 raise TsCodecError(
                     f"cyclic named Value projection at {field_path}",
                     code="cyclic_value_ref",
@@ -252,8 +269,9 @@ def _check_fields(
                 )
             _check_fields(
                 context,
+                target.key,
                 target.fields,
-                field_path,
+                (),
                 (),
                 (*active_values, field_type.target),
             )

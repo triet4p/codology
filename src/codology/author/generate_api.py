@@ -406,44 +406,52 @@ def _classify_reader_error(error: StructuralIrError) -> GenerateError:
 
 
 def _checked_source(source: bytes | str | Mapping[str, object]) -> tuple[dict[str, object], bytes]:
+    raw_json = ""
+    decode_failure: GenerateError | None = None
     if isinstance(source, bytes):
         try:
             raw_json = source.decode("utf-8")
-        except UnicodeDecodeError as error:
-            raise _ir_diagnostic(
+        except UnicodeDecodeError:
+            decode_failure = _ir_diagnostic(
                 "invalid_ir",
                 "checked IR bytes must be valid UTF-8.",
                 details={"reader_code": "invalid_json"},
-            ) from error
+            )
     elif isinstance(source, str):
         raw_json = source
     elif isinstance(cast(object, source), Mapping):
         try:
             raw_json = json.dumps(source, ensure_ascii=False, allow_nan=False)
-        except (TypeError, ValueError, RecursionError) as error:
-            raise _ir_diagnostic(
+        except (TypeError, ValueError, RecursionError):
+            decode_failure = _ir_diagnostic(
                 "invalid_ir",
                 "checked IR object has no valid JSON encoding.",
                 details={"reader_code": "invalid_json"},
-            ) from error
+            )
     else:
         raise _ir_diagnostic(
             "invalid_ir",
             "checked IR must be UTF-8 bytes, JSON text, or a decoded JSON object.",
             details={"reader_code": "invalid_input_type", "actual": type(source).__name__},
         )
+    if decode_failure is not None:
+        raise decode_failure
 
+    decoded: object = None
+    read_failure: GenerateError | None = None
     try:
         read_structural_ir(raw_json)
         decoded = json.loads(raw_json)
     except StructuralIrError as error:
-        raise _classify_reader_error(error) from error
-    except (ValueError, RecursionError) as error:
-        raise _ir_diagnostic(
+        read_failure = _classify_reader_error(error)
+    except (ValueError, RecursionError):
+        read_failure = _ir_diagnostic(
             "invalid_ir",
             "checked IR is not valid JSON.",
             details={"reader_code": "invalid_json"},
-        ) from error
+        )
+    if read_failure is not None:
+        raise read_failure
     if not isinstance(decoded, dict):
         raise _ir_diagnostic(
             "invalid_ir",
@@ -451,15 +459,19 @@ def _checked_source(source: bytes | str | Mapping[str, object]) -> tuple[dict[st
             details={"reader_code": "invalid_document"},
         )
     document = cast(dict[str, object], decoded)
+    canonical = b""
+    canonical_failure: GenerateError | None = None
     try:
         canonical = canonical_structural_ir_bytes(document)
     except (IrNonCanonicalValue, TypeError, ValueError, RecursionError) as error:
-        raise _ir_diagnostic(
+        canonical_failure = _ir_diagnostic(
             "invalid_ir",
             "checked IR has no byte-exact canonical JSON form.",
             path=getattr(error, "path", ""),
             details={"reader_code": "non_canonical_ir"},
-        ) from error
+        )
+    if canonical_failure is not None:
+        raise canonical_failure
     return document, canonical
 
 
@@ -505,6 +517,36 @@ def _resolve_options(
     )
 
 
+_BACKEND_DEFINITION_SEGMENTS: Final[frozenset[str]] = frozenset({"objectTypes", "values"})
+_BACKEND_NESTED_SEGMENTS: Final[frozenset[str]] = frozenset({"fields", "links", "type"})
+_BACKEND_INDEX: Final[re.Pattern[str]] = re.compile(r"0|[1-9][0-9]*")
+
+
+def _safe_backend_path(path: object) -> str | None:
+    """Keep a backend path only when it is a canonical structural input pointer.
+
+    Backend codec error paths start at a structural IR definition section and
+    continue through fixed schema member tokens and canonical ASCII source-order
+    array indices, never through IR `name` scalar values. Any other backend path
+    is dropped at this public boundary.
+    """
+    if not isinstance(path, str) or not (path == "" or path.startswith("/")):
+        return None
+    if path == "":
+        return ""
+    segments = path[1:].split("/")
+    if segments[0] not in _BACKEND_DEFINITION_SEGMENTS:
+        return None
+    if not _BACKEND_INDEX.fullmatch(segments[1] if len(segments) > 1 else ""):
+        return None
+    if all(
+        _BACKEND_INDEX.fullmatch(segment) or segment in _BACKEND_NESTED_SEGMENTS
+        for segment in segments[2:]
+    ):
+        return path
+    return None
+
+
 def _generation_error(target: GenerateTarget, error: Exception) -> GenerateError:
     details: dict[str, object] = {
         "backend": target,
@@ -526,11 +568,7 @@ def _generation_error(target: GenerateTarget, error: Exception) -> GenerateError
         if isinstance(backend_code, str) and _BACKEND_CODE.fullmatch(backend_code):
             code = backend_code
             details["backend_code"] = backend_code
-        candidate_path = getattr(error, "path", None)
-        if isinstance(candidate_path, str) and (
-            candidate_path == "" or candidate_path.startswith("/")
-        ):
-            path = candidate_path
+        path = _safe_backend_path(getattr(error, "path", None))
     return GenerateError(
         GenerateDiagnostic(
             code="generation_failed",
@@ -546,6 +584,8 @@ def _generation_error(target: GenerateTarget, error: Exception) -> GenerateError
 def _generate_files(
     target: GenerateTarget, canonical: bytes, options: GenerateOptions
 ) -> dict[str, bytes]:
+    generated: Mapping[str, str] = {}
+    generation_failure: GenerateError | None = None
     try:
         if target == "rust":
             generated = rust_codec_gen.generate_rust_codec_package(
@@ -556,7 +596,9 @@ def _generate_files(
             generated = ts_codec_gen.generate_ts_codec_package(canonical)
             generated = {**generated, "package.json": '{"type": "module"}\n'}
     except Exception as error:
-        raise _generation_error(target, error) from error
+        generation_failure = _generation_error(target, error)
+    if generation_failure is not None:
+        raise generation_failure
     files = {name: text.encode("utf-8") for name, text in generated.items()}
     if options.include_source_ir:
         files["source-ir.json"] = canonical
