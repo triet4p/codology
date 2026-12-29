@@ -7,13 +7,14 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import ClassVar, NoReturn, TextIO
 
 from codology.author.compiler_api import (
@@ -33,18 +34,39 @@ from codology.author.generate_api import (
     scrub_absolute_path_message,
     starts_with_absolute_root,
 )
+from codology.author.package_verify import (
+    MANIFEST_NAME,
+    PackageManifest,
+    PackageVerifyError,
+    build_manifest,
+    check_protected_files,
+    load_manifest,
+    resolve_within_root,
+    verify_package,
+)
 from codology.declarations import Module
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey
 
 _INVALID_INPUT_CODES = (GENERATE_ERROR_CODES - {"generation_failed"}) | {"invalid_arguments"}
+_MANIFEST_SEGMENT = re.compile(r"^[A-Za-z0-9_.-][A-Za-z0-9_. -]*$")
 
 _GENERATE_EPILOG = (
     "Exit codes: 0 success; 1 invalid input (target, options, IR or malformed --option); "
-    "2 cannot-complete (generation or filesystem failure) or CLI usage. "
-    "With --json, stdout carries only canonical JSON: GeneratedPackage on success, "
-    "GenerateDiagnostic on failure. Without --json, human text goes to stdout "
-    "(success) or stderr (failure)."
+    "2 cannot-complete (generation, protected generated file, manifest or filesystem "
+    "failure) or CLI usage. With --json, stdout carries only canonical JSON: "
+    "GeneratedPackage on success, GenerateDiagnostic on failure. Without --json, "
+    "human text goes to stdout (success) or stderr (failure). "
+    "--manifest writes a relative generation manifest sidecar and protects recorded "
+    "generated files from local edits on later regeneration."
+)
+
+_VERIFY_EPILOG = (
+    "Exit codes: 0 fresh; 1 stale, modified, missing or unverified; "
+    "2 cannot-complete (invalid input, manifest or read failure) or CLI usage. "
+    "With --json, stdout carries only canonical JSON: PackageVerification on "
+    "comparison, GenerateDiagnostic on failure. Hand-written files are reported "
+    "but never overwritten."
 )
 
 
@@ -66,6 +88,78 @@ class _Arguments(argparse.Namespace):
     target: str | None = None
     options: list[str] = field(default_factory=_empty_options)
     json_output: bool = False
+    manifest: str | None = None
+
+
+def _normalized_output_segment(segment: str) -> str:
+    """Comparison key for one path segment on Windows/NTFS filesystems."""
+    return segment.rstrip(" .").casefold()
+
+
+def _normalized_output_path(path: str | PurePosixPath) -> tuple[str, ...]:
+    return tuple(_normalized_output_segment(part) for part in PurePosixPath(path).parts)
+
+
+def _manifest_output_collision(
+    manifest_name: str, files: Mapping[str, bytes], directory: Path | None = None
+) -> GenerateDiagnostic | None:
+    """Reject a sidecar path that aliases any generated file on the target filesystem."""
+    collision = GenerateDiagnostic(
+        code="invalid_arguments",
+        message="manifest path conflicts with a generated package file",
+        path="manifest",
+        stage="input",
+        details={"reason": "output_path_collision"},
+    )
+    key = _normalized_output_path(manifest_name)
+    if any(_normalized_output_path(path) == key for path in files):
+        return collision
+    # Cover filesystem-level aliases (8.3 short names, links) when both paths exist.
+    if directory is not None:
+        sidecar = directory / manifest_name
+        if sidecar.exists():
+            for relative in files:
+                target = directory / relative
+                if target.exists():
+                    with contextlib.suppress(OSError):
+                        if os.path.samefile(sidecar, target):
+                            return collision
+    return None
+
+
+def _manifest_containment_diagnostic(
+    output_dir: Path, manifest_name: str
+) -> GenerateDiagnostic | None:
+    """Reject a manifest whose resolved path escapes the declared output root."""
+    if resolve_within_root(output_dir, manifest_name) is not None:
+        return None
+    return GenerateDiagnostic(
+        code="invalid_arguments",
+        message="manifest path resolves outside the output directory",
+        path="manifest",
+        stage="input",
+        details={"reason": "manifest_outside_output"},
+    )
+
+
+def _relative_manifest_name(value: str) -> tuple[str | None, GenerateDiagnostic | None]:
+    """Accept only a safe relative POSIX sidecar path inside --out."""
+    segments = value.split("/")
+    if (
+        not value
+        or "\\" in value
+        or contains_absolute_path_text(value)
+        or value.startswith("/")
+        or any(not _MANIFEST_SEGMENT.fullmatch(part) for part in segments)
+        or any(_normalized_output_segment(part) in ("", ".", "..") for part in segments)
+    ):
+        return None, GenerateDiagnostic(
+            code="invalid_arguments",
+            message="manifest must be a relative POSIX path inside --out",
+            path="manifest",
+            stage="input",
+        )
+    return value, None
 
 
 def _argv_element_is_path_like(element: str) -> bool:
@@ -175,6 +269,40 @@ def _parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help="typed GenerateOptions entry (JSON literal or plain string); repeatable",
     )
+    generate_parser.add_argument(
+        "--manifest",
+        metavar="RELATIVE_PATH",
+        help="write a generation manifest sidecar and protect its generated files",
+    )
+
+    verify_parser = commands.add_parser(
+        "verify",
+        help="verify workspace generated files against checked IR and its manifest",
+        description="Distinguish fresh, stale, modified, missing and unverified packages.",
+        epilog=_VERIFY_EPILOG,
+    )
+    verify_parser.add_argument("--ir", type=Path, required=True, metavar="PATH")
+    verify_parser.add_argument(
+        "--target",
+        required=True,
+        metavar="TARGET",
+        help=f"package target: {', '.join(sorted(GENERATE_TARGETS))}",
+    )
+    verify_parser.add_argument("--out", type=Path, required=True, metavar="DIR")
+    verify_parser.add_argument("--json", dest="json_output", action="store_true")
+    verify_parser.add_argument(
+        "--option",
+        dest="options",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="typed GenerateOptions entry (JSON literal or plain string); repeatable",
+    )
+    verify_parser.add_argument(
+        "--manifest",
+        metavar="RELATIVE_PATH",
+        help=f"manifest sidecar relative to --out (default: {MANIFEST_NAME})",
+    )
     return parser
 
 
@@ -229,8 +357,18 @@ def _ensure_dir(directory: Path, created: list[Path]) -> None:
         created.append(item)
 
 
-def _write_package(output_dir: Path, files: Mapping[str, bytes]) -> None:
+def _write_package(
+    output_dir: Path,
+    files: Mapping[str, bytes],
+    sidecar: tuple[Path, bytes] | None = None,
+) -> None:
     """Stage the complete package, then commit with backup/rollback on any I/O failure."""
+    entries = [(output_dir / relative, content) for relative, content in files.items()]
+    if sidecar is not None:
+        entries.append(sidecar)
+    for target, _content in entries:
+        if resolve_within_root(output_dir, target.relative_to(output_dir)) is None:
+            raise OSError("output path resolves outside the output directory")
     created_dirs: list[Path] = []
     try:
         _ensure_dir(output_dir.parent, created_dirs)
@@ -244,15 +382,13 @@ def _write_package(output_dir: Path, files: Mapping[str, bytes]) -> None:
             backups.mkdir()
 
             prepared: list[tuple[Path, Path, Path | None]] = []
-            for index, (relative, content) in enumerate(files.items()):
-                staged = stage / relative
-                staged.parent.mkdir(parents=True, exist_ok=True)
+            for index, (target, content) in enumerate(entries):
+                staged = stage / str(index)
                 staged.write_bytes(content)
-                target = output_dir / relative
                 backup: Path | None = None
                 if target.is_symlink() or target.exists():
                     if target.is_symlink() or not target.is_file():
-                        raise OSError(f"output path is not a regular file: {relative}")
+                        raise OSError(f"output path is not a regular file: {target.name}")
                     backup = backups / str(index)
                     shutil.copy2(target, backup)
                 prepared.append((target, staged, backup))
@@ -277,34 +413,105 @@ def _write_package(output_dir: Path, files: Mapping[str, bytes]) -> None:
         raise
 
 
-def _run_generate(arguments: _Arguments, json_mode: bool) -> int:
-    if arguments.ir is None or arguments.target is None or arguments.out is None:
-        raise AssertionError("argparse accepted generate without --ir/--target/--out")
+def _load_recorded_manifest(
+    output_dir: Path, manifest_name: str | None
+) -> tuple[PackageManifest | None, GenerateDiagnostic | None]:
+    if manifest_name is None:
+        return None, None
+    manifest_path = output_dir / manifest_name
+    if not (manifest_path.is_file() or manifest_path.is_symlink()):
+        return None, None
+    try:
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            raise OSError("not a regular file")
+        return load_manifest(manifest_path), None
+    except PackageVerifyError as error:
+        return None, error.diagnostic
+    except OSError:
+        return None, GenerateDiagnostic(
+            code="invalid_manifest",
+            message="generation manifest is not a regular file",
+            path=MANIFEST_NAME,
+            stage="generation",
+            details={"reason": "not_regular_file"},
+        )
 
+
+def _read_generate_inputs(
+    arguments: _Arguments,
+) -> tuple[bytes | None, dict[str, object] | None, GenerateDiagnostic | None]:
+    if arguments.ir is None or arguments.target is None or arguments.out is None:
+        raise AssertionError("argparse accepted generate/verify without --ir/--target/--out")
     try:
         raw_ir = arguments.ir.read_bytes()
     except OSError as error:
-        return _finish_failure(
+        return (
+            None,
+            None,
             GenerateDiagnostic(
                 code="input_read_failed",
                 message=f"could not read IR file: {error.strerror or type(error).__name__}",
                 path=_display_path(arguments.ir),
                 stage="input",
             ),
-            json_mode,
         )
-
     options, parse_error = _parse_cli_options(arguments.options)
-    if parse_error is not None:
-        return _finish_failure(parse_error, json_mode)
+    return raw_ir, options, parse_error
+
+
+def _run_generate(arguments: _Arguments, json_mode: bool) -> int:
+    raw_ir, options, input_error = _read_generate_inputs(arguments)
+    if input_error is not None:
+        return _finish_failure(input_error, json_mode)
+    assert raw_ir is not None and arguments.target is not None and arguments.out is not None
+
+    manifest_name: str | None = None
+    if arguments.manifest is not None:
+        manifest_name, manifest_error = _relative_manifest_name(arguments.manifest)
+        if manifest_error is not None:
+            return _finish_failure(manifest_error, json_mode)
+    elif (arguments.out / MANIFEST_NAME).is_file():
+        manifest_name = MANIFEST_NAME
 
     try:
         package = generate_package(raw_ir, target=arguments.target, options=options)
     except GenerateError as error:
         return _finish_failure(error.diagnostic, json_mode)
 
+    if manifest_name is not None:
+        contained = _manifest_containment_diagnostic(arguments.out, manifest_name)
+        if contained is not None:
+            return _finish_failure(contained, json_mode)
+        collision = _manifest_output_collision(manifest_name, package.files, arguments.out)
+        if collision is not None:
+            return _finish_failure(collision, json_mode)
+
+    recorded, manifest_error = _load_recorded_manifest(arguments.out, manifest_name)
+    if manifest_error is not None:
+        return _finish_failure(manifest_error, json_mode)
     try:
-        _write_package(arguments.out, package.files)
+        check_protected_files(arguments.out, package, recorded)
+    except (PackageVerifyError, OSError) as error:
+        diagnostic = (
+            error.diagnostic
+            if isinstance(error, PackageVerifyError)
+            else GenerateDiagnostic(
+                code="generated_file_modified",
+                message="could not read recorded generated file",
+                path=MANIFEST_NAME,
+                stage="generation",
+                details={"reason": type(error).__name__},
+            )
+        )
+        return _finish_failure(diagnostic, json_mode)
+
+    # An auto-discovered default manifest is refreshed on success so generate
+    # and verify always discover the same provenance record.
+    sidecar: tuple[Path, bytes] | None = None
+    if manifest_name is not None:
+        sidecar = (arguments.out / manifest_name, build_manifest(package).to_json())
+    try:
+        _write_package(arguments.out, package.files, sidecar)
     except OSError as error:
         return _finish_failure(
             GenerateDiagnostic(
@@ -326,6 +533,64 @@ def _run_generate(arguments: _Arguments, json_mode: bool) -> int:
             f"digest {package.digest} -> {_display_path(arguments.out)}"
         )
     return 0
+
+
+def _run_verify(arguments: _Arguments, json_mode: bool) -> int:
+    raw_ir, options, input_error = _read_generate_inputs(arguments)
+    if input_error is not None:
+        return _finish_failure(input_error, json_mode)
+    assert raw_ir is not None and arguments.target is not None and arguments.out is not None
+
+    manifest_name = MANIFEST_NAME
+    if arguments.manifest is not None:
+        manifest_name, manifest_error = _relative_manifest_name(arguments.manifest)
+        if manifest_error is not None:
+            return _finish_failure(manifest_error, json_mode)
+    assert manifest_name is not None
+    contained = _manifest_containment_diagnostic(arguments.out, manifest_name)
+    if contained is not None:
+        return _finish_failure(contained, json_mode)
+
+    try:
+        package = generate_package(raw_ir, target=arguments.target, options=options)
+        collision = _manifest_output_collision(manifest_name, package.files, arguments.out)
+        if collision is not None:
+            return _finish_failure(collision, json_mode)
+        recorded, manifest_error = _load_recorded_manifest(arguments.out, manifest_name)
+        if manifest_error is not None:
+            return _finish_failure(manifest_error, json_mode)
+        verification = verify_package(package, arguments.out, recorded, manifest_name=manifest_name)
+    except GenerateError as error:
+        return _finish_failure(error.diagnostic, json_mode)
+    except OSError as error:
+        return _finish_failure(
+            GenerateDiagnostic(
+                code="output_read_failed",
+                message=f"could not read workspace: {error.strerror or type(error).__name__}",
+                path=_display_path(arguments.out),
+                stage="generation",
+            ),
+            json_mode,
+        )
+
+    if json_mode:
+        _write_machine(verification.to_json())
+    elif verification.status == "fresh":
+        print(
+            f"fresh {package.target} package: {verification.file_count} files, "
+            f"digest {verification.expected_digest}"
+        )
+    else:
+        details = [f"stale={str(verification.stale).lower()}"]
+        if verification.modified_paths:
+            details.append(f"modified={','.join(verification.modified_paths)}")
+        if verification.missing_paths:
+            details.append(f"missing={','.join(verification.missing_paths)}")
+        print(
+            f"codology: {verification.status} {package.target} package ({' '.join(details)})",
+            file=sys.stderr,
+        )
+    return 0 if verification.status == "fresh" else 1
 
 
 def _load_model(path: Path) -> tuple[ModuleDeclarations, ...]:
@@ -383,12 +648,14 @@ def _print_diagnostics(diagnostics: Sequence[Diagnostic], stream: TextIO) -> Non
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return its slice-level process exit code."""
     tokens = tuple(argv) if argv is not None else tuple(sys.argv[1:])
-    _CliParser.machine_json = "--json" in tokens and "generate" in tokens
+    _CliParser.machine_json = "--json" in tokens and ("generate" in tokens or "verify" in tokens)
     _CliParser.argv_tokens = tokens
     try:
         arguments = _parser().parse_args(list(tokens), namespace=_Arguments())
         if arguments.command == "generate":
             return _run_generate(arguments, arguments.json_output)
+        if arguments.command == "verify":
+            return _run_verify(arguments, arguments.json_output)
         if arguments.model is None:
             raise AssertionError("argparse accepted a command without --model")
         try:
