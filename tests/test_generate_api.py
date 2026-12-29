@@ -38,6 +38,11 @@ from codology.author.ts_codec_gen import generate_ts_codec_package
 from codology.author.ts_type_model_gen import generate_ts_type_model
 from codology.model.structural_ir import IR_FORMAT_V2
 from codology.model.structural_ir_export import canonical_structural_ir_bytes
+from tests.test_compiler_cli import (
+    _generate,
+    _populate_workspace,
+    _snapshot,
+)
 from tests.test_rust_codec_gen import (
     CONSUMER_SOURCE as RUST_CONSUMER_SOURCE,
 )
@@ -61,6 +66,7 @@ from tests.test_ts_codec_gen import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CODEC_FIXTURE = ROOT / "tests" / "fixtures" / "structural-ir-v2-codec.json"
+READER_FIXTURE = ROOT / "tests" / "fixtures" / "structural-ir-v2-reader.json"
 TS_SCALARS_FIXTURE = ROOT / "tests" / "fixtures" / "structural-ir-v2-ts-scalars.json"
 TS_IR_PACKAGE = ROOT / "native" / "typescript" / "ir"
 RUST_IR_CRATE = ROOT / "native" / "rust" / "ir"
@@ -576,3 +582,208 @@ def test_typescript_package_from_api_typechecks_and_consumer_computes() -> None:
         assert "PRESENCE_OK" in run.stdout
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+_SECRET_EXPECTED = "SECRET_EXPECTED_9F3A"
+
+
+def _reader_expected_cases() -> list[tuple[str, dict[str, Any], str, str, str, str]]:
+    """Cases with caller-controlled or fixed reader expectations, in string/tuple shapes."""
+    base = json.loads(READER_FIXTURE.read_text(encoding="utf-8"))
+    cases: list[tuple[str, dict[str, Any], str, str, str, str]] = []
+
+    duplicate_module_prior = copy.deepcopy(base)
+    duplicate_module_prior["modules"][0]["version"] = _SECRET_EXPECTED
+    later_module = copy.deepcopy(duplicate_module_prior["modules"][0])
+    later_module["version"] = "1.0.0"
+    duplicate_module_prior["modules"].append(later_module)
+    cases.append(
+        (
+            "duplicate_module_secret_prior_version",
+            duplicate_module_prior,
+            "/modules/2/identity",
+            "duplicate_identity",
+            "str",
+            "str",
+        )
+    )
+
+    duplicate_module_actual = copy.deepcopy(base)
+    later_module = copy.deepcopy(duplicate_module_actual["modules"][0])
+    later_module["version"] = _SECRET_EXPECTED
+    duplicate_module_actual["modules"].append(later_module)
+    cases.append(
+        (
+            "duplicate_module_secret_actual_version",
+            duplicate_module_actual,
+            "/modules/2/identity",
+            "duplicate_identity",
+            "str",
+            "str",
+        )
+    )
+
+    duplicate_definition = copy.deepcopy(base)
+    duplicate_definition["objectTypes"][0]["version"] = _SECRET_EXPECTED
+    later_definition = copy.deepcopy(duplicate_definition["objectTypes"][0])
+    later_definition["version"] = "1.0.0"
+    duplicate_definition["objectTypes"].append(later_definition)
+    cases.append(
+        (
+            "duplicate_definition_secret_prior_version",
+            duplicate_definition,
+            "/objectTypes/5/identity",
+            "duplicate_identity",
+            "str",
+            "str",
+        )
+    )
+
+    missing_interface_field = copy.deepcopy(base)
+    missing_interface_field["interfaces"][0]["fields"][0]["name"] = _SECRET_EXPECTED
+    missing_interface_field["objectTypes"][3]["fields"][0]["name"] = "renamed_field"
+    cases.append(
+        (
+            "missing_interface_field_secret_name",
+            missing_interface_field,
+            "/objectTypes/3/fields",
+            "invalid_document",
+            "str",
+            "str",
+        )
+    )
+
+    composition_contract = copy.deepcopy(base)
+    contract = copy.deepcopy(composition_contract["interfaces"][0])
+    contract["identity"] = f"inventory.{_SECRET_EXPECTED}"
+    contract["version"] = _SECRET_EXPECTED
+    composition_contract["interfaces"].append(contract)
+    composition_contract["compositions"][0]["contract"] = {
+        "identity": contract["identity"],
+        "version": contract["version"],
+    }
+    cases.append(
+        (
+            "composition_contract_secret_identity_version",
+            composition_contract,
+            "/compositions/0/members/0/version",
+            "invalid_document",
+            "str",
+            "tuple",
+        )
+    )
+
+    interface_facts = copy.deepcopy(base)
+    interface_facts["interfaces"][0]["fields"][0]["unit"] = _SECRET_EXPECTED
+    cases.append(
+        (
+            "interface_field_facts_secret_unit_tuple",
+            interface_facts,
+            "/objectTypes/3/fields/0",
+            "invalid_document",
+            "tuple",
+            "tuple",
+        )
+    )
+
+    unknown_property = copy.deepcopy(base)
+    unknown_property["modules"][0]["bogus_property"] = "caller-value"
+    cases.append(
+        (
+            "unknown_property_fixed_expected_tuple",
+            unknown_property,
+            "/modules/0/bogus_property",
+            "invalid_document",
+            "tuple",
+            "str",
+        )
+    )
+
+    non_text_identity = copy.deepcopy(base)
+    non_text_identity["modules"][0]["identity"] = 123
+    cases.append(
+        (
+            "non_text_identity_fixed_expected_string",
+            non_text_identity,
+            "/modules/0/identity",
+            "invalid_document",
+            "str",
+            "str",
+        )
+    )
+    return cases
+
+
+@pytest.mark.parametrize("target", ["rust", "typescript"])
+def test_reader_expected_values_never_reach_diagnostic_details(tmp_path: Path, target: str) -> None:
+    workspace = tmp_path / "workspace"
+    sentinels = _populate_workspace(workspace)
+    ir_path = tmp_path / "broken.json"
+    secret = _SECRET_EXPECTED.encode("utf-8")
+
+    for (
+        case_id,
+        document,
+        expected_path,
+        reader_code,
+        expected_token,
+        actual_token,
+    ) in _reader_expected_cases():
+        raw = json.dumps(document).encode("utf-8")
+        with pytest.raises(GenerateError) as raised:
+            generate_package(raw, target=target)
+        diagnostic = raised.value.diagnostic
+        assert diagnostic.code == "invalid_ir", case_id
+        assert diagnostic.path == expected_path, case_id
+        assert diagnostic.details["reader_code"] == reader_code, case_id
+        assert diagnostic.details["expected"] == expected_token, case_id
+        assert diagnostic.details["actual"] == actual_token, case_id
+        assert secret not in diagnostic.to_json(), case_id
+
+        ir_path.write_bytes(raw)
+        machine = _generate(ir_path, target, workspace)
+        assert machine.returncode == 1, case_id
+        assert machine.stderr == b"", case_id
+        decoded = json.loads(machine.stdout)
+        assert decoded["code"] == "invalid_ir", case_id
+        assert decoded["path"] == expected_path, case_id
+        assert decoded["details"]["reader_code"] == reader_code, case_id
+        assert decoded["details"]["expected"] == expected_token, case_id
+        assert secret not in machine.stdout, case_id
+
+        human = _generate(ir_path, target, workspace, json_mode=False)
+        assert human.returncode == 1, case_id
+        assert human.stdout == b"", case_id
+        assert b"invalid_ir" in human.stderr, case_id
+        assert expected_path.encode("utf-8") in human.stderr, case_id
+        assert secret not in human.stderr, case_id
+        assert _snapshot(workspace) == sentinels
+
+
+@pytest.mark.parametrize("target", ["rust", "typescript"])
+def test_unsupported_ir_version_expected_remains_fixed_constant(
+    tmp_path: Path, target: str
+) -> None:
+    document = json.loads(READER_FIXTURE.read_text(encoding="utf-8"))
+    document["irFormat"] = _SECRET_EXPECTED
+    raw = json.dumps(document).encode("utf-8")
+    with pytest.raises(GenerateError) as raised:
+        generate_package(raw, target=target)
+    diagnostic = raised.value.diagnostic
+    assert diagnostic.code == "unsupported_ir_version"
+    assert diagnostic.path == "/irFormat"
+    assert diagnostic.details == {
+        "reader_code": "unsupported_ir_format",
+        "expected": IR_FORMAT_V2,
+        "actual": "str",
+    }
+    assert _SECRET_EXPECTED.encode("utf-8") not in diagnostic.to_json()
+
+    workspace = tmp_path / "workspace"
+    _populate_workspace(workspace)
+    ir_path = tmp_path / "broken.json"
+    ir_path.write_bytes(raw)
+    machine = _generate(ir_path, target, workspace)
+    assert machine.returncode == 1
+    assert _SECRET_EXPECTED.encode("utf-8") not in machine.stdout
+    assert json.loads(machine.stdout)["details"]["expected"] == IR_FORMAT_V2

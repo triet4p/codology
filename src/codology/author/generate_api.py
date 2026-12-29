@@ -369,10 +369,15 @@ def _ir_diagnostic(
     )
 
 
+def _reader_expected_token(value: object) -> str:
+    """Value-free diagnostic token for a reader expectation; never emit reader values."""
+    return type(value).__name__
+
+
 def _reader_details(error: StructuralIrError) -> dict[str, object]:
     details: dict[str, object] = {"reader_code": error.code}
     if error.expected is not None:
-        details["expected"] = _jsonable(error.expected)
+        details["expected"] = _reader_expected_token(error.expected)
     if error.actual is not None:
         details["actual"] = _option_actual_token(error.actual)
     return details
@@ -386,7 +391,11 @@ def _classify_reader_error(error: StructuralIrError) -> GenerateError:
             "unsupported_ir_version",
             f"unsupported checked IR version; only {IR_FORMAT_V2!r} is accepted",
             path=error.path,
-            details=_reader_details(error),
+            details={
+                "reader_code": error.code,
+                "expected": IR_FORMAT_V2,
+                "actual": _option_actual_token(error.actual),
+            },
         )
     return _ir_diagnostic(
         "invalid_ir",
