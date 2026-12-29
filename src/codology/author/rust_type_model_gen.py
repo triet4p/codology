@@ -21,6 +21,7 @@ from codology.author.name_mapping import (
     NameMappingError,
     build_name_mapping,
 )
+from codology.author.reader_error_sanitization import read_checked_document
 from codology.author.rust_type_model_prelude import PRELUDE_RUST
 from codology.model.structural_ir import (
     IR_FORMAT_V2,
@@ -39,7 +40,6 @@ from codology.model.structural_ir import (
     StructuralLink,
     ValueDefinition,
     ValueReferenceType,
-    read_structural_ir,
 )
 from codology.model.structural_ir_export import canonical_structural_ir_bytes
 
@@ -289,7 +289,10 @@ def _checked_source(
             raise StructuralIrError(
                 "invalid_json", "document has no valid JSON encoding.", path=""
             ) from error
-    document = read_structural_ir(raw_json)
+    checked = read_checked_document(raw_json)
+    if isinstance(checked, StructuralIrError):
+        raise checked
+    document = checked
     try:
         mapping = json.loads(raw_json)
     except json.JSONDecodeError as error:
