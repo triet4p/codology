@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Final, Literal, cast
 
 from codology.model.ir import IR_FORMAT
@@ -107,6 +107,7 @@ _DEFINITION_KINDS: Final[Mapping[str, NameKind]] = {
     "interfaces": "interface_type",
     "compositions": "composition_type",
 }
+_VALUE_TOKEN: Final = "<redacted>"
 
 
 class NameMappingError(ValueError):
@@ -180,6 +181,45 @@ class NameConflictError(NameMappingError):
     def __init__(self, conflict: NameConflict) -> None:
         self.conflict = conflict
         super().__init__(conflict.message)
+
+
+def sanitized_name_mapping_error(error: NameMappingError) -> NameMappingError:
+    """Rebuild a naming failure without caller values, preserving its type and code."""
+    if isinstance(error, NameConflictError):
+        sources = tuple(
+            replace(
+                source,
+                owner=_VALUE_TOKEN,
+                identity=_VALUE_TOKEN,
+                version=_VALUE_TOKEN,
+                module=_VALUE_TOKEN,
+                wire_name=_VALUE_TOKEN,
+                path=_VALUE_TOKEN,
+                scope=_VALUE_TOKEN if source.scope else "",
+            )
+            for source in error.conflict.sources
+        )
+        conflict = NameConflict(
+            error.conflict.target, error.conflict.category, _VALUE_TOKEN, sources
+        )
+        return NameConflictError(conflict)
+    return NameMappingError(
+        "checked IR cannot be projected into valid native names.",
+        code=error.code,
+        path=None,
+    )
+
+
+def checked_name_mapping(target: Target, ir_doc: object) -> NameMapping:
+    """Build a name mapping at a direct entry, suppressing value-bearing naming errors."""
+    result: NameMapping | NameMappingError
+    try:
+        result = build_name_mapping(target, ir_doc)
+    except NameMappingError as error:
+        result = sanitized_name_mapping_error(error)
+    if isinstance(result, NameMappingError):
+        raise result
+    return result
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -622,4 +662,6 @@ __all__ = [
     "NameSource",
     "Target",
     "build_name_mapping",
+    "checked_name_mapping",
+    "sanitized_name_mapping_error",
 ]

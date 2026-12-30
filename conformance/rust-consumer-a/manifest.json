@@ -77,7 +77,7 @@
     },
     {
       "path": "src/codology/author/rust_domain_gen.py",
-      "sha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+      "sha256": "1683821d558445bb6b66572729c8d3ceb0b730affbf3f65a884b674ff1fbff44"
     },
     {
       "path": "conformance/corpus-a/manifest.json",

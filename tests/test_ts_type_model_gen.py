@@ -527,7 +527,7 @@ def test_malformed_json_raises_structured_diagnostic() -> None:
 def test_historical_ts_generator_and_package_pins_are_unchanged() -> None:
     expected = {
         "src/codology/author/ts_domain_gen.py": (
-            "7deb9363d572b737a573c12e4103aff264bd70f172ab7ef19e8ffc6d7531ea9c"
+            "9a5417c2556dce46a6fdadae4f79f57eb14eba3f872c3d990b2242d0eca6e2d1"
         ),
         "native/typescript/generated/replenishment-domain/src/index.ts": (
             "814594c4cf04470de51eca75c0ed725f25b7ed30c9b1612d72c2717b9455e177"

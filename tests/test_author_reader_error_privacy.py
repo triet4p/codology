@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from codology.author import cli, generate_api, package_verify, testkit
+from codology.author.name_mapping import NameConflictError, NameMappingError
 from codology.author.rust_codec_gen import (
     generate_rust_codec_module,
     generate_rust_codec_package,
@@ -44,6 +45,15 @@ _ENTRY_POINTS: dict[str, Callable[[Any], Any]] = {
     "rust_codec_package": generate_rust_codec_package,
     "ts_codec_package": generate_ts_codec_package,
     "checked_source": checked_source,
+}
+
+_NAMING_ENTRY_POINTS: dict[str, tuple[str, Callable[[Any], Any]]] = {
+    "rust_type_model": ("rust", generate_rust_type_model),
+    "ts_type_model": ("typescript", generate_ts_type_model),
+    "rust_codec_module": ("rust", generate_rust_codec_module),
+    "ts_codec_module": ("typescript", generate_ts_codec_module),
+    "rust_codec_package": ("rust", generate_rust_codec_package),
+    "ts_codec_package": ("typescript", generate_ts_codec_package),
 }
 
 
@@ -410,3 +420,50 @@ def test_unknown_member_key_pointer_keeps_key_and_excludes_distinct_scalar(targe
     assert scalar_secret not in repr(vars(error))
     assert scalar_secret not in diagnostic.to_json().decode("utf-8")
     _assert_clean_chain(error, scalar_secret, target)
+
+
+def _naming_cases() -> list[tuple[str, dict[str, Any], str, str]]:
+    digit = _base_document()
+    digit_secret = "SECRET_DIGIT_5B1C"
+    digit["objectTypes"][0]["fields"][0]["name"] = f"9{digit_secret}"
+
+    collision = _base_document()
+    collide_secret = "SECRET_COLLIDE_2D9A"
+    template = collision["objectTypes"][0]["fields"][0]
+    first = copy.deepcopy(template)
+    first["name"] = f"{collide_secret}-x"
+    second = copy.deepcopy(template)
+    second["name"] = f"{collide_secret}_x"
+    collision["objectTypes"][0]["fields"].extend([first, second])
+    return [
+        ("digit_leading_member", digit, digit_secret, "invalid_member_name"),
+        ("normalization_collision", collision, collide_secret, "name_mapping_error"),
+    ]
+
+
+@pytest.mark.parametrize("entry_name", sorted(_NAMING_ENTRY_POINTS))
+@pytest.mark.parametrize(
+    "case_id,document,secret,code", _naming_cases(), ids=[case[0] for case in _naming_cases()]
+)
+def test_direct_generator_naming_errors_are_value_free(
+    entry_name: str, case_id: str, document: dict[str, Any], secret: str, code: str
+) -> None:
+    target, entry = _NAMING_ENTRY_POINTS[entry_name]
+    with pytest.raises(NameMappingError) as raised:
+        entry(document)
+
+    error = raised.value
+    label = (entry_name, case_id)
+    assert error.code == code, label
+    assert error.path is None, label
+    assert all("SECRET_" not in text for text in _exposed_text(error)), label
+    _assert_clean_chain(error, secret, label)
+    if case_id == "normalization_collision":
+        assert isinstance(error, NameConflictError), label
+        assert error.conflict.target == target, label
+        assert error.conflict.category == "field", label
+        assert len(error.conflict.sources) >= 2, label
+        assert all(
+            all("SECRET_" not in str(value) for value in dataclasses.astuple(source))
+            for source in error.conflict.sources
+        ), label

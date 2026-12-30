@@ -56,11 +56,11 @@
         "language": "rust",
         "manifest": {
           "path": "conformance/rust-consumer-a/manifest.json",
-          "sha256": "4be8022cc4bb1aeab58b6974716e187bec6d0a4d876f626a244bb5d303830ab1"
+          "sha256": "dbbfe30159f3ebc2e2d7b3b2932784f09b4d553dedda33ed9f3c59283770e1cf"
         },
         "generator": "codology.author.rust_domain_gen",
         "generatorVersion": "0.1.0",
-        "generatorSourceSha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+        "generatorSourceSha256": "1683821d558445bb6b66572729c8d3ceb0b730affbf3f65a884b674ff1fbff44"
       },
       {
         "language": "typescript",
@@ -101,13 +101,13 @@
         "language": "rust",
         "module": "codology.author.rust_domain_gen",
         "path": "src/codology/author/rust_domain_gen.py",
-        "sha256": "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+        "sha256": "1683821d558445bb6b66572729c8d3ceb0b730affbf3f65a884b674ff1fbff44"
       },
       {
         "language": "typescript",
         "module": "codology.author.ts_domain_gen",
         "path": "src/codology/author/ts_domain_gen.py",
-        "sha256": "7deb9363d572b737a573c12e4103aff264bd70f172ab7ef19e8ffc6d7531ea9c"
+        "sha256": "9a5417c2556dce46a6fdadae4f79f57eb14eba3f872c3d990b2242d0eca6e2d1"
       }
     ],
     "exchangeAdapters": [

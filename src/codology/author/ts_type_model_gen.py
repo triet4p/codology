@@ -19,7 +19,7 @@ from typing import Final, Literal, cast
 from codology.author.name_mapping import (
     NameMapping,
     NameMappingError,
-    build_name_mapping,
+    checked_name_mapping,
 )
 from codology.author.rust_type_model_gen import (
     AuxType as _AuxType,
@@ -106,7 +106,7 @@ class TsTypeModelError(ValueError):
 def generate_ts_type_model(source: str | bytes | Mapping[str, object]) -> str:
     """Return deterministic TypeScript type definitions for one checked structural IR."""
     document, canonical = checked_source(source)
-    mapping = build_name_mapping("typescript", cast(Mapping[str, object], json.loads(canonical)))
+    mapping = checked_name_mapping("typescript", cast(Mapping[str, object], json.loads(canonical)))
     context = _Context(document, mapping)
     digest = hashlib.sha256(canonical).hexdigest()
 
@@ -353,8 +353,8 @@ def _native_member(
         return context.mapping.native_for(
             owner_key, wire_name, category="field", kind=kind, scope=scope
         )
-    except NameMappingError as error:
-        failure = TsTypeModelError(str(error))
+    except NameMappingError:
+        failure = TsTypeModelError("checked IR name has no native projection.")
     raise failure
 
 

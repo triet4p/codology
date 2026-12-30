@@ -19,7 +19,7 @@ from typing import Final, Literal, cast
 from codology.author.name_mapping import (
     NameMapping,
     NameMappingError,
-    build_name_mapping,
+    checked_name_mapping,
 )
 from codology.author.reader_error_sanitization import read_checked_document
 from codology.author.rust_type_model_prelude import PRELUDE_RUST
@@ -106,7 +106,7 @@ class _AuxType:
 def generate_rust_type_model(source: str | bytes | Mapping[str, object]) -> str:
     """Return deterministic Rust type definitions for one checked structural IR."""
     document, canonical = _checked_source(source)
-    mapping = build_name_mapping("rust", cast(Mapping[str, object], json.loads(canonical)))
+    mapping = checked_name_mapping("rust", cast(Mapping[str, object], json.loads(canonical)))
     context = _Context(document, mapping)
 
     lines: list[str] = [
@@ -442,8 +442,8 @@ def _native_member(
         return context.mapping.native_for(
             owner_key, wire_name, category="field", kind=kind, scope=scope
         )
-    except NameMappingError as error:
-        failure = RustTypeModelError(str(error))
+    except NameMappingError:
+        failure = RustTypeModelError("checked IR name has no native projection.")
     raise failure
 
 

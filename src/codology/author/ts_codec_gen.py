@@ -19,7 +19,7 @@ from typing import Final, cast
 
 from codology.author import ts_type_model_gen as model_gen
 from codology.author.backend_error_paths import canonical_field_pointer, canonical_link_pointer
-from codology.author.name_mapping import build_name_mapping
+from codology.author.name_mapping import checked_name_mapping
 from codology.author.rust_type_model_gen import (
     checked_source,
     constant_prefix,
@@ -181,7 +181,7 @@ class _CodecContext(TypeModelContext):
         self.document = document
         self.digest: str = hashlib.sha256(canonical).hexdigest()
         self.canonical_document = cast(Mapping[str, object], json.loads(canonical))
-        super().__init__(document, build_name_mapping("typescript", self.canonical_document))
+        super().__init__(document, checked_name_mapping("typescript", self.canonical_document))
 
 
 def _link_error_path(context: _CodecContext, owner: StructuralKey, name: str) -> str:

@@ -16,7 +16,7 @@ from typing import Final, cast
 
 from codology.author import rust_type_model_gen as model_gen
 from codology.author.backend_error_paths import canonical_field_pointer
-from codology.author.name_mapping import build_name_mapping
+from codology.author.name_mapping import checked_name_mapping
 from codology.author.rust_codec_support import SUPPORT_RUST
 from codology.author.rust_type_model_gen import (
     AuxType,
@@ -93,7 +93,7 @@ def generate_rust_codec_module(source: str | bytes | Mapping[str, object]) -> st
     """Return the Rust codec adapter for one checked structural IR document."""
     document, canonical = checked_source(source)
     mapping = cast(Mapping[str, object], json.loads(canonical))
-    context = TypeModelContext(document, build_name_mapping("rust", mapping))
+    context = TypeModelContext(document, checked_name_mapping("rust", mapping))
     _assert_supported(context, mapping)
 
     lines: list[str] = [

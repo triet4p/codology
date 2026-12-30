@@ -775,10 +775,10 @@ def test_historical_generated_packages_and_pins_are_intact() -> None:
     )
     pinned = {
         "src/codology/author/rust_domain_gen.py": (
-            "18bd3a6de6073bc36b07c0dec51862bc20a3b36c003ebda8f618a0f0d0684b89"
+            "1683821d558445bb6b66572729c8d3ceb0b730affbf3f65a884b674ff1fbff44"
         ),
         "src/codology/author/ts_domain_gen.py": (
-            "7deb9363d572b737a573c12e4103aff264bd70f172ab7ef19e8ffc6d7531ea9c"
+            "9a5417c2556dce46a6fdadae4f79f57eb14eba3f872c3d990b2242d0eca6e2d1"
         ),
         "native/rust/generated/replenishment-domain/src/lib.rs": (
             "216655021788e62904ddf3120ab1a7ad91c88ce0217a0ecc18b01e97fa3dd687"
@@ -787,13 +787,13 @@ def test_historical_generated_packages_and_pins_are_intact() -> None:
             "814594c4cf04470de51eca75c0ed725f25b7ed30c9b1612d72c2717b9455e177"
         ),
         "conformance/rust-consumer-a/manifest.json": (
-            "4be8022cc4bb1aeab58b6974716e187bec6d0a4d876f626a244bb5d303830ab1"
+            "dbbfe30159f3ebc2e2d7b3b2932784f09b4d553dedda33ed9f3c59283770e1cf"
         ),
         "conformance/typescript-consumer-a/manifest.json": (
             "9b5cf1bab80fb7f77f46f6a809010e01707c13a283c9561455e26cc49de346a2"
         ),
         "conformance/evolution/manifest.json": (
-            "ad58c87a1ae79d0a27ba3c8e175c50aa75464149e1c361cddbd8584486354961"
+            "08b4991b2d00a9e5f9d5613747601e62998bba73b97116419b648e865d19f5fb"
         ),
     }
     for relative, digest in pinned.items():

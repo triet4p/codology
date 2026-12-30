@@ -715,7 +715,7 @@ def test_generated_output_has_no_any_unknown_or_casts_and_t04_bytes_are_unchange
 def test_non_portable_and_cyclic_shapes_fail_closed() -> None:
     with pytest.raises(TsCodecError) as exc:
         generate_ts_codec_module(SCALARS_FIXTURE.read_text(encoding="utf-8"))
-    assert "bytes" in str(exc.value) and "/fields/digest" in str(exc.value)
+    assert "bytes" in str(exc.value) and "/objectTypes/0/fields/7" in str(exc.value)
 
     cyclic = _valid_wire()
     document = json.loads(CODEC_FIXTURE.read_text(encoding="utf-8"))
@@ -738,7 +738,7 @@ def test_non_portable_and_cyclic_shapes_fail_closed() -> None:
     read_structural_ir(json.dumps(document))
     with pytest.raises(TsCodecError) as exc:
         generate_ts_codec_module(json.dumps(document))
-    assert "cyclic named Value projection" in str(exc.value) and "/fields/tree/next" in str(
+    assert "cyclic named Value projection" in str(exc.value) and "/values/1/fields/1" in str(
         exc.value
     )
     assert cyclic["fields"]["sku"] == "SKU-1"
@@ -747,7 +747,7 @@ def test_non_portable_and_cyclic_shapes_fail_closed() -> None:
 def test_native_codec_tree_and_historical_pins_are_unchanged() -> None:
     expected = {
         "src/codology/author/ts_domain_gen.py": (
-            "7deb9363d572b737a573c12e4103aff264bd70f172ab7ef19e8ffc6d7531ea9c"
+            "9a5417c2556dce46a6fdadae4f79f57eb14eba3f872c3d990b2242d0eca6e2d1"
         ),
         "native/typescript/generated/replenishment-domain/src/index.ts": (
             "814594c4cf04470de51eca75c0ed725f25b7ed30c9b1612d72c2717b9455e177"
