@@ -49,6 +49,7 @@ from codology.model.structural_ir import (
 )
 
 GENERATOR_VERSION: Final = "0.1.0"
+_VALUE_TOKEN: Final = "<redacted>"
 _SUPPORTED_SCALARS: Final[frozenset[str]] = frozenset(
     {"str", "bool", "int64", "decimal", "money", "date", "instant", "duration"}
 )
@@ -200,7 +201,7 @@ def _assert_supported(context: _CodecContext) -> None:
             if link.target.kind != "ObjectType":
                 path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
-                    f"link {link.name!r} at {path} does not target an ObjectType",
+                    f"link {_VALUE_TOKEN} at {path} does not target an ObjectType",
                     code="invalid_link",
                     path=path,
                 )
@@ -208,14 +209,14 @@ def _assert_supported(context: _CodecContext) -> None:
             if target is None:
                 path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
-                    f"link {link.name!r} at {path} has no resolved ObjectType target",
+                    f"link {_VALUE_TOKEN} at {path} has no resolved ObjectType target",
                     code="unresolved_link",
                     path=path,
                 )
             if target.key_type is None:
                 path = _link_error_path(context, definition.key, link.name)
                 raise TsCodecError(
-                    f"link {link.name!r} at {path} targets an ObjectType "
+                    f"link {_VALUE_TOKEN} at {path} targets an ObjectType "
                     "without a declared keyType",
                     code="missing_link_key_type",
                     path=path,
@@ -243,7 +244,7 @@ def _check_fields(
                 )
                 field_path = _field_error_path(context, owner, field_chain)
                 raise TsCodecError(
-                    f"scalar {field_type.name!r} at {field_path}: {reason}",
+                    f"scalar {_VALUE_TOKEN} at {field_path}: {reason}",
                     code="unsupported_scalar",
                     path=field_path,
                 )
@@ -356,7 +357,7 @@ def _ref_converters(context: TypeModelContext, indexes: _Indexes) -> list[str]:
         prefix = constant_prefix(name)
         constructor = f"{prefix}_TARGET_IDENTITY"
         if constructor in context.claimed_names or factory in context.claimed_names:
-            raise TsCodecError(f"reference factory {factory!r} collides with a generated helper")
+            raise TsCodecError(f"reference factory {_VALUE_TOKEN} collides with a generated helper")
         lines.extend(
             [
                 f"function codecRef{index}FromNative(",
@@ -505,7 +506,7 @@ def _struct_converters(context: TypeModelContext, indexes: _Indexes) -> list[str
             continue
         inline = _find_inline(context.document, aux)
         if inline is None:
-            raise TsCodecError(f"inline value {aux.key!r} is absent from checked IR")
+            raise TsCodecError(f"inline value {_VALUE_TOKEN} is absent from checked IR")
         index = indexes.inline[aux.key]
         lines.extend(
             _record_pair(
@@ -590,7 +591,7 @@ def _members(
     for link in sorted(links, key=lambda item: item.name):
         target = link.target
         if target.kind != "ObjectType":
-            raise TsCodecError(f"link {link.name!r} does not target an ObjectType")
+            raise TsCodecError(f"link {_VALUE_TOKEN} does not target an ObjectType")
         target_key = StructuralKey(target.identity, target.version)
         ref_name = context.ref_name(target_key)
         base = f"readonly {ref_name}[]" if link.cardinality == "many" else ref_name
@@ -619,7 +620,7 @@ def _field_converter(
         name = field_type.name
         if name not in _SUPPORTED_SCALARS:
             reason = _NON_PORTABLE_SCALARS.get(name, "scalar has no exact payload grammar")
-            raise TsCodecError(f"scalar {name!r} at {'/'.join(segments)}: {reason}")
+            raise TsCodecError(f"scalar {_VALUE_TOKEN} at {_VALUE_TOKEN}: {reason}")
         stem = _SCALAR_CONVERTER[name]
         return (f"{stem}FromNative", f"{stem}ToNative")
     key = aux_key(owner, segments)
@@ -628,19 +629,19 @@ def _field_converter(
             return ("codecScalarStrFromNative", "codecScalarStrToNative")
         index = indexes.enums.get(key)
         if index is None:
-            raise TsCodecError(f"no generated enum converter for path {segments!r}")
+            raise TsCodecError(f"no generated enum converter for path {_VALUE_TOKEN}")
         return (f"codecEnum{index}FromNative", f"codecEnum{index}ToNative")
     if isinstance(field_type, InlineValueType):
         index = indexes.inline.get(key)
         if index is None:
-            raise TsCodecError(f"no generated inline value converter for path {segments!r}")
+            raise TsCodecError(f"no generated inline value converter for path {_VALUE_TOKEN}")
         return (f"codecInline{index}FromNative", f"codecInline{index}ToNative")
     if isinstance(field_type, ValueReferenceType):
         index = indexes.definitions.get(field_type.target)
         if index is None:
-            raise TsCodecError(f"no generated value converter for target {field_type.target}")
+            raise TsCodecError(f"no generated value converter for target {_VALUE_TOKEN}")
         return (f"codecDef{index}FromNative", f"codecDef{index}ToNative")
-    raise TsCodecError(f"unsupported field type at {'/'.join(segments)}")
+    raise TsCodecError(f"unsupported field type at {_VALUE_TOKEN}")
 
 
 def _record_pair(name: str, stem: str, members: Sequence[_Member]) -> list[str]:
@@ -739,7 +740,7 @@ def _entry_points(context: TypeModelContext, indexes: _Indexes) -> list[str]:
         for candidate in (entry, text_entry, encode_entry):
             if candidate in context.claimed_names:
                 raise TsCodecError(
-                    f"codec entry point {candidate!r} collides with a generated helper"
+                    f"codec entry point {_VALUE_TOKEN} collides with a generated helper"
                 )
         lines.extend(
             [

@@ -49,6 +49,7 @@ NameKind = Literal["field", "link"]
 
 _WORD_SEPARATOR: Final = re.compile(r"[^A-Za-z0-9]+")
 _IDENTIFIER: Final = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+_VALUE_TOKEN: Final = "<redacted>"
 _RUST_KEYWORDS: Final = frozenset(
     "as break const continue crate else enum extern false fn for if impl in let loop match "  # noqa: SIM905
     "mod move mut pub ref return self Self static struct super trait true type unsafe use "
@@ -148,7 +149,8 @@ class _Context:
         reserved = published.keys() & _RESERVED_NAMES
         if reserved:
             raise RustTypeModelError(
-                f"definition name collides with a generated helper: {sorted(reserved)}"
+                "definition name collides with a generated helper: "
+                f"{[_VALUE_TOKEN] * len(reserved)}"
             )
         self.claimed_names = set(published) | _RESERVED_NAMES
         published_prefixes = {
@@ -159,8 +161,8 @@ class _Context:
         reserved_prefixes = published_prefixes & _RESERVED_PREFIXES
         if reserved_prefixes:
             raise RustTypeModelError(
-                f"definition constant prefix collides with a generated helper: "
-                f"{sorted(reserved_prefixes)}"
+                "definition constant prefix collides with a generated helper: "
+                f"{[_VALUE_TOKEN] * len(reserved_prefixes)}"
             )
         self.claimed_prefixes = published_prefixes | _RESERVED_PREFIXES
         self.cyclic_values = _cyclic_value_keys(document)
@@ -170,15 +172,13 @@ class _Context:
     def definition_name(self, key: StructuralKey) -> str:
         name = self.type_names.get(key)
         if name is None:
-            raise RustTypeModelError(
-                f"no native type name for definition {key.identity}@{key.version}."
-            )
+            raise RustTypeModelError(f"no native type name for definition {_VALUE_TOKEN}.")
         return name
 
     def ref_name(self, key: StructuralKey) -> str:
         name = self.ref_names.get(key)
         if name is None:
-            raise RustTypeModelError(f"no typed reference name for {key.identity}@{key.version}.")
+            raise RustTypeModelError(f"no typed reference name for {_VALUE_TOKEN}.")
         return name
 
     @staticmethod
@@ -232,7 +232,7 @@ class _Context:
     ) -> None:
         if depth > 128:
             raise RustTypeModelError(
-                f"inline value nesting exceeds the supported bound at {owner}."
+                f"inline value nesting exceeds the supported bound at {_VALUE_TOKEN}."
             )
         for field in fields:
             field_segments = (*segments, field.name)
@@ -297,8 +297,8 @@ def _checked_source(
     document = checked
     try:
         mapping = json.loads(raw_json)
-    except json.JSONDecodeError as error:
-        failure = StructuralIrError("invalid_json", str(error), path="")
+    except json.JSONDecodeError:
+        failure = StructuralIrError("invalid_json", "document has no valid JSON encoding.", path="")
     else:
         return document, canonical_structural_ir_bytes(cast(Mapping[str, object], mapping))
     raise failure
@@ -373,7 +373,7 @@ def _pascal_name(text: str) -> str:
 def _variant_name(token: str) -> str:
     base = _pascal_name(token)
     if not base or not _IDENTIFIER.fullmatch(base):
-        raise RustTypeModelError(f"enum member {token!r} cannot become a Rust variant.")
+        raise RustTypeModelError(f"enum member {_VALUE_TOKEN} cannot become a Rust variant.")
     if base in _RUST_KEYWORDS or base in _PRELUDE_NAMES:
         return f"{base}_"
     return base
@@ -589,7 +589,10 @@ def _aux_definition(context: _Context, aux: _AuxType, name: str) -> list[str]:
             ]
         variants = [_variant_name(member) for member in aux.members]
         if len(set(variants)) != len(variants):
-            raise RustTypeModelError(f"enum {name} has colliding Rust variants: {variants!r}.")
+            raise RustTypeModelError(
+                f"enum {_VALUE_TOKEN} has colliding Rust variants: "
+                f"{[_VALUE_TOKEN] * len(variants)}."
+            )
         return [
             "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]",
             f"pub enum {name} {{",
@@ -599,7 +602,7 @@ def _aux_definition(context: _Context, aux: _AuxType, name: str) -> list[str]:
         ]
     inline = _find_inline(context, aux)
     if inline is None:
-        raise RustTypeModelError(f"inline value {aux.key!r} is absent from validated IR.")
+        raise RustTypeModelError(f"inline value {_VALUE_TOKEN} is absent from validated IR.")
     fields = _field_lines(
         context,
         aux.owner_key,
@@ -704,10 +707,7 @@ def _link_lines(
     for link in sorted(links, key=lambda item: item.name):
         target = link.target
         if target.kind != "ObjectType":
-            raise RustTypeModelError(
-                f"link {owner.identity}@{owner.version}.{link.name} "
-                f"targets {target.kind}, not ObjectType."
-            )
+            raise RustTypeModelError(f"link {_VALUE_TOKEN} targets {_VALUE_TOKEN}, not ObjectType.")
         base = context.ref_name(StructuralKey(target.identity, target.version))
         collection = f"Vec<{base}>" if link.cardinality == "many" else base
         rust_type = _presence_type(collection, link.required, False)
@@ -753,14 +753,14 @@ def _field_base_type(
     if isinstance(field_type, ScalarFieldType):
         rust_type = _SCALAR_RUST.get(field_type.name)
         if rust_type is None:
-            raise RustTypeModelError(f"unsupported scalar {field_type.name!r}.")
+            raise RustTypeModelError(f"unsupported scalar {_VALUE_TOKEN}.")
         return rust_type
     if isinstance(field_type, ValueReferenceType):
         target = context.definition_name(field_type.target)
         return f"Box<{target}>" if field_type.target in context.cyclic_values else target
     aux_name = context.aux_names_by_key.get(context.aux_key(owner, segments))
     if aux_name is None:
-        raise RustTypeModelError(f"no generated type for field path {segments!r}.")
+        raise RustTypeModelError(f"no generated type for field path {_VALUE_TOKEN}.")
     return aux_name
 
 

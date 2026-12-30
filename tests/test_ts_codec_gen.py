@@ -715,7 +715,9 @@ def test_generated_output_has_no_any_unknown_or_casts_and_t04_bytes_are_unchange
 def test_non_portable_and_cyclic_shapes_fail_closed() -> None:
     with pytest.raises(TsCodecError) as exc:
         generate_ts_codec_module(SCALARS_FIXTURE.read_text(encoding="utf-8"))
-    assert "bytes" in str(exc.value) and "/objectTypes/0/fields/7" in str(exc.value)
+    # Scalar names are rejected values; the diagnostic tokenizes them while keeping the pointer.
+    assert exc.value.code == "unsupported_scalar"
+    assert "<redacted>" in str(exc.value) and "/objectTypes/0/fields/7" in str(exc.value)
 
     cyclic = _valid_wire()
     document = json.loads(CODEC_FIXTURE.read_text(encoding="utf-8"))

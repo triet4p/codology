@@ -31,14 +31,17 @@ from codology.author.name_mapping import (
     sanitized_name_mapping_error,
 )
 from codology.author.rust_codec_gen import (
+    RustCodecError,
     generate_rust_codec_module,
     generate_rust_codec_package,
 )
 from codology.author.rust_type_model_gen import (
+    RustTypeModelError,
     checked_source,
     generate_rust_type_model,
 )
 from codology.author.ts_codec_gen import (
+    TsCodecError,
     generate_ts_codec_module,
     generate_ts_codec_package,
 )
@@ -690,3 +693,79 @@ def test_valid_historical_generator_outputs_remain_byte_identical() -> None:
     assert ts_output == (
         ROOT / "native" / "typescript" / "generated" / "replenishment-domain" / "src" / "index.ts"
     ).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "entry_name", ["rust_type_model", "rust_codec_module", "rust_codec_package"]
+)
+@pytest.mark.parametrize("shape", ["mapping", "text", "bytes"])
+def test_direct_rust_enum_member_error_never_exposes_rejected_token(
+    entry_name: str, shape: str
+) -> None:
+    secret = "9SECRET_ENUM_42"
+    document = _base_document()
+    document["objectTypes"][0]["fields"][5]["type"]["members"][0] = secret
+    with pytest.raises(RustTypeModelError) as raised:
+        _ENTRY_POINTS[entry_name](_as_source(document, shape))
+    error = raised.value
+    assert str(error) == "enum member <redacted> cannot become a Rust variant."
+    _assert_no_secrets(error, (secret,), (entry_name, shape))
+
+
+@pytest.mark.parametrize("entry_name", ["rust_type_model", "rust_codec_package"])
+def test_direct_rust_enum_collision_hides_raw_and_derived_names(entry_name: str) -> None:
+    raw = "SECRET_ENUM_7B2E"
+    derived = "SECRETENUM7B2E"
+    document = _base_document()
+    document["objectTypes"][0]["fields"][5]["type"]["members"] = [raw, derived, "discontinued"]
+    with pytest.raises(RustTypeModelError) as raised:
+        _ENTRY_POINTS[entry_name](document)
+    error = raised.value
+    assert str(error) == (
+        "enum <redacted> has colliding Rust variants: ['<redacted>', '<redacted>', '<redacted>']."
+    )
+    _assert_no_secrets(error, (raw, derived), entry_name)
+    # TypeScript emits enum string literals without projecting Rust variant identifiers.
+    assert generate_ts_type_model(document)
+
+
+@pytest.mark.parametrize(
+    "entry_name,error_type",
+    [("rust_codec_module", RustCodecError), ("ts_codec_module", TsCodecError)],
+)
+def test_direct_codec_scalar_errors_tokenize_rejected_name(
+    entry_name: str, error_type: type[RustCodecError] | type[TsCodecError]
+) -> None:
+    scalar = "bytes"
+    document = _base_document()
+    document["objectTypes"][0]["fields"][0]["type"] = {"kind": "scalar", "name": scalar}
+    with pytest.raises(error_type) as raised:
+        _ENTRY_POINTS[entry_name](document)
+    error = raised.value
+    assert error.code == "unsupported_scalar"
+    assert error.path == "/objectTypes/0/fields/0"
+    assert "<redacted>" in str(error) and scalar not in str(error)
+    _assert_no_secrets(error, (scalar,), entry_name)
+
+
+def test_valid_structural_ir_v2_generator_outputs_are_byte_identical() -> None:
+    raw = READER_FIXTURE.read_text(encoding="utf-8")
+    outputs = {
+        "rust_type_model": generate_rust_type_model(raw),
+        "ts_type_model": generate_ts_type_model(raw),
+        "rust_codec_module": generate_rust_codec_module(raw),
+        "ts_codec_module": generate_ts_codec_module(raw),
+        "rust_package": generate_rust_codec_package(raw),
+        "ts_package": generate_ts_codec_package(raw),
+    }
+    expected = {
+        "rust_type_model": "c4d409018464343e6041ac8898e089125ca80a8d37992fed5e2846782fc7674b",
+        "ts_type_model": "27c3d391c898a46d913bf56012fbe538cb93be4b6f296f22f14bd811b64c6579",
+        "rust_codec_module": "b1508ae0f270464908e22b8855f3984df8458d1507590ee3a339374336ed5412",
+        "ts_codec_module": "196a8e38c279eb8a8f80d16ddd2ad9267667c443d6d50a848bd9cea68d795f45",
+        "rust_package": "90b5a6962ff37d9ed107cf9c02cb34906e34fce482a1d82708d4bba95b41dd2a",
+        "ts_package": "4a0a4cbed504b4ed4d32e10c0151cec64b16e779d336f9145d110ddb9d692c91",
+    }
+    for name, output in outputs.items():
+        text = json.dumps(output, sort_keys=True) if isinstance(output, dict) else output
+        assert hashlib.sha256(text.encode("utf-8")).hexdigest() == expected[name], name

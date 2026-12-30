@@ -51,6 +51,7 @@ NameKind = Literal["field", "link"]
 
 _WORD_SEPARATOR: Final = re.compile(r"[^A-Za-z0-9]+")
 _IDENTIFIER: Final = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
+_VALUE_TOKEN: Final = "<redacted>"
 _TS_RESERVED_TYPE_NAMES: Final = frozenset(
     "any unknown never string number boolean bigint symbol object undefined null void this "  # noqa: SIM905
     "true false type interface class enum namespace declare abstract async await break case "
@@ -149,7 +150,8 @@ class _Context:
         reserved = published.keys() & _RESERVED_NAMES
         if reserved:
             raise TsTypeModelError(
-                f"definition name collides with a generated helper: {sorted(reserved)}"
+                "definition name collides with a generated helper: "
+                f"{[_VALUE_TOKEN] * len(reserved)}"
             )
         self.claimed_names = set(published) | _RESERVED_NAMES
         published_prefixes = {
@@ -161,7 +163,7 @@ class _Context:
         if reserved_prefixes:
             raise TsTypeModelError(
                 "definition constant prefix collides with a generated helper: "
-                f"{sorted(reserved_prefixes)}"
+                f"{[_VALUE_TOKEN] * len(reserved_prefixes)}"
             )
         self.claimed_prefixes = published_prefixes | _RESERVED_PREFIXES
         self.aux_declarations = self._allocate_aux_names()
@@ -170,15 +172,13 @@ class _Context:
     def definition_name(self, key: StructuralKey) -> str:
         name = self.type_names.get(key)
         if name is None:
-            raise TsTypeModelError(
-                f"no native type name for definition {key.identity}@{key.version}."
-            )
+            raise TsTypeModelError(f"no native type name for definition {_VALUE_TOKEN}.")
         return name
 
     def ref_name(self, key: StructuralKey) -> str:
         name = self.ref_names.get(key)
         if name is None:
-            raise TsTypeModelError(f"no typed reference name for {key.identity}@{key.version}.")
+            raise TsTypeModelError(f"no typed reference name for {_VALUE_TOKEN}.")
         return name
 
     @staticmethod
@@ -209,7 +209,7 @@ class _Context:
                 suffix += 1
             if not _IDENTIFIER.fullmatch(candidate):
                 raise TsTypeModelError(
-                    f"auxiliary type name {candidate!r} is not a valid identifier."
+                    f"auxiliary type name {_VALUE_TOKEN} is not a valid identifier."
                 )
             used_names.add(candidate)
             used_prefixes.add(constant_prefix(candidate))
@@ -234,7 +234,9 @@ class _Context:
         depth: int,
     ) -> None:
         if depth > 128:
-            raise TsTypeModelError(f"inline value nesting exceeds the supported bound at {owner}.")
+            raise TsTypeModelError(
+                f"inline value nesting exceeds the supported bound at {_VALUE_TOKEN}."
+            )
         for field in fields:
             field_segments = (*segments, field.name)
             child_scope = scope_of_segments(field_segments)
@@ -459,7 +461,7 @@ def _typed_refs(context: _Context) -> list[str]:
         name = context.ref_name(key)
         constructor = f"make{name}"
         if constructor in context.claimed_names:
-            raise TsTypeModelError(f"reference constructor {constructor!r} collides with a helper.")
+            raise TsTypeModelError(f"reference constructor {_VALUE_TOKEN} collides with a helper.")
         brand = f"{name}@{key.identity}@{key.version}"
         brand_symbol = f"{constant_prefix(name).lower()}_brand"
         while (
@@ -523,11 +525,11 @@ def _aux_definition(context: _Context, aux: _AuxType, name: str) -> list[str]:
             return [f"export type {name} = string;", ""]
         members = list(dict.fromkeys(aux.members))
         if not members:
-            raise TsTypeModelError(f"closed enum {name} has no declared members.")
+            raise TsTypeModelError(f"closed enum {_VALUE_TOKEN} has no declared members.")
         return [f"export type {name} = {' | '.join(_ts_string(m) for m in members)};", ""]
     inline = _find_inline_aux(context.document, aux)
     if inline is None:
-        raise TsTypeModelError(f"inline value {aux.key!r} is absent from validated IR.")
+        raise TsTypeModelError(f"inline value {_VALUE_TOKEN} is absent from validated IR.")
     fields = _field_lines(
         context,
         aux.owner_key,
@@ -610,10 +612,7 @@ def _link_lines(
     for link in sorted(links, key=lambda item: item.name):
         target = link.target
         if target.kind != "ObjectType":
-            raise TsTypeModelError(
-                f"link {owner.identity}@{owner.version}.{link.name} "
-                f"targets {target.kind}, not ObjectType."
-            )
+            raise TsTypeModelError(f"link {_VALUE_TOKEN} targets {_VALUE_TOKEN}, not ObjectType.")
         base = context.ref_name(StructuralKey(target.identity, target.version))
         collection = f"readonly {base}[]" if link.cardinality == "many" else base
         ts_type, optional = _presence_property(collection, link.required, False)
@@ -663,13 +662,13 @@ def _field_base_type(
     if isinstance(field_type, ScalarFieldType):
         ts_type = _SCALAR_TS.get(field_type.name)
         if ts_type is None:
-            raise TsTypeModelError(f"unsupported scalar {field_type.name!r}.")
+            raise TsTypeModelError(f"unsupported scalar {_VALUE_TOKEN}.")
         return ts_type
     if isinstance(field_type, ValueReferenceType):
         return context.definition_name(field_type.target)
     aux_name = context.aux_names_by_key.get(context.aux_key(owner, segments))
     if aux_name is None:
-        raise TsTypeModelError(f"no generated type for field path {segments!r}.")
+        raise TsTypeModelError(f"no generated type for field path {_VALUE_TOKEN}.")
     return aux_name
 
 

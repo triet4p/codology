@@ -39,6 +39,7 @@ from codology.model.structural_ir import (
 )
 
 GENERATOR_VERSION: Final = "0.1.0"
+_VALUE_TOKEN: Final = "<redacted>"
 _SUPPORTED_SCALARS: Final[frozenset[str]] = frozenset(
     {"str", "bool", "int64", "decimal", "money", "date", "instant", "duration"}
 )
@@ -149,7 +150,7 @@ def _check_fields(
                     field_type.name, "no portable exact wire grammar is declared"
                 )
                 raise RustCodecError(
-                    f"scalar {field_type.name!r} has no exact Rust codec projection: {reason}.",
+                    f"scalar {_VALUE_TOKEN} has no exact Rust codec projection: {reason}.",
                     code="unsupported_scalar",
                     path=canonical_field_pointer(canonical_document, owner, field_chain) or "",
                 )
@@ -384,7 +385,7 @@ def _struct_converters(context: TypeModelContext) -> list[str]:
         else:
             inline = model_gen.find_inline(context, aux)
             if inline is None:
-                raise RustCodecError(f"inline value {aux.key!r} is absent from checked IR.")
+                raise RustCodecError(f"inline value {_VALUE_TOKEN} is absent from checked IR.")
             lines.extend(
                 _struct_pair(context, aux.owner_key, name, inline.fields, (), aux.segments)
             )
@@ -493,7 +494,7 @@ def _members(
         from_args = to_args = ""
         if isinstance(field.type, ScalarFieldType) and field.type.name == "money":
             if field.type.currency is None or field.type.minor_unit_scale is None:
-                raise RustCodecError(f"money field {field.name!r} lacks exact currency facts.")
+                raise RustCodecError(f"money field {_VALUE_TOKEN} lacks exact currency facts.")
             scale = str(field.type.minor_unit_scale)
             currency = model_gen.rust_string(field.type.currency)
             from_args = f", {scale}"
@@ -513,7 +514,7 @@ def _members(
     for link in sorted(links, key=lambda item: item.name):
         target = link.target
         if target.kind != "ObjectType":
-            raise RustCodecError(f"link {link.name!r} targets {target.kind!r}, not ObjectType.")
+            raise RustCodecError(f"link {_VALUE_TOKEN} targets {_VALUE_TOKEN}, not ObjectType.")
         ref_name = context.ref_name(StructuralKey(target.identity, target.version))
         base = f"Vec<{ref_name}>" if link.cardinality == "many" else ref_name
         result.append(
