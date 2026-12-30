@@ -114,11 +114,17 @@ class NameMappingError(ValueError):
     """An IR document cannot be projected into valid native names for a target."""
 
     def __init__(
-        self, message: str, *, code: str = "name_mapping_error", path: str | None = None
+        self,
+        message: str,
+        *,
+        code: str = "name_mapping_error",
+        path: str | None = None,
+        value_free: bool = False,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.path = path
+        self.value_free = value_free
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -178,48 +184,46 @@ class NameConflict:
 class NameConflictError(NameMappingError):
     """A post-normalization collision with every conflicting IR source attached."""
 
-    def __init__(self, conflict: NameConflict) -> None:
+    def __init__(self, conflict: NameConflict, *, value_free: bool = False) -> None:
         self.conflict = conflict
-        super().__init__(conflict.message)
+        super().__init__(conflict.message, value_free=value_free)
+
+
+def _redacted_conflict(conflict: NameConflict) -> NameConflict:
+    """Tokenize conflict values while retaining kind, source count, and scope presence."""
+    sources = tuple(
+        replace(
+            source,
+            owner=_VALUE_TOKEN,
+            identity=_VALUE_TOKEN,
+            version=_VALUE_TOKEN,
+            module=_VALUE_TOKEN,
+            wire_name=_VALUE_TOKEN,
+            path=_VALUE_TOKEN,
+            scope=_VALUE_TOKEN if source.scope else "",
+        )
+        for source in conflict.sources
+    )
+    return NameConflict(conflict.target, conflict.category, _VALUE_TOKEN, sources)
 
 
 def sanitized_name_mapping_error(error: NameMappingError) -> NameMappingError:
     """Rebuild a naming failure without caller values, preserving its type and code."""
+    if error.value_free:
+        return error
     if isinstance(error, NameConflictError):
-        sources = tuple(
-            replace(
-                source,
-                owner=_VALUE_TOKEN,
-                identity=_VALUE_TOKEN,
-                version=_VALUE_TOKEN,
-                module=_VALUE_TOKEN,
-                wire_name=_VALUE_TOKEN,
-                path=_VALUE_TOKEN,
-                scope=_VALUE_TOKEN if source.scope else "",
-            )
-            for source in error.conflict.sources
-        )
-        conflict = NameConflict(
-            error.conflict.target, error.conflict.category, _VALUE_TOKEN, sources
-        )
-        return NameConflictError(conflict)
+        return NameConflictError(_redacted_conflict(error.conflict), value_free=True)
     return NameMappingError(
         "checked IR cannot be projected into valid native names.",
         code=error.code,
         path=None,
+        value_free=True,
     )
 
 
 def checked_name_mapping(target: Target, ir_doc: object) -> NameMapping:
-    """Build a name mapping at a direct entry, suppressing value-bearing naming errors."""
-    result: NameMapping | NameMappingError
-    try:
-        result = build_name_mapping(target, ir_doc)
-    except NameMappingError as error:
-        result = sanitized_name_mapping_error(error)
-    if isinstance(result, NameMappingError):
-        raise result
-    return result
+    """Build a name mapping at a direct entry, where authority errors are value-free."""
+    return build_name_mapping(target, ir_doc)
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -258,7 +262,7 @@ class NameMapping:
             by_native[(entry.category, entry.native_name)].append(entry)
             key = (entry.category, entry.owner, entry.scope, entry.wire_name, entry.kind)
             if key in by_wire and by_wire[key] != entry.native_name:
-                raise NameMappingError(f"ambiguous native name for IR source {key}")
+                raise NameMappingError("ambiguous native name for IR source.", value_free=True)
             by_wire[key] = entry.native_name
         object.__setattr__(
             self,
@@ -313,8 +317,9 @@ class NameMapping:
         if direct is not None:
             return direct
         raise NameMappingError(
-            f"no {self.target} {category} name for {wire_name!r} from {owner} "
-            f"(scope {scope!r}, {kind})."
+            f"no {self.target} {category} name for {_VALUE_TOKEN} from {_VALUE_TOKEN} "
+            f"(scope {_VALUE_TOKEN if scope else ''}, {kind}).",
+            value_free=True,
         )
 
 
@@ -326,11 +331,13 @@ def build_name_mapping(
 ) -> NameMapping:
     """Project ``ir_doc`` into target-native names with exact reverse lookup."""
     if target not in _TARGET_LABEL:
-        raise NameMappingError(f"unsupported target {target!r}.")
+        raise NameMappingError("unsupported target.", value_free=True)
     document = _string_key_mapping(ir_doc, "IR document")
     ir_format = document.get("irFormat")
     if not isinstance(ir_format, str) or ir_format not in _SUPPORTED_FORMATS:
-        raise NameMappingError(f"irFormat must be one of {sorted(_SUPPORTED_FORMATS)!r}.")
+        raise NameMappingError(
+            f"irFormat must be one of {sorted(_SUPPORTED_FORMATS)!r}.", value_free=True
+        )
 
     claims: dict[tuple[NameCategory, str, str, str], list[tuple[str, NameSource]]] = defaultdict(
         list
@@ -342,7 +349,7 @@ def build_name_mapping(
     for collection, kind in _DEFINITION_KINDS.items():
         raw_definitions = document.get(collection, [])
         if not isinstance(raw_definitions, list):
-            raise NameMappingError(f"{collection} must be a list.")
+            raise NameMappingError(f"{collection} must be a list.", value_free=True)
         for index, value in enumerate(cast(list[object], raw_definitions)):
             path = _source_path(f"{collection}[{index}]")
             definition = _string_key_mapping(value, path)
@@ -371,14 +378,16 @@ def build_name_mapping(
             claims[("type", "", "constant_prefix", prefix)].append((prefix, prefix_source))
             _claim_members(claims, target, definition, owner_key, module, path)
 
-    for identity, versions in sorted(identities.items()):
+    for versions in sorted(identities.values()):
         if len(versions) > 1:
-            rendered = ", ".join(repr(version) for version in sorted(versions))
-            raise NameMappingError(f"identity {identity!r} has multiple versions: {rendered}.")
+            rendered = ", ".join(_VALUE_TOKEN for _ in sorted(versions))
+            raise NameMappingError(
+                f"an identity has multiple versions: {rendered}.", value_free=True
+            )
 
     raw_modules = document.get("modules", [])
     if not isinstance(raw_modules, list):
-        raise NameMappingError("modules must be a list.")
+        raise NameMappingError("modules must be a list.", value_free=True)
     for index, value in enumerate(cast(list[object], raw_modules)):
         path = _source_path(f"modules[{index}]")
         module_def = _string_key_mapping(value, path)
@@ -407,17 +416,20 @@ def build_name_mapping(
     for (category, _scope, namespace, native_name), claimed in sorted(claims.items()):
         sources: tuple[NameSource, ...] = tuple(sorted({item[1] for item in claimed}))
         if len(sources) > 1:
-            raise NameConflictError(NameConflict(target, category, native_name, sources))
+            raise NameConflictError(
+                _redacted_conflict(NameConflict(target, category, native_name, sources)),
+                value_free=True,
+            )
         if (
             category == "type"
             and namespace == "type_name"
             and target == "rust"
             and native_name in _PRELUDE_TYPE_NAMES
         ):
-            origin = next(iter(sources)).owner
             raise NameMappingError(
-                f"Rust type name {native_name!r} from {origin!r} "
-                "shadows a prelude or reserved type."
+                f"Rust type name {_VALUE_TOKEN} from {_VALUE_TOKEN} "
+                "shadows a prelude or reserved type.",
+                value_free=True,
             )
         for source in sources:
             entry_kind: NameKind = (
@@ -452,7 +464,7 @@ def _claim_members(
     version = _required_text(definition, "version", path)
     raw_links = definition.get("links", [])
     if not isinstance(raw_links, list):
-        raise NameMappingError(f"{path}.links must be a list.")
+        raise NameMappingError(f"{path}.links must be a list.", value_free=True)
     for index, value in enumerate(cast(list[object], raw_links)):
         member_path = _source_path(f"{path}.links[{index}]")
         member = _string_key_mapping(value, member_path)
@@ -462,7 +474,7 @@ def _claim_members(
         claims[("field", "", owner_key, native_name)].append((native_name, source))
     raw_fields = definition.get("fields", [])
     if not isinstance(raw_fields, list):
-        raise NameMappingError(f"{path}.fields must be a list.")
+        raise NameMappingError(f"{path}.fields must be a list.", value_free=True)
     _claim_fields(
         claims,
         target,
@@ -492,7 +504,8 @@ def _claim_fields(
 ) -> None:
     if depth > _MAX_INLINE_VALUE_DEPTH:
         raise NameMappingError(
-            f"{path} exceeds inlineValue nesting limit {_MAX_INLINE_VALUE_DEPTH}."
+            f"{path} exceeds inlineValue nesting limit {_MAX_INLINE_VALUE_DEPTH}.",
+            value_free=True,
         )
     for index, value in enumerate(raw_fields):
         member_path = _source_path(f"{path}[{index}]")
@@ -511,7 +524,7 @@ def _claim_fields(
             continue
         nested_fields = typed.get("fields", [])
         if not isinstance(nested_fields, list):
-            raise NameMappingError(f"{member_path}.type.fields must be a list.")
+            raise NameMappingError(f"{member_path}.type.fields must be a list.", value_free=True)
         child_scope = f"{scope}{len(wire_name)}:{wire_name}"
         _claim_fields(
             claims,
@@ -532,22 +545,26 @@ def _native_member_name(target: Target, wire_name: str, path: str) -> str:
     if not base or base[0].isdigit():
         expected = "valid Rust field name" if target == "rust" else "valid TypeScript identifier"
         raise NameMappingError(
-            f"{path}.name {wire_name!r} is not a {expected}.", code="invalid_member_name"
+            f"{path}.name {_VALUE_TOKEN} is not a {expected}.",
+            code="invalid_member_name",
+            value_free=True,
         )
     if target == "rust":
         snake = _CAMEL_BOUNDARY.sub("_", base).lower()
         if not _RUST_FIELD_NAME.fullmatch(snake):
             raise NameMappingError(
-                f"{path}.name {wire_name!r} is not a valid Rust field name.",
+                f"{path}.name {_VALUE_TOKEN} is not a valid Rust field name.",
                 code="invalid_member_name",
+                value_free=True,
             )
         if snake in _RUST_KEYWORDS:
             return f"{snake}_" if snake in _RUST_NON_RAW_KEYWORDS else f"r#{snake}"
         return snake
     if not _TS_FIELD_NAME.fullmatch(base):
         raise NameMappingError(
-            f"{path}.name {wire_name!r} is not a valid TypeScript identifier.",
+            f"{path}.name {_VALUE_TOKEN} is not a valid TypeScript identifier.",
             code="invalid_member_name",
+            value_free=True,
         )
     if base in _UNSAFE_PROPERTY_NAMES:
         return f"{base}_"
@@ -562,7 +579,9 @@ def _native_module_name(target: Target, identity: str, path: str) -> str:
     )
     if not base or base[0].isdigit():
         expected = "valid Rust module name" if target == "rust" else "valid TypeScript module name"
-        raise NameMappingError(f"{path}.identity {identity!r} is not a {expected}.")
+        raise NameMappingError(
+            f"{path}.identity {_VALUE_TOKEN} is not a {expected}.", value_free=True
+        )
     if target == "rust" and base in _RUST_KEYWORDS:
         return f"{base}_" if base in _RUST_NON_RAW_KEYWORDS else f"r#{base}"
     return base
@@ -574,8 +593,9 @@ def _native_type_name(target: Target, identity: str, path: str) -> str:
     native_name = "".join(part[0].upper() + part[1:] for part in parts if part)
     if not _TYPE_NAME.fullmatch(native_name):
         raise NameMappingError(
-            f"{path}.identity {identity!r} does not produce a valid "
-            f"{_TARGET_LABEL[target]} type name."
+            f"{path}.identity {_VALUE_TOKEN} does not produce a valid "
+            f"{_TARGET_LABEL[target]} type name.",
+            value_free=True,
         )
     return native_name
 
@@ -613,16 +633,16 @@ def _constant_prefix(type_name: str) -> str:
 def _required_text(mapping: Mapping[str, object], key: str, path: str) -> str:
     value = mapping.get(key)
     if not isinstance(value, str) or not value:
-        raise NameMappingError(f"{path}.{key} must be a non-empty string.")
+        raise NameMappingError(f"{path}.{key} must be a non-empty string.", value_free=True)
     return value
 
 
 def _string_key_mapping(value: object, path: str) -> Mapping[str, object]:
     if not isinstance(value, Mapping):
-        raise NameMappingError(f"{path} must be a string-keyed object.")
+        raise NameMappingError(f"{path} must be a string-keyed object.", value_free=True)
     mapping = cast(Mapping[object, object], value)
     if any(not isinstance(key, str) for key in mapping):
-        raise NameMappingError(f"{path} must be a string-keyed object.")
+        raise NameMappingError(f"{path} must be a string-keyed object.", value_free=True)
     return cast(Mapping[str, object], mapping)
 
 

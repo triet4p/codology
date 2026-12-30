@@ -5,6 +5,7 @@ from __future__ import annotations
 # pyright: reportPrivateUsage=false
 import copy
 import dataclasses
+import hashlib
 import json
 import traceback
 from collections.abc import Callable, Mapping
@@ -13,8 +14,22 @@ from typing import Any
 
 import pytest
 
-from codology.author import cli, generate_api, package_verify, testkit
-from codology.author.name_mapping import NameConflictError, NameMappingError
+from codology.author import (
+    cli,
+    generate_api,
+    package_verify,
+    rust_domain_gen,
+    testkit,
+    ts_domain_gen,
+)
+from codology.author.name_mapping import (
+    NameConflictError,
+    NameMappingError,
+    Target,
+    build_name_mapping,
+    checked_name_mapping,
+    sanitized_name_mapping_error,
+)
 from codology.author.rust_codec_gen import (
     generate_rust_codec_module,
     generate_rust_codec_package,
@@ -33,6 +48,7 @@ from tests.test_compiler_cli import SCALARS_IR
 
 ROOT = Path(__file__).resolve().parents[1]
 READER_FIXTURE = ROOT / "tests" / "fixtures" / "structural-ir-v2-codec.json"
+MINIMAL_IR = ROOT / "conformance" / "corpus-a" / "ir" / "replenishment.ir.json"
 
 _DUPLICATE_SECRET = "SECRET_EXPECTED_9F3A"
 _DISCRIMINATOR_SECRET = "SECRET_DISCRIMINATOR_7B2E"
@@ -467,3 +483,210 @@ def test_direct_generator_naming_errors_are_value_free(
             all("SECRET_" not in str(value) for value in dataclasses.astuple(source))
             for source in error.conflict.sources
         ), label
+
+
+def _assert_no_secrets(error: BaseException, secrets: tuple[str, ...], label: object) -> None:
+    assert error.__cause__ is None, label
+    assert error.__context__ is None, label
+    formatted = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+    exposed = "\n".join([formatted, *_chain_texts(error), *(_exposed_text(error))])
+    for secret in secrets:
+        assert secret not in exposed, (label, secret)
+
+
+@pytest.mark.parametrize("target", ["rust", "typescript"])
+@pytest.mark.parametrize("case", ["digit_leading", "normalization_collision"])
+def test_direct_build_name_mapping_errors_are_value_free(target: Target, case: str) -> None:
+    secret = "9SECRET_DIRECT_4B7A" if case == "digit_leading" else "SECRET_COLLIDE_4B7A"
+    document = _base_document()
+    template = document["objectTypes"][0]["fields"][0]
+    if case == "digit_leading":
+        template["name"] = secret
+    else:
+        first = copy.deepcopy(template)
+        second = copy.deepcopy(template)
+        first["name"] = f"{secret}-x"
+        second["name"] = f"{secret}_x"
+        document["objectTypes"][0]["fields"].extend([first, second])
+
+    with pytest.raises(NameMappingError) as raised:
+        build_name_mapping(target, document)
+
+    error = raised.value
+    label = (target, case)
+    assert error.code == (
+        "invalid_member_name" if case == "digit_leading" else "name_mapping_error"
+    )
+    assert error.path is None, label
+    if case == "normalization_collision":
+        assert isinstance(error, NameConflictError), label
+        assert error.conflict.target == target, label
+        assert error.conflict.category == "field", label
+        assert len(error.conflict.sources) == 2, label
+        assert all(
+            all("SECRET_" not in str(value) for value in dataclasses.astuple(source))
+            for source in error.conflict.sources
+        ), label
+    _assert_no_secrets(error, (secret,), label)
+
+
+@pytest.mark.parametrize("target", ["rust", "typescript"])
+@pytest.mark.parametrize("case", ["digit_leading", "normalization_collision"])
+def test_checked_name_mapping_wrapper_is_idempotent(target: Target, case: str) -> None:
+    secret = "9SECRET_DIRECT_4B7A" if case == "digit_leading" else "SECRET_COLLIDE_4B7A"
+    document = _base_document()
+    template = document["objectTypes"][0]["fields"][0]
+    if case == "digit_leading":
+        template["name"] = secret
+    else:
+        first = copy.deepcopy(template)
+        second = copy.deepcopy(template)
+        first["name"] = f"{secret}-x"
+        second["name"] = f"{secret}_x"
+        document["objectTypes"][0]["fields"].extend([first, second])
+
+    with pytest.raises(NameMappingError) as direct:
+        build_name_mapping(target, document)
+    with pytest.raises(NameMappingError) as wrapped:
+        checked_name_mapping(target, document)
+
+    assert type(wrapped.value) is type(direct.value)
+    assert str(wrapped.value) == str(direct.value)
+    assert wrapped.value.code == direct.value.code
+    assert wrapped.value.path == direct.value.path
+    if case == "digit_leading":
+        assert direct.value.code == "invalid_member_name"
+    sanitized = sanitized_name_mapping_error(direct.value)
+    assert type(sanitized) is type(direct.value)
+    assert str(sanitized) == str(direct.value)
+    assert sanitized.code == direct.value.code
+    assert sanitized.path == direct.value.path
+    if case == "normalization_collision":
+        assert isinstance(direct.value, NameConflictError)
+        assert isinstance(wrapped.value, NameConflictError)
+        assert isinstance(sanitized, NameConflictError)
+        assert wrapped.value.conflict == direct.value.conflict
+        assert sanitized.conflict == direct.value.conflict
+    _assert_no_secrets(wrapped.value, (secret,), (target, case))
+
+
+def _minimal_document() -> dict[str, Any]:
+    return json.loads(MINIMAL_IR.read_text(encoding="utf-8"))
+
+
+def _historical_error_cases() -> list[tuple[str, dict[str, Any], tuple[str, ...]]]:
+    duplicate_version = _minimal_document()
+    duplicate_version["objectTypes"].append(
+        {
+            "identity": "replenishment.product",
+            "version": "SECRET_VERSION_8E1F",
+            "fields": [],
+            "links": [],
+        }
+    )
+
+    missing_link = _minimal_document()
+    product = next(
+        item for item in missing_link["objectTypes"] if item["identity"] == "replenishment.product"
+    )
+    product["links"].append(
+        {
+            "name": "secret_link_name_8e1f",
+            "target": {
+                "kind": "ObjectType",
+                "identity": "SECRET_MISSING_ID_8E1F",
+                "version": "SECRET_TARGET_VERSION_8E1F",
+            },
+        }
+    )
+
+    duplicate_object = _minimal_document()
+    duplicate_object["objectTypes"].append(
+        {
+            "identity": "SECRET_DUPLICATE_ID_8E1F",
+            "version": "SECRET_DUPLICATE_VERSION_8E1F",
+            "fields": [],
+            "links": [],
+        }
+    )
+    duplicate_object["objectTypes"].append(copy.deepcopy(duplicate_object["objectTypes"][-1]))
+
+    type_collision = _minimal_document()
+    type_collision["objectTypes"].append(
+        {
+            "identity": "SECRET_COLLIDE_8E1F.product",
+            "version": "1.0.0",
+            "fields": [],
+            "links": [],
+        }
+    )
+
+    invalid_name = _minimal_document()
+    invalid_name["objectTypes"][0]["fields"][0]["name"] = "9SECRET_FIELD_8E1F"
+
+    unsupported_type = _minimal_document()
+    unsupported_type["objectTypes"][0]["fields"][0]["logicalType"] = "SECRET_TYPE_8E1F"
+
+    target_kind = _minimal_document()
+    product = next(
+        item for item in target_kind["objectTypes"] if item["identity"] == "replenishment.product"
+    )
+    product["links"][0]["target"]["kind"] = "SECRET_KIND_8E1F"
+
+    canonicalization = _minimal_document()
+    canonicalization["SECRET_EXTRA_KEY_8E1F"] = object()
+
+    return [
+        ("duplicate_version", duplicate_version, ("SECRET_VERSION_8E1F",)),
+        (
+            "missing_link",
+            missing_link,
+            ("secret_link_name_8e1f", "SECRET_MISSING_ID_8E1F", "SECRET_TARGET_VERSION_8E1F"),
+        ),
+        (
+            "duplicate_object",
+            duplicate_object,
+            ("SECRET_DUPLICATE_ID_8E1F", "SECRET_DUPLICATE_VERSION_8E1F"),
+        ),
+        ("type_collision", type_collision, ("SECRET_COLLIDE_8E1F",)),
+        ("invalid_name", invalid_name, ("SECRET_FIELD_8E1F",)),
+        ("unsupported_type", unsupported_type, ("SECRET_TYPE_8E1F",)),
+        ("target_kind", target_kind, ("SECRET_KIND_8E1F",)),
+        ("canonicalization", canonicalization, ("SECRET_EXTRA_KEY_8E1F",)),
+    ]
+
+
+@pytest.mark.parametrize("generator", ["rust", "typescript"])
+@pytest.mark.parametrize(
+    "case_id,document,secrets",
+    _historical_error_cases(),
+    ids=[case[0] for case in _historical_error_cases()],
+)
+def test_direct_historical_generators_never_expose_rejected_values(
+    generator: str, case_id: str, document: dict[str, Any], secrets: tuple[str, ...]
+) -> None:
+    entry = rust_domain_gen.generate if generator == "rust" else ts_domain_gen.generate
+    expected_error = (
+        rust_domain_gen.RustGenError if generator == "rust" else ts_domain_gen.TsGenError
+    )
+    with pytest.raises(expected_error) as raised:
+        entry(document)
+    _assert_no_secrets(raised.value, secrets, (generator, case_id))
+
+
+def test_valid_historical_generator_outputs_remain_byte_identical() -> None:
+    document = _minimal_document()
+    rust_output = rust_domain_gen.generate(document)
+    ts_output = ts_domain_gen.generate(document)
+    assert hashlib.sha256(rust_output.encode("utf-8")).hexdigest() == (
+        "216655021788e62904ddf3120ab1a7ad91c88ce0217a0ecc18b01e97fa3dd687"
+    )
+    assert hashlib.sha256(ts_output.encode("utf-8")).hexdigest() == (
+        "814594c4cf04470de51eca75c0ed725f25b7ed30c9b1612d72c2717b9455e177"
+    )
+    assert rust_output == (
+        ROOT / "native" / "rust" / "generated" / "replenishment-domain" / "src" / "lib.rs"
+    ).read_text(encoding="utf-8")
+    assert ts_output == (
+        ROOT / "native" / "typescript" / "generated" / "replenishment-domain" / "src" / "index.ts"
+    ).read_text(encoding="utf-8")

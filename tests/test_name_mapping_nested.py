@@ -307,13 +307,24 @@ def test_nested_collision_within_scope_reports_both_sources(
     label["fields"] = [_scalar_field(first), _scalar_field(second)]
     with pytest.raises(NameConflictError) as caught:
         build_name_mapping(target, document)
+    # Privacy criterion: direct build_name_mapping tokenizes rejected wire names and
+    # scopes in conflicts; nested normalization is verified on a non-colliding document.
     conflict = caught.value.conflict
     assert conflict.target == target
     assert conflict.category == "field"
-    assert conflict.native_name == expected_native
-    assert {source.scope for source in conflict.sources} == {_scope("label")}
-    assert {source.wire_name for source in conflict.sources} == {first, second}
-    assert first in str(caught.value) and second in str(caught.value)
+    assert conflict.native_name == "<redacted>"
+    assert len(conflict.sources) == 2
+    assert {source.kind for source in conflict.sources} == {"field"}
+    assert {source.scope for source in conflict.sources} == {"<redacted>"}
+    assert {source.wire_name for source in conflict.sources} == {"<redacted>"}
+    assert first not in str(caught.value) and second not in str(caught.value)
+    single = _nested_keyword_ir()
+    single_def = cast(dict[str, object], cast(list[object], single["objectTypes"])[0])
+    single_fields = cast(list[dict[str, object]], single_def["fields"])
+    cast(dict[str, object], single_fields[0]["type"])["fields"] = [_scalar_field(second)]
+    assert build_name_mapping(target, single).resolve(
+        expected_native, category="field", owner="sales.catalog.order@1.0.0", scope=_scope("label")
+    )
 
 
 def test_nested_same_name_across_owners_is_scoped_and_reverse_lookup_reports_both() -> None:
@@ -455,21 +466,24 @@ def test_true_collision_with_slash_scope_still_rejects() -> None:
     for target in ("rust", "typescript"):
         with pytest.raises(NameConflictError) as nested_conflict:
             build_name_mapping(target, nested_document)
-        assert "order-id" in str(nested_conflict.value)
-        assert "order_id" in str(nested_conflict.value)
-        assert "scope 'a/b'" in str(nested_conflict.value)
+        # Privacy criterion: scope and wire-name values in conflicts are tokenized
+        # while source count, kind, and scope presence are preserved.
+        assert "<redacted>" in str(nested_conflict.value)
+        assert "order-id" not in str(nested_conflict.value)
+        assert "order_id" not in str(nested_conflict.value)
+        assert "a/b" not in str(nested_conflict.value)
+        assert "scope '<redacted>'" in str(nested_conflict.value)
+        assert len(nested_conflict.value.conflict.sources) == 2
+        assert {source.kind for source in nested_conflict.value.conflict.sources} == {"field"}
         assert {source.wire_name for source in nested_conflict.value.conflict.sources} == {
-            "order-id",
-            "order_id",
+            "<redacted>"
         }
-        assert {source.scope for source in nested_conflict.value.conflict.sources} == {
-            _scope("a/b")
-        }
+        assert {source.scope for source in nested_conflict.value.conflict.sources} == {"<redacted>"}
         with pytest.raises(NameConflictError) as top_conflict:
             build_name_mapping(target, top_level_document)
+        assert len(top_conflict.value.conflict.sources) == 2
         assert {source.wire_name for source in top_conflict.value.conflict.sources} == {
-            "a/b",
-            "a_b",
+            "<redacted>"
         }
         assert {source.scope for source in top_conflict.value.conflict.sources} == {""}
 

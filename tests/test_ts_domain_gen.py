@@ -109,7 +109,8 @@ def test_generate_rejects_type_name_collision() -> None:
         {"identity": "other.product", "version": "1.0.0", "fields": [], "links": []}
     )
 
-    with pytest.raises(TsGenError, match="TypeScript type name 'Product'"):
+    # Privacy criterion: identity/derived type names are tokenized in generator errors.
+    with pytest.raises(TsGenError, match="TypeScript type name <redacted> is shared by"):
         generate(document)
 
 
@@ -120,7 +121,8 @@ def test_generate_rejects_object_type_colliding_with_generated_ref() -> None:
         {"identity": "other.supplier_ref", "version": "1.0.0", "fields": [], "links": []}
     )
 
-    with pytest.raises(TsGenError, match="SupplierRef.*emitted for both"):
+    # Privacy criterion: identity-derived names are tokenized in generator errors.
+    with pytest.raises(TsGenError, match="emitted for both"):
         generate(document)
 
 

@@ -360,6 +360,9 @@ def test_typescript_keyword_and_unsafe_escapes_are_usable_and_wire_names_unchang
 def test_post_normalization_collisions_report_both_sources(
     target: Target, first: str, second: str, expected_native: str
 ) -> None:
+    # Privacy criterion: direct build_name_mapping tokenizes rejected values in both
+    # NameConflictError.message and .conflict. Normalization is verified separately on
+    # a non-colliding document so expected_native remains covered.
     document = _ir([_object("sales.order", fields=[_field(first), _field(second)])])
 
     with pytest.raises(NameConflictError) as caught:
@@ -368,10 +371,22 @@ def test_post_normalization_collisions_report_both_sources(
     conflict = caught.value.conflict
     assert conflict.target == target
     assert conflict.category == "field"
-    assert conflict.native_name == expected_native
-    assert {source.wire_name for source in conflict.sources} == {first, second}
-    assert first in str(caught.value) and second in str(caught.value)
-    assert all(source.owner == "sales.order@1.0.0" for source in conflict.sources)
+    assert conflict.native_name == "<redacted>"
+    assert len(conflict.sources) == 2
+    assert {source.kind for source in conflict.sources} == {"field"}
+    assert all(
+        source.wire_name == "<redacted>"
+        and source.owner == "<redacted>"
+        and source.identity == "<redacted>"
+        and source.version == "<redacted>"
+        and source.module == "<redacted>"
+        and source.path == "<redacted>"
+        for source in conflict.sources
+    )
+    assert first not in str(caught.value) and second not in str(caught.value)
+    assert "<redacted>" in str(caught.value)
+    single = build_name_mapping(target, _ir([_object("sales.order", fields=[_field(second)])]))
+    assert single.resolve(expected_native, category="field", owner="sales.order@1.0.0")
 
 
 def test_same_name_in_different_owners_is_scoped_and_reverse_lookup_reports_both() -> None:
@@ -512,10 +527,10 @@ def test_namespace_version_and_type_collision_policy() -> None:
         )
         with pytest.raises(NameConflictError) as type_conflict:
             build_name_mapping(target, cross_owner)
-        assert {source.owner for source in type_conflict.value.conflict.sources} == {
-            "sales.catalog.order@2.1.0",
-            "procurement.catalog.order@1.0.0",
-        }
+        # Conflict source values are tokenized at the naming authority (privacy criterion).
+        assert len(type_conflict.value.conflict.sources) == 2
+        assert {source.owner for source in type_conflict.value.conflict.sources} == {"<redacted>"}
+        assert "<redacted>" in str(type_conflict.value)
 
         constant_collision = _ir(
             [
@@ -532,7 +547,8 @@ def test_namespace_version_and_type_collision_policy() -> None:
                 _object("sales.supplier_ref"),
             ]
         )
-        with pytest.raises(NameConflictError, match="SupplierRef.*emitted for both"):
+        # Privacy criterion: identity-derived type names are tokenized in conflicts.
+        with pytest.raises(NameConflictError, match="emitted for both"):
             build_name_mapping(target, ref_collision)
 
     with pytest.raises(NameMappingError, match="shadows a prelude or reserved type"):
@@ -600,14 +616,15 @@ def test_module_namespace_rules_and_collisions() -> None:
         ("typescript", "stock-catalog"),
     )
     for target, expected_native in cases:
+        assert build_name_mapping(target, document).resolve(expected_native, category="module")
         with pytest.raises(NameConflictError) as caught:
             build_name_mapping(target, colliding)
+        # Conflict source values are tokenized at the naming authority (privacy criterion).
         assert caught.value.conflict.category == "module"
-        assert caught.value.conflict.native_name == expected_native
-        assert {source.identity for source in caught.value.conflict.sources} == {
-            "sales.stock_catalog",
-            "finance.stock-catalog",
-        }
+        assert caught.value.conflict.native_name == "<redacted>"
+        assert len(caught.value.conflict.sources) == 2
+        assert {source.identity for source in caught.value.conflict.sources} == {"<redacted>"}
+        assert "<redacted>" in str(caught.value)
 
 
 def test_structural_ir_v2_validated_fixture_mapping() -> None:

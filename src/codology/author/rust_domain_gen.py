@@ -20,6 +20,7 @@ from typing import Final, cast
 from codology.model.ir import IR_FORMAT, canonical_ir_bytes
 
 GENERATOR_VERSION: Final = "0.1.0"
+_VALUE_TOKEN: Final = "<redacted>"
 
 _TYPE_NAME: Final = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _FIELD_NAME: Final = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -141,26 +142,22 @@ def generate(ir_doc: Mapping[str, object]) -> str:
         prior_version = by_identity.get(object_type.identity)
         if prior_version is not None and prior_version != object_type.version:
             raise RustGenError(
-                f"identity {object_type.identity!r} has multiple versions: "
-                f"{prior_version!r} and {object_type.version!r}."
+                f"an identity has multiple versions: {_VALUE_TOKEN} and {_VALUE_TOKEN}."
             )
         key = (object_type.identity, object_type.version)
         if key in by_key:
-            raise RustGenError(
-                f"duplicate object type {object_type.identity!r}@{object_type.version}."
-            )
+            raise RustGenError(f"duplicate object type {_VALUE_TOKEN}.")
         prior_identity = by_rust_name.get(object_type.rust_name)
         if prior_identity is not None:
             raise RustGenError(
-                f"Rust type name {object_type.rust_name!r} is shared by "
-                f"{prior_identity!r} and {object_type.identity!r}."
+                f"Rust type name {_VALUE_TOKEN} is shared by {_VALUE_TOKEN} and {_VALUE_TOKEN}."
             )
         const_prefix = _constant_prefix(object_type.rust_name)
         prior_const_identity = by_const_prefix.get(const_prefix)
         if prior_const_identity is not None:
             raise RustGenError(
-                f"Rust constant prefix {const_prefix!r} is shared by "
-                f"{prior_const_identity!r} and {object_type.identity!r}."
+                f"Rust constant prefix {_VALUE_TOKEN} is shared by "
+                f"{_VALUE_TOKEN} and {_VALUE_TOKEN}."
             )
         by_identity[object_type.identity] = object_type.version
         by_key[key] = object_type
@@ -173,39 +170,25 @@ def generate(ir_doc: Mapping[str, object]) -> str:
             key = (link.target_identity, link.target_version)
             target = by_key.get(key)
             if target is None:
-                raise RustGenError(
-                    f"link {object_type.identity}.{link.name} targets missing object type "
-                    f"{link.target_identity!r}@{link.target_version}."
-                )
+                raise RustGenError(f"a link targets a missing object type {_VALUE_TOKEN}.")
             referenced[key] = target
 
     emitted_type_names: dict[str, str] = {}
     for object_type in object_types:
-        _register_type_name(
-            object_type.rust_name,
-            f"{object_type.identity!r}@{object_type.version}",
-            emitted_type_names,
-        )
+        _register_type_name(object_type.rust_name, _VALUE_TOKEN, emitted_type_names)
     for target in referenced.values():
-        _register_type_name(
-            f"{target.rust_name}Ref",
-            f"reference to {target.identity!r}@{target.version}",
-            emitted_type_names,
-        )
+        _register_type_name(f"{target.rust_name}Ref", _VALUE_TOKEN, emitted_type_names)
 
     for target in referenced.values():
         if not target.fields:
-            raise RustGenError(
-                f"reference target {target.identity!r}@{target.version} "
-                "has no supported key fields."
-            )
+            raise RustGenError(f"reference target {_VALUE_TOKEN} has no supported key fields.")
 
     source_digest = ""
     failure: RustGenError | None = None
     try:
         source_digest = hashlib.sha256(canonical_ir_bytes(document)).hexdigest()
-    except (TypeError, ValueError) as exc:
-        failure = RustGenError(f"IR document cannot be canonicalized: {exc}")
+    except (TypeError, ValueError):
+        failure = RustGenError("IR document cannot be canonicalized.")
     if failure is not None:
         raise failure
 
@@ -289,7 +272,7 @@ def _parse_object_type(value: object, path: str) -> _ObjectType:
     names: set[str] = set()
     for item in (*fields, *links):
         if item.name in names:
-            raise RustGenError(f"{path} contains duplicate field or link name {item.name!r}.")
+            raise RustGenError(f"{path} contains duplicate field or link name {_VALUE_TOKEN}.")
         names.add(item.name)
     return _ObjectType(identity, version, rust_name, fields, links)
 
@@ -300,7 +283,7 @@ def _parse_field(value: object, path: str) -> _Field:
     _validate_field_name(name, path)
     logical_type = _required_text(field, "logicalType", path)
     if logical_type not in _SCALAR_TYPES:
-        raise RustGenError(f"{path}.logicalType {logical_type!r} is unsupported.")
+        raise RustGenError(f"{path}.logicalType {_VALUE_TOKEN} is unsupported.")
     nullable = _optional_bool(field, "nullable", False, path)
     required = _optional_bool(field, "required", True, path)
     if not required and nullable:
@@ -318,7 +301,7 @@ def _parse_link(value: object, path: str) -> _Link:
     target = _string_key_mapping(link.get("target"), f"{path}.target")
     kind = _required_text(target, "kind", f"{path}.target")
     if kind != "ObjectType":
-        raise RustGenError(f"{path}.target.kind must be 'ObjectType', got {kind!r}.")
+        raise RustGenError(f"{path}.target.kind must be 'ObjectType', got {_VALUE_TOKEN}.")
     target_identity = _required_text(target, "identity", f"{path}.target")
     target_version = _required_text(target, "version", f"{path}.target")
     nullable = _optional_bool(link, "nullable", False, path)
@@ -359,24 +342,23 @@ def _rust_type_name(identity: str, path: str) -> str:
     parts = re.split(r"[^A-Za-z0-9]+", final_segment)
     rust_name = "".join(part[0].upper() + part[1:] for part in parts if part)
     if not _TYPE_NAME.fullmatch(rust_name):
-        raise RustGenError(f"{path}.identity {identity!r} does not produce a valid Rust type name.")
+        raise RustGenError(
+            f"{path}.identity {_VALUE_TOKEN} does not produce a valid Rust type name."
+        )
     return rust_name
 
 
 def _validate_field_name(name: str, path: str) -> None:
     if name == "_" or not _FIELD_NAME.fullmatch(name) or name in _RUST_KEYWORDS:
-        raise RustGenError(f"{path}.name {name!r} is not a valid Rust field name.")
+        raise RustGenError(f"{path}.name {_VALUE_TOKEN} is not a valid Rust field name.")
 
 
 def _register_type_name(name: str, origin: str, emitted: dict[str, str]) -> None:
     if name in {"Option", "Self", "String"}:
+        raise RustGenError(f"Rust type name {_VALUE_TOKEN} shadows a prelude or reserved type.")
+    if name in emitted:
         raise RustGenError(
-            f"Rust type name {name!r} from {origin} shadows a prelude or reserved type."
-        )
-    prior_origin = emitted.get(name)
-    if prior_origin is not None:
-        raise RustGenError(
-            f"Rust type name {name!r} is emitted for both {prior_origin} and {origin}."
+            f"Rust type name {_VALUE_TOKEN} is emitted for both {_VALUE_TOKEN} and {_VALUE_TOKEN}."
         )
     emitted[name] = origin
 

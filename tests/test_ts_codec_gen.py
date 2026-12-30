@@ -747,7 +747,7 @@ def test_non_portable_and_cyclic_shapes_fail_closed() -> None:
 def test_native_codec_tree_and_historical_pins_are_unchanged() -> None:
     expected = {
         "src/codology/author/ts_domain_gen.py": (
-            "9a5417c2556dce46a6fdadae4f79f57eb14eba3f872c3d990b2242d0eca6e2d1"
+            "dd72100887a03a3fcc229fb1394f73bdab1698dc249cd51db1f67a4a76b13155"
         ),
         "native/typescript/generated/replenishment-domain/src/index.ts": (
             "814594c4cf04470de51eca75c0ed725f25b7ed30c9b1612d72c2717b9455e177"

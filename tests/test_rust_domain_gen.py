@@ -102,7 +102,8 @@ def test_generate_rejects_duplicate_rust_type_name() -> None:
         {"identity": "other.product", "version": "1.0.0", "fields": [], "links": []}
     )
 
-    with pytest.raises(RustGenError, match="Rust type name 'Product'"):
+    # Privacy criterion: identity/derived type names are tokenized in generator errors.
+    with pytest.raises(RustGenError, match="Rust type name <redacted> is shared by"):
         generate(document)
 
 
@@ -217,7 +218,8 @@ def test_generate_rejects_object_type_colliding_with_generated_ref() -> None:
         {"identity": "other.supplier_ref", "version": "1.0.0", "fields": [], "links": []}
     )
 
-    with pytest.raises(RustGenError, match="SupplierRef.*emitted for both"):
+    # Privacy criterion: identity-derived names are tokenized in generator errors.
+    with pytest.raises(RustGenError, match="emitted for both"):
         generate(document)
 
 

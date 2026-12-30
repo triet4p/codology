@@ -311,7 +311,7 @@ def test_export_fixture_with_recursive_value_and_inline_values_compiles() -> Non
 def test_historical_rust_generator_and_package_pins_are_unchanged() -> None:
     expected = {
         "src/codology/author/rust_domain_gen.py": (
-            "1683821d558445bb6b66572729c8d3ceb0b730affbf3f65a884b674ff1fbff44"
+            "165f1fb3f85121508e19e235de4b2d6cb8beeb43970b42ea801f07b9ce1b0378"
         ),
         "native/rust/generated/replenishment-domain/src/lib.rs": (
             "216655021788e62904ddf3120ab1a7ad91c88ce0217a0ecc18b01e97fa3dd687"
