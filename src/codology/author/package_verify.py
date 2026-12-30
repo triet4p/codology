@@ -12,8 +12,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final, cast
@@ -21,6 +22,7 @@ from typing import Final, cast
 from codology.author.generate_api import (
     GenerateDiagnostic,
     GeneratedPackage,
+    GenerationMetadata,
 )
 
 MANIFEST_NAME: Final = ".codology-package.json"
@@ -31,6 +33,15 @@ VERIFY_STATUSES: Final[frozenset[str]] = frozenset(
 _SKIP_DIRS: Final[frozenset[str]] = frozenset(
     {".git", "node_modules", "target", "dist", "__pycache__"}
 )
+_SHA256_HEX: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
+_METADATA_KEYS: Final[frozenset[str]] = frozenset(
+    field.name for field in fields(GenerationMetadata)
+)
+_INVALID_TOKEN: Final = "<invalid>"
+
+
+def _is_sha256_digest(value: str) -> bool:
+    return _SHA256_HEX.fullmatch(value) is not None
 
 
 def _canonical_json(value: object) -> bytes:
@@ -133,13 +144,16 @@ class PackageManifest:
             or not isinstance(metadata, dict)
         ):
             raise invalid("missing_fields")
+        if not _is_sha256_digest(digest):
+            raise invalid("invalid_package_digest")
         file_map = cast(dict[object, object], files)
         metadata_map = cast(dict[object, object], metadata)
         if not all(
-            isinstance(key, str) and isinstance(value, str) for key, value in file_map.items()
+            isinstance(key, str) and isinstance(value, str) and _is_sha256_digest(value)
+            for key, value in file_map.items()
         ):
             raise invalid("invalid_file_digests")
-        if not all(isinstance(key, str) for key in metadata_map):
+        if not all(isinstance(key, str) and key in _METADATA_KEYS for key in metadata_map):
             raise invalid("invalid_metadata")
         return cls(
             format=MANIFEST_FORMAT,
@@ -167,6 +181,18 @@ class PackageVerification:
     missing_paths: tuple[str, ...]
     handwritten_paths: tuple[str, ...]
     file_count: int
+
+    def __post_init__(self) -> None:
+        """Keep directly constructed or replaced verification records value-free."""
+        if not _is_sha256_digest(self.expected_digest):
+            object.__setattr__(self, "expected_digest", _INVALID_TOKEN)
+        if self.recorded_digest is not None and not _is_sha256_digest(self.recorded_digest):
+            object.__setattr__(self, "recorded_digest", _INVALID_TOKEN)
+        changed = tuple(
+            key if key in _METADATA_KEYS else _INVALID_TOKEN for key in self.changed_metadata
+        )
+        if changed != self.changed_metadata:
+            object.__setattr__(self, "changed_metadata", changed)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -324,14 +350,20 @@ def check_protected_files(
                     details={"reason": "untracked_collision", "actual_sha256": actual},
                 )
             )
-        if actual != recorded:
+        valid_recorded = _is_sha256_digest(recorded)
+        if actual != recorded or not valid_recorded:
+            details: dict[str, object] = {"actual_sha256": actual}
+            if valid_recorded:
+                details["expected_sha256"] = recorded
+            else:
+                details["reason"] = "malformed_recorded_digest"
             raise PackageVerifyError(
                 GenerateDiagnostic(
                     code="generated_file_modified",
                     message="generated file changed since generation",
                     path=relative,
                     stage="generation",
-                    details={"expected_sha256": recorded, "actual_sha256": actual},
+                    details=details,
                 )
             )
 
@@ -355,13 +387,15 @@ def verify_package(
     stale = False
     if recorded is not None:
         previous = recorded.metadata
-        changed_metadata = tuple(
-            sorted(
-                key
-                for key in set(expected) | set(previous)
-                if expected.get(key) != previous.get(key)
-            )
-        )
+        unknown = set(previous) - _METADATA_KEYS
+        changed_keys = {
+            key
+            for key in set(expected) | (set(previous) - unknown)
+            if expected.get(key) != previous.get(key)
+        }
+        if unknown:
+            changed_keys.add(_INVALID_TOKEN)
+        changed_metadata = tuple(sorted(changed_keys))
         stale = bool(changed_metadata) or recorded.package_digest != package.digest
 
     modified: list[str] = []
@@ -385,6 +419,14 @@ def verify_package(
         if recorded is not None and recorded_hash != actual_hash:
             manifest_drift = True
 
+    recorded_digest: str | None = None
+    if recorded is not None:
+        recorded_digest = (
+            recorded.package_digest
+            if _is_sha256_digest(recorded.package_digest)
+            else _INVALID_TOKEN
+        )
+
     handwritten = _handwritten_files(directory, package.files, manifest_name)
     if missing:
         status = "missing"
@@ -401,7 +443,7 @@ def verify_package(
         status=status,
         target=package.target,
         expected_digest=package.digest,
-        recorded_digest=None if recorded is None else recorded.package_digest,
+        recorded_digest=recorded_digest,
         stale=stale,
         changed_metadata=changed_metadata,
         modified_paths=tuple(sorted(modified)),
