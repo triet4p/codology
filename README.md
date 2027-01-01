@@ -89,6 +89,17 @@ uv run python -m codology.author.cli check-payload \
 
 Exit codes are `0` valid payload, `1` portable payload rejection (including envelope identity/version mismatch, domain/range violations, duplicate raw JSON members, bad refs and unknown fields), and `2` cannot-complete (unreadable input, invalid IR or definition selection) or CLI usage. With `--json`, stdout carries only canonical JSON (`PortableCheckResult` on comparison, `GenerateDiagnostic` on read failure); without it, human text goes to stdout on success and stderr on failure. The checker reuses the S69 portable codec for exact Int64/Decimal/Money/Date/Instant/Duration, presence/nullability, enums, nested Values, typed refs, cardinality, canonical ordering and duplicate JSON member detection, so schema PASS never implies portable PASS. Live host state — record existence, tenant/scope, grants, approval, freshness and effect delivery — remains outside portable checking.
 
+A native standalone checker is also available from the Rust workspace; it needs no Python runtime and no generated schema:
+
+```bash
+cargo build --manifest-path native/rust/Cargo.toml -p codology-checker
+native/rust/target/debug/codology-checker \
+  --ir path/to/checked-ir.json --definition domain.product@1.0.0 \
+  --payload path/to/payload.json
+```
+
+Stdout carries one canonical JSON result with `ok`, `status`, `exit_code`, exact `definition`, and a value-free `diagnostic` (`code`, JSON Pointer `path`, `expected` domain, safe `actual` type, `stage`, `details`); `canonical` is always `null` so payload values are never printed. Exit classes are `0` valid, `1` payload rejected, `2` invalid/unsupported IR or definition selection, and `3` cannot-complete (missing/unreadable input or invalid arguments). See [Native Rust workspace](native/rust/README.md) for details.
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.

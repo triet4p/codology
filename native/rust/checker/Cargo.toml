@@ -1,0 +1,14 @@
+[package]
+name = "codology-checker"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone native checker for structural wire payloads against checked IR."
+
+[[bin]]
+name = "codology-checker"
+path = "src/main.rs"
+
+[dependencies]
+codology-ir = { path = "../ir" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -8,6 +8,23 @@
 | `codology-wire` | `wire/` | Encodes and decodes seed payloads against a loaded `/1` IR document. |
 | `replenishment-domain` | `generated/replenishment-domain/` | Generated, dependency-free Rust types for replenishment domain objects. |
 | `replenishment-consumer` | `consumer/` | Includes a Corpus A seed consumer and a standalone structural `/2` metadata reader. |
+| `codology-checker` | `checker/` | Standalone native payload checker driven by checked structural IR `/2` and one exact `identity@version` definition. |
+
+## Standalone payload checker
+
+Build and run the standalone binary (no Python runtime, generated JSON Schema, or domain package needed at check time):
+
+```sh
+cargo build -p codology-checker
+./target/debug/codology-checker \
+  --ir ../../tests/fixtures/structural-ir-v2-codec.json \
+  --definition domain.product@1.0.0 \
+  --payload path/to/payload.json
+```
+
+The `--ir`, `--definition` (`identity@version`), and `--payload` flags are required; `--flag=value` is also accepted. Stdout emits exactly one canonical JSON result with `ok`, `status`, `exit_code`, `definition` (`identity` and `version`), `diagnostic` (or `null`), and `canonical` (always `null`, so payload and secret values are never printed). Stderr is unused. Exit codes distinguish four classes: `0` valid, `1` payload rejected (`payload_invalid`), `2` invalid/unsupported IR or definition selection (`invalid_ir`, `invalid_definition`), and `3` cannot-complete (`cannot_complete`: missing/unreadable input or invalid arguments). Missing or unreadable input never yields a valid verdict.
+
+The binary reuses `codology-ir`'s strict structural `/2` reader, optional behavior `/1` extension validation, and the S69 portable codec (`codec_definition_from_structural`, `decode_payload_str`, `encode_payload`, `canonical_wire_bytes`). Diagnostics are value-free: payload pointers preserve only oracle-contractual member names, IR/definition pointers keep only canonical IR grammar segments, and identity/version labels use a lowercase identifier grammar. Unsupported IR versions and descriptors fail closed.
 
 ## Regenerating the domain crate
 
