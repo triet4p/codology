@@ -331,7 +331,7 @@ Cả hai chế độ đều dựng từ cùng một `DiffResult`: với `--json`
 | `0` | `unchanged` | Đánh giá xong, không delta quan sát được. |
 | `1` | `changed` | Đánh giá xong, có delta hoặc definition thêm/bỏ quan sát được; **không** phải verdict policy hay khẳng định breaking. |
 | `2` | `not_evaluated` | Thiếu/sai IR, JSON không hợp lệ, thiếu declared revision, từ chối ghép hoặc sai cú pháp CLI; không bao giờ trả thành công mặc định. |
-| `3` | — | Dành riêng cho lớp verdict policy tách biệt; CLI này không bao giờ phát `3`. |
+| `3` | — | Dành riêng cho lớp verdict policy tách biệt; subcommand `diff` không bao giờ phát `3` (xem `policy` bên dưới). |
 
 Mọi `readImpact`/`sourceImpact`/`migrationNeed` vẫn là `undetermined` trong báo cáo; CLI không tự suy breaking từ delta và không tự phán quyết chính sách.
 
@@ -367,11 +367,65 @@ Như vậy B tương thích ở chiều đọc dữ liệu cũ nhưng **không**
 
 Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tests/test_semantic_diff_replenishment.py -q`.
 
+## Chính sách tương thích có chiều (`codology.evolution.policy`)
+
+`evaluate_policy(PolicyInput, DiffResult)` và `python -m codology.evolution.cli policy` tách riêng hai chiều đánh giá, không suy chiều ngược và không mặc định xanh:
+
+- **Wire** (`new_reads_old`): reader mới nhận và hiểu đúng dữ liệu cũ hợp lệ, **trong phạm vi format IR / reader version đã khai báo**, có bằng chứng thử đọc gắn đúng reader/payload/format.
+- **Source** (`old_call_site_against_new_package`): mã gọi cũ build với gói/tool sinh từ revision mới, đánh giá theo từng bề mặt đã khai báo (ví dụ `rust`, `typescript`) bằng bằng chứng build có nguyên nhân lỗi.
+- **Chiều ngược** (`not_promised`): policy **không** suy `old_reads_new` từ verdict `new_reads_old`; chính sách field lạ khi ghi được ghi rõ là rủi ro chiều ngược, không biến thành pass hay violation của chiều thuận.
+
+### Đầu vào bắt buộc (không có default, không dùng `latest`)
+
+| Nhóm | Trường | Vai trò |
+| --- | --- | --- |
+| Revision | `beforeRevision`, `afterRevision` | Major được trích từ revision số `major.minor.patch`; quyết định cùng major / major mới. |
+| Reader | `beforeReaderVersion`, `afterReaderVersion` | Phiên bản decoder / call site cũ và reader / gói mới; phải nằm trong phạm vi hỗ trợ. |
+| Phạm vi hỗ trợ | `support.irFormats`, `support.readerVersions` | Chỉ đánh giá khi `beforeIrFormat`, `afterIrFormat` và hai reader version đều nằm trong danh sách này. |
+| Field lạ | `unknownFieldRead`, `unknownFieldWrite` | `reject` / `ignore` / `preserve` / `not_applicable`; `unknownFieldRead` quyết định `field_removed` khi reader mới gặp field của dữ liệu cũ; `unknownFieldWrite` chỉ ghi chú rủi ro chiều ngược. |
+| Metadata | `metadataChange` | `block` / `review` / `not_applicable` cho đổi pin `export`/`interface`/`composition` (`not_applicable` + có đổi metadata → `not_evaluated`). |
+| Major mới | `majorBump` | `block` hoặc `report`: breaking ở major mới luôn được báo đầy đủ trong `reportedBreakages` / `diagnostics`; `report` không chặn, `block` chặn. |
+| Source/API | `sourcePolicy.surfaces`, `sourcePolicy.onViolation` | Bề mặt được kiểm và hành động `block` / `report` khi có source violation. |
+| Bằng chứng | `wireReadEvidence`, `sourceEvidence` | Probe đọc có outcome + reason, và build call site cũ có outcome + reason, gắn đúng revision/reader/format/surface; thiếu hoặc mâu thuẫn → `not_evaluated`. |
+
+Thiếu bất kỳ input bắt buộc nào, sai định dạng, revision động (`latest`), format/reader ngoài phạm vi, thiếu baseline/diff chưa đánh giá, hoặc delta `undetermined` → `verdict = not_evaluated` và CLI exit `2`; không bao giờ trả pass mặc định.
+
+### Verdict và exit
+
+Kết quả máy đọc `codology.evolution.policy-result/1` gồm `status` (`no_violation` / `violation` / `not_evaluated`), `verdicts.wire`, `verdicts.source` (`pass` / `violation` / `not_evaluated`), `sourceSurfaces`, `reportedBreakages`, `diagnostics`, `directions.reverseWire = not_promised`, `inputs` và `diff` (chính `DiffResult.to_dict()`).
+
+| Exit | `status` | Ý nghĩa trong CI |
+| --- | --- | --- |
+| `0` / `1` | `no_violation` | Không vi phạm policy đã khai báo; `0` = diff unchanged, `1` = diff changed (đọc kèm `status` và `reportedBreakages`, không coi `1` là vi phạm). |
+| `2` | `not_evaluated` | Không đánh giá được: thiếu input/baseline/bằng chứng hoặc ngoài phạm vi hỗ trợ; fail-closed. |
+| `3` | `violation` | Vi phạm chặn theo policy: wire cùng-major, hoặc source theo `sourcePolicy.onViolation = block`, hoặc major mới theo `majorBump = block`. |
+
+```bash
+uv run python -m codology.evolution.cli policy \
+  --before-ir conformance/evolution/fixtures/pinned/a/ir.json \
+  --after-ir conformance/evolution/fixtures/pinned/b/ir.json \
+  --before-revision 1.0.0 --after-revision 1.0.0 \
+  --policy path/to/policy.json --json
+```
+
+### Đối chứng trên fixture ghim
+
+| Ca | Wire | Source | `status` / CLI | Lý do máy đọc |
+| --- | --- | --- | --- | --- |
+| A→B (`1.0.0`→`1.0.0`) | `pass` | `violation` (`rust` fail `E0063`, `typescript` pass) | `violation` / `3` khi `sourcePolicy.onViolation=block`; `no_violation` / `1` khi `report` | `safety_stock` optional: đọc payload A giữ vắng; call site Rust cũ gãy struct initializer. Hai verdict tách bạch. |
+| A→variant C cùng major (`tests/fixtures/evolution/policy/c-same-major.ir.json`) | `violation` | `pass` | `violation` / `3` | Chặn đúng `field_removed .../fields/target_stock` và `field_added .../fields/reorder_target`; C pin và dữ liệu thật không bị sửa. |
+| A→C (`1.0.0`→`2.0.0`) | `violation` | `violation` (`E0609`, `TS2339`) | `no_violation` / `1` với `majorBump=report`; `violation` / `3` với `block` | Breaking ở major mới luôn nằm trong `reportedBreakages`, không im lặng. |
+| Thiếu baseline / thiếu input / ngoài phạm vi / thiếu bằng chứng | `not_evaluated` (hoặc chỉ vế tương ứng) | `not_evaluated` (hoặc chỉ vế tương ứng) | `not_evaluated` / `2` | Không xanh; diagnostic nêu đúng input còn thiếu. |
+
+### Điều kiện bật CI thật
+
+`.github/workflows/` hiện **chưa** gắn bước policy; lớp policy + CLI chỉ cung cấp cơ chế để chốt phạm vi. Trước khi bật required check cần owner chốt rõ: danh sách format IR và reader version được phép kiểm, chính sách field lạ cả đọc lẫn ghi, bề mặt source/API bắt buộc và ngưỡng chặn (`block`/`report`), cùng thay đổi metadata nào chặn hoặc chỉ yêu cầu review. Không lấy báo cáo ngoài phạm vi đầu vào, khác byte JSON hay build thành công làm cổng xanh; dùng đúng decoder/source version đã ghim, không đổi nhãn ref, không dùng `latest`.
+
 ### Chạy kiểm tra
 
 ```bash
-uv run pytest -q tests/test_semantic_diff_cli.py tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
-uv run pyright src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py
-uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py docs/dev/semantic-diff.md
-uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py docs/dev/semantic-diff.md
+uv run pytest -q tests/test_semantic_diff_policy.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py docs/dev/semantic-diff.md
 ```
