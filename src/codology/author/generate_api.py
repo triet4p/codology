@@ -676,10 +676,22 @@ def generate_package(
 
 
 _VALUE_FLAGS: Final = frozenset(
-    {"--model", "--root", "--out", "--ir", "--target", "--option", "--manifest"}
+    {
+        "--model",
+        "--root",
+        "--out",
+        "--ir",
+        "--target",
+        "--option",
+        "--manifest",
+        "--payload",
+        "--definition",
+    }
 )
 _USAGE_FLAGS: Final = _VALUE_FLAGS | frozenset({"--json", "-h", "--help"})
-_USAGE_COMMANDS: Final = frozenset({"check", "export", "export-structural", "generate", "verify"})
+_USAGE_COMMANDS: Final = frozenset(
+    {"check", "export", "export-structural", "generate", "verify", "check-payload"}
+)
 _ABSOLUTE: Final = "absolute-path-string"
 _UNKNOWN: Final = "redacted-argument"
 _INVALID_ARGS: Final = "invalid command-line arguments"

@@ -550,18 +550,16 @@ def test_usage_error_templates_tokenize_quoted_values_and_unrecognized_args() ->
     choice = _cli(secret)
     assert choice.returncode == 2
     assert secret.encode("utf-8") not in choice.stdout + choice.stderr
-    assert (
-        b"invalid choice: 'redacted-argument' "
-        b"(choose from 'check', 'export', 'export-structural', 'generate', 'verify')"
-    ) in choice.stderr
+    choices = (
+        b"(choose from 'check', 'check-payload', 'export', "
+        b"'export-structural', 'generate', 'verify')"
+    )
+    assert b"invalid choice: 'redacted-argument' " + choices in choice.stderr
 
     spoof_choice = _cli("SECRET (choose from PRIVATE_847")
     assert spoof_choice.returncode == 2
     assert b"SECRET" not in spoof_choice.stdout + spoof_choice.stderr
-    assert (
-        b"invalid choice: 'redacted-argument' "
-        b"(choose from 'check', 'export', 'export-structural', 'generate', 'verify')"
-    ) in spoof_choice.stderr
+    assert b"invalid choice: 'redacted-argument' " + choices in spoof_choice.stderr
 
     root_error = _cli("export", "--model", "m.py", "--root", secret)
     assert root_error.returncode == 2

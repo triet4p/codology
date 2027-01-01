@@ -46,6 +46,7 @@ from codology.author.package_verify import (
     resolve_within_root,
     verify_package,
 )
+from codology.author.portable_check import check_portable_payload
 from codology.declarations import Module
 from codology.model.loading import ModuleDeclarations
 from codology.model.snapshot import DefinitionKey
@@ -69,6 +70,13 @@ _VERIFY_EPILOG = (
     "on failure. Hand-written files are reported but never overwritten."
 )
 
+_CHECK_PAYLOAD_EPILOG = (
+    "Exit codes: 0 valid payload; 1 portable payload rejection; "
+    "2 cannot-complete (invalid input, checked IR, definition selection or read failure) "
+    "or CLI usage. With --json, stdout carries only canonical JSON: PortableCheckResult on "
+    "comparison, GenerateDiagnostic on read failure. No generated schema is required."
+)
+
 
 def _empty_roots() -> list[DefinitionKey]:
     return []
@@ -89,6 +97,8 @@ class _Arguments(argparse.Namespace):
     options: list[str] = field(default_factory=_empty_options)
     json_output: bool = False
     manifest: str | None = None
+    payload: Path | None = None
+    definition: str | None = None
 
 
 def _normalized_output_segment(segment: str) -> str:
@@ -318,6 +328,21 @@ def _parser(argv_tokens: Sequence[str] = ()) -> argparse.ArgumentParser:
         metavar="RELATIVE_PATH",
         help=f"manifest sidecar relative to --out (default: {MANIFEST_NAME})",
     )
+
+    check_payload_parser = commands.add_parser(
+        "check-payload",
+        help="check a wire payload against one exact definition in checked structural IR",
+        description="Apply the complete portable payload contract from checked IR.",
+        epilog=_CHECK_PAYLOAD_EPILOG,
+    )
+    check_payload_parser.add_argument("--ir", type=Path, required=True, metavar="PATH")
+    check_payload_parser.add_argument("--payload", type=Path, required=True, metavar="PATH")
+    check_payload_parser.add_argument(
+        "--definition",
+        metavar="IDENTITY@VERSION",
+        help="exact payload definition; required when the IR has more than one instance definition",
+    )
+    check_payload_parser.add_argument("--json", dest="json_output", action="store_true")
     return parser
 
 
@@ -608,6 +633,41 @@ def _run_verify(arguments: _Arguments, json_mode: bool) -> int:
     return 0 if verification.status == "fresh" else 1
 
 
+def _run_check_payload(arguments: _Arguments, json_mode: bool) -> int:
+    if arguments.ir is None or arguments.payload is None:
+        raise AssertionError("argparse accepted check-payload without --ir/--payload")
+    inputs: list[tuple[str, Path]] = [("IR", arguments.ir), ("payload", arguments.payload)]
+    raw: dict[str, bytes] = {}
+    for label, path in inputs:
+        try:
+            raw[label] = path.read_bytes()
+        except OSError as error:
+            return _finish_failure(
+                GenerateDiagnostic(
+                    code="input_read_failed",
+                    message=(
+                        f"could not read {label} file: {error.strerror or type(error).__name__}"
+                    ),
+                    path=_display_path(path),
+                    stage="input",
+                ),
+                json_mode,
+            )
+    result = check_portable_payload(raw["IR"], raw["payload"], definition=arguments.definition)
+    if json_mode:
+        _write_machine(result.to_json())
+    elif result.ok:
+        assert result.diagnostic is None
+        print(f"valid {result.definition['identity']}@{result.definition['version']} payload")
+    else:
+        assert result.diagnostic is not None
+        print(
+            f"codology: {result.diagnostic.code} at {result.diagnostic.path!r}",
+            file=sys.stderr,
+        )
+    return result.exit_code
+
+
 def _model_display_name(path: Path) -> str:
     text = str(path)
     if starts_with_absolute_root(text) or contains_absolute_path_text(text):
@@ -679,13 +739,17 @@ def _print_diagnostics(diagnostics: Sequence[Diagnostic], stream: TextIO) -> Non
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return its slice-level process exit code."""
     tokens = tuple(argv) if argv is not None else tuple(sys.argv[1:])
-    _CliParser.machine_json = "--json" in tokens and ("generate" in tokens or "verify" in tokens)
+    _CliParser.machine_json = "--json" in tokens and (
+        "generate" in tokens or "verify" in tokens or "check-payload" in tokens
+    )
     try:
         arguments = _parser(argv_tokens=tokens).parse_args(list(tokens), namespace=_Arguments())
         if arguments.command == "generate":
             return _run_generate(arguments, arguments.json_output)
         if arguments.command == "verify":
             return _run_verify(arguments, arguments.json_output)
+        if arguments.command == "check-payload":
+            return _run_check_payload(arguments, arguments.json_output)
         if arguments.model is None:
             raise AssertionError("argparse accepted a command without --model")
         try:

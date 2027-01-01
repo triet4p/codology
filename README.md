@@ -77,6 +77,18 @@ uv run python -m codology.author.cli verify \
 
 With `--json`, stdout carries only canonical JSON (`PackageVerification` on comparison, `GenerateDiagnostic` on failure). Status is `fresh` (exit `0`) or `stale`, `modified`, `missing`, `unverified` (exit `1`); unreadable inputs, invalid manifests and CLI usage exit `2`. `stale` reports which metadata fields changed (`source_ir_sha256`, options, tool versions) while leaving the old generated files untouched; `modified` names edited generated paths; `handwritten_paths` lists protected local files.
 
+## Checking portable payloads
+
+The portable payload checker validates a raw wire JSON document against **one exact definition revision** resolved from checked structural IR `/2`; a generated JSON Schema is never required as input. The Python API is `check_portable_payload(ir_bytes, payload_bytes, definition="identity@version")` (also exported from `codology.author`), returning a `PortableCheckResult` with `ok`, `status`, `exit_code`, exact `definition`, value-free `PortableDiagnostic` (`code`, JSON Pointer `path`, `expected` domain, safe `actual` type, `stage`), and the canonical wire JSON text on success. `definition` is required when the IR has more than one instance definition; a missing, ambiguous or unsupported definition fails closed.
+
+```bash
+uv run python -m codology.author.cli check-payload \
+  --ir path/to/checked-ir.json --payload path/to/payload.json \
+  --definition domain.product@1.0.0 --json
+```
+
+Exit codes are `0` valid payload, `1` portable payload rejection (including envelope identity/version mismatch, domain/range violations, duplicate raw JSON members, bad refs and unknown fields), and `2` cannot-complete (unreadable input, invalid IR or definition selection) or CLI usage. With `--json`, stdout carries only canonical JSON (`PortableCheckResult` on comparison, `GenerateDiagnostic` on read failure); without it, human text goes to stdout on success and stderr on failure. The checker reuses the S69 portable codec for exact Int64/Decimal/Money/Date/Instant/Duration, presence/nullability, enums, nested Values, typed refs, cardinality, canonical ordering and duplicate JSON member detection, so schema PASS never implies portable PASS. Live host state — record existence, tenant/scope, grants, approval, freshness and effect delivery — remains outside portable checking.
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.

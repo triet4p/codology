@@ -149,6 +149,13 @@ from codology.author.inspection import (
     ValueView,
     describe_authored_model,
 )
+from codology.author.portable_check import (
+    CHECK_API_VERSION,
+    CHECK_STAGES,
+    PortableCheckResult,
+    PortableDiagnostic,
+    check_portable_payload,
+)
 from codology.model.linking import (
     HandlerMismatch,
     LinkedDeclarations,
@@ -347,12 +354,17 @@ __all__ = [
     "GENERATE_ERROR_CODES",
     "GENERATE_STAGES",
     "GENERATE_TARGETS",
+    "CHECK_API_VERSION",
+    "CHECK_STAGES",
+    "PortableCheckResult",
+    "PortableDiagnostic",
     "GenerateDiagnostic",
     "GenerateError",
     "GenerateOptions",
     "GeneratedPackage",
     "GenerationMetadata",
     "generate_package",
+    "check_portable_payload",
     "AuthoredInspection",
     "BehaviorView",
     "CompositionView",

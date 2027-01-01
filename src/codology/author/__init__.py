@@ -13,8 +13,20 @@ from codology.author.generate_api import (
     GenerationMetadata,
     generate_package,
 )
+from codology.author.portable_check import (
+    CHECK_API_VERSION,
+    CHECK_STAGES,
+    PortableCheckResult,
+    PortableDiagnostic,
+    check_portable_payload,
+)
 
 __all__ = [
+    "CHECK_API_VERSION",
+    "CHECK_STAGES",
+    "PortableCheckResult",
+    "PortableDiagnostic",
+    "check_portable_payload",
     "GENERATE_API_VERSION",
     "GENERATE_ERROR_CODES",
     "GENERATE_STAGES",
