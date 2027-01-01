@@ -1,0 +1,100 @@
+{
+  "id": "codology.replenishment-pinned-evolution/1",
+  "fixtureData": true,
+  "description": "Pinned Replenishment A/B/C contracts, payloads and source pins for directional read and source-impact evidence.",
+  "representation": "Two coordinated IR representations: codology.ir.minimal/2 for semantic diff (structural + behavior) and codology.ir.minimal/1 for wire-seed codec and generated native consumers. Payloads use codology.wire.seed/1. Derived /2 IRs are representation projections of the pinned declarations, not historical exports and not replacements for the Corpus A /1 baseline.",
+  "base": {
+    "repository": "codology",
+    "commit": "0ea6f22759f4c766a68170475ec62104e560a689"
+  },
+  "provenance": {
+    "historicalBaseline": {
+      "corpus": "codology.corpus-a/1",
+      "manifest": {"path": "conformance/corpus-a/manifest.json", "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c"},
+      "ir": {"path": "conformance/corpus-a/ir/replenishment.ir.json", "sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d"},
+      "payload": {"path": "conformance/corpus-a/payloads/valid-product.json", "sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719"}
+    },
+    "declarations": {
+      "model": {"path": "examples/replenishment/model.py", "sha256": "abbd833784bdad3253d51fcc592ff9f182286d0e41aabd4d1ff08ca2d4655dda"},
+      "action": {"path": "examples/replenishment/action.py", "sha256": "ba504813f1370fbf8f0ac0fb8604e1dac33bbdd627d97ac845cc4f3e56f50c04"}
+    },
+    "experimentLane": {
+      "manifest": {"path": "conformance/evolution/manifest.json", "sha256": "f2f1b8773713238c39457cdd467412f69f0d89f6dc526a4f6075bbf729e681bf"},
+      "builder": {"path": "conformance/evolution/__init__.py", "sha256": "ef372ac8640be6581fafc99f514de999e08d7b5307639aec36c070bf8db7e2ef"}
+    },
+    "readersAndTools": {
+      "wireSeed": {"path": "src/codology/model/wire_seed.py", "sha256": "ce0e197b63f69abc870f53b3b4de6fbe172e18ce524f2e5bd9b2c560ef510a4f"},
+      "behaviorProjection": {"path": "src/codology/model/behavior_projection.py", "sha256": "5d942595fbc51908fa4e1a471b045428f875939cf245aa94798a921c1c0f1d77"},
+      "structuralExport": {"path": "src/codology/model/structural_ir_export.py", "sha256": "7657ea3d5069165312940abac79be6139890f0c49c0d0bf00e01b1ad9b780de4"},
+      "rustGenerator": {"path": "src/codology/author/rust_domain_gen.py", "sha256": "165f1fb3f85121508e19e235de4b2d6cb8beeb43970b42ea801f07b9ce1b0378"},
+      "typescriptGenerator": {"path": "src/codology/author/ts_domain_gen.py", "sha256": "dd72100887a03a3fcc229fb1394f73bdab1698dc249cd51db1f67a4a76b13155"},
+      "oldRustCallSite": {"path": "native/rust/consumer/src/main.rs", "sha256": "23dfc1b49f56c6d4d53e349571c35d6a345ef5cbe14b8ce74fb664c59d540494"},
+      "oldTypeScriptCallSite": {"path": "native/typescript/consumer/src/main.ts", "sha256": "0aabcc0d4a0a17e106eb52749646095fc28d4ce7a4ffa765ba460e455db26945"}
+    },
+    "toolVersions": {
+      "python": "3.13.17",
+      "uv": "0.13.5",
+      "node": "v22.23.4",
+      "typescript": "5.9.3",
+      "cargo": "1.100.0",
+      "rustc": "1.100.0"
+    }
+  },
+  "variants": {
+    "A": {
+      "definition": "replenishment.product@1.0.0",
+      "contract": "Frozen historical baseline with name, on_hand, reserved_stock, target_stock.",
+      "diffIr": "a/ir.json",
+      "wireIr": "a/wire.ir.json",
+      "payload": "a/payload-valid.json"
+    },
+    "B": {
+      "definition": "replenishment.product@1.0.0 (field-set variant); ir.versioned.json / wire.versioned.ir.json use @1.1.0",
+      "contract": "A plus optional, non-nullable int safety_stock; target_stock unchanged.",
+      "diffIr": "b/ir.json",
+      "diffIrVersioned": "b/ir.versioned.json",
+      "wireIr": "b/wire.ir.json",
+      "wireIrVersioned": "b/wire.versioned.ir.json",
+      "payloadAbsent": "b/payload-absent.json",
+      "payloadZero": "b/payload-zero.json",
+      "payloadPositive": "b/payload-positive.json",
+      "payloadNull": "b/payload-null.json",
+      "malformedControl": "b/malformed.payload.json"
+    },
+    "C": {
+      "definition": "replenishment.product@2.0.0",
+      "contract": "Required target_stock replaced by required, non-nullable reorder_target; no confirmed rename mapping; behavior extension retains A dependency pins so impact is observable.",
+      "diffIr": "c/ir.json",
+      "wireIr": "c/wire.ir.json",
+      "payloadValid": "c/payload-valid.json",
+      "payloadOldName": "c/payload-old-name.json",
+      "payloadMissingReorder": "c/payload-missing-reorder.json"
+    }
+  },
+  "construction": {
+    "a/ir.json": "project_behavior_ir(link_order_model(), (PRODUCT, PURCHASE_ORDER_SUBMISSION_PAYLOAD)) from the pinned declaration sources; canonical codology.ir.minimal/2 bytes. Derived representation, not a historical export.",
+    "b/ir.json": "Deep copy of a/ir.json with {name: safety_stock, type: {kind: scalar, name: int}, required: false, nullable: false} appended to product fields.",
+    "b/ir.versioned.json": "b/ir.json with product version and its module export pin set to 1.1.0.",
+    "c/ir.json": "Deep copy of a/ir.json with product field target_stock replaced by reorder_target (required: true, nullable: false), product version and its module export pin set to 2.0.0; behavior extension unchanged.",
+    "copiedWireAndPayloads": "Byte-exact copies of the historical Corpus A IR/payload and the checked-in conformance/evolution/b, c derived experiment inputs; see file origins."
+  },
+  "files": {
+    "a/ir.json": {"sha256": "8bf9f19918d191f9df4ef355c59ae6d6ec09ba8ed5e102b8b484136fb25e585c", "format": "codology.ir.minimal/2", "origin": "derived-from-pinned-declarations"},
+    "a/wire.ir.json": {"sha256": "171c67af7b3b1aa885d37201836c7b55b4e02c9a5c163fe629a7ba281980525d", "format": "codology.ir.minimal/1", "origin": "conformance/corpus-a/ir/replenishment.ir.json"},
+    "a/payload-valid.json": {"sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719", "format": "codology.wire.seed/1", "origin": "conformance/corpus-a/payloads/valid-product.json"},
+    "b/ir.json": {"sha256": "f1ae779ac07fb8d7d994a5aa942b6fa82e5ab96ebf1f41f581fcc1b8cd05daf4", "format": "codology.ir.minimal/2", "origin": "derived-from-a/ir.json"},
+    "b/ir.versioned.json": {"sha256": "a34d2ae8eca96402d198f13d32094d18ba31fb87eeef9a088cf41dad72b3bb9e", "format": "codology.ir.minimal/2", "origin": "derived-from-b/ir.json"},
+    "b/wire.ir.json": {"sha256": "a6a914f8828e5b92ddfa69b93be366f5be43332a7aeeeef673a65e85531ac642", "format": "codology.ir.minimal/1", "origin": "conformance/evolution/fixtures/b/ir.json"},
+    "b/wire.versioned.ir.json": {"sha256": "233ab496db9c49adf3744093cc124dba984f6f511affb3e42b1091dec258f468", "format": "codology.ir.minimal/1", "origin": "conformance/evolution/fixtures/b/versioned.ir.json"},
+    "b/payload-absent.json": {"sha256": "6ac82278406c6e3eedbb07adbd9733f115184498466ccc79d7d796868c549719", "format": "codology.wire.seed/1", "origin": "conformance/corpus-a/payloads/valid-product.json"},
+    "b/payload-zero.json": {"sha256": "e6c4ae5288e820b79bcc6e5877d6152d3c5e63c5a54e16c6bb94ad3e2d6f8f03", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/b/payload-zero.json"},
+    "b/payload-positive.json": {"sha256": "d4e52cd8cf7c6a859df3c5d4c8bfa98762278f896ccbda14169fb67e21c5d224", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/b/payload-positive.json"},
+    "b/payload-null.json": {"sha256": "b43b234cf8a24d774ea9faf7af71d05a249ba1a776c02938e85c9a6557b79c81", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/b/payload-null.json"},
+    "b/malformed.payload.json": {"sha256": "021fb596db81e6d02bf3d2586ee3981fe519f275c0ac9ca76bbcf2ebb4097d96", "format": "malformed-control", "origin": "conformance/evolution/fixtures/b/malformed.payload.json"},
+    "c/ir.json": {"sha256": "66783d0b3b3a52e3a05e379e728ee10491e0bbdbdf5f482d3b01bf5cece20b00", "format": "codology.ir.minimal/2", "origin": "derived-from-a/ir.json"},
+    "c/wire.ir.json": {"sha256": "26f6fabb9a1177361bf1195c584687ecfb18004e90bc21f400d23f658dc6d7fb", "format": "codology.ir.minimal/1", "origin": "conformance/evolution/fixtures/c/ir.json"},
+    "c/payload-valid.json": {"sha256": "e94140396a25753a23518d66142b7d815ece32ab7b63bf57206f2a1fde90c6c7", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/c/payload-valid.json"},
+    "c/payload-old-name.json": {"sha256": "7833e22005ab30792ef5079e8613494fc766fda01c301e7c2f269b2f5d86e507", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/c/payload-old-name.json"},
+    "c/payload-missing-reorder.json": {"sha256": "0a28bf1ca05e032638aacb11baf83dcf2e30b2f6adcc6551eb0f361c45822316", "format": "codology.wire.seed/1", "origin": "conformance/evolution/fixtures/c/payload-missing-reorder.json"}
+  }
+}

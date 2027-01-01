@@ -335,6 +335,38 @@ Cả hai chế độ đều dựng từ cùng một `DiffResult`: với `--json`
 
 Mọi `readImpact`/`sourceImpact`/`migrationNeed` vẫn là `undetermined` trong báo cáo; CLI không tự suy breaking từ delta và không tự phán quyết chính sách.
 
+## Bằng chứng Replenishment A/B/C
+
+[Fixture ghim `conformance/evolution/fixtures/pinned/`](../../conformance/evolution/fixtures/pinned/README.md) cung cấp ba biến thể có provenance và digest trong `manifest.json`, dùng chung cho diff API/CLI và các thử chiều đọc/source:
+
+| Biến thể | Definition | Hợp đồng |
+| --- | --- | --- |
+| A | `replenishment.product@1.0.0` | Lát cắt lịch sử `codology.corpus-a/1`: `/1` IR và payload được sao y byte; `/2` IR là phép chiếu biểu diễn từ declaration gốc đã ghim, **không** phải export lịch sử hay thay cho Corpus A `/1`. |
+| B | `replenishment.product@1.0.0` (field-set), `@1.1.0` (control) | A + `safety_stock` tùy chọn, không nullable; `target_stock` giữ nguyên. |
+| C | `replenishment.product@2.0.0` | Thay `target_stock` bắt buộc bằng `reorder_target` bắt buộc; không xác nhận ánh xạ rename; phần Function/Action vẫn giữ pin phụ thuộc của A để thấy ảnh hưởng. |
+
+Mỗi biến thể có hai biểu diễn phối hợp: `codology.ir.minimal/2` cho `diff_ir`/`codology-diff` và `codology.ir.minimal/1` cho codec wire-seed cùng consumer Rust/TypeScript sinh ra. Payload dùng `codology.wire.seed/1`.
+
+**Chiều đọc quan sát được (không suy từ JSON khác byte):**
+
+| Chiều | Kết quả quan sát |
+| --- | --- |
+| B ← payload A | `safety_stock` vắng mặt được giữ vắng (không bịa `0`); `0` và `7` được phân biệt và giữ nguyên khi encode lại; `null` bị từ chối `NullNotAllowed` tại `fields.safety_stock`. |
+| reader A ← payload B (Rust dynamic) | Chấp nhận vắng/`0`/`7`; ghi lại giữ đúng trạng thái và giá trị `safety_stock`, không mất field. |
+| reader A ← payload B (TypeScript generated) | Từ chối cùng version vì field-set lạ: `GeneratedSchemaMismatch`, `expected 4 fields; found 5 fields` — đây là lý do field, không phải version. Control version-only (`@1.1.0` + payload hỏng) bị từ chối trước khi parse payload: `IR does not define replenishment.product@1.0.0 for metadata`. |
+| C ← payload A / cũ / thiếu | `UnknownDefinition` tại `payload.identity/version`; giữ tên cũ trong envelope C → `UnknownField` tại `fields.target_stock`; thiếu trường mới → `MissingRequired` tại `fields.reorder_target`. |
+
+**Ảnh hưởng source (build mã gọi cũ với gói sinh từ B/C):**
+
+| Old call site | Gói B | Gói C |
+| --- | --- | --- |
+| Rust `native/rust/consumer/src/main.rs` | `E0063`: ``missing field `safety_stock` `` trong initializer `Product` | `E0609`: ``no field `target_stock` `` (available fields gồm `reorder_target`) và `E0560` |
+| TypeScript `native/typescript/consumer/src/main.ts` | `tsc` exit `0` | `TS2339`: `Property 'target_stock' does not exist on type 'Product'` |
+
+Như vậy B tương thích ở chiều đọc dữ liệu cũ nhưng **không** tự động an toàn ở chiều source cho mọi ngôn ngữ; Rust và TypeScript khác nhau. Diff API và CLI trên A→B (cả field-set lẫn `@1.1.0`) và A→C đều trả `changed`, exit `1`, cùng một `DiffReport`: `field_added` của B có `readDirection = new_to_old`; A→C có `field_removed` (`target_stock`, `old_to_new`), `field_added` (`reorder_target`, `new_to_old`), `module_export_pin_changed`, không tự ghép rename, và dependency impact nêu các Action/PurchaseOrder phụ thuộc trực tiếp. Mọi `readImpact`, `sourceImpact`, `migrationNeed` trong diff vẫn `undetermined`; bằng chứng build và decode ở trên là phép đo riêng, không biến diff thành chứng nhận tương thích.
+
+Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tests/test_semantic_diff_replenishment.py -q`.
+
 ### Chạy kiểm tra
 
 ```bash

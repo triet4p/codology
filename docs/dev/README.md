@@ -12,6 +12,7 @@
 - [Cài đặt và môi trường](setup.md) — Python/uv, `uv sync`, môi trường tách biệt để tái lập (môi trường tách biệt của quickstart nằm ở mục 1 của guide).
 - [Chạy kiểm tra và đối chứng](testing.md) — lệnh ví dụ, pytest, Pyright/Ruff, [check ranh giới import](testing.md#kiểm-tra-ranh-giới-import), conformance và PostgreSQL.
 - [Replenishment evidence index A/B/C](../../conformance/evolution/README.md) — pinned baseline, reproducible experiment inputs, per-direction observations, and limits.
+- [Pinned Replenishment A/B/C contracts for semantic diff](../../conformance/evolution/fixtures/pinned/README.md) — digest-bound IR/payload pins, provenance and directional read/source evidence.
 - [Cấu trúc nguồn](source-layout.md) — bản đồ thư mục cấp repo, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 
 ## Hiểu hệ thống
