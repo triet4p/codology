@@ -100,6 +100,8 @@ native/rust/target/debug/codology-checker \
 
 Stdout carries one canonical JSON result with `ok`, `status`, `exit_code`, exact `definition`, and a value-free `diagnostic` (`code`, JSON Pointer `path`, `expected` domain, safe `actual` type, `stage`, `details`); `canonical` is always `null` so payload values are never printed. Exit classes are `0` valid, `1` payload rejected, `2` invalid/unsupported IR or definition selection, and `3` cannot-complete (missing/unreadable input or invalid arguments). See [Native Rust workspace](native/rust/README.md) for details.
 
+For handoff to an environment without a checkout or build toolchain, build with `cargo build --release -p codology-checker` from `native/rust/` and ship the release executable plus [its usage document](native/rust/checker/README.md). The [distribution section](native/rust/README.md#distributing-the-standalone-checker) defines the exact shipped set, observed runtime requirements, and the reproducible isolated-sandbox check; platform support is claimed only for the tried Windows x64 environment.
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.

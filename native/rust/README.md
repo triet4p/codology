@@ -26,6 +26,20 @@ The `--ir`, `--definition` (`identity@version`), and `--payload` flags are requi
 
 The binary reuses `codology-ir`'s strict structural `/2` reader, optional behavior `/1` extension validation, and the S69 portable codec (`codec_definition_from_structural`, `decode_payload_str`, `encode_payload`, `canonical_wire_bytes`). Diagnostics are value-free: payload pointers preserve only oracle-contractual member names, IR/definition pointers keep only canonical IR grammar segments, and identity/version labels use a lowercase identifier grammar. Unsupported IR versions and descriptors fail closed.
 
+## Distributing the standalone checker
+
+The shipped set is exactly two files: the release executable (`codology-checker`, or `codology-checker.exe` on Windows) and its usage document ([`checker/README.md`](checker/README.md), handed over as `README.md`). Checked IR and payload JSON files are caller-supplied inputs, not part of the program distribution.
+
+Produce and hand over the release build from `native/rust/`:
+
+```sh
+cargo build --release -p codology-checker
+```
+
+Copy `target/release/codology-checker` (or `codology-checker.exe`) and `checker/README.md` into one directory on the receiving environment; run the executable there with relative or absolute paths to the IR and payload. No checkout, Python interpreter, Rust toolchain, generated domain crate, JSON Schema file, SDK project, network access, or hidden service is needed at check time. The only observed external linkage on the tried Windows x64 host is Windows system DLLs plus the MSVC C runtime (`VCRUNTIME140.dll` / `api-ms-win-crt-*`); all crate dependencies are compiled into the executable. `checker/README.md` lists the exact observed dynamic imports and limits the supported-platform claim to the tried Windows x64 environment.
+
+`cargo test -p codology-checker --test handoff -- --nocapture` runs the reproducible handoff check: it builds the release binary, assembles an isolated scratch directory outside the checkout containing only the shipped files plus IR/payload fixtures, runs positive and error cases from that directory with build tooling removed from `PATH`, asserts the JSON results and exit codes, and removes the scratch directory. The harness lives in `checker/tests/` alongside the existing binary integration tests (`checker/tests/binary.rs`), so both the build and target-environment checks stay in one Rust crate's test surface without a Python harness dependency.
+
 ## Regenerating the domain crate
 
 The checked-in crate is generated from `conformance/corpus-a/ir/replenishment.ir.json`. After the source IR changes, run this command from the repository root:

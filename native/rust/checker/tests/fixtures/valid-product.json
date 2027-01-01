@@ -1,0 +1,39 @@
+{
+  "wireFormat": "codology.wire.structural/1",
+  "identity": "domain.product",
+  "version": "1.0.0",
+  "fields": {
+    "sku": "SKU-1",
+    "seq": "1",
+    "active_flag": true,
+    "unit_price": {"minor_units": "1250", "currency": "USD", "minor_unit_scale": "2"},
+    "on_hand": "12.50",
+    "status": "active",
+    "channel": "web",
+    "note": null,
+    "backorder_reason": null,
+    "type": "box",
+    "order-id": "o-1",
+    "stock": {
+      "reserved": "1.00",
+      "backorder": "0.00",
+      "updated_at": "2026-01-01T00:00:00Z"
+    },
+    "dimensions": {"size": "10", "label": {"type": "crate"}},
+    "received_on": "2026-01-01",
+    "lead_time": {"value": "1000000", "unit": "microsecond"},
+    "warehouse": {
+      "kind": "ObjectType",
+      "identity": "domain.warehouse",
+      "version": "1.0.0",
+      "key": "WH-01"
+    },
+    "supplier": {
+      "kind": "ObjectType",
+      "identity": "domain.supplier",
+      "version": "1.0.0",
+      "key": "SU-01"
+    },
+    "backups": []
+  }
+}
