@@ -304,6 +304,24 @@ uv run python tests/run_tiers.py --lane proof-queue-read-matrix   # proof opt-in
 uv run python tests/run_tiers.py --list             # liệt kê lane và mục tiêu thu thập
 ```
 
+### Lane evolution duy trì (A/B/C đã ghim)
+
+Hai lane mới được đăng ký trong `tests/test_tiers.json` nhưng **không** nằm trong `default` (điều kiện bật CI thật vẫn chờ owner chốt):
+
+| Lane | Nội dung | Kỳ vọng |
+| --- | --- | ---: |
+| `evolution` | Bằng chứng semantic diff API/CLI, corpus A lịch sử, wire exchange, pin read/source A/B/C và sổ đăng ký baseline (`tests/test_evolution_registry.py`) | 125 node |
+| `evolution-policy` | Lệnh `python -m conformance.evolution.lane` đối chiếu `conformance/evolution/registry.json`: 66 digest gốc, 23 ràng buộc A-anchor và 11 ca diff/policy với exit 0/1/2/3 phân biệt | exit `0` khi tất cả khớp |
+
+```bash
+uv run python tests/run_tiers.py --check
+uv run python tests/run_tiers.py --lane evolution
+uv run python tests/run_tiers.py --lane evolution-policy
+uv run python -m conformance.evolution.lane --list
+```
+
+Harness thử sớm trước hợp đồng (`conformance/evolution/__init__.py`, `__main__.py`, `manifest.json`, `fixtures/{b,c}`) được giữ nguyên byte làm bằng chứng gốc, không còn vai trò phán quyết; xem [sổ đăng ký baseline](../../conformance/evolution/REGISTRY.md) để biết vai trò từng baseline và A-anchor tương ứng cho migration.
+
 Exit code của runner: `0` đạt; `1` lane fail (test sai, lane rỗng, skip trong lane bắt buộc, hoặc lệch số thu thập); `2` lỗi cấu hình/cách gọi. Lane proof dạng script truyền thẳng exit code của script con — `2` ở đó giữ nguyên nghĩa `BLOCKED` đã ghi của từng runner, không đọc là đạt. Bare `uv run pytest` ở khối lệnh trên chỉ là thu thập khám phá toàn cây (gồm file proof và file chờ điều kiện ngoài như PostgreSQL): kết quả của nó không phải cổng theo tầng và skip trong đó không được tính là xanh.
 
 Session fixture proof (`installed`/`provisioned`, audit, pending pair) đăng ký lười trong `tests/conftest.py`: module hỗ trợ nặng chỉ được import khi một test thật sự yêu cầu fixture. Nhờ vậy lane `fast` không nạp module provisioning, không chạy DB/wheel nào, dù vẫn thu thập dưới `tests/` như mọi lane khác; process con duy nhất trong lane là kiểm tra nhập khẩu trình thông dịch mới của `test_portable_function_gate.py`.

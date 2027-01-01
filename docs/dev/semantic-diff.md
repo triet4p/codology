@@ -421,9 +421,18 @@ uv run python -m codology.evolution.cli policy \
 
 `.github/workflows/` hiện **chưa** gắn bước policy; lớp policy + CLI chỉ cung cấp cơ chế để chốt phạm vi. Trước khi bật required check cần owner chốt rõ: danh sách format IR và reader version được phép kiểm, chính sách field lạ cả đọc lẫn ghi, bề mặt source/API bắt buộc và ngưỡng chặn (`block`/`report`), cùng thay đổi metadata nào chặn hoặc chỉ yêu cầu review. Không lấy báo cáo ngoài phạm vi đầu vào, khác byte JSON hay build thành công làm cổng xanh; dùng đúng decoder/source version đã ghim, không đổi nhãn ref, không dùng `latest`.
 
+### Lane evolution duy trì và sổ đăng ký baseline (`conformance/evolution/registry.json`)
+
+[Sổ đăng ký baseline](../../conformance/evolution/REGISTRY.md) và [`registry.json`](../../conformance/evolution/registry.json) đưa cặp hợp đồng ghim, vector chiều đọc/source và đối chứng policy vào hai lane duy trì trong `tests/test_tiers.json`: `evolution` (125 node pytest trên toàn bộ bằng chứng diff, đọc/source A/B/C và policy đã ghim cộng `tests/test_evolution_registry.py`) và `evolution-policy` (`python -m conformance.evolution.lane`, 66 digest gốc, 23 ràng buộc A-anchor, 11 ca diff/policy). Hai lane này **không** nằm trong composite `default`; điều kiện bật CI thật ở trên vẫn giữ nguyên chờ owner chốt.
+
+Mọi baseline phi-A ghi rõ A-anchor tương ứng theo SHA-256, revision và `irFormat`: `A-historical` (`codology.corpus-a/1`, `/1` lịch sử), `A-wire-pin` (bản sao byte y), `A-diff-pin` (`/2` chiếu từ declaration đã ghim, không thay A lịch sử); `B-additive` và `B-versioned-control` đối chiếu `A-diff-pin@1.0.0`, `C-breaking` đối chiếu `1.0.0` → `2.0.0`, `C-same-major-variant` và các counterexample policy đối chiếu đúng `A-diff-pin@1.0.0`. Ghép sai phiên bản (B với A khai báo `2.0.0`) hoặc trộn biểu diễn (`A /1` với `B /2`) bị từ chối `not_evaluated` / CLI exit `2` với lý do tường minh (`downgrade`, `behavior_extension_missing`), không bao giờ xanh mặc định. Harness thử sớm trước hợp đồng (`conformance/evolution/__main__.py` và `fixtures/{b,c}`) giữ nguyên byte làm bằng chứng gốc nhưng `verdictAuthority = false`.
+
 ### Chạy kiểm tra
 
 ```bash
+uv run python tests/run_tiers.py --check
+uv run python tests/run_tiers.py --lane evolution
+uv run python tests/run_tiers.py --lane evolution-policy
 uv run pytest -q tests/test_semantic_diff_policy.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
 uv run pyright src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py
 uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py docs/dev/semantic-diff.md

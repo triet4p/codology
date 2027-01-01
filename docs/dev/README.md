@@ -13,6 +13,7 @@
 - [Chạy kiểm tra và đối chứng](testing.md) — lệnh ví dụ, pytest, Pyright/Ruff, [check ranh giới import](testing.md#kiểm-tra-ranh-giới-import), conformance và PostgreSQL.
 - [Replenishment evidence index A/B/C](../../conformance/evolution/README.md) — pinned baseline, reproducible experiment inputs, per-direction observations, and limits.
 - [Pinned Replenishment A/B/C contracts for semantic diff](../../conformance/evolution/fixtures/pinned/README.md) — digest-bound IR/payload pins, provenance and directional read/source evidence.
+- [Baseline registry and maintained evolution lane](../../conformance/evolution/REGISTRY.md) — explicit A anchors for every B/C/policy baseline, exit semantics and early-try harness status.
 - [Directional compatibility policy](semantic-diff.md#chính-sách-tương-thích-có-chiều-codologyevolutionpolicy) — explicit policy inputs, separate wire/source verdicts, `not_evaluated` fail-closed behavior and CI activation conditions.
 - [Cấu trúc nguồn](source-layout.md) — bản đồ thư mục cấp repo, trách nhiệm recovery/effect, cạnh import được/cấm và phần không được check cưỡng chế.
 

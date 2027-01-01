@@ -108,6 +108,52 @@
         "Locked SQLite conformance subset: the single node above inside tests/test_conformance_harness.py"
       ]
     },
+    "evolution": {
+      "kind": "pytest",
+      "selectors": [
+        "tests/test_semantic_diff_report.py",
+        "tests/test_semantic_diff_structural.py",
+        "tests/test_semantic_diff_behavioral.py",
+        "tests/test_semantic_diff_impact.py",
+        "tests/test_semantic_diff_api.py",
+        "tests/test_semantic_diff_cli.py",
+        "tests/test_semantic_diff_ordering.py",
+        "tests/test_semantic_diff_replenishment.py",
+        "tests/test_semantic_diff_policy.py",
+        "tests/test_corpus_a.py",
+        "tests/test_wire_seed_exchange.py",
+        "tests/test_evolution_registry.py"
+      ],
+      "expected_collected": 125,
+      "expected_by_class": {
+        "tests.test_corpus_a": 5,
+        "tests.test_evolution_registry": 5,
+        "tests.test_semantic_diff_api": 14,
+        "tests.test_semantic_diff_behavioral": 26,
+        "tests.test_semantic_diff_cli": 14,
+        "tests.test_semantic_diff_impact": 8,
+        "tests.test_semantic_diff_ordering": 2,
+        "tests.test_semantic_diff_policy": 15,
+        "tests.test_semantic_diff_replenishment": 7,
+        "tests.test_semantic_diff_report": 8,
+        "tests.test_semantic_diff_structural": 18,
+        "tests.test_wire_seed_exchange": 3
+      },
+      "former": [
+        "Promoted from the pre-contract early-try harness (conformance/evolution/__main__.py) to the maintained directional evolution contract: semantic diff API/CLI, pinned Replenishment A/B/C read and source evidence, Corpus A historical slice, wire exchange and the baseline registry."
+      ]
+    },
+    "evolution-policy": {
+      "kind": "command",
+      "argv": [
+        "python",
+        "-m",
+        "conformance.evolution.lane"
+      ],
+      "former": [
+        "Maintained lane gate over conformance/evolution/registry.json: verifies original payload/package/consumer digests, exact A anchors and distinct CLI exit semantics 0/1/2/3 (no_violation/violation/not_evaluated). Not part of default CI composite until owner sign-off."
+      ]
+    },
     "default": {
       "kind": "composite",
       "includes": [

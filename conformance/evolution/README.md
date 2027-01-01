@@ -1,8 +1,10 @@
 # Replenishment evolution evidence index: A, B, and C
 
-This index maps the frozen Corpus A baseline and the S66 B/C evolution experiments to their source, IR, payloads, consumers, tool pins, and observed outcomes. It is a durable reproduction guide, not a declaration that every experiment passed every environment gate.
+This index maps the frozen Corpus A baseline and the pre-contract early-try B/C evolution experiments to their source, IR, payloads, consumers, tool pins, and observed outcomes. It is a durable reproduction guide, not a declaration that every experiment passed every environment gate.
 
 **Important distinction:** A is the immutable `codology.corpus-a/1` baseline. B and C are deterministic experiment inputs derived from A and checked in under `fixtures/`; they are not immutable historical corpus identities, built SDK packages, or independently published consumer bundles. Their Rust/TypeScript generated types are produced in the temporary test workspace from the pinned generators. Do not treat the generated experiment inputs as package artifacts or rewrite Corpus A.
+
+The early-try builder and experiment inputs recorded in this index remain byte-exact historical evidence; they are no longer a compatibility verdict surface. The maintained contract and explicit A-anchor registry for each baseline are in [REGISTRY.md](REGISTRY.md) and [`registry.json`](registry.json).
 
 ## Artifact map and provenance
 
