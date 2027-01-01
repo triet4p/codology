@@ -615,3 +615,42 @@ uv run pytest -q tests/test_evolution_migration_typescript.py
 uv run pyright src/codology/evolution/migration_ts.py src/codology/evolution/migration_ts_model.py src/codology/evolution/migration_ts_code.py src/codology/evolution/migration_ts_check.py src/codology/evolution/__init__.py tests/test_evolution_migration_typescript.py
 uv run ruff check src/codology/evolution/migration_ts.py src/codology/evolution/migration_ts_model.py src/codology/evolution/migration_ts_code.py src/codology/evolution/migration_ts_check.py src/codology/evolution/__init__.py tests/test_evolution_migration_typescript.py docs/dev/semantic-diff.md
 ```
+
+## Mẫu mapping B→C ứng dụng sở hữu
+
+Hai file ánh xạ cụ thể cho `replenishment.product` B→C (`replenishment.product@1.0.0` → `@2.0.0`) nằm trong `conformance/evolution/fixtures/migration-bc/`: `application.rs` và `application.ts`. Đây là mã ứng dụng sở hữu (không phải output generator); test sao chép đúng byte hai file này vào `src/application.rs` / `src/application.ts` của khung đã sinh trong workspace tạm, sinh lại khung để xác nhận generator giữ nguyên byte file ứng dụng, rồi biên dịch/chạy cả Rust và TypeScript.
+
+- **Rename thuần:** `reorder_target = target_stock` (giá trị int chính xác, cùng đơn vị, không điều chỉnh theo reservation/safety_stock).
+- **Loại bỏ `safety_stock` tường minh:** vắng → vắng; giá trị hiện diện (`0`, `7`, ...) bị loại bỏ, không gộp vào `reorder_target` và không mang qua field lạ. Module ứng dụng ghi nhận mất mát bằng `safety_stock_loss` (Rust) / `safetyStockLoss` (TypeScript): `Absent`/`absent` khi vắng, `DiscardedValue(n)`/`discarded_value` khi có giá trị. C không có field `safety_stock` hay `target_stock`.
+- **Ref giữ nguyên:** `supplier` và `warehouse` được skeleton sinh sao chép đúng kind/identity/version/key (`ObjectType:replenishment.supplier@1.0.0#SU-01`, `ObjectType:replenishment.warehouse@1.0.0#WH-01`).
+- **Thứ tự kiểm:** nguồn được giải mã/kiểm trước (codec B đã sinh: `decodeProduct` dùng `wire-seed` ở TypeScript, `codology-wire` ở Rust, cùng `validateSource`/`validate_source`), rồi mới ánh xạ, rồi `validateDestination`/`validate_destination` sau khi dựng đích. Lỗi nguồn không bao giờ là `missing_mapping` và không tạo destination.
+
+Bảng oracle chạy thật cho cả Rust và TypeScript (cùng logical field, không so byte thứ tự khóa):
+
+| Input B (on_hand, reserved_stock, target_stock) | safety_stock | reorder_target | available | shortage | safety loss |
+| --- | --- | --- | --- | --- | --- |
+| 3, 1, 10 | vắng | 10 | 2 | 8 | none |
+| 3, 1, 10 | "0" | 10 | 2 | 8 | discarded 0 |
+| 3, 1, 10 | "7" | 10 | 2 | 8 | discarded 7 |
+| 11, 1, 10 | vắng | 10 | 10 | 0 | none |
+| 12, 1, 10 | vắng | 10 | 11 | 0 | none |
+| 9007199254740993, 3, 10 | vắng/"0"/"7" | 10 | 9007199254740990 | 0 | none / discarded 0 / discarded 7 |
+
+Vector âm cho cả hai implementation (payload B ghim hoặc dẫn xuất, source boundary, không destination, khác `missing_mapping`):
+
+| Vector | Rust wire | TypeScript wire | Canonical |
+| --- | --- | --- | --- |
+| thiếu field bắt buộc (`error-missing-required`, thiếu `target_stock` dẫn xuất) | `MissingRequired` | `MissingRequired` | `missing_required` |
+| sai kiểu (`error-wrong-type`) | `WrongValueType` | `WrongValueType` | `wrong_type` |
+| tràn int64 (`error-overflow`) | `BadInt64` | `BadInt64Value` | `integer_out_of_range` |
+| sai ref kind/version (`error-wrong-ref-kind`, `error-wrong-ref-version`) | `RefMismatch` | `RefMismatch` | `reference_mismatch` |
+| field lạ (dẫn xuất thêm `unexpected_extra`) | `UnknownField` | `UnknownField` | `unknown_field` |
+| `safety_stock: null` (`b/payload-null.json`) | `NullNotAllowed` | `NullNotAllowed` | `null_not_allowed` |
+
+Với TypeScript, probe còn chứng minh `validateSource` trả `invalid_source` (khác `missing_mapping`) cho `safety_stock: null`, field lạ, `number` thay `bigint`, thiếu field bắt buộc; và `migrateWith` với mapping trả `reorder_target` sai kiểu (number) bị `validateDestination` chặn với `invalid_destination`. Ở Rust, kiểu tĩnh `i64`/struct đích cố định khiến đích sai từ mapping không biểu diễn được; `validate_source`/`validate_destination` kiểm contract pin và nguồn sai bị codec wire + kiểu domain từ chối trước khi vào `migrate`.
+
+```bash
+uv run pytest -q tests/test_evolution_migration_bc_oracle.py
+uv run pyright tests/test_evolution_migration_bc_oracle.py
+uv run ruff check tests/test_evolution_migration_bc_oracle.py docs/dev/semantic-diff.md
+```
