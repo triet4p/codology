@@ -160,11 +160,13 @@
     "category": "host_authority_denial",
     "contractRef": "ledger C18; live grants and approval are host-only, wire validity never implies authority",
     "wireVector": "M01-valid-product",
+    "payload": "conformance/layer_matrix/fixtures/payloads/M01-valid-product.json",
     "expect": {
       "layer": "host",
       "code": "DENIED",
       "execution": false,
-      "wire_error": false
+      "wire_error": false,
+      "identity": "domain.product@1.0.0"
     }
   }
 }

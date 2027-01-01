@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -12,8 +14,9 @@ from typing import Any, Literal, cast
 
 import jsonschema
 
-from codology import generate_package
-from conformance.fixtures import AMOUNT, EXPECTED, build_database
+from codology import check_portable_payload, generate_package
+from codology.money import MinorMoney
+from conformance.fixtures import EXPECTED, build_database
 from conformance.layer_matrix.model import (
     DEFAULT_BINARY,
     CellStatus,
@@ -41,6 +44,8 @@ class Observation:
     result: str
     detail: str
     verdict: Literal["pass", "fail"] | None = None
+    payload_digest: str | None = None
+    payload_identity: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,24 +255,83 @@ def probe_sdk(config: MatrixConfig, vector: Vector) -> Observation:
     )
 
 
-def probe_host(config: MatrixConfig, host_case: HostCase, workspace: Path) -> Observation:
-    """Run a wire-valid action through the host without an approve grant."""
+def probe_host(
+    config: MatrixConfig,
+    host_case: HostCase,
+    workspace: Path,
+    wire_vector: Vector,
+) -> Observation:
+    """Validate the shared wire payload, derive host inputs from it, then deny authority.
+
+    The host case consumes the exact raw bytes of its associated wire vector,
+    decodes them through the portable checker, and builds the grantless host
+    action from decoded fields. A wire-invalid payload stops here as
+    ``not_evaluated`` and never claims a host denial on valid wire.
+    """
+    raw = wire_vector.path(config.root, "payload").read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    checked = check_portable_payload(
+        wire_vector.path(config.root, "ir").read_bytes(),
+        raw,
+        definition=wire_vector.definition,
+    )
+    if not checked.ok or checked.diagnostic is not None:
+        diagnostic = checked.diagnostic
+        reason = (
+            f"{diagnostic.code}@{diagnostic.path or ''}"
+            if diagnostic is not None
+            else "portable rejection"
+        )
+        return Observation(
+            CellStatus.NOT_EVALUATED,
+            "not_evaluated",
+            f"host wire input rejected at portable stage: {reason} "
+            f"payload_sha256={digest} identity={wire_vector.definition}",
+            None,
+            digest,
+            wire_vector.definition,
+        )
+    canonical = cast(dict[str, Any], json.loads(cast(str, checked.canonical)))
+    fields = cast(dict[str, Any], canonical["fields"])
+    identity = f"{canonical['identity']}@{canonical['version']}"
+    order_key = str(fields["order-id"])
+    budget_key = str(cast(dict[str, Any], fields["warehouse"])["key"])
+    price = cast(dict[str, Any], fields["unit_price"])
+    amount = MinorMoney(currency=str(price["currency"]), minor=int(price["minor_units"]))
+
     database = build_database(workspace / "host-authority.sqlite3")
+    expected_main = EXPECTED.main
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE purchase_orders SET id = ? WHERE tenant = ? AND id = ?",
+            (order_key, "tenant-a", expected_main.pending_keys[0]),
+        )
+        connection.execute(
+            "UPDATE budgets SET id = ? WHERE tenant = ? AND id = ?",
+            (budget_key, "tenant-a", expected_main.budget_key),
+        )
+        connection.execute(
+            "UPDATE budget_limits SET budget_key = ? WHERE budget_key = ?",
+            (budget_key, expected_main.budget_key),
+        )
     sqlite, _ = target_topologies()
     host_provider = sqlite.new_provider(database)
     principal = alice()
     grants = grants_for(principal)
     pending = approval_consumer.find_orders(host_provider, principal, grants)
-    expected_main = EXPECTED.main
-    order_key = expected_main.pending_keys[0]
     order_row = next((row for row in pending.rows if row.key == order_key), None)
     if order_row is None:
-        return _not_evaluated("host fixture has no pending order")
-    budget_row = approval_consumer.find_budget(
-        host_provider, principal, grants, expected_main.budget_key
-    )
+        return Observation(
+            CellStatus.NOT_EVALUATED,
+            "not_evaluated",
+            f"host fixture has no derived order payload_sha256={digest} identity={identity}",
+            None,
+            digest,
+            identity,
+        )
+    budget_row = approval_consumer.find_budget(host_provider, principal, grants, budget_key)
     limit_ref = approval_consumer.find_budget_limit(
-        host_provider, principal, grants, expected_main.budget_key
+        host_provider, principal, grants, budget_key
     ).as_ref()
     denied = approval_consumer.approve(
         provider=host_provider,
@@ -278,34 +342,37 @@ def probe_host(config: MatrixConfig, host_case: HostCase, workspace: Path) -> Ob
         order=order_row.as_ref(),
         budget=budget_row.as_ref(),
         limit=limit_ref,
-        reason="approved after budget check",
-        amount=AMOUNT,
-        request_key=f"tenant-a:bob:approve:{order_row.key}:001",
+        reason=f"approved after budget check for {identity}",
+        amount=amount,
+        request_key=f"tenant-a:bob:approve:{order_key}:001",
     )
     observed = {
         "layer": Layer.HOST.value,
         "code": denied.attempt.code,
         "execution": denied.execution is not None,
         "wire_error": False,
+        "payload_sha256": digest,
+        "identity": identity,
     }
     mismatches = [
         f"{key} {observed.get(key)!r} != {value!r}"
         for key, value in host_case.expect.items()
         if key != "layer" and observed.get(key) != value
     ]
+    detail = (
+        f"code={observed['code']} layer=host wire_error=false "
+        f"payload_sha256={digest} identity={identity}"
+    )
     if mismatches:
         return Observation(
             CellStatus.FAIL,
             "denied" if observed["code"] == "DENIED" else str(observed["code"]),
-            "; ".join(mismatches),
+            f"{'; '.join(mismatches)} — {detail}",
             "fail",
+            digest,
+            identity,
         )
-    return Observation(
-        CellStatus.PASS,
-        "denied",
-        f"code={observed['code']} layer=host wire_error=false",
-        "pass",
-    )
+    return Observation(CellStatus.PASS, "denied", detail, "pass", digest, identity)
 
 
 __all__ = [

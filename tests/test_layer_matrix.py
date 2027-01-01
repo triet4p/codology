@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -108,7 +110,16 @@ def test_wire_valid_host_denial_is_host_layer_not_wire_error(
     assert "code=DENIED" in host_cells[0].detail and "wire_error=false" in host_cells[0].detail
     assert all(cell.status is CellStatus.PASS for cell in wire_cells)
     assert outcome.separation["wire_valid_host_denial_distinct"] is True
-    assert "wire_error=false" in probe_host(config, config.host_case, tmp_path).detail
+    assert outcome.separation["host_input_digest_bound"] is True
+    m01 = next(item for item in config.vectors if item.id == "M01-valid-product")
+    expected_digest = hashlib.sha256(m01.path(config.root, "payload").read_bytes()).hexdigest()
+    assert host_cells[0].payload_digest == expected_digest
+    assert host_cells[0].payload_identity == m01.definition
+    direct_workspace = tmp_path / "direct"
+    direct_workspace.mkdir()
+    host_probe = probe_host(config, config.host_case, direct_workspace, m01)
+    assert host_probe.payload_digest == expected_digest
+    assert f"payload_sha256={expected_digest}" in host_probe.detail
 
 
 def test_report_is_machine_and_human_consistent(
@@ -186,3 +197,67 @@ def test_evaluated_portable_mismatch_still_fails(
         and cell.status is CellStatus.FAIL
         for cell in outcome.cells
     )
+
+
+def test_tampered_m01_payload_is_not_evaluated_at_host_wire_stage(tmp_path: Path) -> None:
+    config = load_config()
+    m01 = next(item for item in config.vectors if item.id == "M01-valid-product")
+    original = m01.path(config.root, "payload").read_text("utf8")
+    tampered_bytes = original.replace('"seq": "1"', '"seq": "9223372036854775808"').encode("utf8")
+    assert tampered_bytes != original.encode("utf8")
+    tampered_path = tmp_path / "tampered-m01.json"
+    tampered_path.write_bytes(tampered_bytes)
+    tampered_vector = replace(m01, payload=str(tampered_path))
+    tampered_digest = hashlib.sha256(tampered_bytes).hexdigest()
+
+    observation = probe_host(config, config.host_case, tmp_path, tampered_vector)
+    assert observation.status is CellStatus.NOT_EVALUATED
+    assert observation.payload_digest == tampered_digest
+    assert "rejected at portable stage" in observation.detail
+    assert "invalid_value@/fields/seq" in observation.detail
+    assert "code=DENIED" not in observation.detail
+
+    ce1 = next(item for item in config.vectors if item.id == "M05-ce1-int64-overflow")
+    distorted = replace(
+        config,
+        vectors=tuple(
+            replace(vector, expect=ce1.expect, payload=str(tampered_path))
+            if vector.id == "M01-valid-product"
+            else vector
+            for vector in config.vectors
+        ),
+    )
+    outcome = run_matrix(distorted, workspace=tmp_path)
+    host_cell = next(cell for cell in outcome.cells if cell.layer is Layer.HOST)
+    assert host_cell.status is CellStatus.NOT_EVALUATED
+    assert host_cell.payload_digest == tampered_digest
+    assert outcome.separation["host_input_digest_bound"] is True
+    assert outcome.separation["wire_valid_host_denial_distinct"] is None
+    assert outcome.exit_code == 2
+
+
+def test_mismatched_host_digest_violates_separation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_config()
+    monkeypatch.setattr("conformance.layer_matrix.runner.probe_cli", _cli_observation)
+
+    def _wrong_digest_host(
+        active: Any, host_case: Any, workspace: Path, wire_vector: Vector
+    ) -> Observation:
+        return Observation(
+            CellStatus.PASS,
+            "denied",
+            "code=DENIED layer=host wire_error=false",
+            "pass",
+            "0" * 64,
+            wire_vector.definition,
+        )
+
+    monkeypatch.setattr("conformance.layer_matrix.runner.probe_host", _wrong_digest_host)
+    outcome = run_matrix(config, workspace=tmp_path, vectors=_selected(config, "M01-valid-product"))
+
+    assert outcome.separation["host_input_digest_bound"] is False
+    assert outcome.separation["wire_valid_host_denial_distinct"] is False
+    assert outcome.exit_code == 1
+    assert "FAILED" in outcome.verdict()

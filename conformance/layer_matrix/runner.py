@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -40,6 +41,8 @@ class MatrixCell:
     result: str
     detail: str
     expected: str | dict[str, Any]
+    payload_digest: str | None = None
+    payload_identity: str | None = None
 
     def render(self) -> str:
         if self.status is CellStatus.NOT_APPLICABLE:
@@ -49,6 +52,10 @@ class MatrixCell:
         label = self.result
         if self.status is CellStatus.FAIL:
             label = f"FAIL({self.result}; {self.detail})"
+        elif self.layer is Layer.HOST and self.payload_digest is not None:
+            label = (
+                f"{self.result} sha256={self.payload_digest[:12]} identity={self.payload_identity}"
+            )
         elif (
             self.layer in (Layer.CLI, Layer.BINARY, Layer.SDK)
             and isinstance(self.expected, dict)
@@ -110,6 +117,8 @@ class MatrixOutcome:
                     "status": item.status.value,
                     "result": item.result,
                     "detail": item.detail,
+                    "payload_sha256": item.payload_digest,
+                    "payload_identity": item.payload_identity,
                 }
                 for item in self.cells
             ],
@@ -225,21 +234,45 @@ def run_matrix(
         wire_by_vector[vector.id] = row
         cells.extend(row[layer] for layer in WIRE_LAYERS)
 
-    host_observation = probe_host(active, active.host_case, scratch)
+    wire_vector = next((item for item in selected if item.id == active.host_case.wire_vector), None)
+    if wire_vector is None:
+        host_observation = Observation(
+            CellStatus.NOT_EVALUATED, "not_evaluated", "associated wire vector absent", None
+        )
+        expected_digest = None
+    else:
+        host_observation = probe_host(active, active.host_case, scratch, wire_vector)
+        expected_digest = hashlib.sha256(wire_vector.path(root, "payload").read_bytes()).hexdigest()
+    expected_identity = wire_vector.definition if wire_vector is not None else None
+    binding_ok = (
+        expected_digest is not None
+        and host_observation.payload_digest == expected_digest
+        and host_observation.payload_identity == expected_identity
+    )
     host_expected = cast(str, active.host_case.expect["code"])
-    host_ok = host_observation.verdict == "pass"
+    host_ok = host_observation.verdict == "pass" and binding_ok
+    if host_observation.status is CellStatus.NOT_EVALUATED:
+        host_cell_status = CellStatus.NOT_EVALUATED
+    else:
+        host_cell_status = CellStatus.PASS if host_ok else CellStatus.FAIL
     cells.append(
         MatrixCell(
             active.host_case.id,
             Layer.HOST,
-            CellStatus.PASS if host_ok else CellStatus.FAIL,
+            host_cell_status,
             host_observation.result,
             host_observation.detail,
-            {"code": host_expected, "execution": False, "wire_error": False},
+            {
+                "code": host_expected,
+                "execution": False,
+                "wire_error": False,
+                "identity": wire_vector.definition if wire_vector is not None else None,
+            },
+            host_observation.payload_digest,
+            host_observation.payload_identity,
         )
     )
-    wire_vector = active.host_case.wire_vector
-    valid_wire_row = wire_by_vector.get(wire_vector)
+    valid_wire_row = wire_by_vector.get(active.host_case.wire_vector)
     valid_wire_pass = valid_wire_row is not None and all(
         item.status is not CellStatus.FAIL for item in valid_wire_row.values()
     )
@@ -271,15 +304,24 @@ def run_matrix(
             for item in wire_by_vector[missing_prereq.id].values()
         )
     wire_separation: bool | None = None
-    if valid_wire_row is not None:
-        if any(item.status is CellStatus.NOT_EVALUATED for item in valid_wire_row.values()):
-            wire_separation = None
-        else:
-            wire_separation = valid_wire_pass and host_ok
+    if host_observation.status is CellStatus.NOT_EVALUATED:
+        wire_separation = None
+    elif not binding_ok or (valid_wire_row is not None and not valid_wire_pass):
+        # A host denial on a different or wire-invalid payload violates the invariant.
+        wire_separation = False
+    elif valid_wire_row is not None and any(
+        item.status is CellStatus.NOT_EVALUATED for item in valid_wire_row.values()
+    ):
+        wire_separation = None
+    elif valid_wire_row is not None:
+        wire_separation = host_ok and host_observation.result == "denied"
     separation: dict[str, bool | None] = {
         "schema_pass_portable_fail_preserved": ce1_separation,
         "wire_valid_host_denial_distinct": wire_separation,
         "missing_prerequisite_never_pass": missing_separation,
+        "host_input_digest_bound": (
+            binding_ok if host_observation.payload_digest is not None else None
+        ),
     }
     return MatrixOutcome(active, tuple(cells), separation)
 
