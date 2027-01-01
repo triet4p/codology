@@ -57,7 +57,7 @@ Quy ước trạng thái dùng trong trang này:
 
 | Mục / đường import | Vai trò | Trạng thái | Đường gọi / bằng chứng |
 | --- | --- | --- | --- |
-| `codology.actions.planning`: `preview_action`, `preview_result`, `PreviewResult`, `PreviewKind`, `PlannedAction`, `PlannedCreate`, `PlannedWrite`, `PlannedEffect` | Lập kế hoạch read-only; `planned`/`rejected`/`denied`/`stale`; không ghi, không chiếm key | **published-candidate** | `preview_result()` trong `runtime.py` (preview thường + composed); `preview` exit 0, `after_preview_orders 0 ledger 0`, composed trước/sau đều `{purchase_orders:0, request_ledger:0, outbox:0}`. |
+| `codology.actions.planning`: `preview_action`, `preview_result`, `PreviewResult`, `PreviewKind`, `PlannedAction`, `PlannedCreate`, `PlannedWrite`, `PlannedEffect` | Lập kế hoạch read-only; `planned`/`rejected`/`denied`/`stale`; không ghi, không chiếm key | **published-candidate** | `preview_result()` trong `runtime.py` (preview thường + composed); `preview` exit 0, `after_preview_orders 0 ledger 0`, composed trước/sau đều `{purchase_orders:0, request_ledger:0, outbox:0}`; T03: row-identity toàn bảng + không chiếm key (§4.8). |
 | `codology.actions.engine`: `recompute_action`, `guard_recomputed`, `RecomputedPlan` | Recompute/guard freshness trước commit | **published-candidate** | Đường engine trong `invoke`; smoke `order`/composed exit 0; T04 kiểm ca stale. |
 | `codology.actions.freshness`: `freshness_guards`, `verify_freshness_guards` | Guard dữ liệu cũ tại biên ghi | **published-candidate** | Engine/preview dùng nội bộ; smoke invoke exit 0; T04 kiểm stale. |
 
@@ -259,6 +259,29 @@ Chạy trong repo dev env (`uv run`, CPython `3.13.17`, `codology 0.1.0`, extra 
 
 - **Không sửa `src/`:** không phát hiện grant/scope leak trong các đường đọc đã kiểm; không có thay đổi mã runtime. `host.read.*` không dùng (not-published, mục 3.1). Metadata trap dùng declaration/bound-link/mapping metadata + `QueryPolicy` + `LabAuthority` (published-candidate), không suy quyền từ IR. Lỗi `tests/test_package.py::test_declarations_import_does_not_pull_runtime_layers` sẵn ở base vẫn giữ nguyên, không sửa và không dùng làm bằng chứng cho mục này.
 
+### 4.8 Quyết định/preview không ghi trên SQLite (T03)
+
+Chạy trong repo dev env (`uv run`, CPython `3.13.17`, SQLite `3.50.4`, `codology 0.1.0`) trên file SQLite mới trong `tmp_path`; fixture chuẩn 6 bảng (`warehouses`, `suppliers`, `products`, `purchase_orders`, `request_ledger`, `outbox`) và reserved fixture cho `propose`. Snapshot là dump có thứ tự (`SELECT * ... ORDER BY rowid`) của mọi bảng lấy từ `sqlite_master` qua kết nối `mode=ro` độc lập, kèm schema `sqlite_master`; `request_ledger` là kho request-key/replay (không có bảng replay riêng).
+
+- Test mới `tests/test_runtime_sqlite_preview_no_write.py` (4 test): `decide_database`/`proposals_for_database`, `preview_order`, `preview_composed_order`, đối chứng thiếu quyền, và invoke thật sau preview.
+- `uv run pytest -q tests/test_runtime_sqlite_preview_no_write.py` → **4 passed** in 2.06s, exit 0.
+- `uv run pytest -q tests/test_replenishment_preview_journey.py` → **6 passed** in 4.05s, exit 0.
+- `uv run pytest -q tests/test_replenishment_host_order.py` → **10 passed** in 2.86s, exit 0.
+- `uv run ruff check tests/test_runtime_sqlite_preview_no_write.py` → `All checks passed!`, exit 0; `ruff format --check` → `1 file already formatted`, exit 0; `uv run pyright tests/test_runtime_sqlite_preview_no_write.py` → `0 errors, 0 warnings, 0 informations`, exit 0.
+
+| Bước | Trước → sau (row dump toàn bảng) | File/DB | Kết quả |
+| --- | --- | --- | --- |
+| `decide_database` (fixture chuẩn) | 6 bảng row-identical + schema identical | file sha256 không đổi, `journal_mode=delete`, không sidecar `-wal`/`-shm` | đề xuất `product-1` quantity 7, `product-2` 0 |
+| `proposals_for_database` (reserved) | 3 bảng row-identical + schema identical | file sha256 không đổi | proposal quantity 5/10/0 |
+| `preview_order` (key `preview-no-write-1`) | 6 bảng row-identical; `request_ledger` 0 dòng cho key; `outbox` rỗng | file sha256 không đổi, không sidecar | `kind=planned`, `would_create`, 1 planned create đúng field |
+| `preview_composed_order` (cùng key) | 6 bảng row-identical; không dòng ledger nào cho key; `outbox` rỗng | file sha256 không đổi, không sidecar | `planned`, 1 create + 1 `PlannedEffect` (`replenishment.purchase_order_submission`, payload không có `local_order_key`) |
+| Invoke composed thật (cùng key) | chỉ `purchase_orders` +1, `request_ledger` +1, `outbox` +1; các bảng còn lại identical | file đổi sha256 (có commit), không sidecar | `attempt=COMMITTED`, `deduplicated=False`, `execution_id` khớp ledger; order/outbox payload khớp preview |
+| Đối chứng thiếu quyền | 6 bảng row-identical sau cả ca cho phép, revoke, thiếu invoke/read grant, sai scope | file sha256 không đổi, không sidecar | `PreviewResult(kind="denied", detail=...)`, không plan/effect, không chiếm key |
+
+- **Hành vi authority của preview (ghi nhận thật):** preview kiểm invoke permission của action + read grant sống khi resolve/plan + plan authority callback. Các ca thiếu quyền trả `PreviewResult(kind="denied")` với detail chung (`the requester lacks the action's invoke permission.`, `no current read grant covers this ref's definition.`, `the ref is outside the current tenant or scope.`, `the plan authority refused this plan.`), không lộ plan/dữ liệu và không ghi; đối chứng host dùng `HostPolicyAuthority`/`AuthorityStore` qua callback `authorize_plan` (thiếu grant `write` field `quantity` → deny), cộng thêm ca core `preview_result` thiếu/sai grant. `host.preview` không thuộc profile (mục 3.1).
+- **File-level:** trên môi trường chạy, `decide`/`propose`/`preview`/preview-bị-từ-chối giữ nguyên cả sha256 file lẫn row dump (không riêng WAL/header); `journal_mode=delete`, không sinh `-wal`/`-shm`. Tiêu chí chính là row-identity; thay đổi byte file chỉ xuất hiện ở invoke commit thật.
+- **Không sửa `src/`:** không phát hiện đường preview ghi dữ liệu/chiếm key; không có thay đổi runtime. Log: `artifacts/sprint-74/artifacts/S74-T03/`.
+
 ## 5. Non-claims
 
 - Không native engine, không SDK/compiler Rust/TypeScript, không parity PostgreSQL/Databricks, không mở P4/M4–M6.
@@ -273,6 +296,7 @@ Chạy trong repo dev env (`uv run`, CPython `3.13.17`, `codology 0.1.0`, extra 
 - **Phát hiện sẵn ở base (không sửa trong T01):** `tests/test_package.py::test_declarations_import_does_not_pull_runtime_layers` đỏ tại `fdb2ce1687055642e0de03fa731d684d46c3b0f9` vì `import codology` kéo `codology.adapters`/`codology.adapters.value_codec` qua `codology.actions.function_call`. Đây là lệch biên so với test đã niêm phong (`codology.adapters.*` bị coi là runtime layer), không kéo SDK/DB; T01 không sửa `src/` theo phạm vi, báo Main/owner quyết định (sửa import/chuẩn hóa `value_codec` hay cập nhật contract test). Không dùng `test_package` đỏ làm bằng chứng thay cho import proof ở 4.2.
 - **`chưa kiểm được` trên profile này:** approval/pending/resume; host tool exposure/operator/console/launcher/RPC; durable locator; set read/typed provider/exact read/link route query/discovery/executor trực tiếp; PostgreSQL/Databricks. Có bằng chứng ở profile/lane khác nhưng không thay thế theo kế hoạch S74.
 - **T02 đã kiểm trên profile SQLite (mục 4.7):** grant/scope read protection cho core `query` + Link traversal + host session/`HostPolicyAuthority` (thiếu grant, sai scope, phân biệt từ chối với record không tồn tại, metadata không phải authority, traverse không rò target ngoài scope) trên các file SQLite trong `tmp_path`; không sửa `src/`. **Chờ T03/T05:** live `FunctionReads` read-session (`query`/`resolve`/`traverse` dưới grant/policy động, dependency scope) chưa chạy trong smoke T01 vì Function Replenishment thuần không truyền `reads=`; T01 mới import-resolve 6 tên `function_read` và 12 tên `link_traversal` từ wheel. Các tên contract traversal đã phân loại published-candidate ở §2.2; executor trực tiếp/lifecycle helper/adapter ở §2.8.
+- **T03 đã kiểm trên profile SQLite (mục 4.8):** quyết định/proposal và cả hai đường preview (`preview_order`, `preview_composed_order`) để lại row dump mọi bảng (kể cả `request_ledger`/`outbox`) và schema y hệt, không chiếm request key, không tạo outbox intent; invoke thật sau preview cùng key là execution mới (`deduplicated=False`) tạo đúng 1 order/1 ledger/1 outbox và giá trị khớp preview; preview thiếu quyền bị `denied` không ghi; không sửa `src/`.
 - **Chờ T08:** áp dụng `preflight_migration`/`apply_migration`/`require_binding_version` trên bản sao có backup và ca không đảo ngược; T01 mới resolve import/symbol.
 - **Chờ T04/T05/T06:** fault injection stale/rollback/replay revoke; T01 chỉ chạy happy path + unknown remote hold; receiver bị `terminate` trả exit 1 ở smoke (dừng chủ động, không phải lỗi sản phẩm).
 - Bằng chứng chi tiết (log, script smoke, digest wheel) nằm trong artifact `artifacts/sprint-74/workers/S74-T01-A1.md` và thư mục `artifacts/sprint-74/artifacts/S74-T01/`; các file `artifacts/` là ignored local evidence, không phải link công bố.
