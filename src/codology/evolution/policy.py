@@ -568,11 +568,20 @@ def _parse_reason(mapping: Mapping[str, object]) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _parse_evidence_list(value: object, label: str, errors: list[str]) -> list[object]:
+def _parse_evidence_list(
+    value: object, label: str, errors: list[str]
+) -> list[Mapping[str, object]]:
     if not isinstance(value, list):
         errors.append(f"missing or invalid {label}")
         return []
-    return [item for item in cast(list[object], value) if _as_object_mapping(item) is not None]
+    parsed: list[Mapping[str, object]] = []
+    for index, item in enumerate(cast(list[object], value)):
+        mapping = _as_object_mapping(item)
+        if mapping is None:
+            errors.append(f"invalid {label}[{index}]: entry must be a JSON object")
+            continue
+        parsed.append(mapping)
+    return parsed
 
 
 def parse_policy_input(
@@ -632,10 +641,9 @@ def parse_policy_input(
             source_policy = SourcePolicy(surfaces, action)
 
     wire_evidence: list[WireReadEvidence] = []
-    for raw_entry in _parse_evidence_list(
+    for entry in _parse_evidence_list(
         document.get("wireReadEvidence", []), "wireReadEvidence", errors
     ):
-        entry = cast(Mapping[str, object], raw_entry)
         outcome = _parse_enum(entry.get("outcome"), ReadOutcome)
         reader = _parse_text(entry.get("readerVersion"))
         payload_revision = _parse_text(entry.get("payloadRevision"))
@@ -648,10 +656,7 @@ def parse_policy_input(
         )
 
     build_evidence: list[SourceBuildEvidence] = []
-    for raw_entry in _parse_evidence_list(
-        document.get("sourceEvidence", []), "sourceEvidence", errors
-    ):
-        entry = cast(Mapping[str, object], raw_entry)
+    for entry in _parse_evidence_list(document.get("sourceEvidence", []), "sourceEvidence", errors):
         outcome = _parse_enum(entry.get("outcome"), BuildOutcome)
         surface = _parse_text(entry.get("surface"))
         call_site = _parse_text(entry.get("callSiteVersion"))

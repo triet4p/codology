@@ -362,6 +362,52 @@ def test_missing_or_out_of_scope_inputs_are_not_evaluated_and_exit_2(
     assert any(expected_diagnostic in text for text in cast(list[str], payload["diagnostics"]))
 
 
+@pytest.mark.parametrize(
+    ("label", "expected_index"),
+    [
+        ("wire_mixed", "wireReadEvidence[1]"),
+        ("source_mixed", "sourceEvidence[1]"),
+        ("wire_all_corrupt", "wireReadEvidence[0]"),
+        ("source_all_corrupt", "sourceEvidence[0]"),
+    ],
+)
+def test_malformed_evidence_entry_refuses_evaluation_even_alongside_valid_records(
+    tmp_path: Path, label: str, expected_index: str
+) -> None:
+    doc = _policy_doc()
+    if label == "wire_mixed":
+        doc["wireReadEvidence"] = [_wire_evidence(), "corrupt-wire-entry"]
+    elif label == "source_mixed":
+        doc["sourceEvidence"] = [_source_evidence(), None]
+    elif label == "wire_all_corrupt":
+        doc["wireReadEvidence"] = ["corrupt-wire-entry", 42]
+    elif label == "source_all_corrupt":
+        doc["sourceEvidence"] = [[], "corrupt-source-entry"]
+
+    parsed, errors = parse_policy_input(doc)
+    assert parsed is None
+    assert any(expected_index in error and "must be a JSON object" in error for error in errors)
+
+    completed, payload = _policy_cli(tmp_path, PIN / "a/ir.json", PIN / "b/ir.json", doc)
+    assert completed.returncode == 2, completed.stderr
+    assert payload is not None
+    assert payload["status"] == "not_evaluated"
+    assert payload["verdicts"] == {"wire": "not_evaluated", "source": "not_evaluated"}
+    assert any(expected_index in text for text in cast(list[str], payload["diagnostics"]))
+
+
+def test_all_valid_evidence_keeps_evaluated_verdicts() -> None:
+    doc = _policy_doc()
+    parsed, errors = parse_policy_input(doc)
+    assert parsed is not None, errors
+    assert len(parsed.wire_read_evidence) == 1
+    assert len(parsed.source_evidence) == 2
+    result = evaluate_policy(parsed, _diff(PIN / "a/ir.json", PIN / "b/ir.json", "1.0.0", "1.0.0"))
+    assert result.wire is Verdict.PASS
+    assert result.source is Verdict.VIOLATION
+    assert result.status is Decision.VIOLATION
+
+
 def test_missing_baseline_or_malformed_policy_is_not_evaluated_and_exit_2(tmp_path: Path) -> None:
     before = tmp_path / "does-not-exist.json"
     after = PIN / "b/ir.json"

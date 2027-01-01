@@ -386,7 +386,7 @@ Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tes
 | Metadata | `metadataChange` | `block` / `review` / `not_applicable` cho đổi pin `export`/`interface`/`composition` (`not_applicable` + có đổi metadata → `not_evaluated`). |
 | Major mới | `majorBump` | `block` hoặc `report`: breaking ở major mới luôn được báo đầy đủ trong `reportedBreakages` / `diagnostics`; `report` không chặn, `block` chặn. |
 | Source/API | `sourcePolicy.surfaces`, `sourcePolicy.onViolation` | Bề mặt được kiểm và hành động `block` / `report` khi có source violation. |
-| Bằng chứng | `wireReadEvidence`, `sourceEvidence` | Probe đọc có outcome + reason, và build call site cũ có outcome + reason, gắn đúng revision/reader/format/surface; thiếu hoặc mâu thuẫn → `not_evaluated`. |
+| Bằng chứng | `wireReadEvidence`, `sourceEvidence` | Probe đọc có outcome + reason, và build call site cũ có outcome + reason, gắn đúng revision/reader/format/surface; thiếu, mâu thuẫn hoặc có entry sai định dạng (kể cả khi entry khác hợp lệ) → `not_evaluated`, không bỏ qua entry hỏng. |
 
 Thiếu bất kỳ input bắt buộc nào, sai định dạng, revision động (`latest`), format/reader ngoài phạm vi, thiếu baseline/diff chưa đánh giá, hoặc delta `undetermined` → `verdict = not_evaluated` và CLI exit `2`; không bao giờ trả pass mặc định.
 
