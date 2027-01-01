@@ -22,6 +22,22 @@ uv run --locked ruff format --check .
 
 `uv run --locked pyright`, `uv run --locked ruff check .` và `uv run --locked ruff format --check .` là cổng toàn repo phải xanh cho mọi thay đổi. Phạm vi Python được duy trì gồm `src/`, `tests/`, `examples/`, `conformance/`, `consumer_packages/` và `adapter_packages/` (khai báo trong `[tool.pyright]` của `pyproject.toml`); `artifacts/` và `experiments/` là thư mục cục bộ, ngoài phạm vi này. Tồn đọng cũ (265 lỗi Ruff, 68 file chưa định dạng, 413 lỗi Pyright toàn repo) đã được sửa; đợt rà soát trên toàn bộ phạm vi được duy trì cũng đã sửa các lỗi còn sót trong `conformance/` và các package consumer/adapter, gồm import từ module định nghĩa thay vì module tái xuất và wiring host dùng chung giữa SQLite/PostgreSQL. Các lệnh Pyright giới hạn phía dưới vẫn giữ làm kiểm tra tập trung cho từng gói; ba cổng toàn repo này cũng là các bước Ruff/Pyright của workflow trong mục [Workflow regression](#workflow-regression-github-actions) ở dưới.
 
+## Ma trận lớp kiểm (schema / CLI / binary / SDK / host)
+
+Lane conformance hiện hành giữ nguyên ca SQLite/PostgreSQL và bổ sung ma trận lớp kiểm trên cùng một bộ vector hợp đồng (`conformance/layer_matrix/vectors.json`, đối chiếu [sổ constraint](json-schema-constraint-ledger.md)):
+
+```bash
+uv run python -m conformance.layer_matrix
+uv run python -m conformance --matrix
+uv run pytest tests/test_layer_matrix.py -q
+CODOLOGY_CHECKER_BINARY=path/to/codology-checker uv run python -m conformance.layer_matrix
+```
+
+- **Schema:** trình xử lý Draft 2020-12 độc lập (`jsonschema`) chạy trên `schema.json` do `generate_package(..., target="json-schema")` sinh ra. Schema chỉ chứng minh tập con cú pháp đã công bố; `scope.json` liệt kê phần chưa chứng minh, nên ca schema PASS/portable FAIL (CE-1 Int64 vượt `INT64_MAX`, CE-2 ngày không tồn tại, CE-4 trùng thành viên JSON) được giữ nguyên thành hai kết quả riêng.
+- **CLI / native binary / SDK:** `python -m codology.author.cli check-payload` (thoát `0` hợp lệ, `1` payload bị từ chối, `2` IR/definition/không hoàn tất), `codology-checker` độc lập (thoát `0` hợp lệ, `1` payload bị từ chối, `2` IR/definition sai, `3` không hoàn tất; đường dẫn qua `CODOLOGY_CHECKER_BINARY` hoặc tham số đầu tiên của `__main__`), và codec SDK TypeScript `@codology/minimal-ir` qua `node` trên `native/typescript/ir/dist/index.js`.
+- **Host:** payload đúng wire chạy qua action host khi thiếu grant bị từ chối với mã quyền `DENIED`; ma trận ghi ở cột `host`, không gán nhầm thành lỗi wire.
+- **Không đánh giá được:** thiếu IR, payload, binary hoặc SDK dist (hoặc không chạy được) cho ô `not_evaluated`, không bao giờ tính là pass. Exit `0` đầy đủ, `1` lệch hợp đồng, `2` có ô `not_evaluated` mà không có lỗi; đầu ra gồm bảng người đọc và một dòng JSON chuẩn hóa máy đọc.
+
 ### Native consumer trong container sạch
 
 Mục này kiểm tra hai bundle Rust/TypeScript được author ghim tách khỏi checkout

@@ -102,6 +102,18 @@ Stdout carries one canonical JSON result with `ok`, `status`, `exit_code`, exact
 
 For handoff to an environment without a checkout or build toolchain, build with `cargo build --release -p codology-checker` from `native/rust/` and ship the release executable plus [its usage document](native/rust/checker/README.md). The [distribution section](native/rust/README.md#distributing-the-standalone-checker) defines the exact shipped set, observed runtime requirements, and the reproducible isolated-sandbox check; platform support is claimed only for the tried Windows x64 environment.
 
+### Layered check matrix
+
+The conformance lane carries a layered matrix over one shared contract vector set, reporting `schema`, `cli`, `binary`, `sdk` and `host` separately:
+
+```bash
+uv run python -m conformance.layer_matrix          # matrix only, canonical JSON plus table
+uv run python -m conformance --matrix               # baseline lane plus matrix
+CODOLOGY_CHECKER_BINARY=path/to/codology-checker uv run python -m conformance.layer_matrix
+```
+
+A Draft 2020-12 schema proves only its asserted structural subset; `scope.json` names every unproven constraint, and a schema PASS never proves portable or host acceptance (for example CE-1 passes the schema and is rejected by the CLI, native checker and SDK codec). The native checker binary is optional: when the IR, payload, binary or SDK dist is absent or unrunnable, that cell is reported `not_evaluated`, never passed. A wire-valid payload denied by host authority is recorded on the `host` layer with its authority code (`DENIED`), never as a wire error. Exit codes are `0` complete, `1` contract mismatch, and `2` incomplete (`not_evaluated` present, no mismatch).
+
 ## Support and limitations
 
 - **Initial profile:** embedded Python + SQLite, with provider contracts designed so other backends can be added.

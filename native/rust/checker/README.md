@@ -67,6 +67,22 @@ segments, and identity/version labels use a lowercase identifier grammar.
 | `2` | `invalid_ir` / `invalid_definition` | Unsupported/invalid IR, or exact definition selection/conversion failed. |
 | `3` | `cannot_complete` | Missing/unreadable input or invalid CLI arguments (`diagnostic.path` is `/ir`, `/payload`, or `/definition`). |
 
+The Python author CLI `check-payload` exposes the same IR-driven portable check with three exit classes: `0` valid, `1` portable payload rejection, `2` cannot-complete/unsupported IR or definition selection. Its `--json` result uses the same value-free diagnostic fields.
+
+## Layer separation
+
+A generated JSON Schema proves **only its asserted Draft 2020-12 structural subset**; its `scope.json` sidecar lists the constraints left unproven (including Int64 range, Gregorian calendar day validity, Instant semantics and duplicate raw JSON members). Schema PASS is never complete portable validation and never proves host authority or live state: CE-1 (`"9223372036854775808"`) passes the schema and is rejected by the standalone binary, the Python CLI and the SDK codec. Host grants and approval are outside every wire checker; a wire-valid action without a grant is denied by the host with authority code `DENIED`, not with a wire error.
+
+The shared conformance matrix runs these surfaces together over one contract vector set:
+
+```sh
+uv run python -m conformance.layer_matrix
+uv run python -m conformance --matrix
+CODOLOGY_CHECKER_BINARY=path/to/codology-checker uv run python -m conformance.layer_matrix
+```
+
+Missing IR, payload, binary or SDK prerequisites are recorded `not_evaluated` (never passed); the lane exits `0` when complete, `1` on a contract mismatch, and `2` when incomplete.
+
 ## Observed runtime requirements and verified environment
 
 Verified environment (only): Windows x64 (`Windows 10.0.26300.10251`,

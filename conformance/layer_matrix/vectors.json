@@ -1,0 +1,170 @@
+{
+  "profile": "codology.layer-matrix/1",
+  "contract": "docs/dev/json-schema-constraint-ledger.md",
+  "ir": "tests/fixtures/structural-ir-v2-codec.json",
+  "definition": "domain.product@1.0.0",
+  "binaryEnv": "CODOLOGY_CHECKER_BINARY",
+  "binaryDefault": "native/rust/target/release/codology-checker",
+  "sdkProbe": "conformance/layer_matrix/sdk_probe.mjs",
+  "vectors": [
+    {
+      "id": "M01-valid-product",
+      "category": "valid_payload",
+      "contractRef": "ledger C19-C56; wire-valid structural /1 product",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M01-valid-product.json",
+      "expect": {
+        "schema": "pass",
+        "cli": {"status": "valid", "exit_class": 0},
+        "binary": {"status": "valid", "exit_class": 0},
+        "sdk": "accept"
+      }
+    },
+    {
+      "id": "M02-required-seq-missing",
+      "category": "schema_violation_required",
+      "contractRef": "ledger C22/C53; contract missing_required /fields/seq",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M02-required-seq-missing.json",
+      "expect": {
+        "schema": "fail",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "missing_required", "path": "/fields/seq"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "missing_required", "path": "/fields/seq"},
+        "sdk": {"decision": "reject", "code": "missing_required", "path": "/fields/seq"}
+      }
+    },
+    {
+      "id": "M03-closed-enum-unknown",
+      "category": "schema_violation_enum",
+      "contractRef": "ledger C43; closed enum member outside declared set",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M03-closed-enum-unknown.json",
+      "expect": {
+        "schema": "fail",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "closed_enum_unknown_member", "path": "/fields/status"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "closed_enum_unknown_member", "path": "/fields/status"},
+        "sdk": {"decision": "reject", "code": "closed_enum_unknown_member", "path": "/fields/status"}
+      }
+    },
+    {
+      "id": "M04-nested-value-invalid",
+      "category": "schema_violation_nested",
+      "contractRef": "ledger C46; nested inline Value inner domain",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M04-nested-value-invalid.json",
+      "expect": {
+        "schema": "fail",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/dimensions/label/type"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/dimensions/label/type"},
+        "sdk": {"decision": "reject", "code": "invalid_value", "path": "/fields/dimensions/label/type"}
+      }
+    },
+    {
+      "id": "M05-ce1-int64-overflow",
+      "category": "schema_pass_portable_fail",
+      "contractRef": "ledger CE-1 / C31; one past INT64_MAX, schema pattern PASS",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M05-ce1-int64-overflow.json",
+      "expect": {
+        "schema": "pass",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/seq", "expected": "signed 64-bit integer"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/seq", "expected": "canonical signed 64-bit integer string"},
+        "sdk": {"decision": "reject", "code": "invalid_value", "path": "/fields/seq"}
+      }
+    },
+    {
+      "id": "M06-ce2-calendar-date",
+      "category": "schema_pass_portable_fail",
+      "contractRef": "ledger CE-2 / C39; impossible Gregorian day, schema pattern PASS",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M06-ce2-calendar-date.json",
+      "expect": {
+        "schema": "pass",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/received_on", "expected": "valid YYYY-MM-DD"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "invalid_value", "path": "/fields/received_on", "expected": "valid proleptic Gregorian date"},
+        "sdk": {"decision": "reject", "code": "invalid_value", "path": "/fields/received_on"}
+      }
+    },
+    {
+      "id": "M07-ce4-duplicate-member",
+      "category": "schema_pass_portable_fail",
+      "contractRef": "ledger CE-4 / C54; duplicate raw JSON object member, invisible after parse",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M07-ce4-duplicate-member.json",
+      "expect": {
+        "schema": "pass",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "duplicate_json_member", "path": "/fields/sku"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "duplicate_json_member", "path": "/fields/sku"},
+        "sdk": {"decision": "reject", "code": "duplicate_json_member", "path": "/fields/sku"}
+      }
+    },
+    {
+      "id": "M08-ref-wrong-identity",
+      "category": "ref_portable_error",
+      "contractRef": "ledger C48; contract wrong_ref_identity /fields/warehouse/identity",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M08-ref-wrong-identity.json",
+      "expect": {
+        "schema": "fail",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "wrong_ref_identity", "path": "/fields/warehouse/identity"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "wrong_ref_identity", "path": "/fields/warehouse/identity"},
+        "sdk": {"decision": "reject", "code": "wrong_ref_identity", "path": "/fields/warehouse/identity"}
+      }
+    },
+    {
+      "id": "M09-unknown-field",
+      "category": "schema_violation_unknown_field",
+      "contractRef": "ledger C53; strict unknown-object-field rejection",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M09-unknown-field.json",
+      "expect": {
+        "schema": "fail",
+        "cli": {"status": "payload_invalid", "exit_class": 1, "code": "unknown_field", "path": "/fields/future"},
+        "binary": {"status": "payload_invalid", "exit_class": 1, "code": "unknown_field", "path": "/fields/future"},
+        "sdk": {"decision": "reject", "code": "unknown_field", "path": "/fields/future"}
+      }
+    },
+    {
+      "id": "M10-unsupported-ir-version",
+      "category": "unsupported_ir",
+      "contractRef": "ledger C01/C55; checked IR /2 required, unsupported version fails closed",
+      "ir": "conformance/layer_matrix/fixtures/ir/unsupported-ir-version.json",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M01-valid-product.json",
+      "expect": {
+        "schema": "not_evaluated",
+        "cli": {"status": "invalid_ir", "exit_class": 2, "code": "unsupported_ir_version", "path": "/irFormat"},
+        "binary": {"status": "invalid_ir", "exit_class": 2, "code": "unsupported_ir_version", "path": "/irFormat"},
+        "sdk": "not_evaluated"
+      }
+    },
+    {
+      "id": "M11-wrong-definition-version",
+      "category": "wrong_version_ir",
+      "contractRef": "ledger C20/C48; exact identity@version selection, no version fallback",
+      "definition": "domain.product@2.0.0",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M01-valid-product.json",
+      "expect": {
+        "schema": "not_evaluated",
+        "cli": {"status": "invalid_definition", "exit_class": 2, "code": "missing_definition", "path": "/definition"},
+        "binary": {"status": "invalid_definition", "exit_class": 2, "code": "missing_definition", "path": "/definition"},
+        "sdk": "not_evaluated"
+      }
+    },
+    {
+      "id": "M12-missing-ir",
+      "category": "missing_prerequisite",
+      "contractRef": "ledger C55; absent IR is reported not-evaluated, never pass",
+      "ir": "conformance/layer_matrix/fixtures/ir/absent-ir.json",
+      "payload": "conformance/layer_matrix/fixtures/payloads/M01-valid-product.json",
+      "expect": {
+        "schema": "not_evaluated",
+        "cli": "not_evaluated",
+        "binary": "not_evaluated",
+        "sdk": "not_evaluated"
+      }
+    }
+  ],
+  "hostCase": {
+    "id": "H01-wire-valid-without-grant",
+    "category": "host_authority_denial",
+    "contractRef": "ledger C18; live grants and approval are host-only, wire validity never implies authority",
+    "wireVector": "M01-valid-product",
+    "expect": {
+      "layer": "host",
+      "code": "DENIED",
+      "execution": false,
+      "wire_error": false
+    }
+  }
+}
