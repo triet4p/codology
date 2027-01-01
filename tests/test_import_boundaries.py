@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -256,6 +258,35 @@ def test_dynamic_import_mechanisms_are_rejected(source: str) -> None:
     assert violations[0].startswith(
         "codology.actions.outbox -> <dynamic import> [dynamic imports are forbidden]"
     )
+
+
+def test_runtime_entry_point_imports_pull_no_backend_sdk_or_host_layer() -> None:
+    code = (
+        "import sys; "
+        "import codology, codology.actions.engine, codology.actions.planning, "
+        "codology.actions.binding, codology.actions.ledger, codology.actions.results, "
+        "codology.actions.ports, codology.actions.function_call, codology.actions.outbox, "
+        "codology.actions.relay, codology.read.query, codology.read.schema, "
+        "codology.read.mapping, codology.adapters.sqlite.provider, "
+        "codology.adapters.sqlite.preflight, codology.adapters.sqlite.relay, "
+        "codology.adapters.sqlite.schema_migration; "
+        "forbidden = ("
+        "'codology.host', 'codology.adapters.postgres', 'codology.adapters.databricks', "
+        "'codology.evolution', 'codology.artifacts', 'codology.plugins', 'codology.adapter_sdk'); "
+        "loaded = sorted(m for m in sys.modules if m.startswith(forbidden)); "
+        "assert not loaded, loaded; "
+        "sdk = sorted(m for m in sys.modules if m.split('.', 1)[0] in "
+        "('psycopg', 'psycopg2', 'databricks', 'argon2', 'pydantic')); "
+        "assert not sdk, sdk; "
+        "assert codology.__version__ == '0.1.0'"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_documented_public_import_paths_remain_available() -> None:
