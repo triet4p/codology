@@ -367,6 +367,28 @@ Như vậy B tương thích ở chiều đọc dữ liệu cũ nhưng **không**
 
 Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tests/test_semantic_diff_replenishment.py -q`.
 
+### Đối chứng wire A/B trên bản A đóng băng đầy đủ
+
+Bảng dưới đo bằng các tệp nguyên gốc từ `a-full/` (materialize byte-for-byte từ ba bundle, build lại reader A Rust/TypeScript và nạp `wire_seed.py` gốc) cùng payload và IR đã ghim trong `b/`. Reader B là codec `wire_seed` gốc chạy với `b/wire.ir.json` (B chỉ thêm field nên không có gói B sinh riêng; không dùng generator hiện hành thay đối chứng). Mọi kết quả chỉ là **wire**, không suy sang tương thích mã nguồn.
+
+| Chiều | Reader / IR | Payload | Kết quả | Lý do / vị trí |
+| --- | --- | --- | --- | --- |
+| B ← A | `wire_seed` + `b/wire.ir.json` | `a-full/payloads/valid-oracle.json`, `a/payload-valid.json`, `a-full/payloads/valid-product-bounds.json` | accepted | `safety_stock` **vắng**, giữ vắng khi encode lại (không bịa `0`/`null`); oracle `3/1/10 → 2/8` |
+| B ← B | `wire_seed` + `b/wire.ir.json` | `b/payload-absent.json` | accepted | `safety_stock` **vắng**, giữ vắng khi encode lại |
+| B ← B | `wire_seed` + `b/wire.ir.json` | `b/payload-zero.json` | accepted | `safety_stock = 0` (`"0"` trên wire), giữ nguyên |
+| B ← B | `wire_seed` + `b/wire.ir.json` | `b/payload-positive.json` | accepted | `safety_stock = 7` (`"7"` trên wire), giữ nguyên |
+| B ← B | `wire_seed` + `b/wire.ir.json` | `b/payload-null.json` | rejected · field_error | `NullNotAllowed` tại `fields.safety_stock` |
+| A ← B | Python/Rust/TS A gốc + `a/wire.ir.json` | `b/payload-absent.json` (không có field mới) | accepted | vắng `safety_stock`, encode lại không thêm field |
+| A ← B | Python/Rust/TS A gốc + `a/wire.ir.json` | `b/payload-zero.json`, `b/payload-positive.json`, `b/payload-null.json` | rejected · field_error | `UnknownField` tại `fields.safety_stock` (lỗi field-set, **không** phải lỗi version) |
+| A ← B | Python/Rust/TS A gốc + `a/wire.ir.json` | biến thể chỉ đổi `version` thành `1.1.0` | rejected · version_format_mismatch | `UnknownDefinition` tại `payload.identity/version` |
+| A ← B | Python/Rust/TS A gốc + `a/wire.ir.json` | biến thể chỉ đổi `wireFormat` | rejected · version_format_mismatch | `UnsupportedWireFormat` tại `wireFormat` |
+| A ← B | TS A gốc + `b/wire.versioned.ir.json` + payload hỏng | `b/malformed.payload.json` | rejected · version_format_mismatch | `INVALID_IR` tại `IR.metadata` trước khi đọc payload |
+| A (dynamic) ← B | Rust A gốc + `b/wire.ir.json` | `b/payload-absent.json` / `zero` / `positive` | accepted | reader IR-driven chấp nhận và `--out` giữ nguyên trạng thái vắng / `"0"` / `"7"` (**không mất field**) |
+| A (dynamic) ← B | Rust A gốc + `b/wire.ir.json` | `b/payload-null.json` | rejected · field_error | `NullNotAllowed` tại `fields.safety_stock` |
+| A (generated) ← B | TS A gốc + `b/wire.ir.json` | `b/payload-absent.json` / `zero` / `positive` / `null` | rejected · field_error | `GeneratedSchemaMismatch` tại `replenishment.product@1.0.0.fields` (`expected 4 fields; found 5 fields`) trước khi đọc payload |
+
+Rust A ở chế độ IR động **chịu đọc** field lạ và ghi lại đúng field đó, nhưng điều đó **không** có nghĩa ghi an toàn: gói A sinh không có `safety_stock` trong lược đồ đã generate (TS A chặn bằng `GeneratedSchemaMismatch` ở trên) nên không đại diện được field mới khi ghi theo hợp đồng A. Hai chiều được ghi riêng; không có giá trị mặc định `0`/`null` nào được tổng hợp cho `safety_stock` vắng. Bằng chứng chạy: `uv run pytest tests/test_semantic_diff_replenishment_wire_ab.py -q`.
+
 ## Chính sách tương thích có chiều (`codology.evolution.policy`)
 
 `evaluate_policy(PolicyInput, DiffResult)` và `python -m codology.evolution.cli policy` tách riêng hai chiều đánh giá, không suy chiều ngược và không mặc định xanh:

@@ -95,6 +95,7 @@ IR document. B/C bytes under `b/` and `c/` are untouched.
 ```sh
 uv run pytest tests/test_semantic_diff_replenishment.py -q
 uv run pytest tests/test_semantic_diff_replenishment_full_a.py -q
+uv run pytest tests/test_semantic_diff_replenishment_wire_ab.py -q
 uv run python -m codology.evolution.cli diff \
   --before-ir conformance/evolution/fixtures/pinned/a/ir.json \
   --after-ir conformance/evolution/fixtures/pinned/b/ir.json \
