@@ -31,7 +31,7 @@ Success: `decide` prints proposals with quantities **7** (`product-1`: 3 on hand
 
 ## Generating domain packages
 
-From one checked structural IR `/2` document, the public Python API generates a complete Rust or TypeScript domain package in memory with deterministic file bytes and generation metadata:
+From one checked structural IR `/2` document, the public Python API generates a complete Rust, TypeScript or JSON Schema package in memory with deterministic file bytes and generation metadata:
 
 ```python
 from codology import generate_package
@@ -42,7 +42,9 @@ for path, content in package.files.items():
 print(package.metadata.source_ir_identity, package.metadata.generator_version)
 ```
 
-`target` is `"rust"` or `"typescript"`, and optional `options` accepts `GenerateOptions` or a validated option mapping. Invalid IR versions, targets, options or backend generation raise `GenerateError` with a structured `diagnostic` and never return a package.
+`target` is `"rust"`, `"typescript"` or `"json-schema"`, and optional `options` accepts `GenerateOptions` or a validated option mapping. For `json-schema`, `definition` (`identity@version`) selects the exact definition revision; when the IR contains more than one instance definition, selection is mandatory and a missing or unresolved definition fails closed. Invalid IR versions, targets, options or backend generation raise `GenerateError` with a structured `diagnostic` and never return a package.
+
+The JSON Schema target emits `schema.json` (Draft 2020-12, `codology.json-schema.payload/1`) and `scope.json` (machine-readable scope manifest) for one exact definition revision. It asserts the declared structural subset (`type`, `const`, `enum`, `required`, `properties`, `$defs`/local `$ref`, `unevaluatedProperties`, `items`, `uniqueItems`, `not`, `anyOf`, `pattern`) with deterministic ordering and no `format` assertion. `scope.json` lists all 56 ledger constraints with their layer, asserted keywords and explicit unproven reasons (for example Int64 range, Gregorian calendar day validity, Instant semantics and duplicate raw JSON members): **schema PASS is not complete portable validation and never proves host authority or live state**.
 
 The same operation is available through the author CLI:
 
@@ -51,13 +53,13 @@ uv run python -m codology.author.cli generate \
   --ir path/to/checked-ir.json --target typescript --out path/to/consumer
 ```
 
-`--ir` reads one checked structural IR `/2` document; `--target` is `rust` or `typescript`; `--out` is the consumer package directory; repeatable `--option NAME=VALUE` passes typed `GenerateOptions` entries (JSON literals or plain strings). Add `--json` for machine-readable canonical JSON on stdout (`GeneratedPackage` on success, `GenerateDiagnostic` on failure); without it, human text goes to stdout on success and stderr on failure. Exit codes are `0` for success, `1` for invalid input (target, options, IR or malformed `--option`), and `2` for cannot-complete failures (generation, protected generated files, manifests or filesystem) or CLI usage errors. Diagnostics use value-free tokens for untrusted options, keys, targets and usage arguments so paths are never echoed. Files are staged before writing, so any failure leaves the output directory unchanged.
+`--ir` reads one checked structural IR `/2` document; `--target` is `rust`, `typescript` or `json-schema`; `--out` is the consumer package directory; repeatable `--option NAME=VALUE` passes typed `GenerateOptions` entries (JSON literals or plain strings), for example `--option definition=domain.product@1.0.0` for the JSON Schema target. Add `--json` for machine-readable canonical JSON on stdout (`GeneratedPackage` on success, `GenerateDiagnostic` on failure); without it, human text goes to stdout on success and stderr on failure. Exit codes are `0` for success, `1` for invalid input (target, options, IR or malformed `--option`), and `2` for cannot-complete failures (generation, protected generated files, manifests or filesystem) or CLI usage errors. Diagnostics use value-free tokens for untrusted options, keys, targets and usage arguments so paths are never echoed. Files are staged before writing, so any failure leaves the output directory unchanged.
 
 ### Generation time vs consumption time
 
 | Phase | Needs Python | Inputs | Output |
 | --- | --- | --- | --- |
-| Generation (author/build machine) | **Yes** — `codology` Python API or `python -m codology.author.cli generate` | One checked structural IR `/2` document, target, typed options | Deterministic Rust or TypeScript package files plus generation metadata |
+| Generation (author/build machine) | **Yes** — `codology` Python API or `python -m codology.author.cli generate` | One checked structural IR `/2` document, target, typed options | Deterministic Rust, TypeScript or JSON Schema package files plus generation metadata |
 | Consumption (Rust/TypeScript consumer) | **No** — Cargo/`tsc`/Node only | The generated package and its local declared dependencies (`codology-ir`, `@codology/minimal-ir`) | Typed domain values decoded from untrusted wire JSON and encoded back |
 
 Consumers build from local path/folder dependencies; they do not import author-checkout Python modules, run Python hooks, or install Python. The statically typed domain path uses generated types and a codec that embeds the checked IR as a static constant parsed by the local SDK — it does not dynamically load an external IR file at runtime. Dynamic discovery readers (for example `structural-ir-reader`) still read a checked IR document explicitly.

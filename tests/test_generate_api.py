@@ -114,7 +114,7 @@ def test_one_ir_generates_both_complete_packages_with_reproducible_metadata() ->
     assert isinstance(rust, GeneratedPackage)
     assert isinstance(ts, GeneratedPackage)
     assert isinstance(rust.metadata, GenerationMetadata)
-    assert frozenset({"rust", "typescript"}) == GENERATE_TARGETS
+    assert frozenset({"rust", "typescript", "json-schema"}) == GENERATE_TARGETS
     assert frozenset(rust.files) == RUST_FILES
     assert frozenset(ts.files) == TS_FILES
     assert rust.metadata.target == "rust"
@@ -131,6 +131,7 @@ def test_one_ir_generates_both_complete_packages_with_reproducible_metadata() ->
         assert meta.api_version == GENERATE_API_VERSION
         assert meta.generator_version == GENERATE_API_VERSION
         assert set(meta.backend_versions) == {
+            "json_schema_gen",
             "rust_type_model_gen",
             "rust_codec_gen",
             "ts_type_model_gen",
@@ -195,6 +196,7 @@ def test_canonical_mapping_and_options_are_reproducible_and_order_independent() 
         "rust_ir_dependency_path": "../../ir",
         "include_source_ir": True,
         "package_label": "catalog-v2",
+        "definition": None,
     }
     assert with_source.metadata.options_fingerprint != expected.metadata.options_fingerprint
     assert (
@@ -281,7 +283,7 @@ def test_wrong_ir_version_and_bad_target_have_distinct_structured_diagnostics() 
         assert diagnostic.code == "unsupported_target"
         assert diagnostic.path == "target"
         assert diagnostic.stage == "input"
-        assert diagnostic.details["expected"] == ["rust", "typescript"]
+        assert diagnostic.details["expected"] == ["json-schema", "rust", "typescript"]
         assert diagnostic.details["actual"] == expected_actual
         if isinstance(bad_target, str) and bad_target:
             assert bad_target not in diagnostic.to_json().decode("utf-8")

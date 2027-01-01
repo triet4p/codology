@@ -18,7 +18,13 @@ from dataclasses import dataclass, field, fields
 from types import MappingProxyType
 from typing import Final, Literal, cast
 
-from codology.author import rust_codec_gen, rust_type_model_gen, ts_codec_gen, ts_type_model_gen
+from codology.author import (
+    json_schema_gen,
+    rust_codec_gen,
+    rust_type_model_gen,
+    ts_codec_gen,
+    ts_type_model_gen,
+)
 from codology.model.ir import IrNonCanonicalValue
 from codology.model.structural_ir import (
     IR_FORMAT_V2,
@@ -28,8 +34,8 @@ from codology.model.structural_ir import (
 from codology.model.structural_ir_export import canonical_structural_ir_bytes
 
 GENERATE_API_VERSION: Final = "0.1.0"
-GENERATE_TARGETS: Final[frozenset[str]] = frozenset({"rust", "typescript"})
-GenerateTarget = Literal["rust", "typescript"]
+GENERATE_TARGETS: Final[frozenset[str]] = frozenset({"rust", "typescript", "json-schema"})
+GenerateTarget = Literal["rust", "typescript", "json-schema"]
 
 GENERATE_STAGES: Final[frozenset[str]] = frozenset({"input", "options", "ir", "generation"})
 GENERATE_ERROR_CODES: Final[frozenset[str]] = frozenset(
@@ -44,6 +50,7 @@ GENERATE_ERROR_CODES: Final[frozenset[str]] = frozenset(
 )
 
 _BACKEND_VERSIONS: Final[Mapping[str, str]] = {
+    "json_schema_gen": json_schema_gen.GENERATOR_VERSION,
     "rust_type_model_gen": rust_type_model_gen.GENERATOR_VERSION,
     "rust_codec_gen": rust_codec_gen.GENERATOR_VERSION,
     "ts_type_model_gen": ts_type_model_gen.GENERATOR_VERSION,
@@ -51,6 +58,7 @@ _BACKEND_VERSIONS: Final[Mapping[str, str]] = {
 }
 _DEPENDENCY_PATH: Final = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$")
 _LABEL: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_DEFINITION: Final = re.compile(r"^\S.*@\S.*$")
 _BACKEND_CODE: Final = re.compile(r"^[a-z][a-z0-9_]*$")
 _UNRECOGNIZED_OPTION_TOKEN: Final = "redacted-option"
 _READER_SOURCE: Final = "codology.model.structural_ir.StructuralIrError"
@@ -178,17 +186,19 @@ class GenerateError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class GenerateOptions:
-    """Closed, validated generation options shared by both targets.
+    """Closed, validated generation options shared by all targets.
 
     ``rust_ir_dependency_path`` sets the relative ``codology-ir`` path in the
     Rust ``Cargo.toml``; ``include_source_ir`` adds the canonical checked IR to
     the file set; ``package_label`` is a stable metadata label that never
-    changes generated code.
+    changes generated code; ``definition`` selects the exact ``identity@version``
+    payload definition for the ``json-schema`` target.
     """
 
     rust_ir_dependency_path: str = "../../ir"
     include_source_ir: bool = False
     package_label: str | None = None
+    definition: str | None = None
 
     def __post_init__(self) -> None:
         _validate_option_values(self.to_dict())
@@ -216,6 +226,7 @@ class GenerateOptions:
             rust_ir_dependency_path=cast(str, values["rust_ir_dependency_path"]),
             include_source_ir=cast(bool, values["include_source_ir"]),
             package_label=cast(str | None, values["package_label"]),
+            definition=cast(str | None, values["definition"]),
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -223,6 +234,7 @@ class GenerateOptions:
             "rust_ir_dependency_path": self.rust_ir_dependency_path,
             "include_source_ir": self.include_source_ir,
             "package_label": self.package_label,
+            "definition": self.definition,
         }
 
     def fingerprint(self) -> str:
@@ -233,6 +245,7 @@ def _validate_option_values(values: Mapping[str, object]) -> None:
     _check_dependency_path(values["rust_ir_dependency_path"])
     _check_bool(values["include_source_ir"], "include_source_ir")
     _check_label(values["package_label"])
+    _check_definition(values["definition"])
 
 
 def _option_actual_token(value: object) -> str:
@@ -279,6 +292,16 @@ def _check_label(value: object) -> None:
             "package_label",
             "package_label must be a short alphanumeric label or None",
             "label of 1..64 ASCII letters/digits/._- or None",
+            value,
+        )
+
+
+def _check_definition(value: object) -> None:
+    if value is not None and (not isinstance(value, str) or not _DEFINITION.fullmatch(value)):
+        raise _option_error(
+            "definition",
+            "definition must be formatted as identity@version or None",
+            "identity@version or None",
             value,
         )
 
@@ -584,7 +607,7 @@ def _generation_error(target: GenerateTarget, error: Exception) -> GenerateError
 def _generate_files(
     target: GenerateTarget, canonical: bytes, options: GenerateOptions
 ) -> dict[str, bytes]:
-    generated: Mapping[str, str] = {}
+    generated_bytes: Mapping[str, bytes] = {}
     generation_failure: GenerateError | None = None
     try:
         if target == "rust":
@@ -592,14 +615,20 @@ def _generate_files(
                 canonical.decode("utf-8"),
                 ir_dependency_path=options.rust_ir_dependency_path,
             )
-        else:
+            generated_bytes = {name: text.encode("utf-8") for name, text in generated.items()}
+        elif target == "typescript":
             generated = ts_codec_gen.generate_ts_codec_package(canonical)
             generated = {**generated, "package.json": '{"type": "module"}\n'}
+            generated_bytes = {name: text.encode("utf-8") for name, text in generated.items()}
+        else:
+            generated_bytes = json_schema_gen.generate_json_schema_package(
+                canonical, definition=options.definition
+            )
     except Exception as error:
         generation_failure = _generation_error(target, error)
     if generation_failure is not None:
         raise generation_failure
-    files = {name: text.encode("utf-8") for name, text in generated.items()}
+    files = dict(generated_bytes)
     if options.include_source_ir:
         files["source-ir.json"] = canonical
     return dict(sorted(files.items()))
@@ -616,7 +645,7 @@ def generate_package(
     ``source`` is UTF-8 bytes, JSON text, or a decoded JSON object accepted by
     ``read_structural_ir``; canonical JCS bytes of that checked document define
     the source identity and digest shared by every backend. ``target`` is the
-    closed literal ``"rust"`` or ``"typescript"``. Every failure raises
+    closed literal ``"rust"``, ``"typescript"`` or ``"json-schema"``. Every failure raises
     :class:`GenerateError` with a structured :class:`GenerateDiagnostic` and no
     file set is returned.
     """

@@ -37,6 +37,7 @@ dev = [
     "psycopg[binary]==3.3.9",
     "argon2-cffi==25.1.0",
     "pydantic>=2,<3",
+    "jsonschema>=4.23",
 ]
 
 [tool.pytest.ini_options]
