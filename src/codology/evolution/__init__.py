@@ -35,6 +35,14 @@ from codology.evolution.migration_rust import (
     RustMigrationGeneration,
     generate_rust_migration,
 )
+from codology.evolution.migration_ts import (
+    TsContractPin,
+    TsGeneratedFile,
+    TsMappingObligation,
+    TsMigrationGeneration,
+    TsMigrationGenerationError,
+    generate_ts_migration,
+)
 from codology.evolution.policy import (
     POLICY_RESULT_FORMAT,
     REVERSE_DIRECTION,
@@ -138,6 +146,11 @@ __all__ = [
     "StructuralDiffResult",
     "SupportScope",
     "SurfaceVerdict",
+    "TsContractPin",
+    "TsGeneratedFile",
+    "TsMappingObligation",
+    "TsMigrationGeneration",
+    "TsMigrationGenerationError",
     "UnknownFieldPolicy",
     "Verdict",
     "WireReadEvidence",
@@ -150,6 +163,7 @@ __all__ = [
     "evaluate_policy",
     "extract_definitions",
     "generate_rust_migration",
+    "generate_ts_migration",
     "pair_revisions",
     "parse_policy_input",
 ]

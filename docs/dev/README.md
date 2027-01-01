@@ -43,6 +43,7 @@
 - **Host:** [artifact channel](artifact-channel.md) → [resolve revision đã pin](revision-resolution.md) → [migration schema](schema-migration.md)/[representation](representation-migration.md) → [rollout/rollback khi còn pending](rollout-pending.md); theo [Schema Evolution](../official/design/schema-evolution.md) và [quality & compatibility policy](../official/design/quality-compatibility-policy.md).
 - **Consumer:** [hợp đồng tương thích consumer](consumer-compatibility.md) và [Consumer Contract](../official/design/consumer-contract.md); pinned revision thắng default, re-query lấy ref mới, không tự downgrade hay retarget ref/cursor.
 - **Khung migration Rust:** [khung migration Rust](semantic-diff.md#khung-migration-rust) — `codology.evolution.generate_rust_migration` ghim hợp đồng theo digest, tách file generator khỏi module ánh xạ ứng dụng (sinh lại không ghi đè), và trả lỗi `missing_mapping` thay vì bịa giá trị.
+- **Khung migration TypeScript:** [khung migration TypeScript](semantic-diff.md#khung-migration-typescript) — `codology.evolution.generate_ts_migration` ghim hợp đồng theo digest và `bigint` cho số nguyên chính xác, tách file generator khỏi `src/application.ts` (sinh lại không ghi đè), từ chối field lạ ở biên và trả lỗi `missing_mapping` thay vì bịa giá trị.
 
 ## Tài liệu
 

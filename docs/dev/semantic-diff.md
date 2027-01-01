@@ -575,3 +575,43 @@ uv run pytest -q tests/test_evolution_migration_rust.py
 uv run pyright src/codology/evolution/migration_rust.py src/codology/evolution/migration_rust_model.py src/codology/evolution/migration_rust_code.py src/codology/evolution/__init__.py tests/test_evolution_migration_rust.py
 uv run ruff check src/codology/evolution/migration_rust.py src/codology/evolution/migration_rust_model.py src/codology/evolution/migration_rust_code.py src/codology/evolution/__init__.py tests/test_evolution_migration_rust.py docs/dev/semantic-diff.md
 ```
+
+## Khung migration TypeScript
+
+`codology.evolution.generate_ts_migration` (đồng thời xuất từ `codology.evolution`) sinh khung migration TypeScript từ **đúng hai tệp IR đã ghim** và hai gói domain TypeScript đã sinh từ chính hai digest IR đó. API không tra `latest`, không chọn bản gần nhất và không nhận chỉ một nhãn version: `source_ir`/`destination_ir` là tệp ghim tường minh, còn gói domain phải có `package.json` với tên/version chính xác và `src/index.ts` mang header sinh khớp canonical IR SHA-256. Vì vậy A và B cùng nhãn `replenishment.product@1.0.0` nhưng khác schema bị phân biệt bằng digest, và tráo gói A cho nguồn B bị từ chối ngay khi sinh.
+
+- **File generator sở hữu:** `package.json` (dependency ghim version chính xác, không `^`/`~`/`latest`/`*`; gói migration `replenishment-product-migration`, `type: module`), `tsconfig.json` (NodeNext, `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, phát `dist/`) và `src/index.ts` (hằng identity/version/IR format/canonical IR SHA-256/file SHA-256/contract pin/tên gói domain + version chính xác, import kiểu và hằng từ hai gói domain đã ghim, kiểm tra hợp đồng, bản sao an toàn, kiểu presence và interface ánh xạ). Sinh lại luôn thay ba file này.
+- **File ứng dụng sở hữu:** `src/application.ts`. Generator chỉ tạo stub khi file chưa có; khi đã có thì giữ nguyên từng byte, kể cả sau khi sửa logic viết tay. Không dùng marker comment trong file bị ghi đè.
+- **Sao chép an toàn:** chỉ các field trùng tên, kiểu và presence ở hai IR (`name`, `on_hand`, `reserved_stock`) và các ref có cùng đích identity/version/schema khóa (`supplier`, `warehouse`) được sinh mã sao chép. Số nguyên dùng `bigint` của TypeScript, giữ chính xác giá trị int64 (kể cả `"9007199254740993"` khi giải mã payload wire dạng chuỗi thập phân), không đi qua `number`/float. Ref được dựng lại đúng kiểu đích từ khóa nguồn, không suy diễn lại kiểu/version.
+- **Quyết định ứng dụng:** field đích không có bản sao an toàn (`reorder_target`) sinh method ánh xạ trong interface `ProductMapping`; field nguồn optional bị bỏ (`safety_stock`) sinh kiểu presence có discriminator (`absent`, `present_zero`, `present_positive`, `present_negative`) và method disposition trả `SafetyStockDisposition` (`"discarded"`). Không sinh `0`/`null`/giá trị mặc định; B giữ phân biệt vắng/0/dương/âm, còn C không có field `safety_stock` hay `target_stock`.
+- **Biên kiểm tra và fail-closed:** `validateSource` chạy trước ánh xạ (kiểm tra hằng hợp đồng của gói domain nguồn, từ chối field lạ, field bắt buộc thiếu, `null` cho field không nullable, `undefined` hiện diện và số `number` thay cho `bigint`); lỗi nguồn là `invalid_source`, tách bạch với `missing_mapping`. Stub viết tay trả `MappingGap` thất bại; `migrate()` trả `MigrationResult` phân biệt (`{ ok: false, error }` với `kind: "missing_mapping"`, `requirement`, tên field đầy đủ `replenishment.product.reorder_target` rồi `replenishment.product.safety_stock`, cùng identity/version/contract pin của cả hai phía), không bao giờ trả destination một phần hay destination bịa đặt. `validateDestination` chạy sau khi dựng đích; một probe Node thoát mã `1` khi còn thiếu ánh xạ.
+- **Thứ tự kiểm:** `validateSource` → các ánh xạ (`mapReorderTarget`) → presence + disposition (`disposeSafetyStock`) → dựng `DestinationProduct` → `validateDestination`. An toàn kiểu nhờ `bigint` và `exactOptionalPropertyTypes`; từ chối field lạ ở biên đảm bảo unknown khác với field đã biết bị bỏ.
+- **Posture của generator:** trả report `status = scaffolding_only`, `migrationReady = false` kèm danh sách `outstandingMappings`; sinh khung thành công không bao giờ là tuyên bố migration đã hoàn tất hay thành công.
+
+Ví dụ gọi API trong process (chưa có CLI riêng):
+
+```python
+from codology.evolution import generate_ts_migration
+
+report = generate_ts_migration(
+    source_ir=pinned / "b/wire.ir.json",
+    destination_ir=pinned / "c/wire.ir.json",
+    source_domain_package=work / "node_modules/@codology/replenishment-domain-b",
+    destination_domain_package=work / "node_modules/@codology/replenishment-domain-c",
+    object_identity="replenishment.product",
+    output_dir=work / "packages/replenishment-product-migration",
+)
+assert report.migration_ready is False
+assert [item.field_identity for item in report.outstanding_mappings] == [
+    "replenishment.product.reorder_target",
+    "replenishment.product.safety_stock",
+]
+```
+
+Bằng chứng chạy: `tests/test_evolution_migration_typescript.py` dùng generator `ts_domain_gen.py` lịch sử đã ghim trong `frozen-a-declarations.json` để dựng gói domain B/C (cùng `minimal-ir`/`wire-seed`) trong workspace tạm, biên dịch offline bằng `tsc` của repo, chạy probe Node giải mã payload B bằng codec đã ghim (on_hand `"9007199254740993"` giữ nguyên thành `bigint`), gọi `migrate()` với stub (Err `missing_mapping` `reorder_target`, exit `1`, không destination), kiểm tra các biên `null`/field lạ/float/`undefined`/thiếu field đều là `invalid_source` và presence `absent`/`present_zero`/`present_positive`/`present_negative`, sửa logic viết tay trong `src/application.ts` (sentinel + fingerprint), làm hỏng file generator rồi sinh lại để kiểm tra byte file ứng dụng và hành vi không đổi, file generator được khôi phục; khi chỉ còn thiếu disposition, lỗi là `missing_mapping` `replenishment.product.safety_stock`; khi hoàn tất, destination không chứa `safety_stock`, payload C mã hóa lại giữ `"9007199254740993"` và `reorder_target` lấy từ ánh xạ viết tay cho cả ba trạng thái vắng/0/dương.
+
+```bash
+uv run pytest -q tests/test_evolution_migration_typescript.py
+uv run pyright src/codology/evolution/migration_ts.py src/codology/evolution/migration_ts_model.py src/codology/evolution/migration_ts_code.py src/codology/evolution/migration_ts_check.py src/codology/evolution/__init__.py tests/test_evolution_migration_typescript.py
+uv run ruff check src/codology/evolution/migration_ts.py src/codology/evolution/migration_ts_model.py src/codology/evolution/migration_ts_code.py src/codology/evolution/migration_ts_check.py src/codology/evolution/__init__.py tests/test_evolution_migration_typescript.py docs/dev/semantic-diff.md
+```
