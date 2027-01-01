@@ -124,7 +124,7 @@
         "tests/test_wire_seed_exchange.py",
         "tests/test_evolution_registry.py"
       ],
-      "expected_collected": 125,
+      "expected_collected": 130,
       "expected_by_class": {
         "tests.test_corpus_a": 5,
         "tests.test_evolution_registry": 5,
@@ -133,7 +133,7 @@
         "tests.test_semantic_diff_cli": 14,
         "tests.test_semantic_diff_impact": 8,
         "tests.test_semantic_diff_ordering": 2,
-        "tests.test_semantic_diff_policy": 15,
+        "tests.test_semantic_diff_policy": 20,
         "tests.test_semantic_diff_replenishment": 7,
         "tests.test_semantic_diff_report": 8,
         "tests.test_semantic_diff_structural": 18,

@@ -306,11 +306,11 @@ uv run python tests/run_tiers.py --list             # liệt kê lane và mục 
 
 ### Lane evolution duy trì (A/B/C đã ghim)
 
-Hai lane mới được đăng ký trong `tests/test_tiers.json` nhưng **không** nằm trong `default` (điều kiện bật CI thật vẫn chờ owner chốt):
+Hai lane được đăng ký trong `tests/test_tiers.json`; chúng **không** nằm trong composite `default`, nhưng đã được nối thành hai bước riêng trong `.github/workflows/regression.yml` theo phạm vi hợp đồng đã ghim mà owner chốt (A→B, A→C và biến thể cùng-major; không tuyên bố so baseline tùy ý trên mọi PR):
 
 | Lane | Nội dung | Kỳ vọng |
 | --- | --- | ---: |
-| `evolution` | Bằng chứng semantic diff API/CLI, corpus A lịch sử, wire exchange, pin read/source A/B/C và sổ đăng ký baseline (`tests/test_evolution_registry.py`) | 125 node |
+| `evolution` | Bằng chứng semantic diff API/CLI, corpus A lịch sử, wire exchange, pin read/source A/B/C và sổ đăng ký baseline (`tests/test_evolution_registry.py`) | 130 node |
 | `evolution-policy` | Lệnh `python -m conformance.evolution.lane` đối chiếu `conformance/evolution/registry.json`: 66 digest gốc, 23 ràng buộc A-anchor và 11 ca diff/policy với exit 0/1/2/3 phân biệt | exit `0` khi tất cả khớp |
 
 ```bash
@@ -332,7 +332,7 @@ Bộ chạy `conformance` dùng hai topology độc lập, chung một expected 
 
 ### Workflow regression (GitHub Actions)
 
-Cổng mặc định cho pull request là workflow đã version hóa `.github/workflows/regression.yml` (chạy trên `pull_request`, `push` vào `main`, và gọi thủ công): checkout sạch, `setup-uv` + Python 3.13, `uv sync --locked` tôn trọng lockfile, rồi lần lượt ba cổng toàn repo `uv run --locked ruff check .` / `uv run --locked ruff format --check .` / `uv run --locked pyright`, đối chiếu selector bằng `--check`, và bốn lane bắt buộc `fast` / `scoped` / `import-boundary` / `conformance-subset` của selector versioned ở trên. Các lệnh sau đây là đúng các lệnh của workflow, chạy được nguyên văn ở local:
+Cổng mặc định cho pull request là workflow đã version hóa `.github/workflows/regression.yml` (chạy trên `pull_request`, `push` vào `main`, và gọi thủ công): checkout sạch, `setup-uv` + Python 3.13, `uv sync --locked` tôn trọng lockfile, rồi lần lượt ba cổng toàn repo `uv run --locked ruff check .` / `uv run --locked ruff format --check .` / `uv run --locked pyright`, đối chiếu selector bằng `--check`, và sáu lane bắt buộc `fast` / `scoped` / `import-boundary` / `conformance-subset` / `evolution` / `evolution-policy` của selector versioned ở trên. Các lệnh sau đây là đúng các lệnh của workflow, chạy được nguyên văn ở local:
 
 ```bash
 uv run --locked ruff check .
@@ -343,13 +343,15 @@ uv run --locked python tests/run_tiers.py --lane fast
 uv run --locked python tests/run_tiers.py --lane scoped
 uv run --locked python tests/run_tiers.py --lane import-boundary
 uv run --locked python tests/run_tiers.py --lane conformance-subset
+uv run --locked python tests/run_tiers.py --lane evolution
+uv run --locked python tests/run_tiers.py --lane evolution-policy
 ```
 
-Workflow không dùng secret hay dịch vụ ngoài, quyền chỉ có `contents: read`, và không bước nào được hạ mức lỗi hay bỏ qua khi đỏ: lỗi Ruff/Pyright, test fail, lane rỗng, skip trong lane bắt buộc hoặc lệch số thu thập đều làm workflow fail. Trên GitHub Actions các bước dừng tuần tự tại cổng đỏ đầu tiên; từng cổng vẫn chạy độc lập bằng đúng lệnh ở trên. Lệnh tổng hợp một lần của bốn lane kiểm tra là `uv run python tests/run_tiers.py --lane default`.
+Workflow không dùng secret hay dịch vụ ngoài, quyền chỉ có `contents: read`, và không bước nào được hạ mức lỗi hay bỏ qua khi đỏ: lỗi Ruff/Pyright, test fail, lane rỗng, skip trong lane bắt buộc, lệch số thu thập, vi phạm policy hoặc không đánh giá được đều làm workflow fail. Trên GitHub Actions các bước dừng tuần tự tại cổng đỏ đầu tiên; từng cổng vẫn chạy độc lập bằng đúng lệnh ở trên. Lệnh tổng hợp một lần của bốn lane kiểm tra nền là `uv run python tests/run_tiers.py --lane default`; hai lane evolution chạy như hai bước riêng trong workflow.
 
 Lane proof (`proof-*`: cài candidate, cross-process, cutover, ma trận runner) không nằm trong workflow mặc định và không chạy trên pull request. Chúng chỉ chạy qua `.github/workflows/proof.yml` khi gọi thủ công (`workflow_dispatch`) với đúng một lane được chọn theo claim; workflow proof không gắn với trigger pull request/push nên không chặn cổng mặc định. Ở local, gọi đích danh từng lane bằng `uv run python tests/run_tiers.py --lane <proof-lane>` như các lệnh ở trên.
 
-Trạng thái hiện tại của cổng (đo trên cây sạch): ba cổng toàn repo đạt 0 như ghi ở mục "Chạy kiểm tra" ở trên, và bốn lane kiểm tra bắt buộc giữ nguyên không đổi; workflow giữ tính fail-closed. Các quyết định còn mở thuộc quyền chủ dự án nằm ngoài repo: duyệt hệ điều hành runner (đề xuất `ubuntu-latest`), duyệt SHA các action đã pin (`actions/checkout`, `astral-sh/setup-uv`) trước khi merge, và bật required check trên nhánh bảo vệ — việc bật này chưa được xác nhận từ cấu hình GitHub của repo (tại thời điểm kiểm tra, nhánh `main` chưa được bảo vệ và chưa có ruleset nào), nên không tuyên bố đã bật; bật required check cần quyền owner trên GitHub.
+Trạng thái hiện tại của cổng (đo trên cây sạch): ba cổng toàn repo đạt 0 như ghi ở mục "Chạy kiểm tra" ở trên, bốn lane kiểm tra bắt buộc giữ nguyên và hai lane evolution đã nối theo phạm vi đã chốt; workflow giữ tính fail-closed. Các quyết định còn mở thuộc quyền chủ dự án nằm ngoài repo: duyệt hệ điều hành runner (đề xuất `ubuntu-latest`), duyệt SHA các action đã pin (`actions/checkout`, `astral-sh/setup-uv`) trước khi merge, và bật required check trên nhánh bảo vệ — việc bật này chưa được xác nhận từ cấu hình GitHub của repo (tại thời điểm kiểm tra, nhánh `main` chưa được bảo vệ và chưa có ruleset nào), nên không tuyên bố đã bật; bật required check cần quyền owner trên GitHub.
 
 ### Hai fixture miền độc lập
 

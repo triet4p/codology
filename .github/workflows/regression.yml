@@ -1,9 +1,12 @@
 # Cổng regression mặc định: ba cổng toàn repo (uv run --locked ruff check .,
-# uv run --locked ruff format --check ., uv run --locked pyright) và bốn lane
+# uv run --locked ruff format --check ., uv run --locked pyright) và sáu lane
 # kiểm tra của selector versioned tests/test_tiers.json (fast, scoped,
-# import-boundary, conformance-subset) qua tests/run_tiers.py. Mọi bước đều
-# fail-closed: không bước nào được hạ mức lỗi hay bỏ qua khi đỏ; lane rỗng,
-# skip trong lane bắt buộc, hoặc lệch số thu thập đều fail.
+# import-boundary, conformance-subset, evolution, evolution-policy) qua
+# tests/run_tiers.py. Hai lane evolution kiểm đúng phạm vi hợp đồng đã ghim
+# A→B, A→C và biến thể cùng-major theo policy inputs + bằng chứng đã đo;
+# không suy kết quả cho baseline tùy ý ngoài phạm vi. Mọi bước đều fail-closed:
+# không bước nào được hạ mức lỗi hay bỏ qua khi đỏ; lane rỗng, skip trong lane
+# bắt buộc, lệch số thu thập, vi phạm policy hoặc không đánh giá được đều fail.
 # Lane proof (cài candidate, cross-process, ma trận runner...) không nằm ở
 # đây — xem proof.yml, chỉ chạy khi gọi thủ công theo từng claim.
 # Còn mở cho quyết định của chủ dự án trước khi bật required check: hệ điều
@@ -75,3 +78,9 @@ jobs:
 
       - name: SQLite conformance subset lane
         run: uv run --locked python tests/run_tiers.py --lane conformance-subset
+
+      - name: Evolution contract lane
+        run: uv run --locked python tests/run_tiers.py --lane evolution
+
+      - name: Evolution policy lane
+        run: uv run --locked python tests/run_tiers.py --lane evolution-policy
