@@ -18,8 +18,9 @@ from conformance.layer_matrix.model import Vector
 
 def _cli_observation(config: Any, vector: Vector) -> Observation:
     """Fast in-process equivalent of the CLI probe for runner-level assertions."""
-    if not vector.path(config.root, "ir").is_file():
-        return Observation(CellStatus.NOT_EVALUATED, "not_evaluated", "missing ir", None)
+    for key in ("ir", "payload"):
+        if not vector.path(config.root, key).is_file():
+            return Observation(CellStatus.NOT_EVALUATED, "not_evaluated", f"missing {key}", None)
     result = check_portable_payload(
         vector.path(config.root, "ir").read_bytes(),
         vector.path(config.root, "payload").read_bytes(),
@@ -234,6 +235,35 @@ def test_tampered_m01_payload_is_not_evaluated_at_host_wire_stage(tmp_path: Path
     assert outcome.separation["host_input_digest_bound"] is True
     assert outcome.separation["wire_valid_host_denial_distinct"] is None
     assert outcome.exit_code == 2
+
+
+@pytest.mark.parametrize("missing_key", ["payload", "ir"])
+def test_missing_m01_prerequisite_keeps_matrix_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing_key: str
+) -> None:
+    config = load_config()
+    monkeypatch.setattr("conformance.layer_matrix.runner.probe_cli", _cli_observation)
+    absent = str(tmp_path / f"absent-m01-{missing_key}.json")
+    distorted = replace(
+        config,
+        vectors=tuple(
+            replace(vector, **{missing_key: absent}) if vector.id == "M01-valid-product" else vector
+            for vector in config.vectors
+        ),
+    )
+    outcome = run_matrix(distorted, workspace=tmp_path)
+    host_cell = next(cell for cell in outcome.cells if cell.layer is Layer.HOST)
+    report = cast(dict[str, Any], json.loads(outcome.to_json()))
+
+    assert host_cell.status is CellStatus.NOT_EVALUATED
+    assert f"missing {missing_key}" in host_cell.detail
+    assert host_cell.payload_digest is None
+    assert not outcome.failed
+    assert outcome.exit_code == 2
+    assert "INCOMPLETE" in outcome.verdict()
+    assert outcome.separation["host_input_digest_bound"] is None
+    assert outcome.separation["wire_valid_host_denial_distinct"] is None
+    assert len(report["cells"]) == 4 * len(distorted.vectors) + 1
 
 
 def test_mismatched_host_digest_violates_separation(

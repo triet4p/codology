@@ -242,7 +242,12 @@ def run_matrix(
         expected_digest = None
     else:
         host_observation = probe_host(active, active.host_case, scratch, wire_vector)
-        expected_digest = hashlib.sha256(wire_vector.path(root, "payload").read_bytes()).hexdigest()
+        payload_path = wire_vector.path(root, "payload")
+        expected_digest = (
+            hashlib.sha256(payload_path.read_bytes()).hexdigest()
+            if payload_path.is_file()
+            else None
+        )
     expected_identity = wire_vector.definition if wire_vector is not None else None
     binding_ok = (
         expected_digest is not None

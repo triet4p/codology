@@ -268,6 +268,9 @@ def probe_host(
     action from decoded fields. A wire-invalid payload stops here as
     ``not_evaluated`` and never claims a host denial on valid wire.
     """
+    missing = _missing_input(wire_vector, config, "ir", "payload")
+    if missing is not None:
+        return _not_evaluated(missing)
     raw = wire_vector.path(config.root, "payload").read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     checked = check_portable_payload(
