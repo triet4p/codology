@@ -44,10 +44,17 @@
         "tests/test_host_invoke.py",
         "tests/test_waiting.py",
         "tests/test_create_seam.py",
+        "tests/test_runtime_sqlite_grant_read.py",
+        "tests/test_runtime_sqlite_preview_no_write.py",
+        "tests/test_runtime_sqlite_preview_freshness.py",
+        "tests/test_runtime_sqlite_atomicity.py",
+        "tests/test_runtime_sqlite_replay_authority.py",
+        "tests/test_runtime_sqlite_pending_pin.py",
+        "tests/test_runtime_sqlite_recovery.py",
         "tests/test_replenishment_example_portable.py",
         "tests/test_portable_read_bounds.py::test_sqlite_portable_function_read_bounds"
       ],
-      "expected_collected": 245,
+      "expected_collected": 290,
       "expected_by_class": {
         "tests.test_query": 13,
         "tests.test_transaction": 13,
@@ -67,6 +74,13 @@
         "tests.test_host_invoke": 16,
         "tests.test_waiting": 15,
         "tests.test_create_seam": 8,
+        "tests.test_runtime_sqlite_grant_read": 6,
+        "tests.test_runtime_sqlite_preview_no_write": 4,
+        "tests.test_runtime_sqlite_preview_freshness": 6,
+        "tests.test_runtime_sqlite_atomicity": 9,
+        "tests.test_runtime_sqlite_replay_authority": 6,
+        "tests.test_runtime_sqlite_pending_pin": 4,
+        "tests.test_runtime_sqlite_recovery": 10,
         "tests.test_replenishment_example_portable": 1,
         "tests.test_portable_read_bounds": 1
       },
@@ -78,6 +92,7 @@
         "Invoke selector: test_transaction.py + test_invoke.py (retained above) + caller test_host_invoke.py + test_waiting.py",
         "Merged duplicate inside test_link_traversal.py: target-set consistency case subsumed by the fan-out/dedupe case (same setup, route execution, observer and measurement oracle)",
         "Guarded-create seam: tests/test_create_seam.py (real engine over file-backed SQLite)",
+        "Replenishment SQLite runtime profile: tests/test_runtime_sqlite_grant_read.py + test_runtime_sqlite_preview_no_write.py + test_runtime_sqlite_preview_freshness.py + test_runtime_sqlite_atomicity.py + test_runtime_sqlite_replay_authority.py + test_runtime_sqlite_pending_pin.py + test_runtime_sqlite_recovery.py (file-backed SQLite runtime modules, no provisioning)",
         "Replenishment example portable: tests/test_replenishment_example_portable.py (fresh-interpreter example decision over a SQLite fixture)",
         "Portable read bounds SQLite node: tests/test_portable_read_bounds.py::test_sqlite_portable_function_read_bounds (real SQLite fixture; the PostgreSQL node of the same file lives only in the opt-in proof-lab-read-bounds lane)"
       ]
@@ -87,9 +102,9 @@
       "selectors": [
         "tests/test_import_boundaries.py"
       ],
-      "expected_collected": 11,
+      "expected_collected": 12,
       "expected_by_class": {
-        "tests.test_import_boundaries": 11
+        "tests.test_import_boundaries": 12
       },
       "former": [
         "Locked import-boundary lane: tests/test_import_boundaries.py"
