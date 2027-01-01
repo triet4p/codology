@@ -97,8 +97,13 @@ uv run pytest tests/test_semantic_diff_replenishment.py -q
 uv run pytest tests/test_semantic_diff_replenishment_full_a.py -q
 uv run pytest tests/test_semantic_diff_replenishment_wire_ab.py -q
 uv run pytest tests/test_semantic_diff_replenishment_source_ab.py -q
+uv run pytest tests/test_semantic_diff_replenishment_bc.py -q
 uv run python -m codology.evolution.cli diff \
   --before-ir conformance/evolution/fixtures/pinned/a/ir.json \
   --after-ir conformance/evolution/fixtures/pinned/b/ir.json \
   --before-revision 1.0.0 --after-revision 1.0.0 --json
+uv run python -m codology.evolution.cli diff \
+  --before-ir conformance/evolution/fixtures/pinned/b/ir.json \
+  --after-ir conformance/evolution/fixtures/pinned/c/ir.json \
+  --before-revision 1.0.0 --after-revision 2.0.0 --json
 ```

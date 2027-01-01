@@ -367,6 +367,33 @@ Như vậy B tương thích ở chiều đọc dữ liệu cũ nhưng **không**
 
 Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tests/test_semantic_diff_replenishment.py -q`.
 
+### Đối chiếu breaking B/C trên IR ghim
+
+B→C (`b/ir.json` `1.0.0` → `c/ir.json` `2.0.0`) trả `changed` / CLI exit `1`, đúng bốn structural delta, không behavioral delta, không suy rename:
+
+| `deltaKind` | Path | `readDirection` |
+| --- | --- | --- |
+| `field_removed` | `/objectTypes/replenishment.catalog/replenishment.product/fields/target_stock` | `old_to_new` |
+| `field_removed` | `/objectTypes/replenishment.catalog/replenishment.product/fields/safety_stock` | `old_to_new` |
+| `field_added` | `/objectTypes/replenishment.catalog/replenishment.product/fields/reorder_target` | `new_to_old` |
+| `module_export_pin_changed` | `/modules/replenishment.catalog/exports/ObjectType/replenishment.product` | `not_applicable` |
+
+B có `safety_stock` còn C không, nên B→C có thêm `field_removed safety_stock` (không phải delta bịa); riêng A→C chỉ có đúng `field_removed target_stock`, `field_added reorder_target`, `module_export_pin_changed` và **không** có delta cho `safety_stock` hay các field giữ nguyên (`name`, `on_hand`, `reserved_stock`). Mọi delta field mang `reason` `no rename mapping is assumed`: hai tên field là hai delta độc lập, không có ánh xạ rename được xác nhận.
+
+Đồ thị impact của B→C chỉ gồm cạnh IR đã khai báo: `changed = [replenishment.product]`; `affected` là hai Action `replenishment.create_purchase_order`, `replenishment.place_purchase_order_from_proposal` (đường ảnh hưởng qua `param_type`) và `ObjectType replenishment.purchase_order` (qua `link`), tất cả `direct = true`. Ngoài các cạnh trên đường `affected`, báo cáo còn ghi 26 cạnh khai báo ở mức IR (gồm `reads`, `calls`, `effects`, `implements`, `composition_*`, `writes`, `payload`); chúng không đưa thêm định nghĩa nào vào `affected`. Hai Function trong behavior extension (`replenishment.available_stock_shortage`, `replenishment.replenishment_quantity`) có tham số tên `target_stock` nhưng **không** có cạnh kiểu tới `replenishment.product`, nên là bề mặt cần review chứ không phải bằng chứng graph truy cập field; handler body và consumer ngoài graph nằm ngoài đồ thị.
+
+Ranh giới impact (mặc định `externalConsumerState = unknown`, `undetermined = true`): `dependencyImpact.reason` nêu rõ "External consumers beyond the declared IR graph are unknown; empty lists in diagnostic fields are not verified absence. Handler bodies and runtime behavior remain undetermined." Chẩn đoán `out_of_scope` tại `/extensions/org.codology.behavior~11` có `knownConsumers: []`, `undetermined: true`, `readImpact`/`sourceImpact`/`migrationNeed = undetermined`; `unknown` và `verified_empty` sinh `canonical_bytes()` khác nhau và không bao giờ mặc định `verified_empty`.
+
+Chính sách dùng đúng input đã khai báo (`unknownFieldRead = reject`, `majorBump = report|block`): B `1.0.0` → biến thể C-like `1.0.0` (chiếu C field-set về cùng major, không sửa pin) bị chặn `violation` / CLI exit `3` với `same-major wire violation: field_removed .../fields/target_stock`; B `1.0.0` → C `2.0.0` phân biệt breaking đã dự kiến qua `majorBump`: `report` cho `no_violation` / CLI exit `1` nhưng vẫn liệt kê đầy đủ trong `reportedBreakages` (kèm `major bump report:`), còn `block` cho `violation` / exit `3`. Exit `1` trong bảng này là exit của `diff` (`changed`) hoặc `policy` (`no_violation` có breaking được báo), **không** phải exit của policy violation.
+
+```sh
+uv run pytest tests/test_semantic_diff_replenishment_bc.py -q
+uv run python -m codology.evolution.cli diff \
+  --before-ir conformance/evolution/fixtures/pinned/b/ir.json \
+  --after-ir conformance/evolution/fixtures/pinned/c/ir.json \
+  --before-revision 1.0.0 --after-revision 2.0.0 --json
+```
+
 ### Đối chứng wire A/B trên bản A đóng băng đầy đủ
 
 Bảng dưới đo bằng các tệp nguyên gốc từ `a-full/` (materialize byte-for-byte từ ba bundle, build lại reader A Rust/TypeScript và nạp `wire_seed.py` gốc) cùng payload và IR đã ghim trong `b/`. Reader B là codec `wire_seed` gốc chạy với `b/wire.ir.json` (B chỉ thêm field nên không có gói B sinh riêng; không dùng generator hiện hành thay đối chứng). Mọi kết quả chỉ là **wire**, không suy sang tương thích mã nguồn.
@@ -481,6 +508,8 @@ uv run python -m codology.evolution.cli policy \
 | A→B (`1.0.0`→`1.0.0`) | `pass` | `violation` (`rust` fail `E0063`, `typescript` pass) | `violation` / `3` khi `sourcePolicy.onViolation=block`; `no_violation` / `1` khi `report` | `safety_stock` optional: đọc payload A giữ vắng; call site Rust cũ gãy struct initializer. Hai verdict tách bạch. |
 | A→variant C cùng major (`tests/fixtures/evolution/policy/c-same-major.ir.json`) | `violation` | `pass` | `violation` / `3` | Chặn đúng `field_removed .../fields/target_stock` và `field_added .../fields/reorder_target`; C pin và dữ liệu thật không bị sửa. |
 | A→C (`1.0.0`→`2.0.0`) | `violation` | `violation` (`E0609`, `TS2339`) | `no_violation` / `1` với `majorBump=report`; `violation` / `3` với `block` | Breaking ở major mới luôn nằm trong `reportedBreakages`, không im lặng. |
+| B→biến thể C-like cùng major (`1.0.0`→`1.0.0`, chiếu C về cùng major trong bộ nhớ) | `violation` | `violation` (`E0609`, `TS2339`) | `violation` / `3` | Chặn `same-major wire violation: field_removed .../fields/target_stock`; B/C pin không đổi. |
+| B→C (`1.0.0`→`2.0.0`) | `violation` | `violation` (`E0609`, `TS2339`) | `no_violation` / `1` với `majorBump=report`; `violation` / `3` với `block` | `reportedBreakages` ghi rõ `major bump report:` cùng `field_removed target_stock`, `field_removed safety_stock`, `field_added reorder_target`. |
 | Thiếu baseline / thiếu input / ngoài phạm vi / thiếu bằng chứng | `not_evaluated` (hoặc chỉ vế tương ứng) | `not_evaluated` (hoặc chỉ vế tương ứng) | `not_evaluated` / `2` | Không xanh; diagnostic nêu đúng input còn thiếu. |
 
 ### Cổng CI đã nối (phạm vi đã chốt)
