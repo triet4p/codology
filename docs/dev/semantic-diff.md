@@ -178,11 +178,12 @@ Khoá ghép là `PairingKey(owner_identity, identity, kind)`, trong đó `owner_
 | `knownConsumers` | `known_consumers` | `tuple[str, ...]` |
 | `migrationNeed` | `migration_need` | `MigrationNeed` |
 | `undetermined` | `undetermined` | `bool` |
+| `deltaGroup`, `deltaKind` | `delta_group`, `delta_kind` | `str \| None` (chỉ thêm khi `diagnosticKind = "structural_delta"`; xem mục dưới) |
 
 Giá trị enum chính xác:
 
 - `ReportStatus`: `evaluated`, `not_evaluated`.
-- `DiagnosticKind`: `not_evaluated`, `pairing_refused`, `definition_removed`, `definition_added`.
+- `DiagnosticKind`: `not_evaluated`, `pairing_refused`, `definition_removed`, `definition_added`, `structural_delta`.
 - `ReadDirection`: `new_to_old`, `old_to_new`, `not_applicable`.
 - `Impact`: `none`, `minor`, `breaking`, `undetermined`.
 - `MigrationNeed`: `none`, `required`, `undetermined`.
@@ -205,3 +206,43 @@ Khi không có ca nào trên, `status = "evaluated"`, `pairs` gồm mọi `Pairi
 `DiffReport.to_dict()` trả dict chỉ gồm `None`, `bool`, `int`, `float` hữu hạn, `str`, `list`, `dict`; khoá đối tượng được xếp theo UTF-16 code units (JCS). `DiffReport.canonical_bytes()` mã hoá dict đó bằng `canonical_structural_ir_bytes` thành UTF-8 compact. `Diagnostic.to_dict()` dùng cùng quy tắc cho `beforeValue`/`afterValue`: `set`/`frozenset` được chuyển thành `list` sắp theo canonical bytes, nên thứ tự lặp tập không làm đổi báo cáo; giá trị không có dạng JSON chuẩn bị từ chối bằng `TypeError`.
 
 `diagnostics` được sắp theo canonical bytes của từng `diagnostic.to_dict()`; `pairedKeys`, `removedCandidates`, `addedCandidates` được sắp theo `(owner_identity, identity, kind)`. Báo cáo không chứa tên class Python, đường dẫn file nguồn hay JSON Pointer có chỉ số mảng trong phần danh sách khoá, nên đổi class khai báo, đổi đường dẫn nguồn hoặc đổi thứ tự mảng/tập không sinh delta giả và không đổi `canonical_bytes()`.
+
+## Delta cấu trúc và wire trên definition đã ghép
+
+`diff_structure(before, after)` trong `codology.evolution` trả `StructuralDiffResult(pairing, deltas, report)`: `pairing` là kết quả của `pair_revisions`, `deltas` là tuple `StructuralDelta` đã sắp xếp theo canonical bytes, còn `report` là `DiffReport` gồm cả chẩn đoán ghép cặp ở trên lẫn chẩn đoán `DiagnosticKind.STRUCTURAL_DELTA` của từng delta. Khi `status != "evaluated"`, `deltas = ()` và `report` giữ nguyên chẩn đoán ghép cặp; không suy delta cho definition đổi tên hay tài liệu sai.
+
+Mỗi `StructuralDelta` mang `group` (`DeltaGroup`), `delta_kind`, `path`, `before_value`, `after_value`, `read_direction`, `reason`, `undetermined`, cùng `identity`/`owner`/`definition_kind`. Khi chiếu sang `Diagnostic`, `deltaGroup`/`deltaKind` được thêm vào JSON (khoá vẫn xếp theo JCS), còn `readImpact`, `sourceImpact`, `migrationNeed` luôn là `undetermined`, `knownDependencies`/`knownConsumers` rỗng: lớp này chỉ ghi nhận sự khác biệt quan sát được, không đánh giá chính sách, hành vi hay dependency impact. `undetermined = false` cho delta xác định được đúng trước/sau và chiều đọc; `undetermined = true` cho trường hợp thiếu fact ở một vế, giảm cardinality mà không chọn được phần tử, hoặc đổi tên chưa xác nhận.
+
+### Đường dẫn ổn định
+
+Delta path là JSON Pointer theo khoá định danh, **không dùng chỉ số mảng**: `/<section>/<owner.identity>/<identity>/<...>` cho definition, `/modules/<module.identity>/exports/<kind>/<identity>` cho export pin của module. Mỗi segment được escape theo RFC 6901 (`~` → `~0`, `/` → `~1`). Vì không phụ thuộc thứ tự mảng, đổi thứ tự definition/field/link/implements/members/exports/enum members không sinh delta giả và không đổi `canonical_bytes()`; `DefinitionRecord.path` (`/<section>/<index>`) của lớp ghép cặp vẫn giữ nguyên.
+
+### Bảng phủ IR theo 8 nhóm
+
+Chỉ đọc trường IR có thật ở `codology.ir.minimal/1` (`logicalType`, `fieldSpecs`) và `codology.ir.minimal/2` với `descriptorFormat` `/1` hoặc `/2` (`type.kind`, `scalar.name`, `constraints`, `enum.open`, `enum.members`, `valueRef.target`, `inlineValue.fields`, `required`, `nullable`, `unit`, `keyType`, `links`, `implements`, `contract`, `members`, `exported`, `modules[].exports`).
+
+| Nhóm (`DeltaGroup`) | Trường IR đọc | `delta_kind` | Chiều đọc |
+| --- | --- | --- | --- |
+| `field_constraint` | `fields`/`fieldSpecs` (tên, `type.kind`, `decimal.constraints.precision`, `valueRef.target`, `inlineValue.fields`), `keyType` | `field_added`, `field_removed`, `field_type_kind_changed`, `precision_changed`, `value_ref_target_changed`, `key_type_changed` | thêm ở sau → `new_to_old`; bỏ ở sau → `old_to_new`; đổi kind/target/keyType → cả hai chiều; precision tăng → `old_to_new`, giảm → `new_to_old` |
+| `domain_scalar_enum` | `type.name` hoặc `logicalType`; `enum.open`, `enum.members` | `scalar_name_changed`, `enum_open_changed`, `enum_member_added`, `enum_member_removed` | đổi scalar → cả hai chiều; `open` `false→true` → `old_to_new`, `true→false` → `new_to_old`; thêm token → `new_to_old`, bỏ token → `old_to_new` |
+| `presence` | `required`, `nullable` của field | `field_required_changed`, `field_nullable_changed` | sau chặt hơn (`required true` hoặc `nullable false`) → `new_to_old`; trước chặt hơn → `old_to_new`; một vế không khai fact → `undetermined = true` |
+| `unit_scale` | `unit`, `decimal.constraints.scale`, `money.constraints.currency`, `money.constraints.minor_unit_scale` | `unit_changed`, `scale_changed`, `currency_changed`, `minor_unit_scale_changed` | `unit`/`currency` đổi → cả hai chiều (không suy tỉ quy đổi); `scale`/`minor_unit_scale` tăng → `old_to_new`, giảm → `new_to_old` |
+| `link` | `links` (`name`, `target`, `cardinality`, `required`, `navigable`, `visibility`) | `link_added`, `link_removed`, `link_target_changed`, `link_cardinality_changed`, `link_required_changed`, `link_navigable_changed`, `link_visibility_changed` | thêm/bỏ → `new_to_old`/`old_to_new`; đổi target → cả hai chiều; `one→many` → `old_to_new`; `many→one` → `new_to_old` với `undetermined = true` và **không chọn phần tử**; `required` theo quy tắc presence; `navigable`/`visibility` → `not_applicable` |
+| `export` | `exported` của definition; `modules[].exports` (`kind`, `identity`, `version`) | `definition_export_changed`, `module_export_added`, `module_export_removed`, `module_export_pin_changed` | `not_applicable` (ranh giới module, không phải fact đọc payload) |
+| `interface` | `implements` (pin `identity`/`version`); field của Interface được báo ở 4 nhóm field với section `interfaces` | `implements_added`, `implements_removed`, `implements_version_changed` | `not_applicable` (ràng buộc contract tĩnh) |
+| `composition` | `contract` pin; `members` pin (`identity`/`version`) | `contract_changed`, `member_added`, `member_removed`, `member_version_changed`, `member_cardinality_decreased_ambiguous` | `contract` → `not_applicable`; thêm/bỏ member theo identity → `new_to_old`/`old_to_new`; đổi version pin → cả hai chiều; giảm số lượng kèm identity không khớp → `undetermined = true`, không tự chọn phần tử hay hợp nhất rename |
+
+Quy tắc chiều: khi một thay đổi không tương thích theo cả hai hướng (ví dụ đổi `scalar.name`, `unit`, `currency`, `valueRef.target`, `link.target`, `keyType`), lớp này sinh **hai** `StructuralDelta`/`Diagnostic` cùng `path`/`beforeValue`/`afterValue`, một cho `new_to_old` và một cho `old_to_new`; khi chỉ một vế đặt expectation chặt hơn hoặc bổ sung fact thì chỉ sinh đúng một chiều đó. Các thay đổi thuộc ranh giới module/contract tĩnh dùng `not_applicable`.
+
+### Điều IR không biểu diễn → undetermined / not_evaluated
+
+Không bịa trường cho các khía cạnh không có trong IR hiện hành: giá trị mặc định của field, miền giá trị số ngoài `decimal.precision`/`scale` và `money.currency`/`minor_unit_scale`, ngữ nghĩa thứ tự field, quy tắc xử lý field lạ/missing/null khi đọc, ánh xạ rename đã xác nhận, phần tử được giữ lại khi cardinality giảm, danh sách dependency/consumer, quyết định policy và nhu cầu migration. Những phần này được để `undetermined`, báo removed+added riêng hoặc chuyển cho các lớp phân tích sau; `irFormat` và `descriptorFormat` chỉ là metadata hai vế, không tự sinh delta.
+
+### Chạy kiểm tra
+
+```bash
+uv run pytest -q tests/test_semantic_diff_structural.py tests/test_semantic_diff_report.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_structural.py tests/test_semantic_diff_report.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_structural.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_structural.py docs/dev/semantic-diff.md
+```

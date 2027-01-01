@@ -33,6 +33,7 @@ class DiagnosticKind(StrEnum):
     PAIRING_REFUSED = "pairing_refused"
     DEFINITION_REMOVED = "definition_removed"
     DEFINITION_ADDED = "definition_added"
+    STRUCTURAL_DELTA = "structural_delta"
 
 
 class ReadDirection(StrEnum):
@@ -188,33 +189,38 @@ class Diagnostic:
     known_consumers: tuple[str, ...] = ()
     migration_need: MigrationNeed = MigrationNeed.UNDETERMINED
     undetermined: bool = True
+    delta_group: str | None = None
+    delta_kind: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "known_dependencies", tuple(self.known_dependencies))
         object.__setattr__(self, "known_consumers", tuple(self.known_consumers))
 
     def to_dict(self) -> dict[str, object]:
-        return _canonical_mapping(
-            {
-                "diagnosticKind": self.diagnostic_kind.value,
-                "identity": self.identity,
-                "owner": self.owner,
-                "definitionKind": self.definition_kind,
-                "declaredBeforeRevision": self.declared_before_revision,
-                "declaredAfterRevision": self.declared_after_revision,
-                "path": self.path,
-                "beforeValue": _normalize_json(self.before_value, "beforeValue"),
-                "afterValue": _normalize_json(self.after_value, "afterValue"),
-                "readDirection": self.read_direction.value,
-                "readImpact": self.read_impact.value,
-                "sourceImpact": self.source_impact.value,
-                "reason": self.reason,
-                "knownDependencies": list(self.known_dependencies),
-                "knownConsumers": list(self.known_consumers),
-                "migrationNeed": self.migration_need.value,
-                "undetermined": self.undetermined,
-            }
-        )
+        payload: dict[str, object] = {
+            "diagnosticKind": self.diagnostic_kind.value,
+            "identity": self.identity,
+            "owner": self.owner,
+            "definitionKind": self.definition_kind,
+            "declaredBeforeRevision": self.declared_before_revision,
+            "declaredAfterRevision": self.declared_after_revision,
+            "path": self.path,
+            "beforeValue": _normalize_json(self.before_value, "beforeValue"),
+            "afterValue": _normalize_json(self.after_value, "afterValue"),
+            "readDirection": self.read_direction.value,
+            "readImpact": self.read_impact.value,
+            "sourceImpact": self.source_impact.value,
+            "reason": self.reason,
+            "knownDependencies": list(self.known_dependencies),
+            "knownConsumers": list(self.known_consumers),
+            "migrationNeed": self.migration_need.value,
+            "undetermined": self.undetermined,
+        }
+        if self.delta_group is not None:
+            payload["deltaGroup"] = self.delta_group
+        if self.delta_kind is not None:
+            payload["deltaKind"] = self.delta_kind
+        return _canonical_mapping(payload)
 
 
 @dataclass(frozen=True, slots=True)

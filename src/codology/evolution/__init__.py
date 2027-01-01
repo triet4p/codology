@@ -21,10 +21,19 @@ from codology.evolution.report import (
     ReadDirection,
     ReportStatus,
 )
+from codology.evolution.structural import (
+    DeltaGroup,
+    StructuralDelta,
+)
+from codology.evolution.structural_compare import (
+    StructuralDiffResult,
+    diff_structure,
+)
 
 __all__ = [
     "DEFINITION_SECTIONS",
     "REPORT_FORMAT",
+    "DeltaGroup",
     "DeclaredRevision",
     "DefinitionPair",
     "DefinitionRecord",
@@ -38,6 +47,9 @@ __all__ = [
     "PairingResult",
     "ReadDirection",
     "ReportStatus",
+    "StructuralDelta",
+    "StructuralDiffResult",
+    "diff_structure",
     "extract_definitions",
     "pair_revisions",
 ]
