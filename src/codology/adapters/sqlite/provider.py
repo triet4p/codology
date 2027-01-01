@@ -20,7 +20,7 @@ from codology.actions.decision import (
     encode_principal,
     stored_decision,
 )
-from codology.actions.ledger import DuplicateRequest, LedgerEntry, RequestScope, serialize
+from codology.actions.ledger import LedgerEntry, RequestScope, serialize
 from codology.actions.outbox import EffectConflict, EffectEnvelope
 from codology.actions.ports import (
     ApplyResult,
@@ -39,6 +39,7 @@ from codology.adapters.sqlite.guard_check import (
     InvalidColumn,
     SQLiteGuardCheck,
     UnknownResource,
+    ledger_claim_failure,
 )
 from codology.adapters.sqlite.guarded_sql import WriteObserver, WriteStatement, build_guarded_update
 from codology.adapters.sqlite.storage import (
@@ -182,6 +183,8 @@ def _record_effect(
     )
     try:
         cursor = connection.execute(insert, (envelope.id, envelope.intent.dedup_id, document))
+    except sqlite3.IntegrityError as exc:
+        raise ConstraintViolation("a database constraint rejected the outbox intent.") from exc
     except sqlite3.OperationalError as exc:
         raise TransactionUnavailable(f"outbox intent insert failed: {exc}") from exc
     if cursor.rowcount != 1:
@@ -520,12 +523,8 @@ class SQLiteUnitOfWork(SQLiteGuardCheck):
         )
         try:
             self._connection.execute(statement, values)
-        except sqlite3.IntegrityError as exc:
-            raise DuplicateRequest(
-                f"request key {entry.request_key!r} is already claimed."
-            ) from exc
-        except sqlite3.OperationalError as exc:
-            raise TransactionUnavailable(f"ledger claim failed before commit: {exc}") from exc
+        except (sqlite3.IntegrityError, sqlite3.OperationalError) as exc:
+            raise ledger_claim_failure(exc, entry.request_key) from exc
 
     def record_audit(self, fact: AuditFact) -> None:
         """Append one business audit fact inside this transaction."""

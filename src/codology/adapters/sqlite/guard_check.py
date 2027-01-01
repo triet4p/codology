@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Protocol, cast
 
+from codology.actions.ledger import DuplicateRequest
 from codology.actions.ports import (
     ApplyResult,
     Assignment,
@@ -54,6 +55,26 @@ class ConstraintViolation(ValueError):
     back before any ledger or outbox record can commit, so this error never
     reports a partial write.
     """
+
+
+_LEDGER_KEY_VIOLATIONS = frozenset(
+    {sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY, sqlite3.SQLITE_CONSTRAINT_UNIQUE}
+)
+
+
+def ledger_claim_failure(exc: sqlite3.Error, request_key: str) -> Exception:
+    """Classify one rejected ledger claim by what the database actually rejected.
+
+    Only a real primary-key or unique violation on the scoped claim is a
+    duplicate request key; a host trigger, check or foreign-key rejection is a
+    constraint violation, and an operational failure stays a transaction
+    failure.
+    """
+    if isinstance(exc, sqlite3.IntegrityError):
+        if exc.sqlite_errorcode in _LEDGER_KEY_VIOLATIONS:
+            return DuplicateRequest(f"request key {request_key!r} is already claimed.")
+        return ConstraintViolation("a database constraint rejected the ledger claim.")
+    return TransactionUnavailable(f"ledger claim failed before commit: {exc}")
 
 
 def verify_sqlite_guard(

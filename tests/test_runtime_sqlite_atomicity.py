@@ -459,22 +459,21 @@ def test_commit_freshness_guard_failure_after_staging_rolls_back_all_three(
 
 
 @pytest.mark.parametrize(
-    ("table", "raised"),
-    [
-        ("purchase_orders", False),
-        ("request_ledger", False),
-        ("outbox", True),
-    ],
+    "table",
+    ["purchase_orders", "request_ledger", "outbox"],
     ids=["create-abort", "ledger-abort", "outbox-abort"],
 )
 def test_sqlite_write_boundary_abort_rolls_back_every_staged_row(
-    tmp_path: Path, table: str, raised: bool
+    tmp_path: Path, table: str
 ) -> None:
     """Fault point: SQLite aborts a staged INSERT at the write boundary.
 
     The trigger aborts at the child create, the ledger claim or the outbox
     intent; in the latter two cases earlier writes are already staged inside
-    the same transaction and must roll back with the aborting one.
+    the same transaction and must roll back with the aborting one. Every
+    boundary reports the same typed denial: a host constraint rejection is
+    neither a duplicate request key nor a raw driver exception escaping
+    ``invoke``.
     """
     database = create_fixture_database(tmp_path / "inventory.sqlite")
     _mutate(
@@ -487,14 +486,13 @@ def test_sqlite_write_boundary_abort_rolls_back_every_staged_row(
     schema_before = _schema(database)
     sha_before = _sha256(database)
 
-    if raised:
-        with pytest.raises(sqlite3.IntegrityError, match=f"injected write failure at {table}"):
-            _invoke(prepared, _REQUEST_KEY)
-    else:
-        result = _invoke(prepared, _REQUEST_KEY)
-        assert result.attempt.code == "DENIED"
-        assert result.execution is None
-        assert result.writes == ()
+    result = _invoke(prepared, _REQUEST_KEY)
+
+    assert result.attempt.code == "DENIED"
+    assert result.attempt.detail == _DENIED_DETAIL
+    assert result.attempt.reason is None
+    assert result.execution is None
+    assert result.writes == ()
 
     _assert_all_or_nothing(database, before, schema_before, sha_before)
     _mutate(database, "DROP TRIGGER reject_write")
