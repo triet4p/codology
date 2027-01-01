@@ -300,11 +300,25 @@ Tập `affected` là tập các definition có ít nhất một đường đi m�
 
 Hai trạng thái sinh `canonical_bytes()` khác nhau; không bao giờ mặc định `verified_empty`.
 
+## Giao diện API Python (`codology.evolution.diff_ir`)
+
+`diff_ir(before, after, *, before_revision=None, after_revision=None, external_consumer_state=ExternalConsumerState.UNKNOWN)` là một lời gọi công khai duy nhất trả `DiffResult` gồm `report` (`DiffReport` đã hợp nhất structural + behavioral + dependency impact), `structural_deltas`, `behavioral_deltas`, `impact` và `status`. Mỗi vế nhận `DeclaredRevision(revision, document)` hoặc mapping IR thô kèm `before_revision`/`after_revision`; không bao giờ suy revision `latest`. Bề mặt nằm ở `codology.evolution`, không re-export lên `codology`: `codology/__init__.py` chỉ giữ portable core DB-free, còn `author.diff` (điểm vào experimental hiện có) cũng không được re-export ở top-level.
+
+`DiffStatus` phân biệt ba trạng thái tường minh, độc lập với `ReportStatus` (`evaluated`/`not_evaluated`) của `DiffReport`:
+
+| `DiffStatus` | Điều kiện |
+| --- | --- |
+| `unchanged` | `report.status = evaluated`, không structural/behavioral delta, không `definition_removed`/`definition_added`, không chẩn đoán `not_evaluated`/`pairing_refused`. |
+| `changed` | `report.status = evaluated` và có ít nhất một delta hoặc một `definition_removed`/`definition_added`. |
+| `not_evaluated` | Thiếu một vế, thiếu declared revision, IR sai/mơ hồ, từ chối ghép, hoặc bất kỳ chẩn đoán `not_evaluated`/`pairing_refused` nào; luôn có diagnostics, `impact = None`, không ném exception trần cho IR sai. |
+
+`DiffResult.to_dict()` trả dict chỉ gồm kiểu JSON hợp lệ, khoá xếp theo UTF-16 code units, với `status` và `report` (chính `DiffReport.to_dict()`); `DiffResult.canonical_bytes()` mã hoá dict đó thành UTF-8 compact. Chạy hai lần hoặc hoán vị thứ tự definitions/exports/fields trong IR cho cùng `canonical_bytes()`. API chỉ báo delta quan sát được và ảnh hưởng đồ thị đã khai; không đưa verdict vi phạm/pass policy (thuộc lớp đánh giá riêng).
+
 ### Chạy kiểm tra
 
 ```bash
-uv run pytest -q tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
-uv run pyright src/codology/evolution tests/test_semantic_diff_impact.py
-uv run ruff check src/codology/evolution tests/test_semantic_diff_impact.py docs/dev/semantic-diff.md
-uv run ruff format --check src/codology/evolution tests/test_semantic_diff_impact.py docs/dev/semantic-diff.md
+uv run pytest -q tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_api.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py docs/dev/semantic-diff.md
 ```

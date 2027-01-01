@@ -1,5 +1,10 @@
-"""Canonical semantic diff reporting and exact definition pairing."""
+"""Canonical semantic diff reporting, exact definition pairing and public API."""
 
+from codology.evolution.api import (
+    DiffResult,
+    DiffStatus,
+    diff_ir,
+)
 from codology.evolution.behavioral import (
     BEHAVIOR_EXTENSION,
     BehavioralDelta,
@@ -67,6 +72,8 @@ __all__ = [
     "Diagnostic",
     "DiagnosticKind",
     "DiffReport",
+    "DiffResult",
+    "DiffStatus",
     "ExternalConsumerState",
     "Impact",
     "ImpactEdge",
@@ -83,6 +90,7 @@ __all__ = [
     "diff_behavior",
     "diff_behavior_pairing",
     "diff_dependency_impact",
+    "diff_ir",
     "diff_structure",
     "extract_definitions",
     "pair_revisions",
