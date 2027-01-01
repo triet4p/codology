@@ -25,7 +25,7 @@
     "manifests": [
       {"path": "conformance/corpus-a/manifest.json", "pinBase": "conformance/corpus-a", "sha256": "a75be1a6dcaa31cc5bd469664ff5faaf1727b02ac1bf3016d43e0cce9e54595c", "role": "historical_corpus_a"},
       {"path": "conformance/evolution/manifest.json", "pinBase": "conformance/evolution/fixtures", "sha256": "f2f1b8773713238c39457cdd467412f69f0d89f6dc526a4f6075bbf729e681bf", "role": "early_try_evidence_only"},
-      {"path": "conformance/evolution/fixtures/pinned/manifest.json", "pinBase": "conformance/evolution/fixtures/pinned", "sha256": "55a64e06da752467813e591893230c8f373962b79c28a8d03265cf89b50a1639", "role": "authoritative_pinned_contracts"}
+      {"path": "conformance/evolution/fixtures/pinned/manifest.json", "pinBase": "conformance/evolution/fixtures/pinned", "sha256": "f28b0b54d7365bb2e6f8322b303fb5955608decc74a9026550766650de318f5d", "role": "authoritative_pinned_contracts"}
     ],
     "excludedHistoricalPins": [
       {
