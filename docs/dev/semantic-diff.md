@@ -387,7 +387,51 @@ Bảng dưới đo bằng các tệp nguyên gốc từ `a-full/` (materialize b
 | A (dynamic) ← B | Rust A gốc + `b/wire.ir.json` | `b/payload-null.json` | rejected · field_error | `NullNotAllowed` tại `fields.safety_stock` |
 | A (generated) ← B | TS A gốc + `b/wire.ir.json` | `b/payload-absent.json` / `zero` / `positive` / `null` | rejected · field_error | `GeneratedSchemaMismatch` tại `replenishment.product@1.0.0.fields` (`expected 4 fields; found 5 fields`) trước khi đọc payload |
 
-Rust A ở chế độ IR động **chịu đọc** field lạ và ghi lại đúng field đó, nhưng điều đó **không** có nghĩa ghi an toàn: gói A sinh không có `safety_stock` trong lược đồ đã generate (TS A chặn bằng `GeneratedSchemaMismatch` ở trên) nên không đại diện được field mới khi ghi theo hợp đồng A. Hai chiều được ghi riêng; không có giá trị mặc định `0`/`null` nào được tổng hợp cho `safety_stock` vắng. Bằng chứng chạy: `uv run pytest tests/test_semantic_diff_replenishment_wire_ab.py -q`.
+Rust A ở chế độ IR động **chịu đọc** field lạ và ghi lại đúng field đó, nhưng điều đó **không** có nghĩa ghi an toàn: gói A sinh không có `safety_stock` trong lược đồ đã generate (TS A chặn bằng `GeneratedSchemaMismatch` ở trên) nên không đại diện được field mới khi ghi theo hợp đồng A. Hai chiều được ghi riêng; không có giá trị mặc định `0`/`null` nào được tổng hợp cho `safety_stock` vắng. Bằng chứng chạy và bảng chiều đọc đầy đủ: `uv run pytest tests/test_semantic_diff_replenishment_wire_ab.py -q`.
+
+### Đối chứng source A/B trên bản A đóng băng đầy đủ
+
+Mã gọi A nguyên gốc được materialize byte-for-byte từ `a-full/frozen-a-rust.json` và
+`a-full/frozen-a-typescript.json` vào workspace tạm; kiểm tra SHA-256 trước và sau mỗi lần
+biên dịch:
+
+- `native/rust/consumer/src/main.rs`: `23dfc1b49f56c6d4d53e349571c35d6a345ef5cbe14b8ce74fb664c59d540494`
+- `native/typescript/consumer/src/main.ts`: `0aabcc0d4a0a17e106eb52749646095fc28d4ce7a4ffa765ba460e455db26945`
+
+Gói domain B được sinh trong workspace tạm từ `b/wire.ir.json`
+(`sha256:a6a914f8828e5b92ddfa69b93be366f5be43332a7aeeeef673a65e85531ac642`) bằng đúng
+generator đã đóng băng trong `frozen-a-declarations.json`
+(`rust_domain_gen.py` `165f1fb3…`, `ts_domain_gen.py` `dd721008…`); hai generator này sinh
+lại gói A từ `a/wire.ir.json` khớp nguyên văn từng dòng, nên B khác A đúng ở `safety_stock`:
+Rust `pub safety_stock: Option<i64>` trong `Product`, TypeScript `safety_stock?: bigint` trong
+`interface Product` cùng `decodeProduct`/`encodeProduct`.
+
+Bảng kết quả **source** (biên dịch lại mã gọi A) tách riêng với **wire** (T02):
+
+| Target | Đối chứng A×A (control) | A×B source verdict | Vị trí / API bị ảnh hưởng | Wire A←B (T02, `a/wire.ir.json`) | source ≠ wire? |
+| --- | --- | --- | --- | --- | --- |
+| Rust | `cargo check --locked --offline -p replenishment-consumer --bin replenishment-consumer` exit `0` | **break** (`E0063`, exit `101`) | `consumer/src/main.rs:246:8`, struct literal `Ok(Product { … })` trong `map_product`: thiếu `safety_stock` của `replenishment_domain::Product` | B-absent accepted; B-zero / B-positive / B-null rejected `UnknownField @ fields.safety_stock` | **Có**: B-absent đọc được trên wire nhưng source Rust gãy; chiều field có giá trị thì cả hai đều chặn |
+| TypeScript | `tsc --project tsconfig-a.json` exit `0` | **compatible** (exit `0`, không diagnostic) | không có; `safety_stock?: bigint` là optional nên `decodeProduct`, `encodeProduct` và các field A vẫn type-check | B-absent accepted; B-zero / B-positive / B-null rejected `UnknownField @ fields.safety_stock`; với `b/wire.ir.json` thì `GeneratedSchemaMismatch` | **Có**: source type-check xanh dù wire A←B (IR A) từ chối payload B có field mới, và gói A sinh không đại diện được field B khi chạy |
+
+Diagnostic Rust đầy đủ (`rust-b`, caller nguyên văn):
+
+```text
+error[E0063]: missing field `safety_stock` in initializer of `replenishment_domain::Product`
+   --> consumer\src\main.rs:246:8
+    |
+246 |     Ok(Product {
+    |        ^^^^^^^ missing `safety_stock`
+
+For more information about this error, try `rustc --explain E0063`.
+error: could not compile `replenishment-consumer` (bin "replenishment-consumer") due to 1 previous error
+```
+
+**Đầu vào chính sách public API S77:** thêm field optional, non-nullable vào struct/interface
+domain là **breaking ở nguồn Rust** (struct literal không có field default; `Option<i64>` vẫn bắt
+buộc phải khai báo trong initializer), trong khi **không breaking ở nguồn TypeScript** (optional
+property). Vì vậy không được gộp wire A←B (B-absent đọc được, B-with-field bị từ chối) và
+source A×B thành một verdict chung “tương thích”; S77 phải tách chính sách theo target và theo
+chiều đọc/ghi/compile. Bằng chứng: `uv run pytest tests/test_semantic_diff_replenishment_source_ab.py -q`.
 
 ## Chính sách tương thích có chiều (`codology.evolution.policy`)
 
