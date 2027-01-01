@@ -535,3 +535,43 @@ uv run pyright src/codology/evolution tests/test_semantic_diff_api.py tests/test
 uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py docs/dev/semantic-diff.md
 uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py tests/test_semantic_diff_policy.py docs/dev/semantic-diff.md
 ```
+
+## Khung migration Rust
+
+`codology.evolution.generate_rust_migration` (đồng thời xuất từ `codology.evolution`) sinh khung migration Rust từ **đúng hai tệp IR đã ghim** và hai gói domain Rust đã sinh từ chính hai digest IR đó. API không tra `latest`, không chọn bản gần nhất và không nhận chỉ một nhãn version: `source_ir`/`destination_ir` là tệp ghim tường minh, còn gói domain phải mang header sinh khớp canonical IR SHA-256. Vì vậy A và B cùng nhãn `replenishment.product@1.0.0` nhưng khác schema bị phân biệt bằng digest, và tráo gói A cho nguồn B bị từ chối ngay khi sinh.
+
+- **File generator sở hữu:** `Cargo.toml` (dependency ghim `=version` và đường dẫn tương đối) và `src/lib.rs` (hằng identity/version/IR format/canonical IR SHA-256/file SHA-256/contract pin, dependency đã ghim, kiểu nguồn–đích từ gói domain, kiểm tra hợp đồng, bản sao an toàn và interface ánh xạ). Sinh lại luôn thay hai file này.
+- **File ứng dụng sở hữu:** `src/application.rs`. Generator chỉ tạo stub khi file chưa có; khi đã có thì giữ nguyên từng byte, kể cả sau khi sửa logic viết tay. Không dùng marker comment trong file bị ghi đè.
+- **Sao chép an toàn:** chỉ các field trùng tên, kiểu và presence ở hai IR (`name`, `on_hand`, `reserved_stock`) và các ref có cùng đích identity/version/schema khóa (`supplier`, `warehouse`) được sinh mã sao chép. Ref được dựng lại đúng kiểu đích từ khóa nguồn, không suy diễn lại kiểu/version.
+- **Quyết định ứng dụng:** field đích không có bản sao an toàn (`reorder_target`) sinh method ánh xạ trong trait `ProductMapping`; field nguồn optional bị bỏ (`safety_stock`) sinh enum presence (`Absent`, `PresentZero`, `PresentPositive(i64)`, `PresentNegative(i64)`) và method disposition với `SafetyStockDisposition::Discarded`. Không sinh `0`/`null`/giá trị mặc định; `Option<i64>` của B giữ phân biệt vắng/0/dương/âm, còn C không có field `safety_stock` hay `target_stock`.
+- **Fail-closed:** stub viết tay trả `MappingGap`; `migrate()` chỉ dựng `DestinationProduct` sau khi mọi ánh xạ và disposition thành công. Khi thiếu, kết quả là `MigrationError::MissingMapping` với `kind() == "missing_mapping"`, tên field đầy đủ (`replenishment.product.reorder_target`, rồi `replenishment.product.safety_stock` kèm requirement disposition) và identity/version/contract pin của cả hai phía; không trả destination một phần. Một lệnh bọc lỗi này thoát mã `1`.
+- **Thứ tự kiểm:** `validate_source` chạy trước ánh xạ (kiểm tra hợp đồng gói domain nguồn đã ghim, kể cả ref) và `validate_destination` chạy sau khi dựng đích (kiểm tra hợp đồng gói đích). B safety_stock `null` bị reader wire B ghim từ chối trước khi vào kiểu `Option<i64>`; skeleton không biểu diễn được trạng thái null giả.
+- **Posture của generator:** trả report `status = scaffolding_only`, `migrationReady = false` kèm danh sách `outstandingMappings`; sinh khung thành công không bao giờ là tuyên bố migration đã hoàn tất hay thành công.
+
+Ví dụ gọi API trong process (chưa có CLI riêng):
+
+```python
+from codology.evolution import generate_rust_migration
+
+report = generate_rust_migration(
+    source_ir=pinned / "b/wire.ir.json",
+    destination_ir=pinned / "c/wire.ir.json",
+    source_domain_crate=work / "crates/replenishment-domain-b",
+    destination_domain_crate=work / "crates/replenishment-domain-c",
+    object_identity="replenishment.product",
+    output_dir=work / "crates/replenishment-product-migration",
+)
+assert report.migration_ready is False
+assert [item.field_identity for item in report.outstanding_mappings] == [
+    "replenishment.product.reorder_target",
+    "replenishment.product.safety_stock",
+]
+```
+
+Bằng chứng chạy: `tests/test_evolution_migration_rust.py` dùng generator lịch sử đã ghim trong `frozen-a-declarations.json` để dựng gói domain B/C trong workspace tạm, biên dịch bằng Cargo offline, chạy probe gọi `migrate()` với stub (Err `missing_mapping` `reorder_target`, exit `1`), sửa logic viết tay trong `src/application.rs`, sinh lại và kiểm tra byte file ứng dụng cùng hành vi không đổi; khi chỉ còn thiếu disposition, lỗi là `missing_mapping` `replenishment.product.safety_stock`; khi hoàn tất, các field an toàn/ref được sao chép còn `reorder_target` lấy từ ánh xạ viết tay.
+
+```bash
+uv run pytest -q tests/test_evolution_migration_rust.py
+uv run pyright src/codology/evolution/migration_rust.py src/codology/evolution/migration_rust_model.py src/codology/evolution/migration_rust_code.py src/codology/evolution/__init__.py tests/test_evolution_migration_rust.py
+uv run ruff check src/codology/evolution/migration_rust.py src/codology/evolution/migration_rust_model.py src/codology/evolution/migration_rust_code.py src/codology/evolution/__init__.py tests/test_evolution_migration_rust.py docs/dev/semantic-diff.md
+```

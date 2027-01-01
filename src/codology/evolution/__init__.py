@@ -27,6 +27,14 @@ from codology.evolution.impact import (
     collect_dependency_edges,
     diff_dependency_impact,
 )
+from codology.evolution.migration_rust import (
+    ContractPin,
+    GeneratedFile,
+    MappingObligation,
+    MigrationGenerationError,
+    RustMigrationGeneration,
+    generate_rust_migration,
+)
 from codology.evolution.policy import (
     POLICY_RESULT_FORMAT,
     REVERSE_DIRECTION,
@@ -90,6 +98,7 @@ __all__ = [
     "BehavioralDiffResult",
     "BehavioralGroup",
     "BuildOutcome",
+    "ContractPin",
     "Decision",
     "DeltaGroup",
     "DeclaredRevision",
@@ -104,11 +113,14 @@ __all__ = [
     "DiffResult",
     "DiffStatus",
     "ExternalConsumerState",
+    "GeneratedFile",
     "Impact",
     "ImpactEdge",
     "ImpactPath",
     "MajorBumpPolicy",
     "MetadataPolicy",
+    "MappingObligation",
+    "MigrationGenerationError",
     "MigrationNeed",
     "PairingInputError",
     "PairingKey",
@@ -118,6 +130,7 @@ __all__ = [
     "ReadDirection",
     "ReadOutcome",
     "ReportStatus",
+    "RustMigrationGeneration",
     "SourceAction",
     "SourceBuildEvidence",
     "SourcePolicy",
@@ -136,6 +149,7 @@ __all__ = [
     "diff_structure",
     "evaluate_policy",
     "extract_definitions",
+    "generate_rust_migration",
     "pair_revisions",
     "parse_policy_input",
 ]
