@@ -314,11 +314,32 @@ Hai trạng thái sinh `canonical_bytes()` khác nhau; không bao giờ mặc đ
 
 `DiffResult.to_dict()` trả dict chỉ gồm kiểu JSON hợp lệ, khoá xếp theo UTF-16 code units, với `status` và `report` (chính `DiffReport.to_dict()`); `DiffResult.canonical_bytes()` mã hoá dict đó thành UTF-8 compact. Chạy hai lần hoặc hoán vị thứ tự definitions/exports/fields trong IR cho cùng `canonical_bytes()`. API chỉ báo delta quan sát được và ảnh hưởng đồ thị đã khai; không đưa verdict vi phạm/pass policy (thuộc lớp đánh giá riêng).
 
+## Giao diện CLI (`codology-diff`)
+
+`python -m codology.evolution.cli diff` (console script `codology-diff`) đọc hai file IR JSON và gọi đúng `diff_ir(...)` với hai revision được khai báo rõ; không suy revision `latest` và không đọc stdin:
+
+```bash
+uv run python -m codology.evolution.cli diff \
+  --before-ir path/to/before.json --after-ir path/to/after.json \
+  --before-revision v1 --after-revision v2 --json
+```
+
+Cả hai chế độ đều dựng từ cùng một `DiffResult`: với `--json`, stdout chỉ chứa `DiffResult.canonical_bytes()` (bằng `diff_ir(...).to_dict()` trên cùng cặp IR); không có `--json`, bản tóm tắt người đọc in `status`, hai revision, số `pairedKeys`, số chẩn đoán theo `diagnosticKind`, rồi từng dòng `reason`. Khi không đánh giá được, bản người đọc đi ra stderr và stdout rỗng; `--json` vẫn phát JSON chuẩn hoá có `diagnostics` máy đọc được, không traceback.
+
+| Exit | `DiffStatus` | Ý nghĩa |
+| --- | --- | --- |
+| `0` | `unchanged` | Đánh giá xong, không delta quan sát được. |
+| `1` | `changed` | Đánh giá xong, có delta hoặc definition thêm/bỏ quan sát được; **không** phải verdict policy hay khẳng định breaking. |
+| `2` | `not_evaluated` | Thiếu/sai IR, JSON không hợp lệ, thiếu declared revision, từ chối ghép hoặc sai cú pháp CLI; không bao giờ trả thành công mặc định. |
+| `3` | — | Dành riêng cho lớp verdict policy tách biệt; CLI này không bao giờ phát `3`. |
+
+Mọi `readImpact`/`sourceImpact`/`migrationNeed` vẫn là `undetermined` trong báo cáo; CLI không tự suy breaking từ delta và không tự phán quyết chính sách.
+
 ### Chạy kiểm tra
 
 ```bash
-uv run pytest -q tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
-uv run pyright src/codology/evolution tests/test_semantic_diff_api.py
-uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py docs/dev/semantic-diff.md
-uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py docs/dev/semantic-diff.md
+uv run pytest -q tests/test_semantic_diff_cli.py tests/test_semantic_diff_api.py tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_api.py tests/test_semantic_diff_cli.py docs/dev/semantic-diff.md
 ```

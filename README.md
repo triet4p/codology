@@ -102,6 +102,18 @@ Stdout carries one canonical JSON result with `ok`, `status`, `exit_code`, exact
 
 For handoff to an environment without a checkout or build toolchain, build with `cargo build --release -p codology-checker` from `native/rust/` and ship the release executable plus [its usage document](native/rust/checker/README.md). The [distribution section](native/rust/README.md#distributing-the-standalone-checker) defines the exact shipped set, observed runtime requirements, and the reproducible isolated-sandbox check; platform support is claimed only for the tried Windows x64 environment.
 
+## Comparing two IR revisions
+
+The semantic diff CLI compares two checked IR files with explicitly declared revisions and prints the same canonical report produced by `codology.evolution.diff_ir`:
+
+```bash
+uv run python -m codology.evolution.cli diff \
+  --before-ir path/to/before.json --after-ir path/to/after.json \
+  --before-revision v1 --after-revision v2 --json
+```
+
+`--json` writes only canonical JSON (`status` plus `report`) to stdout; without it, a human summary is printed to stdout on success and stderr when the comparison does not complete. Exit codes are `0` unchanged, `1` observed changes (not a policy verdict), `2` not evaluated (missing or invalid IR, undeclared revision or CLI usage), with `3` reserved for a separate policy verdict. See [semantic diff](docs/dev/semantic-diff.md) for the report contract.
+
 ### Layered check matrix
 
 The conformance lane carries a layered matrix over one shared contract vector set, reporting `schema`, `cli`, `binary`, `sdk` and `host` separately:

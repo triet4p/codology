@@ -70,7 +70,7 @@ không suy ra từ việc module nằm trong package hay có trong `__all__`.
 | `adapters/` | Provider tích hợp sẵn *trong wheel core*: `sqlite/`, `postgres/`, `databricks/` và `value_codec` dùng chung không mở connection. **Khác với** `adapter_packages/` — adapter cài ngoài core |
 | `adapter_sdk/` | Hợp đồng cho adapter ngoài: binding request và conformance theo capability để `adapter_packages/` (và adapter của người dùng) cài và kiểm mà không sửa core |
 | `author/` | Tooling tác giả không đọc backend: inspection tĩnh, semantic diff, testkit; `compiler_api` (check, export `/1`, export structural `/2` + chẩn đoán) và `cli` (console script `codology`) |
-| `evolution/` | Báo cáo semantic diff có tuần tự hoá ổn định và ghép cặp definition theo identity/owner/kind từ hai revision khai báo rõ; chưa tính delta cấu trúc/hành vi hay dependency impact |
+| `evolution/` | Báo cáo semantic diff có tuần tự hoá ổn định, ghép cặp definition theo identity/owner/kind từ hai revision khai báo rõ, delta cấu trúc/hành vi, dependency impact và `cli` (console script `codology-diff`) |
 | `artifacts/` (module) | Build/verify artefact, kênh phân phối theo digest, candidate/install và resolve revision đã pin — mã thư viện, không phải thư mục hồ sơ ở gốc repo |
 | `plugins/` | Registry plugin của host (đăng ký từ metadata, activate tường minh); package plugin cài độc lập nằm ở `consumer_packages/`/`adapter_packages/` theo vai trò của chúng |
 | `errors.py`, `money.py`, `py.typed` | Lỗi dùng chung của package, `MinorMoney` và marker kiểu cho người dùng type-checker |
