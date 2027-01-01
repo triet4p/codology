@@ -6,7 +6,11 @@
 `uv run python -m conformance.evolution.lane` (`tests/test_tiers.json` lanes `evolution` and
 `evolution-policy`). It binds every non-A baseline to one exact A anchor by SHA-256, revision and IR
 format so downstream migration work can reuse the IR/payload/contract pairs without guessing which A a B/C or policy
-counterexample was compared against.
+counterexample was compared against. Cases that verify the B→C transition declare an explicit case-level
+`pairAnchor: B-additive`; the lane checks their `beforeBaseline` equals that exact B baseline (never
+silently falling back to an A anchor) and their after-baseline is `C-same-major-variant@1.0.0` or
+`C-breaking@2.0.0`. Expected diagnostics may be a single `diagnostic` or a `diagnostics` list, and
+every listed substring must appear in the observed evidence.
 
 ## Roles and exact A anchors
 
@@ -25,8 +29,8 @@ counterexample was compared against.
 | `policy-counterexample-cross-representation` | Negative cross-representation pairing | `A-historical` | `A /1` → `B /2` | Mixing `/1` and `/2` IRs under a `/2` support scope is refused (`behavior_extension_missing`, `not_evaluated`, exit `2`). |
 
 Every baseline's SHA-256 is in [`registry.json`](registry.json) and in
-[`fixtures/pinned/manifest.json`](fixtures/pinned/manifest.json); the lane re-verifies 66 original
-digest pins and 23 anchor bindings on every run.
+[`fixtures/pinned/manifest.json`](fixtures/pinned/manifest.json); the lane re-verifies 77 original
+digest pins and 26 anchor bindings on every run.
 
 ## Exit semantics (distinct, never default green)
 
@@ -38,7 +42,16 @@ wire/source verdicts and diagnostic reason:
 | `diff-a-to-a`, `policy-a-to-a` | `unchanged` / `no_violation` | `pass` / `pass` | `0` |
 | `diff-a-to-b`, `diff-a-to-c`, `policy-a-to-b-report`, `policy-a-to-c-report` | `changed` / `no_violation` | `pass`/`violation` or `violation`/`violation` | `1` |
 | `policy-a-to-b-block`, `policy-c-same-major` | `violation` | `pass`/`violation` or `violation`/`pass` | `3` |
+| `policy-b-to-c-same-major` | `violation` | `violation` / `violation` | `3` |
+| `policy-b-to-c-cross-major-report` | `no_violation` | `violation` / `violation` | `1` |
+| `policy-b-to-c-cross-major-block` | `violation` | `violation` / `violation` | `3` |
 | `policy-missing-baseline`, `policy-wrong-a-revision`, `policy-cross-representation` | `not_evaluated` | `not_evaluated` / `not_evaluated` | `2` |
+
+The three B→C cases pair `B-additive@1.0.0` with the C-like same-major variant (`1.0.0`) or
+`C-breaking@2.0.0` and must observe both `field_removed .../fields/target_stock` and the B-only
+`field_removed .../fields/safety_stock` (plus `field_added .../fields/reorder_target`); cross-major
+report/block additionally observe source `E0609`/`TS2339`. Their policy documents declare explicit
+wire/source evidence; the lane checks observed exit/status/verdicts/diagnostics, not just exit code.
 
 `conformance.evolution.lane` returns `0` when every registered expectation matches (including the
 expected `3`/`2` outcomes of counterexamples), `1` when an observed verdict diverges, and `2` when

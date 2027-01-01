@@ -306,12 +306,12 @@ uv run python tests/run_tiers.py --list             # liệt kê lane và mục 
 
 ### Lane evolution duy trì (A/B/C đã ghim)
 
-Hai lane được đăng ký trong `tests/test_tiers.json`; chúng **không** nằm trong composite `default`, nhưng đã được nối thành hai bước riêng trong `.github/workflows/regression.yml` theo phạm vi hợp đồng đã ghim mà owner chốt (A→B, A→C và biến thể cùng-major; không tuyên bố so baseline tùy ý trên mọi PR):
+Hai lane được đăng ký trong `tests/test_tiers.json`; chúng **không** nằm trong composite `default`, nhưng đã được nối thành hai bước riêng trong `.github/workflows/regression.yml` theo phạm vi hợp đồng đã ghim mà owner chốt (A→B, A→C, biến thể cùng-major và chuyển tiếp B→C; không tuyên bố so baseline tùy ý trên mọi PR):
 
 | Lane | Nội dung | Kỳ vọng |
 | --- | --- | ---: |
-| `evolution` | Bằng chứng semantic diff API/CLI, corpus A lịch sử, wire exchange, pin read/source A/B/C và sổ đăng ký baseline (`tests/test_evolution_registry.py`) | 130 node |
-| `evolution-policy` | Lệnh `python -m conformance.evolution.lane` đối chiếu `conformance/evolution/registry.json`: 66 digest gốc, 23 ràng buộc A-anchor và 11 ca diff/policy với exit 0/1/2/3 phân biệt | exit `0` khi tất cả khớp |
+| `evolution` | Bằng chứng semantic diff API/CLI, corpus A lịch sử, wire exchange, wire/source A/B/B-C, hai khung migration Rust/TypeScript, oracle B→C, bảo toàn pin read/source A/B/C và sổ đăng ký baseline (`tests/test_evolution_registry.py`) | 154 node |
+| `evolution-policy` | Lệnh `python -m conformance.evolution.lane` đối chiếu `conformance/evolution/registry.json`: 77 digest gốc, 26 ràng buộc anchor và 14 ca diff/policy (gồm ba ca B→C same-major/cross-major) với exit 0/1/2/3 phân biệt | exit `0` khi tất cả khớp |
 
 ```bash
 uv run python tests/run_tiers.py --check

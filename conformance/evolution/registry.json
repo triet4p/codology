@@ -1,7 +1,7 @@
 {
   "schema": "codology.evolution.baseline-registry/1",
   "version": 1,
-  "description": "Maintained baseline registry for Replenishment directional evolution evidence. Every non-A baseline names the exact A anchor it is compared against; wrong-revision and cross-representation pairs are registered as fail-closed counterexamples.",
+  "description": "Maintained baseline registry for Replenishment directional evolution evidence. Every non-A baseline names the exact A anchor it is compared against; B->C policy cases declare an explicit case-level pairAnchor naming their exact before baseline; wrong-revision and cross-representation pairs are registered as fail-closed counterexamples.",
   "authority": {
     "maintainedLanes": ["evolution", "evolution-policy"],
     "gate": "uv run python -m conformance.evolution.lane",
@@ -260,6 +260,75 @@
       "expected": {"exit": 1, "status": "no_violation", "wire": "violation", "source": "violation", "diagnostic": "E0609"}
     },
     {
+      "id": "policy-b-to-c-same-major",
+      "role": "same-major B 1.0.0 to C-like 1.0.0 blocks citing target_stock and B-only safety_stock removals",
+      "beforeBaseline": "B-additive",
+      "afterBaseline": "C-same-major-variant",
+      "pairAnchor": "B-additive",
+      "before": "conformance/evolution/fixtures/pinned/b/ir.json",
+      "beforeRevision": "1.0.0",
+      "after": "tests/fixtures/evolution/policy/c-same-major.ir.json",
+      "afterRevision": "1.0.0",
+      "tool": "policy",
+      "policyRef": "policy-b-to-c-same-major",
+      "expected": {
+        "exit": 3,
+        "status": "violation",
+        "wire": "violation",
+        "source": "violation",
+        "diagnostics": [
+          "same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/target_stock",
+          "same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/safety_stock"
+        ]
+      }
+    },
+    {
+      "id": "policy-b-to-c-cross-major-report",
+      "role": "cross-major B 1.0.0 to C 2.0.0 report cites both removals and source breakage",
+      "beforeBaseline": "B-additive",
+      "afterBaseline": "C-breaking",
+      "pairAnchor": "B-additive",
+      "before": "conformance/evolution/fixtures/pinned/b/ir.json",
+      "beforeRevision": "1.0.0",
+      "after": "conformance/evolution/fixtures/pinned/c/ir.json",
+      "afterRevision": "2.0.0",
+      "tool": "policy",
+      "policyRef": "policy-b-to-c-cross-major-report",
+      "expected": {
+        "exit": 1,
+        "status": "no_violation",
+        "wire": "violation",
+        "source": "violation",
+        "diagnostics": [
+          "major bump report: same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/target_stock",
+          "major bump report: same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/safety_stock"
+        ]
+      }
+    },
+    {
+      "id": "policy-b-to-c-cross-major-block",
+      "role": "cross-major B 1.0.0 to C 2.0.0 block cites both removals and source breakage",
+      "beforeBaseline": "B-additive",
+      "afterBaseline": "C-breaking",
+      "pairAnchor": "B-additive",
+      "before": "conformance/evolution/fixtures/pinned/b/ir.json",
+      "beforeRevision": "1.0.0",
+      "after": "conformance/evolution/fixtures/pinned/c/ir.json",
+      "afterRevision": "2.0.0",
+      "tool": "policy",
+      "policyRef": "policy-b-to-c-cross-major-block",
+      "expected": {
+        "exit": 3,
+        "status": "violation",
+        "wire": "violation",
+        "source": "violation",
+        "diagnostics": [
+          "same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/target_stock",
+          "same-major wire violation: field_removed /objectTypes/replenishment.catalog/replenishment.product/fields/safety_stock"
+        ]
+      }
+    },
+    {
       "id": "policy-missing-baseline",
       "role": "fail-closed missing baseline counterexample",
       "beforeBaseline": "policy-counterexample-missing-baseline",
@@ -383,6 +452,57 @@
       "majorBump": "report",
       "sourcePolicy": {"surfaces": ["rust", "typescript"], "onViolation": "block"},
       "wireReadEvidence": [{"readerVersion": "reader-1.1", "payloadRevision": "1.0.0", "irFormat": "codology.ir.minimal/2", "outcome": "pass", "reason": "declared wire control at the A payload revision"}],
+      "sourceEvidence": [
+        {"surface": "rust", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "E0609: no field `target_stock` on type `replenishment_domain::Product`"},
+        {"surface": "typescript", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "TS2339: Property 'target_stock' does not exist on type 'Product'"}
+      ]
+    },
+    "policy-b-to-c-same-major": {
+      "beforeRevision": "1.0.0",
+      "afterRevision": "1.0.0",
+      "beforeReaderVersion": "reader-1.0",
+      "afterReaderVersion": "reader-1.1",
+      "support": {"irFormats": ["codology.ir.minimal/2"], "readerVersions": ["reader-1.0", "reader-1.1"]},
+      "unknownFieldRead": "reject",
+      "unknownFieldWrite": "reject",
+      "metadataChange": "review",
+      "majorBump": "report",
+      "sourcePolicy": {"surfaces": ["rust", "typescript"], "onViolation": "block"},
+      "wireReadEvidence": [{"readerVersion": "reader-1.1", "payloadRevision": "1.0.0", "irFormat": "codology.ir.minimal/2", "outcome": "pass", "reason": "declared B baseline payload read probe isolates same-major field-removal rule"}],
+      "sourceEvidence": [
+        {"surface": "rust", "callSiteVersion": "reader-1.0", "packageVersion": "1.0.0", "outcome": "fail", "reason": "E0609: no field `target_stock` on type `replenishment_domain::Product`"},
+        {"surface": "typescript", "callSiteVersion": "reader-1.0", "packageVersion": "1.0.0", "outcome": "fail", "reason": "TS2339: Property 'target_stock' does not exist on type 'Product'"}
+      ]
+    },
+    "policy-b-to-c-cross-major-report": {
+      "beforeRevision": "1.0.0",
+      "afterRevision": "2.0.0",
+      "beforeReaderVersion": "reader-1.0",
+      "afterReaderVersion": "reader-1.1",
+      "support": {"irFormats": ["codology.ir.minimal/2"], "readerVersions": ["reader-1.0", "reader-1.1"]},
+      "unknownFieldRead": "reject",
+      "unknownFieldWrite": "reject",
+      "metadataChange": "review",
+      "majorBump": "report",
+      "sourcePolicy": {"surfaces": ["rust", "typescript"], "onViolation": "block"},
+      "wireReadEvidence": [{"readerVersion": "reader-1.1", "payloadRevision": "1.0.0", "irFormat": "codology.ir.minimal/2", "outcome": "pass", "reason": "declared B baseline payload read probe; C major bump reports breakages"}],
+      "sourceEvidence": [
+        {"surface": "rust", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "E0609: no field `target_stock` on type `replenishment_domain::Product`"},
+        {"surface": "typescript", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "TS2339: Property 'target_stock' does not exist on type 'Product'"}
+      ]
+    },
+    "policy-b-to-c-cross-major-block": {
+      "beforeRevision": "1.0.0",
+      "afterRevision": "2.0.0",
+      "beforeReaderVersion": "reader-1.0",
+      "afterReaderVersion": "reader-1.1",
+      "support": {"irFormats": ["codology.ir.minimal/2"], "readerVersions": ["reader-1.0", "reader-1.1"]},
+      "unknownFieldRead": "reject",
+      "unknownFieldWrite": "reject",
+      "metadataChange": "review",
+      "majorBump": "block",
+      "sourcePolicy": {"surfaces": ["rust", "typescript"], "onViolation": "block"},
+      "wireReadEvidence": [{"readerVersion": "reader-1.1", "payloadRevision": "1.0.0", "irFormat": "codology.ir.minimal/2", "outcome": "pass", "reason": "declared B baseline payload read probe; C major bump blocks breakages"}],
       "sourceEvidence": [
         {"surface": "rust", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "E0609: no field `target_stock` on type `replenishment_domain::Product`"},
         {"surface": "typescript", "callSiteVersion": "reader-1.0", "packageVersion": "2.0.0", "outcome": "fail", "reason": "TS2339: Property 'target_stock' does not exist on type 'Product'"}

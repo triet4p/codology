@@ -75,7 +75,7 @@ def test_lane_gate_passes_integrity_and_distinct_exit_semantics(
     assert cast(int, report["integrity"]["pinsChecked"]) >= 60
     cases = cast(list[_Object], report["cases"])
     by_id = {str(case["id"]): case for case in cases}
-    assert len(cases) == 11
+    assert len(cases) == 14
     assert by_id["diff-a-to-a"]["observedExit"] == 0
     assert by_id["diff-a-to-b"]["observedExit"] == 1
     assert by_id["policy-a-to-a"]["observedExit"] == 0
@@ -87,6 +87,70 @@ def test_lane_gate_passes_integrity_and_distinct_exit_semantics(
     assert by_id["policy-c-same-major"]["verdicts"] == {"wire": "violation", "source": "pass"}
     assert by_id["policy-missing-baseline"]["observedExit"] == 2
     assert report["summary"]["exitCodesObserved"] == [0, 1, 2, 3]
+
+
+def test_b_to_c_policy_cases_are_anchored_and_cite_both_field_removals(
+    lane_report: tuple[int, _Object],
+) -> None:
+    registry = _read(REGISTRY)
+    cases = {str(case["id"]): cast(_Object, case) for case in cast(list[Any], registry["cases"])}
+    expected_cases: dict[str, tuple[str, str, int, str, str]] = {
+        "policy-b-to-c-same-major": (
+            "C-same-major-variant",
+            "1.0.0",
+            3,
+            "violation",
+            "violation",
+        ),
+        "policy-b-to-c-cross-major-report": (
+            "C-breaking",
+            "2.0.0",
+            1,
+            "no_violation",
+            "violation",
+        ),
+        "policy-b-to-c-cross-major-block": (
+            "C-breaking",
+            "2.0.0",
+            3,
+            "violation",
+            "violation",
+        ),
+    }
+    for case_id, (after, after_revision, exit_code, status, source) in expected_cases.items():
+        case = cases[case_id]
+        assert case["tool"] == "policy"
+        assert case["beforeBaseline"] == "B-additive"
+        assert case["pairAnchor"] == "B-additive"
+        assert case["afterBaseline"] == after
+        assert case["before"] == "conformance/evolution/fixtures/pinned/b/ir.json"
+        assert case["beforeRevision"] == "1.0.0"
+        assert case["afterRevision"] == after_revision
+        expected = cast(_Object, case["expected"])
+        assert expected["exit"] == exit_code
+        assert expected["status"] == status
+        assert expected["wire"] == "violation"
+        assert expected["source"] == source
+        diagnostics = " ".join(str(item) for item in cast(list[Any], expected["diagnostics"]))
+        assert "fields/target_stock" in diagnostics
+        assert "fields/safety_stock" in diagnostics
+
+    exit_code, report = lane_report
+    assert exit_code == EXIT_MATCH
+    assert report["failures"] == []
+    by_id = {str(case["id"]): case for case in cast(list[_Object], report["cases"])}
+    assert by_id["policy-b-to-c-same-major"]["verdicts"] == {
+        "wire": "violation",
+        "source": "violation",
+    }
+    assert by_id["policy-b-to-c-cross-major-report"]["verdicts"] == {
+        "wire": "violation",
+        "source": "violation",
+    }
+    assert by_id["policy-b-to-c-cross-major-block"]["verdicts"] == {
+        "wire": "violation",
+        "source": "violation",
+    }
 
 
 def test_cross_version_and_cross_representation_pairings_are_refused() -> None:

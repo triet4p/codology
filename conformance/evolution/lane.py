@@ -132,7 +132,7 @@ def _check_integrity(registry: _Object) -> tuple[list[str], int]:
 
 
 def _check_anchors(registry: _Object) -> tuple[list[str], int]:
-    """Bind every non-A baseline and case to its exact A anchor and revision."""
+    """Bind every non-A baseline and case to its declared anchor and revision."""
     failures: list[str] = []
     baselines = cast(Mapping[str, Any], registry["baselines"])
     checked = 0
@@ -161,7 +161,16 @@ def _check_anchors(registry: _Object) -> tuple[list[str], int]:
             failures.append(f"{case['id']} references an unknown baseline")
             continue
         after_record = _object(baselines[after_id])
-        expected_anchor = str(after_record.get("pairAnchor", after_id))
+        explicit_anchor = case.get("pairAnchor")
+        if explicit_anchor is not None:
+            if not isinstance(explicit_anchor, str) or explicit_anchor not in baselines:
+                failures.append(
+                    f"{case['id']} pairAnchor references unknown baseline {explicit_anchor}"
+                )
+                continue
+            expected_anchor = explicit_anchor
+        else:
+            expected_anchor = str(after_record.get("pairAnchor", after_id))
         if not case.get("negativePairing") and before_id != expected_anchor:
             failures.append(
                 f"{case['id']} pairs {after_id} with {before_id}, expected anchor {expected_anchor}"
@@ -228,8 +237,18 @@ def _run_case(case: _Object, registry: _Object, temp_root: Path) -> tuple[_Objec
     embedded_diagnostics = cast(list[Any], embedded_report.get("diagnostics", ()))
     embedded_reasons = " ".join(str(item.get("reason", "")) for item in embedded_diagnostics)
     evidence_text = f"{diagnostics} {reported} {embedded_reasons}"
-    if "diagnostic" in expected and str(expected["diagnostic"]) not in evidence_text:
-        reasons.append(f"missing diagnostic {expected['diagnostic']!r}")
+    expected_diagnostics: list[str] = []
+    if "diagnostic" in expected:
+        expected_diagnostics.append(str(expected["diagnostic"]))
+    if "diagnostics" in expected:
+        raw_diagnostics = expected["diagnostics"]
+        if isinstance(raw_diagnostics, list):
+            expected_diagnostics.extend(str(item) for item in cast(list[Any], raw_diagnostics))
+        else:
+            reasons.append("expected diagnostics must be a list")
+    for needle in expected_diagnostics:
+        if needle not in evidence_text:
+            reasons.append(f"missing diagnostic {needle!r}")
     if completed.stderr.strip():
         reasons.append(f"stderr: {completed.stderr.strip()[:200]}")
     record: _Object = {

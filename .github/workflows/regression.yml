@@ -3,8 +3,10 @@
 # kiểm tra của selector versioned tests/test_tiers.json (fast, scoped,
 # import-boundary, conformance-subset, evolution, evolution-policy) qua
 # tests/run_tiers.py. Hai lane evolution kiểm đúng phạm vi hợp đồng đã ghim
-# A→B, A→C và biến thể cùng-major theo policy inputs + bằng chứng đã đo;
-# không suy kết quả cho baseline tùy ý ngoài phạm vi. Mọi bước đều fail-closed:
+# A→B, A→C, biến thể cùng-major và chuyển tiếp B→C (same-major/cross-major)
+# theo policy inputs + bằng chứng đã đo, kèm các bộ kiểm migration Rust/TypeScript,
+# oracle B→C và bảo toàn pin; không suy kết quả cho baseline tùy ý ngoài phạm vi.
+# Mọi bước đều fail-closed:
 # không bước nào được hạ mức lỗi hay bỏ qua khi đỏ; lane rỗng, skip trong lane
 # bắt buộc, lệch số thu thập, vi phạm policy hoặc không đánh giá được đều fail.
 # Lane proof (cài candidate, cross-process, ma trận runner...) không nằm ở
