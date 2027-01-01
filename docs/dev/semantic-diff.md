@@ -126,3 +126,82 @@ uv run pytest -q tests/test_author_diff.py tests/test_shared_contract_diff.py
 uv run pyright src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py
 uv run ruff check src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
 uv run ruff format --check src/codology/author/diff.py src/codology/author/diff_model.py src/codology/author/diff_rules.py src/codology/author/diff_types.py tests/test_author_diff.py tests/test_shared_contract_diff.py docs/dev/semantic-diff.md
+```
+
+## Báo cáo semantic diff và ghép cặp phiên bản (`codology.evolution`)
+
+Phần này đặc tả **kiểu báo cáo và quy tắc ghép cặp**, không tính delta cấu trúc, hành vi hay dependency impact. Mọi tên trường, giá trị enum, trạng thái và quy tắc dưới đây khớp trực tiếp với `src/codology/evolution/report.py` và `src/codology/evolution/diff.py`.
+
+### Đầu vào và ghép cặp
+
+`pair_revisions(before, after)` nhận hai `DeclaredRevision(revision, document)` và trả `PairingResult(report, pairs, removed, added)`. `revision` là tên phiên bản do caller khai báo rõ ở mỗi vế; giá trị `None` hoặc chuỗi rỗng không được thay bằng bản mới nhất. `extract_definitions(document)` trả các `DefinitionRecord` đã kiểm, hoặc ném `PairingInputError(code, message, path=...)` cho entry đầu tiên sai.
+
+Chỉ đọc các trường IR có thật:
+
+- `irFormat` và `modules` bắt buộc ở cấp tài liệu (`irFormat` chỉ làm metadata hai vế, không nằm trong khoá ghép và không sinh diagnostic);
+- các mục tuỳ chọn `objectTypes`, `values`, `interfaces`, `compositions` (theo thứ tự cố định này, từng phần tử theo chỉ số mảng);
+- mỗi definition: `identity`, `version`, `kind`, `owner.identity`, `owner.version`, `exported`;
+- `path` của record là JSON Pointer `/<section>/<index>`; `body` là bản sao của đối tượng IR để các bước sau đọc tiếp.
+
+Khoá ghép là `PairingKey(owner_identity, identity, kind)`, trong đó `owner_identity` lấy từ `owner.identity`. `version` của definition và `owner.version` là giá trị before/after có thể đổi, **không** thuộc khoá ghép. Không đọc tên class Python, đường dẫn file nguồn hay thứ tự tập/array để quyết định ghép cặp.
+
+### Kiểu báo cáo
+
+`DiffReport` tuần tự hoá sang `format = "codology.evolution.diff-report/1"` với các khoá:
+
+| Khoá JSON | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `format` | `str` | Hằng `REPORT_FORMAT`. |
+| `status` | `ReportStatus` | `evaluated` hoặc `not_evaluated`. |
+| `beforeRevision`, `afterRevision` | `str \| None` | Hai revision được khai báo rõ. |
+| `beforeIrFormat`, `afterIrFormat` | `str \| None` | Giá trị `irFormat` của từng vế; chỉ metadata. |
+| `diagnostics` | `list[Diagnostic]` | Danh sách đã sắp xếp xác định. |
+| `pairedKeys`, `removedCandidates`, `addedCandidates` | `list[PairingKey]` | Khoá đã sắp xếp, loại trùng; không chứa JSON Pointer phụ thuộc thứ tự mảng. |
+
+`Diagnostic` mang đủ các trường sau (khoá camelCase trong JSON):
+
+| Khoá JSON | Thuộc tính Python | Kiểu |
+| --- | --- | --- |
+| `diagnosticKind` | `diagnostic_kind` | `DiagnosticKind` |
+| `identity` | `identity` | `str` |
+| `owner` | `owner` | `str \| None` (`"<owner.identity>@<owner.version>"`) |
+| `definitionKind` | `definition_kind` | `str \| None` |
+| `declaredBeforeRevision` | `declared_before_revision` | `str \| None` |
+| `declaredAfterRevision` | `declared_after_revision` | `str \| None` |
+| `path` | `path` | `str` (JSON Pointer, `""` cho lỗi tài liệu) |
+| `beforeValue`, `afterValue` | `before_value`, `after_value` | giá trị JSON-able (`null` nếu vắng) |
+| `readDirection` | `read_direction` | `ReadDirection` |
+| `readImpact` | `read_impact` | `Impact` |
+| `sourceImpact` | `source_impact` | `Impact` |
+| `reason` | `reason` | `str` |
+| `knownDependencies` | `known_dependencies` | `tuple[str, ...]` |
+| `knownConsumers` | `known_consumers` | `tuple[str, ...]` |
+| `migrationNeed` | `migration_need` | `MigrationNeed` |
+| `undetermined` | `undetermined` | `bool` |
+
+Giá trị enum chính xác:
+
+- `ReportStatus`: `evaluated`, `not_evaluated`.
+- `DiagnosticKind`: `not_evaluated`, `pairing_refused`, `definition_removed`, `definition_added`.
+- `ReadDirection`: `new_to_old`, `old_to_new`, `not_applicable`.
+- `Impact`: `none`, `minor`, `breaking`, `undetermined`.
+- `MigrationNeed`: `none`, `required`, `undetermined`.
+
+Mọi diagnostic do lớp ghép cặp sinh ra có mặc định `readDirection = "not_applicable"`, `readImpact = "undetermined"`, `sourceImpact = "undetermined"`, `migrationNeed = "undetermined"`, `knownDependencies = []`, `knownConsumers = []`, `undetermined = true`: lớp này không kết luận ảnh hưởng hay migration.
+
+### Trạng thái không đánh giá được và từ chối ghép
+
+`status = "not_evaluated"`, `pairs = ()`, `pairedKeys = []`, và `removedCandidates`/`addedCandidates` là toàn bộ khoá của từng vế khi có một trong các ca sau; `removed`/`added` giữ các `DefinitionRecord` ứng viên tương ứng và mỗi record có một diagnostic `definition_removed`/`definition_added` (không trùng lặp):
+
+1. Thiếu declared revision ở một hoặc hai vế → `DiagnosticKind.NOT_EVALUATED`, `path = ""`, `beforeValue`/`afterValue` là revision đã khai (hoặc `null`).
+2. Thiếu hoặc sai `irFormat`, thiếu/sai `modules`, section definition không phải mảng, definition thiếu/sai `identity`/`version`/`kind`/`owner`, `exported` không phải boolean, hoặc trùng `PairingKey` trong cùng một vế → `DiagnosticKind.NOT_EVALUATED` tại JSON Pointer của lỗi; ca trùng khoá đưa descriptor của entry đầu và entry trùng vào `beforeValue`/`afterValue`. `PairingInputError` mang `code` tương ứng: `invalid_ir_format`, `invalid_section`, `invalid_definition`, `duplicate_pairing_key`.
+3. Cùng `(owner.identity, identity)` nhưng `kind` khác nhau → `DiagnosticKind.PAIRING_REFUSED` với `beforeValue`/`afterValue` là hai `kind`, kèm hai diagnostic `definition_removed` và `definition_added` cho hai ứng viên. Không tự ghép khác `kind`.
+4. Các definition chưa ghép ở hai vế có chung `(owner.identity, version, kind)` nhưng khác `identity` (đổi tên/ánh xạ chưa xác nhận) → `DiagnosticKind.PAIRING_REFUSED` với `beforeValue`/`afterValue` là danh sách `identity` mỗi vế, kèm diagnostic removed/added cho từng ứng viên. Không tự hợp nhất tên và không chọn phần tử khi cardinality giảm.
+
+Khi không có ca nào trên, `status = "evaluated"`, `pairs` gồm mọi `PairingKey` chung theo thứ tự xác định, và mỗi khoá chỉ có ở một vế sinh đúng một diagnostic `definition_removed` hoặc `definition_added` với `beforeValue`/`afterValue` là `descriptor()` của record đó. Không đổi `irFormat` nào bị tính là đổi definition: chỉ `beforeIrFormat`/`afterIrFormat` thay đổi, còn `diagnostics` và `pairedKeys` giữ nguyên.
+
+### Tuần tự hoá ổn định
+
+`DiffReport.to_dict()` trả dict chỉ gồm `None`, `bool`, `int`, `float` hữu hạn, `str`, `list`, `dict`; khoá đối tượng được xếp theo UTF-16 code units (JCS). `DiffReport.canonical_bytes()` mã hoá dict đó bằng `canonical_structural_ir_bytes` thành UTF-8 compact. `Diagnostic.to_dict()` dùng cùng quy tắc cho `beforeValue`/`afterValue`: `set`/`frozenset` được chuyển thành `list` sắp theo canonical bytes, nên thứ tự lặp tập không làm đổi báo cáo; giá trị không có dạng JSON chuẩn bị từ chối bằng `TypeError`.
+
+`diagnostics` được sắp theo canonical bytes của từng `diagnostic.to_dict()`; `pairedKeys`, `removedCandidates`, `addedCandidates` được sắp theo `(owner_identity, identity, kind)`. Báo cáo không chứa tên class Python, đường dẫn file nguồn hay JSON Pointer có chỉ số mảng trong phần danh sách khoá, nên đổi class khai báo, đổi đường dẫn nguồn hoặc đổi thứ tự mảng/tập không sinh delta giả và không đổi `canonical_bytes()`.
