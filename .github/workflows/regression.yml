@@ -80,7 +80,9 @@ jobs:
         run: uv run --locked python tests/run_tiers.py --lane conformance-subset
 
       - name: Evolution contract lane
+        if: ${{ !cancelled() }}
         run: uv run --locked python tests/run_tiers.py --lane evolution
 
       - name: Evolution policy lane
+        if: ${{ !cancelled() }}
         run: uv run --locked python tests/run_tiers.py --lane evolution-policy
