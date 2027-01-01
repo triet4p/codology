@@ -1,5 +1,13 @@
 """Canonical semantic diff reporting and exact definition pairing."""
 
+from codology.evolution.behavioral import (
+    BEHAVIOR_EXTENSION,
+    BehavioralDelta,
+    BehavioralDiffResult,
+    BehavioralGroup,
+    diff_behavior,
+    diff_behavior_pairing,
+)
 from codology.evolution.diff import (
     DEFINITION_SECTIONS,
     DeclaredRevision,
@@ -31,8 +39,12 @@ from codology.evolution.structural_compare import (
 )
 
 __all__ = [
+    "BEHAVIOR_EXTENSION",
     "DEFINITION_SECTIONS",
     "REPORT_FORMAT",
+    "BehavioralDelta",
+    "BehavioralDiffResult",
+    "BehavioralGroup",
     "DeltaGroup",
     "DeclaredRevision",
     "DefinitionPair",
@@ -49,6 +61,8 @@ __all__ = [
     "ReportStatus",
     "StructuralDelta",
     "StructuralDiffResult",
+    "diff_behavior",
+    "diff_behavior_pairing",
     "diff_structure",
     "extract_definitions",
     "pair_revisions",

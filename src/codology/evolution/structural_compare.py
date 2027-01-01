@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from codology.evolution.behavioral import BehavioralDelta, diff_behavior_pairing
 from codology.evolution.diff import DeclaredRevision, PairingResult, pair_revisions
-from codology.evolution.report import Diagnostic, DiffReport
+from codology.evolution.report import Diagnostic, DiagnosticKind, DiffReport
 from codology.evolution.structural import (
     ComparisonContext,
     StructuralDelta,
@@ -29,6 +30,7 @@ class StructuralDiffResult:
     pairing: PairingResult
     deltas: tuple[StructuralDelta, ...]
     report: DiffReport
+    behavioral_deltas: tuple[BehavioralDelta, ...] = ()
 
 
 def _sort_diagnostics(diagnostics: Iterable[Diagnostic]) -> tuple[Diagnostic, ...]:
@@ -72,7 +74,22 @@ def diff_structure(before: DeclaredRevision, after: DeclaredRevision) -> Structu
     delta_diagnostics = tuple(
         delta.to_diagnostic(before_revision, after_revision) for delta in ordered_deltas
     )
-    diagnostics = pairing.report.diagnostics + delta_diagnostics
+    behavioral = diff_behavior_pairing(before, after, pairing)
+    if not behavioral.report.evaluated and behavioral.refusal_code != "behavior_extension_missing":
+        return StructuralDiffResult(
+            pairing=pairing, deltas=(), report=behavioral.report, behavioral_deltas=()
+        )
+    behavioral_deltas = behavioral.deltas if behavioral.report.evaluated else ()
+    behavioral_diagnostics: tuple[Diagnostic, ...] = ()
+    if behavioral.report.evaluated:
+        behavioral_diagnostics = tuple(
+            delta.to_diagnostic(before_revision, after_revision) for delta in behavioral_deltas
+        ) + tuple(
+            item
+            for item in behavioral.report.diagnostics
+            if item.diagnostic_kind is DiagnosticKind.OUT_OF_SCOPE
+        )
+    diagnostics = pairing.report.diagnostics + delta_diagnostics + behavioral_diagnostics
     report = DiffReport(
         status=pairing.report.status,
         before_revision=before_revision,
@@ -84,7 +101,12 @@ def diff_structure(before: DeclaredRevision, after: DeclaredRevision) -> Structu
         removed_candidates=pairing.report.removed_candidates,
         added_candidates=pairing.report.added_candidates,
     )
-    return StructuralDiffResult(pairing=pairing, deltas=ordered_deltas, report=report)
+    return StructuralDiffResult(
+        pairing=pairing,
+        deltas=ordered_deltas,
+        report=report,
+        behavioral_deltas=behavioral_deltas,
+    )
 
 
 __all__ = ["StructuralDiffResult", "diff_structure"]

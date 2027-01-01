@@ -178,12 +178,12 @@ Khoá ghép là `PairingKey(owner_identity, identity, kind)`, trong đó `owner_
 | `knownConsumers` | `known_consumers` | `tuple[str, ...]` |
 | `migrationNeed` | `migration_need` | `MigrationNeed` |
 | `undetermined` | `undetermined` | `bool` |
-| `deltaGroup`, `deltaKind` | `delta_group`, `delta_kind` | `str \| None` (chỉ thêm khi `diagnosticKind = "structural_delta"`; xem mục dưới) |
+| `deltaGroup`, `deltaKind` | `delta_group`, `delta_kind` | `str \| None` (chỉ thêm khi `diagnosticKind` là `"structural_delta"` hoặc `"behavioral_delta"`; xem các mục dưới) |
 
 Giá trị enum chính xác:
 
 - `ReportStatus`: `evaluated`, `not_evaluated`.
-- `DiagnosticKind`: `not_evaluated`, `pairing_refused`, `definition_removed`, `definition_added`, `structural_delta`.
+- `DiagnosticKind`: `not_evaluated`, `pairing_refused`, `definition_removed`, `definition_added`, `structural_delta`, `behavioral_delta`, `out_of_scope`.
 - `ReadDirection`: `new_to_old`, `old_to_new`, `not_applicable`.
 - `Impact`: `none`, `minor`, `breaking`, `undetermined`.
 - `MigrationNeed`: `none`, `required`, `undetermined`.
@@ -209,7 +209,7 @@ Khi không có ca nào trên, `status = "evaluated"`, `pairs` gồm mọi `Pairi
 
 ## Delta cấu trúc và wire trên definition đã ghép
 
-`diff_structure(before, after)` trong `codology.evolution` trả `StructuralDiffResult(pairing, deltas, report)`: `pairing` là kết quả của `pair_revisions`, `deltas` là tuple `StructuralDelta` đã sắp xếp theo canonical bytes, còn `report` là `DiffReport` gồm cả chẩn đoán ghép cặp ở trên lẫn chẩn đoán `DiagnosticKind.STRUCTURAL_DELTA` của từng delta. Khi `status != "evaluated"`, `deltas = ()` và `report` giữ nguyên chẩn đoán ghép cặp; không suy delta cho definition đổi tên hay tài liệu sai.
+`diff_structure(before, after)` trong `codology.evolution` trả `StructuralDiffResult(pairing, deltas, report, behavioral_deltas = ())`: `pairing` là kết quả của `pair_revisions`, `deltas` là tuple `StructuralDelta` đã sắp xếp theo canonical bytes, còn `report` là `DiffReport` gồm cả chẩn đoán ghép cặp ở trên lẫn chẩn đoán `DiagnosticKind.STRUCTURAL_DELTA` của từng delta. `behavioral_deltas` là nối thêm có tính cộng: khi cả hai vế có extension `org.codology.behavior/1` hợp lệ, các `BehavioralDelta` và chẩn đoán `behavioral_delta`/`out_of_scope` được gộp vào `report`; khi không có extension hành vi, `behavioral_deltas = ()` và `report` giữ nguyên như trước. Khi `status != "evaluated"`, `deltas = ()` và `report` giữ nguyên chẩn đoán ghép cặp; không suy delta cho definition đổi tên hay tài liệu sai.
 
 Mỗi `StructuralDelta` mang `group` (`DeltaGroup`), `delta_kind`, `path`, `before_value`, `after_value`, `read_direction`, `reason`, `undetermined`, cùng `identity`/`owner`/`definition_kind`. Khi chiếu sang `Diagnostic`, `deltaGroup`/`deltaKind` được thêm vào JSON (khoá vẫn xếp theo JCS), còn `readImpact`, `sourceImpact`, `migrationNeed` luôn là `undetermined`, `knownDependencies`/`knownConsumers` rỗng: lớp này chỉ ghi nhận sự khác biệt quan sát được, không đánh giá chính sách, hành vi hay dependency impact. `undetermined = false` cho delta xác định được đúng trước/sau và chiều đọc; `undetermined = true` cho trường hợp thiếu fact ở một vế, giảm cardinality mà không chọn được phần tử, hoặc đổi tên chưa xác nhận.
 
@@ -245,4 +245,40 @@ uv run pytest -q tests/test_semantic_diff_structural.py tests/test_semantic_diff
 uv run pyright src/codology/evolution tests/test_semantic_diff_structural.py tests/test_semantic_diff_report.py
 uv run ruff check src/codology/evolution tests/test_semantic_diff_structural.py docs/dev/semantic-diff.md
 uv run ruff format --check src/codology/evolution tests/test_semantic_diff_structural.py docs/dev/semantic-diff.md
+```
+
+## Delta hợp đồng hành vi trên definition đã ghép
+
+`diff_behavior(before, after)` (và `diff_behavior_pairing(before, after, pairing)` khi đã có cặp từ `pair_revisions`) trong `codology.evolution` trả `BehavioralDiffResult(pairing, deltas, report)`: `deltas` là tuple `BehavioralDelta` đã sắp xếp theo canonical bytes của diagnostic chiếu, còn `report` là `DiffReport` gồm chẩn đoán ghép cặp, `DiagnosticKind.BEHAVIORAL_DELTA` của từng delta và một chẩn đoán `DiagnosticKind.OUT_OF_SCOPE` cố định. Mọi chẩn đoán giữ `readImpact`, `sourceImpact`, `migrationNeed = undetermined` và `knownDependencies`/`knownConsumers` rỗng: lớp này chỉ nêu thay đổi **đã khai báo trong IR**, không đánh giá an toàn nghiệp vụ, policy hay ảnh hưởng bắc cầu.
+
+Ghép cặp hành vi dùng đúng khoá `(owner.identity, identity, kind)` với `kind ∈ {Function, Action, Effect}` trong `extensions["org.codology.behavior/1"]`, tương tự khoá của `pair_revisions`. Thiếu extension, extension sai phiên bản, trùng khoá/đường dẫn (`calls`, `dedupKey`, ...), IR sai hình dạng ở bất kỳ pha so sánh nào (toán tử predicate lạ, `permission` không phải chuỗi, thiếu `params`/`approval.role`), đổi `kind` hoặc đổi tên chưa xác nhận (cùng `owner.identity`/`version`/`kind`) đều trả `status = not_evaluated`, `deltas = ()` và chẩn đoán `not_evaluated` kèm `out_of_scope`, không ném ngoại lệ; không suy delta khi ghép cặp cấu trúc không đánh giá được. Khi extension hành vi có mặt nhưng sai hình dạng, `diff_structure` cũng hạ cấp sang `status = not_evaluated`, `deltas = ()`, `behavioral_deltas = ()`.
+
+### Đường dẫn ổn định và bảng phủ IR hành vi
+
+Delta path là JSON Pointer theo khoá định danh, **không dùng chỉ số mảng**: `/extensions/org.codology.behavior~11/<functions|actions|effects>/<owner.identity>/<identity>/...`. Cạnh tập (`reads`, `writes`, `calls`, `effects`, `behaviorExports`) định vị theo `<edge>/<kind>/<identity>`; cạnh đơn (`dependency`, `payload`) theo tên cạnh; `params`, `approval`, `permission`, `dedupKey`, `commitRequirement` theo tên trường. Node predicate của `approval.when` định vị bằng anchor ổn định (`compare/<hash(left)>`, `all`, `any`, `not`) dưới `<op>/parts` hoặc `not/operand`, không phụ thuộc vị trí mảng hay toán tử; khi nhiều node cùng anchor trong một nhóm dùng hậu tố `-<n>` xếp theo canonical bytes. Mỗi segment escape theo RFC 6901.
+
+| Nhóm (`BehavioralGroup`) | Trường IR đọc | `delta_kind` chính | Chiều đọc |
+| --- | --- | --- | --- |
+| `function_contract` | `Function.params`, `result`, `reads` | `param_added`, `param_removed`, `param_type_changed`, `param_order_changed`, `result_changed`, `reads_added`, `reads_removed`, `reads_version_changed` | thêm/bớt → `new_to_old`/`old_to_new`; đổi descriptor/child pin → cả hai chiều; đổi thứ tự `params` → `not_applicable`, `undetermined = true` |
+| `action_contract` | `Action.params`, `reads`, `writes`, `commitRequirement` | `param_*`, `reads_*`, `writes_*`, `commit_requirement_added`, `commit_requirement_removed`, `commit_requirement_changed` | thêm/bớt → `new_to_old`/`old_to_new`; đổi pin/guarantee → cả hai chiều |
+| `effect_contract` | `Effect.payload`, `dedupKey` | `payload_added`, `payload_removed`, `payload_version_changed`, `dedup_key_added`, `dedup_key_removed`, `dedup_key_order_changed` | thêm/bớt child pin/field → `new_to_old`/`old_to_new`; đổi pin → cả hai chiều; đổi thứ tự `dedupKey` → `not_applicable`, `undetermined = true` |
+| `behavior_edge` | `Function.calls`, `Function.dependency`, `Action.calls`, `Action.effects` | `calls_added`, `calls_removed`, `calls_version_changed`, `effects_added`, `effects_removed`, `effects_version_changed`, `dependency_*` | thêm/bớt cạnh → `new_to_old`/`old_to_new`; đổi child revision pin → cả hai chiều (pin chính xác, không suy tương thích child) |
+| `approval` | `Action.approval` (`role`, `selfApproval`, `when`) | `approval_added`, `approval_removed`, `approval_role_changed`, `approval_self_approval_changed`, `approval_operator_changed`, `approval_operand_changed`, `approval_predicate_added`, `approval_predicate_removed` | thêm/bớt rule/node → `new_to_old`/`old_to_new`; đổi role/flag/toán tử/toán hạng → cả hai chiều |
+| `permission` | `Function.permission`, `Action.permission` | `permission_added`, `permission_removed`, `permission_changed` | thêm/bớt permission → `new_to_old`/`old_to_new`; đổi permission → cả hai chiều |
+| `behavior_export` | `behaviorExports` | `behavior_export_added`, `behavior_export_removed`, `behavior_export_version_changed` | thêm/bớt export → `new_to_old`/`old_to_new`; đổi pin → cả hai chiều |
+| `behavior_definition` | `functions`, `actions`, `effects` | `function_added`, `function_removed`, `action_added`, `action_removed`, `effect_added`, `effect_removed` | thêm → `new_to_old`; bớt → `old_to_new` |
+
+`beforeValue`/`afterValue` mang đúng pin hoặc descriptor đã khai, `reason` nêu cạnh/đích và giới hạn không suy tương thích. Đổi thứ tự phần tử trong các tập/array (kể cả `parts` của `approval.when`), ngoại trừ thứ tự khai báo có nghĩa của `params` và `dedupKey`, không sinh delta giả và không đổi `canonical_bytes()`.
+
+### Điều IR hành vi không biểu diễn → undetermined / out_of_scope
+
+Không bịa trường cho handler body, mã nguồn Python, đường dẫn class, tác dụng phụ khi chạy, kết quả nghiệp vụ, ánh xạ role sang actor, quyết định authorization/policy, khả năng tương thích của child revision mới và ảnh hưởng theo đồ thị bắc cầu. Thay đổi **chỉ** ở các phần ngoài IR không sinh `BehavioralDelta` nào và **không** được đọc là "an toàn nghiệp vụ": báo cáo luôn giữ chẩn đoán `out_of_scope` với `undetermined = true` và mọi `readImpact`/`sourceImpact`/`migrationNeed` là `undetermined`.
+
+### Chạy kiểm tra
+
+```bash
+uv run pytest -q tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_behavioral.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_behavioral.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_behavioral.py docs/dev/semantic-diff.md
 ```

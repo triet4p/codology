@@ -34,6 +34,8 @@ class DiagnosticKind(StrEnum):
     DEFINITION_REMOVED = "definition_removed"
     DEFINITION_ADDED = "definition_added"
     STRUCTURAL_DELTA = "structural_delta"
+    BEHAVIORAL_DELTA = "behavioral_delta"
+    OUT_OF_SCOPE = "out_of_scope"
 
 
 class ReadDirection(StrEnum):
