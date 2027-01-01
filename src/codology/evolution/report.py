@@ -63,6 +63,113 @@ class MigrationNeed(StrEnum):
     UNDETERMINED = "undetermined"
 
 
+class ExternalConsumerState(StrEnum):
+    """Whether consumers outside the declared IR graph were audited.
+
+    ``UNKNOWN`` means no complete external-consumer inventory was supplied, so
+    an empty consumer list is never a claim that no consumer exists.
+    ``VERIFIED_EMPTY`` is an explicit caller assertion of a completed audit.
+    """
+
+    UNKNOWN = "unknown"
+    VERIFIED_EMPTY = "verified_empty"
+
+
+@dataclass(frozen=True, slots=True)
+class ImpactEdge:
+    """One declared IR dependency edge from a dependent definition to a dependency."""
+
+    source: PairingKey
+    target: PairingKey
+    edge_kind: str
+    path: str
+
+    def to_dict(self) -> dict[str, object]:
+        return _canonical_mapping(
+            {
+                "source": self.source.to_dict(),
+                "target": self.target.to_dict(),
+                "edgeKind": self.edge_kind,
+                "path": self.path,
+            }
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ImpactPath:
+    """Ordered edges from an affected definition to a changed definition.
+
+    ``cycle_edges`` retains any closing/back edges among the path nodes that
+    are not part of the terminating dependency walk, so cycles remain visible
+    as evidence without extending the walk indefinitely.
+    """
+
+    edges: tuple[ImpactEdge, ...]
+    cycle_edges: tuple[ImpactEdge, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "edges", tuple(self.edges))
+        object.__setattr__(self, "cycle_edges", tuple(self.cycle_edges))
+
+    def to_dict(self) -> dict[str, object]:
+        return _canonical_mapping(
+            {
+                "edges": [edge.to_dict() for edge in self.edges],
+                "cycleEdges": [edge.to_dict() for edge in self.cycle_edges],
+            }
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AffectedDefinition:
+    """One definition affected directly or transitively by a declared change."""
+
+    definition: PairingKey
+    direct: bool
+    paths: tuple[ImpactPath, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "paths", tuple(self.paths))
+
+    def to_dict(self) -> dict[str, object]:
+        return _canonical_mapping(
+            {
+                "definition": self.definition.to_dict(),
+                "direct": self.direct,
+                "paths": [item.to_dict() for item in self.paths],
+            }
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DependencyImpact:
+    """Graph impact over declared IR dependency edges only."""
+
+    changed: tuple[PairingKey, ...]
+    affected: tuple[AffectedDefinition, ...]
+    edges: tuple[ImpactEdge, ...]
+    external_consumer_state: ExternalConsumerState = ExternalConsumerState.UNKNOWN
+    undetermined: bool = True
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "changed", tuple(sorted(set(self.changed))))
+        object.__setattr__(self, "affected", tuple(self.affected))
+        object.__setattr__(self, "edges", tuple(self.edges))
+
+    def to_dict(self) -> dict[str, object]:
+        return _canonical_mapping(
+            {
+                "changed": [item.to_dict() for item in self.changed],
+                "affected": [item.to_dict() for item in self.affected],
+                "edges": [edge.to_dict() for edge in self.edges],
+                "externalConsumerState": self.external_consumer_state.value,
+                "undetermined": self.undetermined,
+                "reason": self.reason,
+            }
+        )
+
+
 def _canonical_mapping(members: Mapping[str, object]) -> dict[str, object]:
     """Order object properties by UTF-16 code units, as required by JCS."""
     entries = list(members.items())
@@ -238,12 +345,18 @@ class DiffReport:
     paired_keys: tuple[PairingKey, ...] = ()
     removed_candidates: tuple[PairingKey, ...] = ()
     added_candidates: tuple[PairingKey, ...] = ()
+    dependency_impact: DependencyImpact | None = None
+    external_consumer_state: ExternalConsumerState = ExternalConsumerState.UNKNOWN
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
         object.__setattr__(self, "paired_keys", tuple(sorted(set(self.paired_keys))))
         object.__setattr__(self, "removed_candidates", tuple(sorted(set(self.removed_candidates))))
         object.__setattr__(self, "added_candidates", tuple(sorted(set(self.added_candidates))))
+        if self.dependency_impact is not None:
+            object.__setattr__(
+                self, "external_consumer_state", self.dependency_impact.external_consumer_state
+            )
 
     @property
     def evaluated(self) -> bool:
@@ -263,6 +376,12 @@ class DiffReport:
                 "pairedKeys": [item.to_dict() for item in self.paired_keys],
                 "removedCandidates": [item.to_dict() for item in self.removed_candidates],
                 "addedCandidates": [item.to_dict() for item in self.added_candidates],
+                "externalConsumerState": self.external_consumer_state.value,
+                **(
+                    {"dependencyImpact": self.dependency_impact.to_dict()}
+                    if self.dependency_impact is not None
+                    else {}
+                ),
             }
         )
 
@@ -273,12 +392,17 @@ class DiffReport:
 
 __all__ = [
     "REPORT_FORMAT",
+    "AffectedDefinition",
     "DefinitionPair",
     "DefinitionRecord",
+    "DependencyImpact",
     "Diagnostic",
     "DiagnosticKind",
     "DiffReport",
+    "ExternalConsumerState",
     "Impact",
+    "ImpactEdge",
+    "ImpactPath",
     "MigrationNeed",
     "PairingKey",
     "ReadDirection",

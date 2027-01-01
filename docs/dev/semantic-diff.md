@@ -272,13 +272,39 @@ Delta path là JSON Pointer theo khoá định danh, **không dùng chỉ số m
 
 ### Điều IR hành vi không biểu diễn → undetermined / out_of_scope
 
-Không bịa trường cho handler body, mã nguồn Python, đường dẫn class, tác dụng phụ khi chạy, kết quả nghiệp vụ, ánh xạ role sang actor, quyết định authorization/policy, khả năng tương thích của child revision mới và ảnh hưởng theo đồ thị bắc cầu. Thay đổi **chỉ** ở các phần ngoài IR không sinh `BehavioralDelta` nào và **không** được đọc là "an toàn nghiệp vụ": báo cáo luôn giữ chẩn đoán `out_of_scope` với `undetermined = true` và mọi `readImpact`/`sourceImpact`/`migrationNeed` là `undetermined`.
+Không bịa trường cho handler body, mã nguồn Python, đường dẫn class, tác dụng phụ khi chạy, kết quả nghiệp vụ, ánh xạ role sang actor, quyết định authorization/policy và khả năng tương thích của child revision mới. Ảnh hưởng theo đồ thị bắc cầu không được suy ở lớp hành vi mà được tính riêng ở `codology.evolution.impact` (xem mục sau). Thay đổi **chỉ** ở các phần ngoài IR không sinh `BehavioralDelta` nào và **không** được đọc là "an toàn nghiệp vụ": báo cáo luôn giữ chẩn đoán `out_of_scope` với `undetermined = true` và mọi `readImpact`/`sourceImpact`/`migrationNeed` là `undetermined`.
+
+## Ảnh hưởng theo đồ thị dependency trên IR đã ghép
+
+`diff_dependency_impact(before, after, *, external_consumer_state=ExternalConsumerState.UNKNOWN)` trong `codology.evolution` trả `DependencyImpactResult(impact, report)`: `impact` là `DependencyImpact` với `changed` (định nghĩa có delta từ `diff_structure`/`diff_behavior`), `affected` (tập `AffectedDefinition` kèm `direct` và `paths`), `edges` (`ImpactEdge` đã khai), `external_consumer_state`, `undetermined` và `reason`; `report` là `DiffReport` hợp nhất chẩn đoán ghép cặp/cấu trúc/hành vi với `dependencyImpact` được gắn thêm. `collect_dependency_edges(document)` trả `DependencyGraph(edges, definitions, unresolved)` cho một revision đơn.
+
+Cạnh dependency đi từ definition **phụ thuộc** tới definition **bị phụ thuộc**, trích từ các trường IR thật, định vị bằng JSON Pointer theo khoá định danh (không dùng chỉ số mảng):
+
+| Nguồn IR | `edgeKind` | Đích |
+| --- | --- | --- |
+| `ObjectType.links[*].target`, `ObjectType.implements[*]`, field `valueRef`/`inlineValue` | `link`, `implements`, `field_value_ref` | `ObjectType`, `Interface`, `Value` |
+| `Composition.contract`, `Composition.members[*]` | `composition_contract`, `composition_member` | `Interface`, `ObjectType` |
+| `Function.params`, `Function.result`, `Function.reads`, `Function.calls`, `Function.dependency` | `param_type`, `result_type`, `reads`, `calls`, `dependency` | `Value`/`ObjectType`, `ObjectType`, `Action`/`Function`, `Composition` |
+| `Action.params`, `reads`, `writes`, `calls`, `effects`; `Effect.payload` | `param_type`, `reads`, `writes`, `calls`, `effects`, `payload` | `Value`/`ObjectType`, `ObjectType`, `Action`/`Function`, `Effect`, `Value` |
+
+`modules[*].exports` và `behaviorExports` là pin export, không phải cạnh dependency giữa definition; không được suy consumer từ tên class, bảng, import hay bên ngoài graph. Tham chiếu không phân giải được không bị bịa thành node: `unresolved` được ghi và `undetermined = true`.
+
+Tập `affected` là tập các definition có ít nhất một đường đi một chiều tới một điểm đổi, đi ngược cạnh dependency bằng BFS có `visited` nên cạnh vòng không gây lặp vô hạn; `cycleEdges` trong `ImpactPath` giữ lại cạnh vòng đã khai làm bằng chứng. Mỗi `ImpactPath.edges` là chuỗi cạnh có hướng từ definition bị ảnh hưởng tới điểm đổi, `direct = true` khi path dài đúng một cạnh. Mọi tập `changed`, `affected`, `edges`, `paths` và `cycleEdges` đều xếp theo canonical bytes, độc lập với thứ tự mảng trong IR.
+
+### Consumer ngoài đồ thị: `unknown` ≠ `verified_empty`
+
+`ExternalConsumerState` có hai trạng thái trong `DiffReport` (`externalConsumerState`) và `DependencyImpact`:
+
+- `unknown` (mặc định): chưa có dữ liệu consumer ngoài graph; `knownConsumers: []` trong chẩn đoán **không** được hiểu là đã xác minh không có consumer, và `undetermined = true`.
+- `verified_empty`: chỉ do caller khẳng định khi đã xác minh đầy đủ không có consumer ngoài graph; `undetermined = false` nếu không có tham chiếu IR nào chưa phân giải.
+
+Hai trạng thái sinh `canonical_bytes()` khác nhau; không bao giờ mặc định `verified_empty`.
 
 ### Chạy kiểm tra
 
 ```bash
-uv run pytest -q tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
-uv run pyright src/codology/evolution tests/test_semantic_diff_behavioral.py
-uv run ruff check src/codology/evolution tests/test_semantic_diff_behavioral.py docs/dev/semantic-diff.md
-uv run ruff format --check src/codology/evolution tests/test_semantic_diff_behavioral.py docs/dev/semantic-diff.md
+uv run pytest -q tests/test_semantic_diff_impact.py tests/test_semantic_diff_behavioral.py tests/test_semantic_diff_report.py tests/test_semantic_diff_structural.py tests/test_semantic_diff_ordering.py tests/test_import_boundaries.py
+uv run pyright src/codology/evolution tests/test_semantic_diff_impact.py
+uv run ruff check src/codology/evolution tests/test_semantic_diff_impact.py docs/dev/semantic-diff.md
+uv run ruff format --check src/codology/evolution tests/test_semantic_diff_impact.py docs/dev/semantic-diff.md
 ```
