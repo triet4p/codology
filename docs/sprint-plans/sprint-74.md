@@ -1,6 +1,6 @@
 # Sprint 74 — Ổn định runtime Python và profile SQLite cốt lõi
 
-**Trạng thái: ĐỀ XUẤT.** [Kế hoạch](../PLAN.md) · [Định hướng 1.0.0](../next-roadmap/index.md) · [Nghiệm thu runtime](../next-roadmap/conformance-and-release.md#45-bảo-vệ-nhánh-pythonsqlite) · [Replenishment hiện hành](../dev/replenishment-quickstart.md)
+**Trạng thái: HOÀN TẤT (8/8).** Chuỗi commit `2deeb47…ea04d40` gồm T01–T08 và các vòng deep-review sửa lỗi DR1–DR3 (ghi nhận trong `artifacts/sprint-74/`); deep review R4 PASS. Bằng chứng bản cài ở candidate cuối gồm wheel tối giản và chính ứng dụng Replenishment đặt ngoài checkout; approval vẫn ngoài tuyên bố của profile SQLite này. [Kế hoạch](../PLAN.md) · [Định hướng 1.0.0](../next-roadmap/index.md) · [Nghiệm thu runtime](../next-roadmap/conformance-and-release.md#45-bảo-vệ-nhánh-pythonsqlite) · [Replenishment hiện hành](../dev/replenishment-quickstart.md)
 
 ## Mục tiêu, phạm vi và phụ thuộc
 
