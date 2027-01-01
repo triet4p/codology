@@ -45,6 +45,7 @@
 - **Khung migration Rust:** [khung migration Rust](semantic-diff.md#khung-migration-rust) — `codology.evolution.generate_rust_migration` ghim hợp đồng theo digest, tách file generator khỏi module ánh xạ ứng dụng (sinh lại không ghi đè), và trả lỗi `missing_mapping` thay vì bịa giá trị.
 - **Khung migration TypeScript:** [khung migration TypeScript](semantic-diff.md#khung-migration-typescript) — `codology.evolution.generate_ts_migration` ghim hợp đồng theo digest và `bigint` cho số nguyên chính xác, tách file generator khỏi `src/application.ts` (sinh lại không ghi đè), từ chối field lạ ở biên và trả lỗi `missing_mapping` thay vì bịa giá trị.
 - **Mẫu mapping B→C:** [mẫu mapping B→C ứng dụng sở hữu](semantic-diff.md#mẫu-mapping-bc-ứng-dụng-sở-hữu) — file ứng dụng Rust/TypeScript cụ thể cho `replenishment.product` (`reorder_target = target_stock`, loại bỏ `safety_stock` có ghi nhận mất mát, ref giữ nguyên) cùng oracle hai implementation và vector âm.
+- **Giữ pin qua migration B→C:** [giữ pin qua migration B→C](semantic-diff.md#giữ-pin-qua-migration-bc) — chứng minh đường đọc/migration B→C ở cả Rust và TypeScript giữ nguyên kind/identity/revision/key của ref, từ chối pin mơ hồ và retarget/đổi tên link, và giữ nguyên byte pin yêu cầu đang chờ (runtime tiếp tục yêu cầu chờ là phạm vi S74).
 
 ## Tài liệu
 

@@ -654,3 +654,29 @@ uv run pytest -q tests/test_evolution_migration_bc_oracle.py
 uv run pyright tests/test_evolution_migration_bc_oracle.py
 uv run ruff check tests/test_evolution_migration_bc_oracle.py docs/dev/semantic-diff.md
 ```
+
+## Giữ pin qua migration B→C
+
+`tests/test_evolution_migration_pin_preservation.py` chứng minh đường đọc/chuyển đổi B→C không tự nâng revision của ref, không retarget link theo key trùng và không sửa pin của yêu cầu đang chờ. Phạm vi dừng ở đường đọc/migration; runtime tiếp tục yêu cầu chờ dưới pin + quyền là phạm vi S74, không được implement hay tuyên bố ở đây.
+
+- **Ref giữ nguyên tuyệt đối:** với ba payload B ghim (`payload-absent.json`, `payload-zero.json`, `payload-positive.json`), cả Rust và TypeScript đều encode đích C với đúng `ObjectType:replenishment.supplier@1.0.0#SU-01` và `ObjectType:replenishment.warehouse@1.0.0#WH-01` (kind, identity, revision, key trùng đúng object ref của payload B nguồn); `reorder_target` đúng bằng `target_stock` nguồn, không có `target_stock`/`safety_stock`. Bản ghi registry/fixture có revision cao hơn (`B-versioned-control` 1.1.0, fixture `error-wrong-ref-version` supplier@1.1.0 key `SU-01`) nhưng generator vẫn ghim đúng digest B 1.0.0/C 2.0.0 và từ chối mọi ref khác revision/kind.
+- **Link/trường đổi tên:** `target_stock` → `reorder_target` là ánh xạ giá trị thuần, không đổi target của `supplier`/`warehouse`; ref có key trùng nhưng khác kind/revision/identity (kể cả một ref `replenishment.warehouse@1.0.0#WH-01` hợp lệ đặt vào link `supplier`) bị từ chối `reference_mismatch` ở cả hai implementation; B đọc field `reorder_target` bị từ chối `unknown_field` (rename không tự áp lên nguồn B).
+- **Fail-closed khi chọn pin/ref:** cả `generate_rust_migration` và `generate_ts_migration` từ chối, không tạo thư mục output hay chọn ứng viên gần nhất/latest:
+
+| Ca từ chối | Rust | TypeScript | Kết quả |
+| --- | --- | --- | --- |
+| IR nguồn có hai revision cùng identity (`product@1.0.0` + `@1.1.0`, registry `B-versioned-control`) | `MigrationGenerationError` `source pinned IR must contain exactly one replenishment.product definition.` | `TsMigrationGenerationError` `source pinned IR maps multiple identities to the TypeScript type name Product.` | Không chọn; không output |
+| IR đích có hai revision cùng identity (`product@2.0.0` + `@1.0.0`) | `MigrationGenerationError` `destination pinned IR must contain exactly one replenishment.product definition.` | `TsMigrationGenerationError` `destination pinned IR maps multiple identities to the TypeScript type name Product.` | Không chọn; không output |
+| Hai định nghĩa trùng `identity@version` trong IR nguồn | `MigrationGenerationError` `source pinned IR contains duplicate definition replenishment.product@1.0.0.` | cùng lỗi | Không chọn; không output |
+| IR nguồn 1.1.0 đi với domain crate/package sinh từ 1.0.0 | `MigrationGenerationError` `... is not generated from the pinned source contract IR digest ...` | cùng lỗi | Từ chối theo digest, không theo nhãn version |
+| Nguồn/đích đổi target `warehouse` sang `@1.1.0` (kể cả khi field đổi tên hợp lệ) | `MigrationGenerationError` `reference 'warehouse' targets different pinned contracts; reference retargeting is not synthesized.` | cùng lỗi | Không retarget |
+| Đích đổi tên link `supplier` → `vendor` | `MigrationGenerationError` `destination reference 'vendor' has no pinned source reference; reference mapping is application-owned and not synthesized.` | cùng lỗi | Không suy diễn/sinh link mới |
+| Đích đổi target link `supplier` sang identity `replenishment.warehouse` | `MigrationGenerationError` `reference 'supplier' targets different pinned contracts; reference retargeting is not synthesized.` | cùng lỗi | Không thay thế theo key/kiểu |
+
+- **Pin yêu cầu chờ bất biến:** dùng fixture `examples/evolution_pending/replay_pin.py` (bảng `request_ledger`, cột `candidate_pin` thêm bằng `migrate`) và document `RevisionPin` (`codology.artifacts.revision_resolution`) làm pin chính xác lưu cạnh yêu cầu `AWAITING_APPROVAL`; sau khi chạy đọc payload B, sinh khung Rust/TS và chạy migration B→C thật ở cả hai implementation, file SQLite, backup, bytes `candidate_pin`/`payload` (`CAST AS BLOB`), mọi file ghim và `BoundAction` từ `examples/evolution_binding` đều giữ nguyên byte/logic; `read_committed_pin` vẫn trả `("AWAITING_APPROVAL", <pin B digest>)` chứ không bị thay bằng pin đích C.
+
+```bash
+uv run pytest -q tests/test_evolution_migration_pin_preservation.py
+uv run pyright tests/test_evolution_migration_pin_preservation.py
+uv run ruff check tests/test_evolution_migration_pin_preservation.py docs/dev/semantic-diff.md
+```
