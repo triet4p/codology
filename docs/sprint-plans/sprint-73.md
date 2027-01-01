@@ -1,6 +1,6 @@
 # Sprint 73 — Nâng phiên bản dữ liệu Replenishment trên Rust và TypeScript
 
-**Trạng thái: ĐỀ XUẤT.** [Kế hoạch](../PLAN.md) · [Định hướng 1.0.0](../next-roadmap/index.md) · [Tiến hóa và migration](../next-roadmap/evolution-and-migration.md) · [Nghiệm thu §4.4](../next-roadmap/conformance-and-release.md#44-thay-đổi-mô-hình-trên-cùng-consumer)
+**Trạng thái: HOÀN TẤT (8/8).** Chuỗi commit `aece0e4…df3441d` gồm T01–T08 và các vòng deep-review sửa lỗi DR1–DR2 (ghi nhận trong `artifacts/sprint-73/`); deep review R3 PASS. Quyết định domain (đổi tên thuần túy `target_stock → reorder_target`, bỏ tường minh `safety_stock` ở B→C) đã chốt và ghi ở mục Quyết định bên dưới. [Kế hoạch](../PLAN.md) · [Định hướng 1.0.0](../next-roadmap/index.md) · [Tiến hóa và migration](../next-roadmap/evolution-and-migration.md) · [Nghiệm thu §4.4](../next-roadmap/conformance-and-release.md#44-thay-đổi-mô-hình-trên-cùng-consumer)
 
 ## Mục tiêu, phạm vi và phụ thuộc
 
@@ -23,7 +23,7 @@ Developer dùng hợp đồng cũ/mới đã ghim để biết khi nào chỉ c�
 
 ## Quyết định, cutover và điều kiện thoát
 
-- **Trước T05–T07:** xác nhận quy tắc đổi tên hay đổi nghĩa, biên phần sinh và phần viết tay, cách công cụ báo không có ánh xạ. Quy tắc field lạ phải nhất quán với S72; nếu chưa chốt, ghi từng chiều là chưa đánh giá, không mặc định an toàn. S77 chốt phạm vi cam kết reader cũ và public API.
+- **Trước T05–T07:** ĐÃ CHỐT theo quyết định owner qua advisor (hồ sơ `artifacts/sprint-73/state/S73-domain-decision-A1.md`): (1) `target_stock → reorder_target` là đổi tên thuần túy bảo toàn nguyên giá trị, không đổi ngưỡng; (2) B→C bỏ tường minh `safety_stock` (giá trị hiện diện bị mất có chủ đích, `null` bị từ chối); (3) phần sinh sở hữu file riêng, phần viết tay ở module ứng dụng qua interface ánh xạ — tái sinh chỉ thay file của generator, không chọn `latest`/đích gần nhất, ghim đúng hợp đồng (A và B cùng nhãn 1.0.0 nhưng schema khác nhau); (4) thiếu ánh xạ bắt buộc fail-closed bằng lỗi `missing_mapping` có tên field, không bịa giá trị mặc định; (5) phân biệt vắng/0/dương, từ chối field lạ ở biên migration, giữ nguyên ref. S77 chốt phạm vi cam kết reader cũ và public API.
 - **Cutover trước S76:** A/B/C đầy đủ thay lát cắt S66 làm đối chứng quyết định phát hành; giữ fixture và kết quả S66 như lịch sử, không sửa pin cũ hay ghi đè bản cũ bằng bản mới. S76 dùng lại A/B/C và chạy consumer hiện hành từ gói của ứng viên; không thay reader A lịch sử bằng gói hiện hành.
 - **Thoát:** hai khung dùng được và hai migration mẫu cho kết quả theo oracle; có báo cáo tách wire hai chiều, source và nghĩa nghiệp vụ; CI bắt breaking đúng lý do. Không đóng khi thiếu A nguyên gốc, thiếu quyết định nghiệp vụ, có mặc định `0`/`null` để bù trường mất, hoặc đổi ngầm đích/revision. Bằng chứng gắn với input và gói đã kiểm, chưa cấp quyền phát hành.
 - **Workflow:** Full vì thay hợp đồng và tương tác giữa các phiên bản/target. Cần PASS độc lập trên đúng candidate, rồi operator riêng checkpoint đúng candidate khi được cấp quyền rõ ràng; PASS không phải quyền commit. Mặc định hai lượt đánh giá; lượt ba chỉ khi được phép theo policy; hết lượt hợp lệ mà chưa PASS: `[~]` `blocked: owner_decision_required`.

@@ -12,7 +12,7 @@ Các liên kết vào `artifacts/` chỉ vị trí hồ sơ làm việc cục b�
 
 ## Active sprints
 
-[S72](sprint-plans/sprint-72.md) đã hoàn tất 9/9; [S71](sprint-plans/sprint-71.md) đã hoàn tất 6/6; [S70](sprint-plans/sprint-70.md) đã hoàn tất 8/8; [S69](sprint-plans/sprint-69.md) đã hoàn tất 7/7; [S68](sprint-plans/sprint-68.md) đã hoàn tất 9/9. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
+[S73](sprint-plans/sprint-73.md) đã hoàn tất 8/8; [S72](sprint-plans/sprint-72.md) đã hoàn tất 9/9; [S71](sprint-plans/sprint-71.md) đã hoàn tất 6/6; [S70](sprint-plans/sprint-70.md) đã hoàn tất 8/8; [S69](sprint-plans/sprint-69.md) đã hoàn tất 7/7; [S68](sprint-plans/sprint-68.md) đã hoàn tất 9/9. Các sprint bên dưới là kế hoạch, không phải phê duyệt thực thi.
 
 ## Từ Developer Preview 0.1.0 tới 1.0.0
 
